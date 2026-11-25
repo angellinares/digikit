@@ -11,7 +11,7 @@ const root = path.join(module, '../../..');
 const section = path.join(root, 'out/sections/st-1.42/section_7_BLOB.bin');
 const hash = /sha256 = "([0-9a-f]{64})"/.exec(fs.readFileSync(path.join(module, 'module.toml'), 'utf8'))?.[1];
 
-test('the adapter C code: SHA-256, the section 6 pass-through, the section 7 unpack and every refusal', () => {
+test.each(['stock', 'extended'])('peer image unpack and refusals in %s mode', (mode) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'peer-host-'));
   try {
     const binary = path.join(directory, 'peer-host');
@@ -19,6 +19,7 @@ test('the adapter C code: SHA-256, the section 6 pass-through, the section 7 unp
       'cc',
       [
         '-std=c11', '-Wall', '-Wextra', '-Werror',
+        ...(mode === 'extended' ? ['-DPEER_TEST_EXTENDER'] : []),
         '-I', path.join(root, 'ports/bindings/include'),
         '-I', path.join(module, 'src/cf'),
         '-I', path.join(module, 'build/gen'),
