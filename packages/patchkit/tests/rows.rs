@@ -24,7 +24,10 @@ fn rows_module(lib: &Library) -> &Module {
 
 fn limit(dev: &str, name: &str) -> u64 {
     devdata::by_short(dev)
-        .and_then(|d| d.limit_of(name))
+        .and_then(|d| {
+            d.limit_of(&format!("rows_limit_{name}"))
+                .or_else(|| d.limit_of(name))
+        })
         .unwrap_or_else(|| panic!("{dev} has no [limits] {name}"))
 }
 
@@ -39,6 +42,15 @@ fn devices(m: &Module) -> Vec<String> {
     v.sort();
     v.dedup();
     v
+}
+
+fn stock_edit_devices(m: &Module) -> &[String] {
+    &m.manifest
+        .registry
+        .iter()
+        .find(|reg| reg.name == "param_edits")
+        .unwrap()
+        .devices
 }
 
 /// Rows of block `id` (`dp0`, `dp1`, ...) that `m` reserves on `dev`.
@@ -100,11 +112,11 @@ fn the_reserved_rows_are_the_limits_of_the_device_file() {
 
 const TABLE: i64 = 0x4020_0000;
 
-/// Stock parameter table of `count` 60-byte rows with distinctive words.
-fn stock_table(count: usize) -> Vec<u8> {
+/// Stock parameter table of `count` rows with distinctive words.
+fn stock_table(count: usize, words: usize) -> Vec<u8> {
     let mut out = vec![];
     for r in 0..count as u32 {
-        for w in 0..15u32 {
+        for w in 0..words as u32 {
             let v = r
                 .wrapping_mul(0x0101_0101)
                 .wrapping_add(w.wrapping_mul(0x0007_0001));
@@ -145,8 +157,8 @@ impl Env for Ctx<'_> {
     }
 }
 
-fn word(table: &[u8], row: usize, off: usize) -> i64 {
-    let at = row * 60 + off;
+fn word(table: &[u8], row: usize, row_bytes: usize, off: usize) -> i64 {
+    let at = row * row_bytes + off;
     u32::from_be_bytes(table[at..at + 4].try_into().unwrap()) as i64
 }
 
@@ -155,6 +167,7 @@ fn word(table: &[u8], row: usize, off: usize) -> i64 {
 fn expected_row(
     sound_array_slot: bool,
     table: &[u8],
+    row_bytes: usize,
     t: usize,
     slot: i64,
     min: i64,
@@ -163,9 +176,9 @@ fn expected_row(
     name: i64,
     short: i64,
 ) -> Vec<i64> {
-    let w = |off| word(table, t, off);
+    let w = |off| word(table, t, row_bytes, off);
     if sound_array_slot {
-        return vec![
+        let mut row = vec![
             w(0),
             slot,
             min,
@@ -179,9 +192,11 @@ fn expected_row(
             name,
             w(0x2c),
             short,
-            w(0x34),
-            w(0x38),
         ];
+        if row_bytes == 60 {
+            row.extend([w(0x34), w(0x38)]);
+        }
+        return row;
     }
     let mirror = 25 + slot + (slot >> 2) * 2;
     let cc = if slot == 3 { 0xffff } else { 0x10 + slot };
@@ -210,7 +225,6 @@ fn the_row_expressions_match_an_independent_row_builder() {
         return;
     };
     let rows = rows_module(&lib);
-    let table = stock_table(0x113);
     let sections: Vec<_> = rows
         .manifest
         .section
@@ -221,7 +235,9 @@ fn the_row_expressions_match_an_independent_row_builder() {
     for sec in sections {
         let dev = sec.devices.first().expect("pf_table names its device");
         let append = sec.append.as_ref().expect("pf_table appends rows");
-        assert_eq!(append.row.len(), 15, "{dev}");
+        let row_bytes = if sec.from.len.is_some() { 60 } else { 52 };
+        assert_eq!(append.row.len() * 4, row_bytes, "{dev}");
+        let table = stock_table(0x113, row_bytes / 4);
         // a section either mirrors the slots or takes the sound-array slot itself (25 ..= 64)
         let sound_array_slot = append.row[1].text() == "$slot";
         for template in [0usize, 0xd1, 0x112] {
@@ -249,6 +265,7 @@ fn the_row_expressions_match_an_independent_row_builder() {
                 let want = expected_row(
                     sound_array_slot,
                     &table,
+                    row_bytes,
                     template,
                     slot,
                     0,
@@ -261,12 +278,9 @@ fn the_row_expressions_match_an_independent_row_builder() {
             }
         }
         // the copied length is the stock count, read from the accessor's compare immediate
-        let len = sec
-            .from
-            .len
-            .as_ref()
-            .expect("pf_table copies the stock rows")
-            .text();
+        let Some(len) = sec.from.len.as_ref().map(|len| len.text()) else {
+            continue; // this port hashes the complete source table in its data anchor
+        };
         let ctx = Ctx {
             anchors: [("cf.param.fn.value_class", 0x2000)].into(),
             symbols: BTreeMap::new(),
@@ -283,15 +297,13 @@ fn the_reference_and_bound_writes_move_every_reader_into_the_copy() {
         return;
     };
     let rows = rows_module(&lib);
-    for dev in devices(rows) {
+    for dev in stock_edit_devices(rows) {
         let write = |anchors: &str| {
             let ops: Vec<_> = rows
                 .manifest
                 .op
                 .iter()
-                .filter(|o| {
-                    o.anchors.as_deref() == Some(anchors) && o.devices.iter().any(|d| *d == dev)
-                })
+                .filter(|o| o.anchors.as_deref() == Some(anchors) && o.devices.contains(dev))
                 .collect();
             assert_eq!(ops.len(), 1, "{dev} {anchors}");
             ops[0]
@@ -475,18 +487,18 @@ fn an_added_code_answers_with_its_template_and_other_codes_are_kept() {
     };
     let m = rows_module(&lib);
     let templates = [0xd1, 0x20, 0x112];
-    for dev in devices(m) {
+    for dev in stock_edit_devices(m) {
         for code in [0, 0x112, FIRST + 3, 0x1000] {
             // below the first added code and past the last: unchanged, and nothing else of the caller changes
             assert_eq!(
-                run_pf_t2(m, &dev, &templates, &[], code),
+                run_pf_t2(m, dev, &templates, &[], code),
                 (code, 5, 9, 0xf000),
                 "{dev} {code:#x}"
             );
         }
         for (k, t) in templates.iter().enumerate() {
             assert_eq!(
-                run_pf_t2(m, &dev, &templates, &[], FIRST + k as u32),
+                run_pf_t2(m, dev, &templates, &[], FIRST + k as u32),
                 (*t, 5, 9, 0xf000),
                 "{dev} added {k}"
             );
@@ -502,14 +514,74 @@ fn an_edited_stock_code_answers_with_its_class() {
     let m = rows_module(&lib);
     let templates = [0xd1, 0x20, 0x112];
     let edits = [(0x103, 0xd1), (0x20, 0)];
-    for dev in devices(m) {
+    for dev in stock_edit_devices(m) {
         // an edit with a class: the code's knob cell is drawn as that class; an edit without one, a code with no edit and an added code are as before
-        let r = |code| run_pf_t2(m, &dev, &templates, &edits, code).0;
+        let r = |code| run_pf_t2(m, dev, &templates, &edits, code).0;
         assert_eq!(r(0x103), 0xd1, "{dev}");
         assert_eq!(r(0x20), 0x20, "{dev}");
         assert_eq!(r(0x102), 0x102, "{dev}");
         assert_eq!(r(FIRST), 0xd1, "{dev}");
         assert_eq!(r(FIRST + 2), 0x112, "{dev}");
+    }
+}
+
+#[test]
+fn value_class_hook_only_remaps_codes_inside_its_reservation() {
+    let Some(lib) = Library::scan_repo_or_skip(&root()) else {
+        return;
+    };
+    let m = rows_module(&lib);
+    let dev = m
+        .manifest
+        .object
+        .iter()
+        .find(|o| o.externs.contains_key("_pf_tail"))
+        .and_then(|o| o.devices.first())
+        .unwrap();
+    let first = 505u32;
+    let externs = [
+        ("_pf_first", first as u64),
+        ("_pf_count", 2),
+        ("_pf_rows", ROWS as u64),
+        ("_pf_rowsize", ROW_SIZE as u64),
+        ("_pf_tail", TAIL as u64),
+    ]
+    .into_iter()
+    .map(|(k, v)| (k.to_string(), v))
+    .collect();
+    let l = linked(m, dev, "params", &externs);
+    let mut ram = Ram(vec![0; 0x10000]);
+    ram.0[BASE as usize..BASE as usize + l.image.len()].copy_from_slice(&l.image);
+    let template = field_offset(m, "params", "template");
+    ram.write32(ROWS + template, 213).unwrap();
+    ram.write32(ROWS + ROW_SIZE + template, 12).unwrap();
+    for (code, expected) in [
+        (0, 0),
+        (504, 504),
+        (505, 213),
+        (506, 12),
+        (507, 507),
+        (u32::MAX, u32::MAX),
+    ] {
+        let mut cpu = Cpu::new();
+        cpu.pc = l.symbols["pf_value_class"] as u32;
+        cpu.sr = 0x2700;
+        cpu.d[0] = 0x1234;
+        cpu.d[1] = code;
+        cpu.a[0] = 0x5678;
+        cpu.a[7] = 0xf000;
+        for _ in 0..20 {
+            if cpu.pc == TAIL {
+                break;
+            }
+            cpu.step(&mut ram).unwrap();
+            assert_eq!(cpu.last_exception, None);
+        }
+        assert_eq!(cpu.pc, TAIL, "code {code}");
+        assert_eq!(
+            (cpu.d[0], cpu.d[1], cpu.a[0], cpu.a[7]),
+            (0x1234, expected, 0x5678, 0xf000)
+        );
     }
 }
 
@@ -643,7 +715,7 @@ fn rows_info_states_the_reservation_of_the_device_file() {
                     "machines.first" => M_FIRST,
                     "machines.count" => M_COUNT,
                     "machines.entries" => M_COUNT,
-                    "machines.dyn16.index" => M_DYN0,
+                    t if t.starts_with("machines.dyn") && t.ends_with(".index") => M_DYN0,
                     "mf_names" => 0x7000,
                     "mf_permit" => 0x7100,
                     "mf_pertype" => 0x7200,
@@ -671,7 +743,14 @@ fn rows_info_states_the_reservation_of_the_device_file() {
         assert_eq!(w(W_MAGIC), 0x524f_5753, "{dev} 'ROWS'");
         assert_eq!(w(W_VERSION), 2, "{dev}");
         assert_eq!(w(W_DEVICE), info.digikit_id.unwrap() as u64, "{dev}");
-        assert_eq!((w(W_TABLE), w(W_TABLE_ROW)), (0x6000, 60), "{dev}");
+        let section = m
+            .manifest
+            .section
+            .iter()
+            .find(|s| s.name == "pf_table" && s.devices.contains(&dev))
+            .unwrap();
+        let row_bytes = 4 * section.append.as_ref().unwrap().row.len() as u64;
+        assert_eq!((w(W_TABLE), w(W_TABLE_ROW)), (0x6000, row_bytes), "{dev}");
         assert_eq!(
             (w(W_SPEC_ROWS), w(W_SPEC_ROW), w(W_SPEC_TEMPLATE)),
             (
@@ -689,7 +768,15 @@ fn rows_info_states_the_reservation_of_the_device_file() {
             let o = W_BLOCK0 + b * BLOCK_WORDS;
             assert_eq!(
                 (w(o), w(o + 1), w(o + 2)),
-                (user, next, n),
+                (
+                    user,
+                    if n == 0 && !stock_edit_devices(m).contains(&dev) {
+                        0
+                    } else {
+                        next
+                    },
+                    n
+                ),
                 "{dev} block {b}"
             );
             assert!(
@@ -738,9 +825,14 @@ fn rows_info_states_the_reservation_of_the_device_file() {
             .map(off),
             "{dev}"
         );
+        let legacy = stock_edit_devices(m).contains(&dev);
         assert_eq!(
             (w(W_NAMES), w(W_PERMIT), w(W_LIST_STOCK)),
-            (0x7000, 0x7100, 0x7300),
+            if legacy {
+                (0x7000, 0x7100, 0x7300)
+            } else {
+                (0, 0, 0)
+            },
             "{dev}"
         );
         assert_eq!(w(W_EMPTY), 0x7600, "{dev} an empty string of the image");
@@ -754,7 +846,7 @@ fn rows_info_states_the_reservation_of_the_device_file() {
             assert!(page_words.iter().all(|x| *x == 0), "{dev}: no page rows");
             assert_eq!(
                 (w(W_PG_COUNT), w(W_SLOTMAP) != 0),
-                (0, true),
+                (0, legacy),
                 "{dev}: a table of a device without pages"
             );
         } else {
@@ -806,15 +898,16 @@ fn rows_info_states_the_reservation_of_the_device_file() {
                     == info.digikit_id.map(i64::from)
             })
             .expect("the device file");
-        let kn = &file["modules"]["knobs"];
-        assert_eq!(
-            (w(W_KNOBS), w(W_SLOT_BASE)),
-            (
-                kn["count"].as_integer().unwrap() as u64,
-                kn["slot_base"].as_integer().unwrap() as u64
-            ),
-            "{dev}"
-        );
+        if let Some(kn) = file.get("modules").and_then(|m| m.get("knobs")) {
+            assert_eq!(
+                (w(W_KNOBS), w(W_SLOT_BASE)),
+                (
+                    kn["count"].as_integer().unwrap() as u64,
+                    kn["slot_base"].as_integer().unwrap() as u64
+                ),
+                "{dev}"
+            );
+        }
         // the cap words the admission reads before a service loads
         for (name, key) in [
             ("cap_machine_rows", "machine_rows"),
@@ -828,7 +921,10 @@ fn rows_info_states_the_reservation_of_the_device_file() {
                 .iter()
                 .find(|i| i.name == name)
                 .unwrap_or_else(|| panic!("{dev}: no {name}"));
-            assert!(d.devices.iter().any(|x| *x == dev), "{dev} {name}");
+            if !d.devices.contains(&dev) {
+                assert_eq!(limit(&dev, key), 0, "{dev} missing {name}");
+                continue;
+            }
             let off: usize = d
                 .symbol
                 .as_deref()
@@ -847,11 +943,11 @@ fn rows_info_states_the_reservation_of_the_device_file() {
             .find(|s| s.name == "pf_table" && s.devices.iter().any(|d| *d == dev))
             .unwrap();
         let row = &sec.append.as_ref().unwrap().row;
+        let template_expr =
+            format!("image.u32(cf.param.data.descriptor_table + {row_bytes} * $template + ");
         for (i, e) in row.iter().enumerate() {
             let t = e.text();
-            let want = if let Some(rest) =
-                t.strip_prefix("image.u32(cf.param.data.descriptor_table + 60 * $template + ")
-            {
+            let want = if let Some(rest) = t.strip_prefix(&template_expr) {
                 u64::from_str_radix(rest.trim_end_matches(')').trim_start_matches("0x"), 16)
                     .unwrap()
             } else {
@@ -871,6 +967,6 @@ fn rows_info_states_the_reservation_of_the_device_file() {
             };
             assert_eq!(w(W_RECIPE + i), want, "{dev} recipe word {i} ({t})");
         }
-        assert_eq!(row.len(), RECIPE_WORDS);
+        assert!((row.len()..RECIPE_WORDS).all(|i| w(W_RECIPE + i) == 0));
     }
 }

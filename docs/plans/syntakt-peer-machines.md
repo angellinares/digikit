@@ -21,4 +21,6 @@ Run a card-loaded sample machine on Syntakt 1.42 through the stock digital note,
 
 The verified card-to-peer load is checkpointed in `e630b2d42`. The next checkpoint adds renderer packing, the loader's optional processor lifecycle, and the machine service's upload owner. Host tests and the packed-fixture assembly check passed. The Syntakt card-load regression passed on the rebuilt runtime, and emulator images linked for Syntakt, DT2 and DN2. This is not a playback proof.
 
-The rebase onto main takes the in-place service constructor and native page hooks from #745. Next, add the Syntakt machine rows, digital lane selection and SHOT. Defer multiple lanes, polyphony, general synth or FX renderers, analog tracks, the stock 2 KiB upload investigation and throughput work. No hardware flash or parity claim in this slice.
+The rebase onto main takes the in-place service constructor and native page hooks from #745. Defer multiple lanes, polyphony, general synth or FX renderers, analog tracks, the stock 2 KiB upload investigation and throughput work. No hardware flash or parity claim in this slice.
+
+The opt-in Syntakt row reservation is now exercised by the [native reader check](../findings/160-syntakt-native-rows.md). The next seam is the card-loaded machines provider and native picker. Bind the chosen renderer generation to a digital lane, then prove the sample and a real trig reach the converter. The row proof alone does not make SHOT selectable in Workbench.

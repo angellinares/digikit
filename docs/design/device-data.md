@@ -140,14 +140,15 @@ The runtime object is built once and used on every device, so it has no device v
 (`DeviceProfile::by_id(core.device_id())`, `abi/src/profiles.rs`; the `rust-profiles` kind writes the table from the same facts as the object, so the two
 cannot differ). The sizes of the runtime's static arrays (`ARENA_BYTES`, `STAGE_BYTES`, `MACHINE_ROWS` and the selection's `SEL_MAX`) are constants of
 `abi.toml`; `gen` checks that the device files' `[limits]` agree with them, and the runtime checks at start that the device's machine type count fits
-(`dev::valid`). The parameter rows of the image are device data too: the file's `[rows]` and `[[rows.block]]` (below) reserve them from `[limits]`, and `patchkit gen` writes `rows_info` and the cap words from them (`ROWS_*` in `core/rows` `build/gen/device-<dev>.inc`).
+(`dev::valid`). The parameter rows of the image are device data too: the file's `[rows]` and `[[rows.block]]` (below) reserve them from `[limits]` or an explicit image-only override, and `patchkit gen` writes `rows_info` and the cap words from them (`ROWS_*` in `core/rows` `build/gen/device-<dev>.inc`).
 
-`[rows]` (only a device with a parameter table has it; the Syntakt has none and gets no `ROWS_*` constants):
+`[rows]` describes the native descriptor reservation in images that include `core/rows`. Syntakt supplies a reservation only in the opt-in `emulator-peer-rows` set.
 
 | Key | Meaning |
 | --- | --- |
-| `recipe` | 15 words: how a row is made from the template's row (0 to 0x3c copy that word of the template; 0x100 min, 0x101 max, 0x102 default, 0x103 name pointer, 0x104 short pointer; 0x105 to 0x108 computed words) |
-| `caps` | 4 `[limits]` keys whose values are the capacity words the admission reads, in the order of the module's `cap_<kind>` info entries |
+| `recipe` | One entry per native row word, up to 15 entries: how a row is made from the template's row (0 to 0x3c copy that word of the template; 0x100 min, 0x101 max, 0x102 default, 0x103 name pointer, 0x104 short pointer; 0x105 to 0x108 computed words) |
+| `reservation` | Optional overrides of `[limits]` keys for this image reservation only. They do not change runtime profile limits or DSP voice capacity. |
+| `caps` | 4 `[limits]` keys whose effective values are the capacity words the admission reads, in the order of the module's `cap_<kind>` info entries |
 | `[[rows.block]]` | exactly 3 blocks, in order: `owner` (the number the owner is known by), `limit` (a `[limits]` key), `per` (factor, default 1; rows = `per * limit`), `template` (the stock code whose row a free row copies) |
 
 The block sizes have one source: a reservation `count` in a manifest reads them as `rows_b1`, `rows_b2`, `rows_b3` (the same `per * limit`), so the entries and `rows_info` cannot differ. The order is the owners' meaning: block 1 holds the machine parameters, block 2 the effect knobs and block 3 the send knobs. The fx service finds blocks 2 and 3 by the owner numbers that `patchkit gen` writes into its facts table (`knob_block`, `send_block`), not by a constant of its own.

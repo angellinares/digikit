@@ -56,6 +56,8 @@ struct Doc {
 struct RowsDoc {
     recipe: Vec<u64>,
     caps: Vec<String>,
+    #[serde(default)]
+    reservation: BTreeMap<String, u64>,
     block: Vec<RowsBlockDoc>,
 }
 #[derive(Deserialize)]
@@ -469,16 +471,24 @@ fn profile_facts(short: &str, model: Option<&crate::typed::DeviceModel>) -> Resu
     let to_machine = kn.to == "machine";
     if m.param_slots.len() > PROFILE_SLOTS_MAX {
         return Err(err!(
-            "{short}: [adapter.machine] param_slots lists {}, a profile carries at most {PROFILE_SLOTS_MAX}",
+            "{short}: param_slots lists {}, a profile carries at most {PROFILE_SLOTS_MAX}",
             m.param_slots.len()
+        ));
+    }
+    if m.param_slots.iter().enumerate().any(|(i, slot)| {
+        *slot >= kn.count || *slot >= PROFILE_SLOTS_MAX || m.param_slots[..i].contains(slot)
+    }) {
+        return Err(err!(
+            "{short}: param_slots must be distinct positions in the knob layout"
         ));
     }
     let mut templates = [0u64; 6];
     for (t, g) in templates.iter_mut().zip(PROFILE_GLYPHS) {
-        *t = *m
-            .templates
-            .get(g)
-            .ok_or_else(|| err!("{short}: [modules.templates] has no `{g}`"))? as u64;
+        *t = match m.templates.get(g) {
+            Some(code) => *code as u64,
+            None if m.frame.is_none() => 0, // this glyph has no template on the adapter
+            None => return Err(err!("{short}: [modules.templates] has no `{g}`")),
+        };
     }
     Ok(ProfileF {
         knobs: kn.count as u64,
@@ -572,7 +582,7 @@ fn rows_facts(short: &str, rows: Option<RowsDoc>, l: &Limits) -> Result<RowsF> {
     let Some(r) = rows else {
         return Ok(RowsF::default());
     };
-    let limit = |key: &str| -> Result<u64> {
+    let device_limit = |key: &str| -> Result<u64> {
         Ok(match key {
             "modules" => l.modules,
             "machine_rows" => l.machine_rows,
@@ -590,12 +600,19 @@ fn rows_facts(short: &str, rows: Option<RowsDoc>, l: &Limits) -> Result<RowsF> {
             }
         })
     };
+    for key in r.reservation.keys() {
+        device_limit(key)?;
+    }
+    let limit = |key: &str| -> Result<u64> {
+        let base = device_limit(key)?;
+        Ok(r.reservation.get(key).copied().unwrap_or(base))
+    };
     if r.block.len() != ROWS_BLOCKS
-        || r.recipe.len() != ROWS_RECIPE_WORDS
+        || !(7..=ROWS_RECIPE_WORDS).contains(&r.recipe.len())
         || r.caps.len() != ROWS_CAPS
     {
         return Err(err!(
-            "{short}: [rows] holds {ROWS_BLOCKS} [[rows.block]] entries, a recipe of {ROWS_RECIPE_WORDS} words and {ROWS_CAPS} caps (the platform's table has that shape)"
+            "{short}: [rows] holds {ROWS_BLOCKS} [[rows.block]] entries, a recipe of 7 to {ROWS_RECIPE_WORDS} words and {ROWS_CAPS} caps (the platform's table has that shape)"
         ));
     }
     let blocks = r
@@ -2132,6 +2149,11 @@ fn constants(lib: &Library, dev: &str, e: &Entry) -> Result<Vec<C>> {
         "ROWS_RESERVED",
         rw.blocks.iter().map(|b| b[1]).sum(),
         "[rows.block] the rows of all blocks",
+    ));
+    v.push(c(
+        "ROWS_PARAM_BYTES",
+        (rw.recipe.len() * 4) as u64,
+        "[rows] parameter row width in bytes",
     ));
     for (i, name) in ROWS_RECIPE.iter().enumerate() {
         v.push(c(

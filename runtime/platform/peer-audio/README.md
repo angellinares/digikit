@@ -1,6 +1,6 @@
 # Peer audio transport
 
-`core/peer-audio` is linked only into the opt-in `emulator-peer` patch set. It is not part of the default device or emulator sets. It does not install a sample browser, SHOT or a new machine row.
+`core/peer-audio` is linked only into the opt-in `emulator-peer` and `emulator-peer-rows` patch sets. It is not part of the default device or emulator sets. It does not install a sample browser, SHOT or a new machine row.
 
 MAIN and the audio CPU share a versioned 512-byte mailbox. MAIN submits one tagged command at a time and leaves its fields and payload unchanged until the audio CPU acknowledges that ticket. The receiver runs after the stock audio render call. Its write command fills a spare mono PCM16 bank in peer-private DDR. Publish makes a complete generation available to play. A published or playing bank cannot be overwritten. With no track assigned, the receiver leaves the stock lanes alone.
 

@@ -26,7 +26,7 @@ pub unsafe fn rows_info<C: CoreApi>(core: &C) -> *const u32 {
     t
 }
 
-/// Write one 60-byte parameter table row from its lowering spec (the template's words, the record's values).
+/// Write one parameter table row from its lowering spec (the template's words, the record's values).
 pub unsafe fn write_param_row(
     m: &impl FwMem,
     inf: *const u32,
@@ -67,7 +67,7 @@ pub unsafe fn write_param_row(
         0,
     ];
     let mut i = 0;
-    while i < 15 {
+    while i < ((size / 4) as usize).min(rows_info::PARAM_RECIPE_WORDS) {
         let spec = iw(inf, w::SPEC + i);
         let v = if spec <= 0x3c {
             m.rd(tpl + spec)
@@ -275,6 +275,33 @@ mod tests {
                 Some((0, 0xe00))
             );
             assert_eq!(core.rd(0x8000 + 60 * 79 + 12), 0x600);
+        }
+    }
+
+    #[test]
+    fn a_short_parameter_row_stops_before_its_neighbor() {
+        use dkrt_test_support::FakeCore;
+        let mut core = FakeCore::new();
+        let mut t = std::vec![0u32; w::WORDS];
+        t[w::P_TABLE] = 0x8000;
+        t[w::PF_SIZE] = 52;
+        t[w::P_FIRST] = 1;
+        t[w::P_ROWS] = 0x9000;
+        t[w::P_ROW_SIZE] = 28;
+        t[w::P_TEMPLATE_OFF] = 8;
+        t[w::SPEC + 1] = 0x108;
+        t[w::SPEC + 12] = 0x104;
+        core.set_rows_info(t);
+        let inf = unsafe { rows_info(&core) };
+        unsafe {
+            core.wr(0x8000 + 2 * 52, 0xaaaa_bbbb);
+            core.wr(0x8000 + 2 * 52 + 4, 0xcccc_dddd);
+            write_param_row(&core, inf, 1, 0, 37, 0, 0xf00, 0x500, 0x9100, 0x9120);
+            assert_eq!(core.rd(0x8000 + 52 + 4), 37);
+            assert_eq!(core.rd(0x8000 + 52 + 48), 0x9120);
+            assert_eq!(core.rd(0x8000 + 2 * 52), 0xaaaa_bbbb);
+            assert_eq!(core.rd(0x8000 + 2 * 52 + 4), 0xcccc_dddd);
+            assert_eq!(core.rd(0x9000 + 12), 37);
         }
     }
 

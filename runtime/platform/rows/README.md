@@ -1,7 +1,7 @@
 # Rows (core/rows)
 
 The image makes room for the rows that run-time modules fill, their owners fill them: the parameter rows, the machine types and the page rows of a device that has them. This module owns the parameter table of the MAIN OS of the devices with a
-parameter table and the rows reserved in it:
+parameter table and the rows reserved in it. The description below is for the DT2/DN2 stock table adapters.
 
 - **The copy.** patchkit copies the firmware's parameter table (60-byte rows, finding 02) to `pf_table`, appends one row for each entry of the
   `params` registry, points every reader (56 references) at the copy and raises every clamp bound (54 per device) by the number of added rows. The
@@ -29,3 +29,5 @@ The effect-registry owner finds its two blocks (the effect knobs and the send kn
 
 Checks: `pnpm nx:pilot run patchkit:rust-tests` (`tests/rows.rs`: the reserved counts, the row expressions and write ops against an independent row builder,
 `pf_t2` on the ColdFire core, `rows_info` against the device file; `tests/machines_fw.rs`: the dispatch and the machines hooks on the ColdFire core and the copies of the stock tables). Evidence: `docs/findings/02-machines-and-parameters.md` (the stock parameter table), `docs/findings/158-service-entry-survey.md`.
+
+Syntakt 1.42 instead uses its 52-byte descriptor format and reserves one machine descriptor and eight parameter rows in `emulator-peer-rows`. Only audited descriptor readers are redirected. The default images remain unchanged, and the preview does not change the stock kit or add stock page, FX, permission or name tables. See [the native reader check](../../../docs/findings/160-syntakt-native-rows.md).

@@ -70,6 +70,7 @@ was = ["cf.machines.dispatch"]
 cpu = "cf"
 rule.dt2 = { kind = "cf_func", hash = "23bd854acb5ba6bf224522cb9c0e6063", offset = 0x0, len = 6 }
 rule.dn2 = { kind = "cf_func", hash = "b3931880ae258f0623f20d8045645f98", offset = 0x0, len = 6 }
+rule.st = { kind = "cf_func", hash = "5054606717a1b3419e5123c92b49c5c4", offset = 0x0, len = 6 }
 mark = "D"
 users = ["core/rows"]
 doc = "Machine descriptor lookup (type at 4(sp)); byte 1 of the entry holds the highest stock type (moveq #6 on DT2). The hook at its entry answers added types."
@@ -503,7 +504,7 @@ site = "cf.machine.fn.dispatch"
 cpu = "cf"
 mode = "before"
 regs = { in = [], clobbers = ["d0", "ccr"] }   # type at 4(sp); d1 is written only on the rts path
-devices = ["dt2", "dn2"]
+devices = ["dt2", "dn2", "st"]
 mark = "D"
 users = ["core/rows"]
 doc = "Entry of the machine descriptor lookup (type at 4(sp), d0 and d1 free); the hook answers added types from the registry."

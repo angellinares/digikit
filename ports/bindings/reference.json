@@ -3615,6 +3615,12 @@
             "addr": "0x400c89a4",
             "len": 6
           }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x4007ba62",
+            "len": 6
+          }
         ]
       },
       "bindings": {
@@ -3634,6 +3640,11 @@
           "offset": 0
         },
         "dt2": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 0
+        },
+        "st": {
           "kind": "cf_func",
           "len": 6,
           "offset": 0
@@ -4046,12 +4057,18 @@
           {
             "addr": "0x400c89a4"
           }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x4007ba62"
+          }
         ]
       },
       "cpu": "cf",
       "devices": [
         "dt2",
-        "dn2"
+        "dn2",
+        "st"
       ],
       "doc": "Entry of the machine descriptor lookup (type at 4(sp), d0 and d1 free); the hook answers added types from the registry.",
       "file": "devices/fw/machine.toml",
@@ -10425,6 +10442,12 @@
             "addr": "0x4020f59c",
             "len": 16500
           }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x4022d83c",
+            "len": 26260
+          }
         ]
       },
       "bindings": {
@@ -10432,11 +10455,7 @@
         "rust": "dkfw::param::DESCRIPTOR_TABLE"
       },
       "cpu": "cf",
-      "devices": [
-        "dt2",
-        "dn2"
-      ],
-      "doc": "the parameter table (60-byte rows), by the signature of its reader. The lfo service reads its address to name the stock rows of the WAVE parameters (`cf.lfo.data.wave_row.N`) in the RAM copy that `core/rows` makes.",
+      "doc": "The stock parameter table (60-byte rows on Digitakt II and Digitone II, 52 on Syntakt), by its reader. The LFO service reads its address to name stock WAVE rows in the RAM copy.",
       "file": "devices/fw/param.toml",
       "kind": "data",
       "mark": "D",
@@ -10447,6 +10466,11 @@
         },
         "dt2": {
           "kind": "cf_params_t1"
+        },
+        "st": {
+          "kind": "cf_ptr",
+          "len": 26260,
+          "offset": 14
         }
       },
       "subsystem": "param",
@@ -10508,6 +10532,41 @@
         "cf.param.data.master_sidechain_filter",
         "cf.param.master_sidechain_filter"
       ]
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x400a6340",
+            "len": 36
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_param_descriptor_range",
+        "rust": "dkfw::param::descriptor_range"
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Parameter code to a copy of min, max and default. The compare immediate is at +8 and the table +8 operand at +32.",
+      "file": "devices/fw/param.toml",
+      "kind": "fn",
+      "mark": "D",
+      "name": "cf.param.fn.descriptor.range",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 36,
+          "offset": 0
+        }
+      },
+      "subsystem": "param",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
     },
     {
       "at": {
@@ -10591,6 +10650,12 @@
             "addr": "0x400c892e",
             "len": 10
           }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x4007ba2a",
+            "len": 10
+          }
         ]
       },
       "bindings": {
@@ -10598,7 +10663,7 @@
         "rust": "dkfw::param::value_class"
       },
       "cpu": "cf",
-      "doc": "the accessor of the second per-code table (0x44-byte value-class objects built at boot): `move.l 4(sp),D0; cmpi.l #0x113,D0`",
+      "doc": "Accessor of the second per-code table: value-class objects built at boot. On Syntakt the index is in d1 and the stride is 84 bytes.",
       "file": "devices/fw/param.toml",
       "kind": "fn",
       "mark": "D",
@@ -10610,6 +10675,11 @@
           "offset": 0
         },
         "dt2": {
+          "kind": "cf_func",
+          "len": 10,
+          "offset": 0
+        },
+        "st": {
           "kind": "cf_func",
           "len": 10,
           "offset": 0
@@ -10640,6 +10710,11 @@
           {
             "addr": "0x400c8932"
           }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x4007ba2e"
+          }
         ]
       },
       "cpu": "cf",
@@ -10663,6 +10738,334 @@
         ]
       },
       "site": "cf.param.fn.value_class",
+      "subsystem": "param",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x400c241c"
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x400c2580"
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x400c8932"
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x4007ba2e"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Value-class accessor compare, with the parameter code in d1. The hook maps a reserved code to its template before the stock compare.",
+      "file": "devices/fw/param.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "before",
+      "name": "cf.param.hook.value_class",
+      "offset": 4,
+      "regs": {
+        "clobbers": [
+          "d1"
+        ],
+        "in": [
+          "d1"
+        ]
+      },
+      "site": "cf.param.fn.value_class",
+      "subsystem": "param",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x400a5cc2",
+            "len": 18
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Parameter code to sound-array slot, using the descriptor word at +4. The compare immediate is at +6 and the table operand at +14.",
+      "file": "devices/fw/param.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.param.site.descriptor.direct.0",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 18,
+          "offset": 0
+        }
+      },
+      "subsystem": "param",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x400a5ce4",
+            "len": 18
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Parameter code to owner, using the descriptor word at +0. The compare immediate is at +6 and the table operand at +14.",
+      "file": "devices/fw/param.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.param.site.descriptor.direct.1",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 18,
+          "offset": 0
+        }
+      },
+      "subsystem": "param",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x400a6222",
+            "len": 26
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Tests whether a code is backed by sound storage. The inclusive clamp is at +2 and the descriptor-table operand at +22.",
+      "file": "devices/fw/param.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.param.site.syn_table.le.browser_sound_owner",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 26,
+          "offset": 6
+        }
+      },
+      "subsystem": "param",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x4003a312",
+            "len": 14
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Stock parameter-page draw fallback label lookup, by parameter code. The exclusive bound is at +2 and the descriptor-table operand at +10.",
+      "file": "devices/fw/param.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.param.site.syn_table.lt.0",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 14,
+          "offset": 206
+        }
+      },
+      "subsystem": "param",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x40012b28",
+            "len": 14
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Stock knob renderer short label lookup, by parameter code. The exclusive bound is at +2 and the descriptor-table operand at +10.",
+      "file": "devices/fw/param.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.param.site.syn_table.lt.1",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 14,
+          "offset": 4
+        }
+      },
+      "subsystem": "param",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x400a61f4",
+            "len": 14
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Recognizes sound owners up through the last stock machine. The exclusive bound is at +2 and the descriptor-table operand at +10.",
+      "file": "devices/fw/param.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.param.site.syn_table.lt.2",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 14,
+          "offset": 4
+        }
+      },
+      "subsystem": "param",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x400a6276",
+            "len": 14
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Selects the machine parameter object for a sound parameter. The exclusive bound is at +2 and the descriptor-table operand at +10.",
+      "file": "devices/fw/param.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.param.site.syn_table.lt.3",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 14,
+          "offset": 4
+        }
+      },
+      "subsystem": "param",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x400a62aa",
+            "len": 14
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Selects the track parameter object, before checking sound owners. The exclusive bound is at +2 and the descriptor-table operand at +10.",
+      "file": "devices/fw/param.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.param.site.syn_table.lt.4",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 14,
+          "offset": 4
+        }
+      },
+      "subsystem": "param",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x400a62e4",
+            "len": 14
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Selects the project parameter object, after checking sound owners. The exclusive bound is at +2 and the descriptor-table operand at +10.",
+      "file": "devices/fw/param.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.param.site.syn_table.lt.5",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 14,
+          "offset": 4
+        }
+      },
       "subsystem": "param",
       "users": [
         "core/rows"
@@ -26065,7 +26468,7 @@
       "name": "page"
     },
     {
-      "count": 7,
+      "count": 18,
       "cpu": "cf",
       "file": "devices/fw/param.toml",
       "meaning": "parameter tables, references and bounds",

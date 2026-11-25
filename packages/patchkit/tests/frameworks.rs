@@ -7,6 +7,9 @@ use patchkit::module::{Library, Module};
 use patchkit::port::Registry;
 use std::path::PathBuf;
 
+#[path = "frameworks/peer_rows.rs"]
+mod peer_rows;
+
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
@@ -69,18 +72,24 @@ impl Main {
             segs,
         }
     }
-    fn read(&self, addr: u32, n: usize) -> Vec<u8> {
+    fn slice(&self, addr: u32, n: usize) -> Option<&[u8]> {
         if let Some(o) = addr.checked_sub(self.base)
             && (o as usize + n) <= self.data.len()
         {
-            return self.data[o as usize..o as usize + n].to_vec();
+            return Some(&self.data[o as usize..o as usize + n]);
         }
         for (d, p) in &self.segs {
             if addr >= *d && (addr - d) as usize + n <= p.len() {
-                return p[(addr - d) as usize..(addr - d) as usize + n].to_vec();
+                return Some(&p[(addr - d) as usize..(addr - d) as usize + n]);
             }
         }
-        panic!("{addr:#x}+{n} is not in the patched MAIN OS");
+        None
+    }
+
+    fn read(&self, addr: u32, n: usize) -> Vec<u8> {
+        self.slice(addr, n)
+            .unwrap_or_else(|| panic!("{addr:#x}+{n} is not in the patched MAIN OS"))
+            .to_vec()
     }
     fn u32s(&self, addr: u32, n: usize) -> Vec<u32> {
         self.read(addr, n * 4)

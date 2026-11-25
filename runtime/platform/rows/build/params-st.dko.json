@@ -1,0 +1,97 @@
+{
+ "arch": "cf",
+ "format": 1,
+ "relocs": [
+  {
+   "addend": 0,
+   "offset": 6,
+   "section": ".text",
+   "symbol": "_pf_first",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 12,
+   "section": ".text",
+   "symbol": "_pf_count",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 22,
+   "section": ".text",
+   "symbol": "_pf_rowsize",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 32,
+   "section": ".text",
+   "symbol": "_pf_rows",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 48,
+   "section": ".text",
+   "symbol": "_pf_tail",
+   "type": "cf.32"
+  }
+ ],
+ "sections": [
+  {
+   "align": 4,
+   "hex": "2f0020010480000000000c8000000000641a2f08223c000000004c010800068000000000204022280008205f201f4ef900000000",
+   "kind": "text",
+   "name": ".text",
+   "size": 52
+  }
+ ],
+ "source_sha256": "22de9916de2d44fd3fee46c88d479b9f79bf99e4bfa0c0e296b88e75a72dc524",
+ "symbols": [
+  {
+   "global": true,
+   "name": "_pf_count",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "_pf_first",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "_pf_rows",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "_pf_rowsize",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "_pf_tail",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "pf_value_class",
+   "section": ".text",
+   "value": 0
+  }
+ ],
+ "toolchain": {
+  "as": "GNU assembler (GNU Binutils) 2.47.20260726",
+  "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
+  "gcc": "m68k-elf-gcc (GCC) 16.2.0",
+  "instructions_redecoded": "14",
+  "isa_check": "372c91ab71eba664d4b505bc7d71660c7b6aafc2cc90549339e23ef74714d695",
+  "ld": "GNU ld (GNU Binutils) 2.47.20260726"
+ }
+}

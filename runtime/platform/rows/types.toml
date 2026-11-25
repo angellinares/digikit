@@ -59,3 +59,13 @@ dynamic_first = 16
 "core/rows:dyn22" = 22
 "core/rows:dyn23" = 23
 
+# This row is used only by the emulator reservation proof. It is not assigned
+# to a stock sound or persisted as part of the peer machine selection.
+[st]
+last = 45
+stock_types = 45
+dynamic_first = 45
+
+[st.alloc]
+"core/rows:dyn45" = 45
+

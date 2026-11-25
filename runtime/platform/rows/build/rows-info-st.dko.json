@@ -1,0 +1,208 @@
+{
+ "arch": "cf",
+ "format": 1,
+ "relocs": [
+  {
+   "addend": 0,
+   "offset": 12,
+   "section": ".rodata",
+   "symbol": "_rw_m_rows",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 16,
+   "section": ".rodata",
+   "symbol": "_rw_m_row_size",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 20,
+   "section": ".rodata",
+   "symbol": "_rw_m_first",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 24,
+   "section": ".rodata",
+   "symbol": "_rw_m_count",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 28,
+   "section": ".rodata",
+   "symbol": "_rw_m_dyn0",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 80,
+   "section": ".rodata",
+   "symbol": "_rw_table",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 84,
+   "section": ".rodata",
+   "symbol": "_rw_rows",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 88,
+   "section": ".rodata",
+   "symbol": "_rw_row_size",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 92,
+   "section": ".rodata",
+   "symbol": "_rw_first",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 96,
+   "section": ".rodata",
+   "symbol": "_rw_count",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 100,
+   "section": ".rodata",
+   "symbol": "_rw_b1",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 116,
+   "section": ".rodata",
+   "symbol": "mf_empty",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 348,
+   "section": ".rodata",
+   "symbol": "_rw_m_entries",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 376,
+   "section": ".rodata",
+   "symbol": "_rw_b1",
+   "type": "cf.32"
+  }
+ ],
+ "sections": [
+  {
+   "align": 4,
+   "hex": "524f575300000002000000030000000000000000000000000000000000000000000000010000000000000000000000000000000000000004000000080000002c0000003000000034000000380000003c00000000000000000000000000000000000000000000000000000008000000340000000800000000000000000000010800000100000001010000010200000014000000180000001c0000002000000024000001030000002c0000010400000000000000000000000800000019000000d50000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000a0000000000000000000000000000000000000000000000050000000000000001000000020000000300000004000000000000000000000000000000d500000000000000000000000000000000000000d5000000000000000000000000000000000000000000000003000000010000000000000008000000d500000002000000000000000000000075000000030000000000000000000000750000000800000001000000080000000000000000",
+   "kind": "data",
+   "name": ".rodata",
+   "size": 440
+  }
+ ],
+ "source_sha256": "d6af76af4a1c0de4601ecae2ff1af6c82b636deff21ad8f8a566e13cca8f28ec",
+ "symbols": [
+  {
+   "global": true,
+   "name": "_rw_b1",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "_rw_count",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "_rw_first",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "_rw_m_count",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "_rw_m_dyn0",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "_rw_m_entries",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "_rw_m_first",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "_rw_m_row_size",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "_rw_m_rows",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "_rw_row_size",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "_rw_rows",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "_rw_table",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "mf_empty",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "rows_info",
+   "section": ".rodata",
+   "value": 0
+  }
+ ],
+ "toolchain": {
+  "as": "GNU assembler (GNU Binutils) 2.47.20260726",
+  "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
+  "gcc": "m68k-elf-gcc (GCC) 16.2.0",
+  "instructions_redecoded": "0",
+  "isa_check": "0c42c63c1b42b3036b6246341fa8c625cc2a6d9d38d7906d0fe319106c7f5c03",
+  "ld": "GNU ld (GNU Binutils) 2.47.20260726"
+ }
+}
