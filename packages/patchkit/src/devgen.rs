@@ -3135,6 +3135,9 @@ pub fn generate(lib: &Library, facts: &Facts, module: &str) -> Result<Vec<GenFil
                 }
                 for dev in &devs {
                     let e = &facts.docs[*dev];
+                    if e.caps & DEV_HAS_DSP == 0 {
+                        continue;
+                    }
                     let a = e
                         .adapter
                         .as_ref()

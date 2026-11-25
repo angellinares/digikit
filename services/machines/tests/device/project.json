@@ -1,0 +1,50 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "core/services/machines-tests",
+  "tags": [
+    "test-only"
+  ],
+  "implicitDependencies": [
+    "core/services/machines",
+    "dkrt-svc-machines",
+    "core/peer-audio"
+  ],
+  "metadata": {
+    "runtimeAcceptance": [
+      {
+        "files": [
+          "peer-picker.device.test.ts"
+        ],
+        "devices": [
+          "st"
+        ],
+        "firmwareOnly": "the native picker routes a real panel trig to the peer and stock converter output resumes on unload",
+        "modules": [
+          "test/peer-machine",
+          "core/services/machines",
+          "core/services/samples",
+          "digikit/debug"
+        ],
+        "patchModules": [
+          "core/peer-audio",
+          "core/health",
+          "core/input",
+          "core/card-guard",
+          "core/rows"
+        ],
+        "plusdrive": true,
+        "dksampleWasm": true,
+        "incidental": [
+          {
+            "module": "core/services/samples",
+            "reason": "publishes the fixture PCM; sample lease behavior is covered by samples tests"
+          },
+          {
+            "module": "digikit/debug",
+            "reason": "reports module load status"
+          }
+        ]
+      }
+    ]
+  }
+}

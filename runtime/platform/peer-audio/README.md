@@ -1,6 +1,6 @@
 # Peer audio transport
 
-`core/peer-audio` is linked only into the opt-in `emulator-peer` and `emulator-peer-rows` patch sets. It is not part of the default device or emulator sets. It does not install a sample browser, SHOT or a new machine row.
+`core/peer-audio` is linked only into the opt-in `emulator-peer` and `emulator-peer-rows` patch sets. It is not part of the default device or emulator sets. A resident picker bridge can show the machine offered by the separately loaded service. With no service installed, it leaves the stock picker alone.
 
 MAIN and the audio CPU share a versioned 512-byte mailbox. MAIN submits one tagged command at a time and leaves its fields and payload unchanged until the audio CPU acknowledges that ticket. The receiver runs after the stock audio render call. Its write command fills a spare mono PCM16 bank in peer-private DDR. Publish makes a complete generation available to play. A published or playing bank cannot be overwritten. With no track assigned, the receiver leaves the stock lanes alone.
 
@@ -25,3 +25,5 @@ dist/patchkit/patchkit apply --firmware firmware/Syntakt_OS1.42.syx \
 This image is a transport preview, not a SHOT install or a hardware release.
 
 In the bounded Syntakt 1.42 emulator check, both images ran the peer's audio interrupts without faults. Only the preview initialized the mailbox. The emulated receiver acknowledged a four-frame PCM write without publishing it, then acknowledged the publish command and made the new bank visible.
+
+The [picker and converter test](../../../docs/findings/161-syntakt-peer-picker.md) covers the card-loaded machines service in the rows image. It selects one digital track, triggers a note via the panel and verifies stock playback after module unload.

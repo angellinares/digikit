@@ -5,6 +5,7 @@ enum Command {
     Write(u32, u32, std::vec::Vec<u8>),
     Install(u32, u32),
     Retire(u32),
+    Select(u32, u32),
 }
 
 struct FakeTransport {
@@ -42,6 +43,12 @@ impl Transport for FakeTransport {
     }
     fn chunk_bytes(&self) -> usize {
         4
+    }
+    fn tracks(&self) -> u32 {
+        8
+    }
+    fn select(&mut self, generation: u32, track: u32) -> Result<u32, Status> {
+        self.submit(Command::Select(generation, track))
     }
     fn next_generation(&self) -> Result<u32, Status> {
         Ok(self.active.max(4) + 1)
@@ -143,4 +150,60 @@ fn an_install_refusal_never_exposes_a_lane_and_releases_the_claim_on_teardown() 
     assert_eq!(renderer.retire(OWNER), Ok(true));
     assert_eq!(renderer.peer.commands.len(), 2);
     assert_eq!(renderer.stage(OTHER, KEY, &[3, 4]), Ok(()));
+}
+
+#[test]
+fn lane_changes_only_on_ack_and_a_stale_generation_cannot_claim_it() {
+    let mut renderer = renderer();
+    renderer.stage(OWNER, KEY, &[1, 2]).unwrap();
+    for _ in 0..2 {
+        assert_eq!(renderer.activate(OWNER), Ok(false));
+        renderer.peer.ack();
+    }
+    assert_eq!(renderer.activate(OWNER), Ok(true));
+    assert_eq!(renderer.select(4, 2), Err(E_NOT_FOUND));
+    assert_eq!(renderer.select(5, 9), Err(E_RANGE));
+    assert_eq!(renderer.select(5, 2), Ok(()));
+    renderer.advance_lane();
+    assert_eq!(renderer.peer.commands.last(), Some(&Command::Select(5, 2)));
+    assert!(!renderer.owns_track(2));
+    renderer.peer.ack();
+    renderer.advance_lane();
+    assert!(renderer.owns_track(2));
+
+    renderer.select(5, 0).unwrap();
+    renderer.advance_lane();
+    renderer.peer.reply = Reply::Refused(E_RANGE);
+    renderer.advance_lane();
+    assert!(renderer.owns_track(2));
+    renderer.select(5, 0).unwrap();
+    renderer.advance_lane();
+    renderer.peer.ack();
+    renderer.advance_lane();
+    assert!(!renderer.owns_track(2));
+}
+
+#[test]
+fn retirement_waits_for_a_submitted_lane_change_and_ignores_an_unsent_change() {
+    for submit in [false, true] {
+        let mut renderer = renderer();
+        renderer.stage(OWNER, KEY, &[1, 2]).unwrap();
+        for _ in 0..2 {
+            assert_eq!(renderer.activate(OWNER), Ok(false));
+            renderer.peer.ack();
+        }
+        assert_eq!(renderer.activate(OWNER), Ok(true));
+        renderer.select(5, 2).unwrap();
+        if submit {
+            renderer.advance_lane();
+            assert_eq!(renderer.retire(OWNER), Ok(false));
+            assert_eq!(renderer.peer.commands.last(), Some(&Command::Select(5, 2)));
+            renderer.peer.ack();
+        }
+        assert_eq!(renderer.retire(OWNER), Ok(false));
+        assert_eq!(renderer.peer.commands.last(), Some(&Command::Retire(5)));
+        assert!(!renderer.owns_track(2));
+        renderer.peer.ack();
+        assert_eq!(renderer.retire(OWNER), Ok(true));
+    }
 }

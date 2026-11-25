@@ -42,7 +42,7 @@ impl Companion for PeerCompanion {
     /// Lock step: the peer has run when the ColdFire step returns.
     fn sync(&mut self) {}
     fn poll(&mut self, emulator: &mut Emulator, out: &mut AudioOut) {
-        if !self.audio {
+        if !self.audio && !out.observes_pcm() {
             return;
         }
         let pcm = emulator.take_pcm();

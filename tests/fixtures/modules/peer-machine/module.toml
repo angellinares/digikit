@@ -23,3 +23,9 @@ path = "build/pcm.dko.json"
 sources = ["src/dsp/render.c"]
 place = "peer.renderer"
 devices = ["st"]
+
+[uses.st]
+machine_rows = 1
+param_rows = 0
+page_rows = 0
+record_bytes = 116

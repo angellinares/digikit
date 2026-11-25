@@ -13,7 +13,9 @@ export interface DeviceProfile {
   ui: { brain_ptr: number };
   /** `[midi]`: `track_channels[n]` is the factory MIDI channel (1-16) of track n+1. */
   midi?: { track_channels: number[] };
-  capabilities: { card: 'path-fs' | 'slots' | 'none' | 'unknown' } & Record<string, string>;
+  capabilities: { card: 'path-fs' | 'slots' | 'none' | 'unknown'; peer_audio?: boolean } &
+    Record<string, string | boolean | undefined>;
+  adapter?: { peer_audio?: { main_mailbox: number } };
   storage?: { samples?: string };
   card: {
     regions?: { role: string; sector: number }[];

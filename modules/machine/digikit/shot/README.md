@@ -74,3 +74,9 @@ The ordinary `DK_PAGE` remains the storage/parameter schema; its fixed knob slot
 ```sh
 mise run module:check -- digikit/shot
 ```
+
+## Syntakt peer preview
+
+The Syntakt 1.42 emulator preview needs the opt-in `emulator-peer-rows` image, the machines and samples services, and its own SHOT pack. Select SHOT in the native machine list on a digital audio track. In DIGIKIT → MODULES, open SHOT's SETTINGS and choose a sample for its single slot. Upload the sample into the digikit sample store, not into the stock Syntakt numbered slots.
+
+The preview plays the saved sample in mono at its source pitch and gives the digital lane back to stock when SHOT is unloaded. The SYN controls for speed, reverse, start and end are not part of this preview. The DT2 and DN2 builds still use the stereo SHARC renderer.

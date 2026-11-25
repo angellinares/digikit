@@ -8,13 +8,14 @@ author = "digikit"
 status = "experimental"
 summary = "Plays the stereo sample bound to the track once per note, with start, end, reverse and pitch."
 dynamic = true
-ports = ["dt2-1.17", "dn2-1.12"]
+ports = ["dt2-1.17", "dn2-1.12", "st-1.42"]
 requires = []
 conflicts = []
 
 [targets]
 "dt2-1.17" = "experimental"
 "dn2-1.12" = "experimental"
+"st-1.42" = "experimental"
 
 # A stereo sample-playback machine (machine contract 1.2, per-module sample pool). `patchkit pack digikit/shot --device dt2|dn2 -o shot.dkm` makes
 # the .dkm. The machine, its parameters and pages are declared by builder calls in init (src/module.c); the DSP in src/dsp/shot.s.
@@ -25,11 +26,25 @@ id = "shot"
 path = "build/shot-cf.dko.json"
 sources = ["src/module.c", "src/pages.c", "src/sample_view.c"]
 place = "cf.expansion"
+devices = ["dt2", "dn2"]
+
+[[object]]
+path = "build/shot-peer-cf.dko.json"
+sources = ["src/peer/module.c"]
+place = "cf.expansion"
+devices = ["st"]
 
 [[object]]
 path = "build/shot-dsp.dko.json"
 sources = ["src/dsp/shot.s"]
 place = "dsp.l2"
+devices = ["dt2", "dn2"]
+
+[[object]]
+path = "build/shot-peer-pcm.dko.json"
+sources = ["src/peer/pcm.c"]
+place = "peer.renderer"
+devices = ["st"]
 
 [conformance]
 fixtures = ["sample-pool"]
@@ -48,6 +63,12 @@ param_rows = 5
 page_rows = 1
 record_bytes = 940
 dsp_cost_voice = 2658
+
+[uses.st]
+machine_rows = 1
+param_rows = 0
+page_rows = 0
+record_bytes = 116
 
 [workbench_preview]
 extra_services = ["samples"]

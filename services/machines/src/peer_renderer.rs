@@ -5,11 +5,16 @@ use dkrt_abi::peer_audio::{PeerAudio, Reply, Ticket};
 use dkrt_abi::provider::{ConsumerId, Status};
 use dkrt_sdk::{E_BUSY, E_DSP_FORMAT, E_NOT_FOUND, E_RANGE};
 
+mod lane;
+use lane::Lane;
+
 pub(crate) trait Transport {
     type Ticket;
 
     fn capacity(&self) -> usize;
     fn chunk_bytes(&self) -> usize;
+    fn tracks(&self) -> u32;
+    fn select(&mut self, generation: u32, track: u32) -> Result<Self::Ticket, Status>;
     fn next_generation(&self) -> Result<u32, Status>;
     fn active_generation(&self) -> Result<u32, Status>;
     fn write(&mut self, generation: u32, offset: u32, bytes: &[u8])
@@ -27,6 +32,12 @@ impl Transport for PeerAudio {
     }
     fn chunk_bytes(&self) -> usize {
         PeerAudio::chunk_bytes(self)
+    }
+    fn tracks(&self) -> u32 {
+        PeerAudio::tracks(self)
+    }
+    fn select(&mut self, generation: u32, track: u32) -> Result<Ticket, Status> {
+        self.select_track(generation, track)
     }
     fn next_generation(&self) -> Result<u32, Status> {
         self.snapshot()?.next_renderer_generation().ok_or(E_RANGE)
@@ -67,6 +78,7 @@ struct Publication<T> {
     code: [u8; MAX_CODE_BYTES],
     len: usize,
     cursor: usize,
+    lane: Lane<T>,
 }
 
 pub(crate) struct Renderer<T: Transport = PeerAudio> {
@@ -111,6 +123,7 @@ impl<T: Transport> Renderer<T> {
             code,
             len: bytes.len(),
             cursor: 0,
+            lane: Lane::new(),
         });
         Ok(())
     }
@@ -119,6 +132,37 @@ impl<T: Transport> Renderer<T> {
     pub(crate) fn active(&self) -> Option<(ConsumerId, u32, u32)> {
         let p = self.publication.as_ref()?;
         (p.phase == Phase::Active).then_some((p.owner, p.key, p.generation))
+    }
+
+    pub(crate) fn owns_track(&self, track: u32) -> bool {
+        self.publication
+            .as_ref()
+            .is_some_and(|p| p.phase == Phase::Active && p.lane.owns(track))
+    }
+
+    pub(crate) fn affects_track(&self, track: u32) -> bool {
+        self.publication
+            .as_ref()
+            .is_some_and(|p| p.phase == Phase::Active && p.lane.affects(track))
+    }
+
+    pub(crate) fn select(&mut self, generation: u32, track: u32) -> Result<(), Status> {
+        let p = self
+            .publication
+            .as_mut()
+            .filter(|p| p.phase == Phase::Active && p.generation == generation)
+            .ok_or(E_NOT_FOUND)?;
+        p.lane.select(track, self.peer.tracks())
+    }
+
+    pub(crate) fn advance_lane(&mut self) {
+        if let Some(p) = self
+            .publication
+            .as_mut()
+            .filter(|p| p.phase == Phase::Active)
+        {
+            p.lane.advance(&mut self.peer, p.generation, false);
+        }
     }
 
     pub(crate) fn activate(&mut self, owner: ConsumerId) -> Result<bool, Status> {
@@ -190,6 +234,9 @@ impl<T: Transport> Renderer<T> {
         // The acknowledgement may come after the caller abandons activation.
         // Do not make this identity available to any new lane during teardown.
         p.phase = Phase::Retiring;
+        if !p.lane.advance(&mut self.peer, p.generation, true) {
+            return Ok(false);
+        }
         if let Ok(false) = p.drain(&mut self.peer) {
             return Ok(false);
         }

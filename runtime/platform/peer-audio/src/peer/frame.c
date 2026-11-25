@@ -36,7 +36,9 @@ command(volatile PeerAudioWire *wire, PeerAudioState *state,
     }
     uint32_t count = wire->count;
     if (op == PEER_AUDIO_SELECT_TRACK) {
-        if (count > PEER_AUDIO_TRACKS)
+        if (count > PEER_AUDIO_TRACKS ||
+            (wire->generation &&
+             (!state->renderer.active || wire->generation != state->renderer.last_generation)))
             return PEER_AUDIO_INVALID;
         if (state->selected_track != count) {
             state->selected_track = count;

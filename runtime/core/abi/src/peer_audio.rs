@@ -202,8 +202,12 @@ impl PeerAudio {
         self.send(8, 0, generation, 0, 0, &[])
     }
 
-    pub fn select_track(&self, track: u32) -> Result<Ticket, i32> {
-        self.send(4, 0, 0, 0, track, &[])
+    /// Select a digital track for the acknowledged renderer generation. Zero releases it.
+    pub fn select_track(&self, generation: u32, track: u32) -> Result<Ticket, i32> {
+        if generation == 0 || track > self.tracks {
+            return Err(E_FORMAT);
+        }
+        self.send(4, 0, generation, 0, track, &[])
     }
 
     pub fn write_renderer(

@@ -117,6 +117,14 @@ impl Manifest {
             ));
         }
         self.provided_service()?;
+        for device in self.uses.0.keys() {
+            if crate::devdata::by_short(device).is_none() {
+                return Err(err!(
+                    "{}: [uses.{device}] names an unknown device",
+                    self.module.id
+                ));
+            }
+        }
         if !self.service.is_empty() {
             if self.module.role != Some(ModuleRole::Service) {
                 return Err(err!(
@@ -601,24 +609,14 @@ impl IdRef {
 }
 
 /// `[uses.<device>]`: one table per device (short names as in `devices/*.toml`); a module has only the tables of the devices it builds for.
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
-#[serde(deny_unknown_fields)]
-pub struct UsesByDevice {
-    #[serde(default)]
-    pub dt2: Option<Uses>,
-    #[serde(default)]
-    pub dn2: Option<Uses>,
-}
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(transparent)]
+pub struct UsesByDevice(BTreeMap<String, Uses>);
 
 impl UsesByDevice {
-    /// The counts for DEVICE (`dt2`, `dn2`); all 0 when the module has no table for it.
+    /// The counts for this device; all 0 when the module has no table for it.
     pub fn for_device(&self, device: &str) -> Uses {
-        match device {
-            "dt2" => self.dt2,
-            "dn2" => self.dn2,
-            _ => None,
-        }
-        .unwrap_or_default()
+        self.0.get(device).copied().unwrap_or_default()
     }
 }
 
@@ -1786,7 +1784,6 @@ mod manifest_tests {
         );
         assert_eq!(m.uses.for_device("dn2").page_rows, 4);
         let m = load("[uses.dn2]\nparam_rows = 1\n").unwrap();
-        assert_eq!(m.uses.dt2, None);
         assert_eq!(m.uses.for_device("dt2"), Uses::default());
     }
 
@@ -1824,9 +1821,9 @@ mod manifest_tests {
         assert!(e.to_string().contains("unknown field"), "{e}");
         // one table for all devices, and a device that does not exist
         let e = load("[uses]\nmachine_rows = 1\n").unwrap_err();
-        assert!(e.to_string().contains("unknown field"), "{e}");
+        assert!(e.to_string().contains("invalid type"), "{e}");
         let e = load("[uses.dt3]\nmachine_rows = 1\n").unwrap_err();
-        assert!(e.to_string().contains("unknown field"), "{e}");
+        assert!(e.to_string().contains("unknown device"), "{e}");
     }
 
     #[test]

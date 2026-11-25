@@ -190,11 +190,15 @@ static void test_renderer_slots(void)
     assert(send(PEER_AUDIO_ACTIVATE_RENDERER, 0, 6, DK_PCM_RENDER_ABI, 1) == PEER_AUDIO_INVALID);
     assert(send(PEER_AUDIO_ACTIVATE_RENDERER, 0, 5, DK_PCM_RENDER_ABI, 1) == PEER_AUDIO_OK);
     assert(state.renderer.active == 2 && wire.renderer_generation == 5);
-    assert(send(PEER_AUDIO_SELECT_TRACK, 0, 0, 0, 2) == PEER_AUDIO_OK);
+    assert(send(PEER_AUDIO_SELECT_TRACK, 0, 4, 0, 2) == PEER_AUDIO_INVALID);
+    assert(wire.selected_track == 0);
+    assert(send(PEER_AUDIO_SELECT_TRACK, 0, 5, 0, 2) == PEER_AUDIO_OK);
     assert(send(PEER_AUDIO_RETIRE_RENDERER, 0, 4, 0, 0) == PEER_AUDIO_INVALID);
     assert(wire.renderer_generation == 5 && wire.selected_track == 2);
     assert(send(PEER_AUDIO_RETIRE_RENDERER, 0, 5, 0, 0) == PEER_AUDIO_OK);
     assert(wire.renderer_generation == 0 && wire.selected_track == 0);
+    assert(send(PEER_AUDIO_SELECT_TRACK, 0, 5, 0, 2) == PEER_AUDIO_INVALID);
+    assert(wire.selected_track == 0);
     assert(send(PEER_AUDIO_WRITE_RENDERER, 0, 4, 0, 1) == PEER_AUDIO_INVALID);
     assert(send(PEER_AUDIO_WRITE_RENDERER, 0, 6, 0, 1) == PEER_AUDIO_OK);
 }
