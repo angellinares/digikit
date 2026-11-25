@@ -1,0 +1,20 @@
+[module]
+id = "test/peer-pool-client"
+version = "0.1.0"
+name = "Peer pool client"
+category = "test"
+type = "raw"
+author = "digikit"
+status = "experimental"
+summary = "Test fixture that queues one card sample through the sample-pool service during module init"
+ports = ["st-1.42"]
+requires = []
+conflicts = []
+
+[targets]
+"st-1.42" = "experimental"
+
+[[object]]
+path = "build/client.dko.json"
+sources = ["src/client.c"]
+place = "cf.expansion"

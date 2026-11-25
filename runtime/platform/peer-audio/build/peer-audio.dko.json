@@ -1,0 +1,499 @@
+{
+ "arch": "cf",
+ "format": 1,
+ "relocs": [
+  {
+   "addend": 0,
+   "offset": 14,
+   "section": ".text.peer_audio",
+   "symbol": "peer_audio_end",
+   "type": "cf.pc16"
+  },
+  {
+   "addend": 0,
+   "offset": 136,
+   "section": ".text.peer_audio",
+   "symbol": "peer_audio_frame",
+   "type": "cf.pc16"
+  },
+  {
+   "addend": 0,
+   "offset": 28,
+   "section": ".text.dk_peer_image_extend",
+   "symbol": "peer_audio_end",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 38,
+   "section": ".text.dk_peer_image_extend",
+   "symbol": "peer_audio_entry",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 50,
+   "section": ".text.dk_peer_image_extend",
+   "symbol": "peer_audio_render",
+   "type": "cf.32"
+  },
+  {
+   "addend": 28,
+   "offset": 72,
+   "section": ".text.dk_peer_image_extend",
+   "symbol": "peer_audio_layout",
+   "type": "cf.32"
+  },
+  {
+   "addend": 24,
+   "offset": 78,
+   "section": ".text.dk_peer_image_extend",
+   "symbol": "peer_audio_layout",
+   "type": "cf.32"
+  },
+  {
+   "addend": 12,
+   "offset": 90,
+   "section": ".text.dk_peer_image_extend",
+   "symbol": "peer_audio_layout",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 96,
+   "section": ".text.dk_peer_image_extend",
+   "symbol": "peer_audio_layout",
+   "type": "cf.32"
+  },
+  {
+   "addend": 20,
+   "offset": 110,
+   "section": ".text.dk_peer_image_extend",
+   "symbol": "peer_audio_layout",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 116,
+   "section": ".text.dk_peer_image_extend",
+   "symbol": "peer_audio_layout",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 132,
+   "section": ".text.dk_peer_image_extend",
+   "symbol": ".sec..text.load_word",
+   "type": "cf.32"
+  },
+  {
+   "addend": 4,
+   "offset": 142,
+   "section": ".text.dk_peer_image_extend",
+   "symbol": "peer_audio_layout",
+   "type": "cf.32"
+  },
+  {
+   "addend": 8,
+   "offset": 158,
+   "section": ".text.dk_peer_image_extend",
+   "symbol": "peer_audio_layout",
+   "type": "cf.32"
+  },
+  {
+   "addend": 16,
+   "offset": 174,
+   "section": ".text.dk_peer_image_extend",
+   "symbol": "peer_audio_layout",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 186,
+   "section": ".text.dk_peer_image_extend",
+   "symbol": "peer_audio_entry",
+   "type": "cf.32"
+  },
+  {
+   "addend": 32,
+   "offset": 196,
+   "section": ".text.dk_peer_image_extend",
+   "symbol": "peer_audio_layout",
+   "type": "cf.32"
+  },
+  {
+   "addend": 24,
+   "offset": 204,
+   "section": ".text.dk_peer_image_extend",
+   "symbol": "peer_audio_layout",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 210,
+   "section": ".text.dk_peer_image_extend",
+   "symbol": "peer_audio_mailbox",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 216,
+   "section": ".text.dk_peer_image_extend",
+   "symbol": "peer_audio_layout",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 2,
+   "section": ".text.submit",
+   "symbol": "peer_audio_mailbox",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 38,
+   "section": ".text.submit",
+   "symbol": ".sec..bss.outstanding",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 192,
+   "section": ".text.submit",
+   "symbol": ".sec..bss.outstanding",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 2,
+   "section": ".text.poll",
+   "symbol": ".sec..bss.outstanding",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 22,
+   "section": ".text.poll",
+   "symbol": "peer_audio_mailbox",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 38,
+   "section": ".text.poll",
+   "symbol": ".sec..bss.outstanding",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 60,
+   "section": ".text.poll",
+   "symbol": ".sec..bss.outstanding",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 6,
+   "section": ".text.abandon",
+   "symbol": ".sec..bss.outstanding",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 14,
+   "section": ".text.abandon",
+   "symbol": ".sec..bss.outstanding",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 2,
+   "section": ".text.snapshot",
+   "symbol": "peer_audio_mailbox",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 24,
+   "section": ".rodata.peer_audio_info",
+   "symbol": ".sec..text.submit",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 28,
+   "section": ".rodata.peer_audio_info",
+   "symbol": ".sec..text.poll",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 32,
+   "section": ".rodata.peer_audio_info",
+   "symbol": ".sec..text.snapshot",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 36,
+   "section": ".rodata.peer_audio_info",
+   "symbol": ".sec..text.abandon",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 8,
+   "section": ".rodata.store_reader_info",
+   "symbol": "dkrt_store_lease",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 12,
+   "section": ".rodata.store_reader_info",
+   "symbol": "dkrt_store_read",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 16,
+   "section": ".rodata.store_reader_info",
+   "symbol": "dkrt_store_unlease",
+   "type": "cf.32"
+  }
+ ],
+ "sections": [
+  {
+   "align": 4,
+   "hex": "4000040040001070480000004000107c4000168e40000abe47d1100047d11c0047d1080010000600",
+   "kind": "data",
+   "name": ".rodata",
+   "size": 40
+  },
+  {
+   "align": 2,
+   "hex": "4feffff048d7030341fa003843fa000020099088e288227c47d1100032d8538066fa227c47d11c00223c000001004299538166fa4cd703034fef00104ef9400010702f2f00142f2f00142f2f00142f2f00142f2f00144eb94000168e4fef00144feffff048d70303487947d108002f2f0020487947d120002f2f0020487947d11c0048780600610000004fef00184cd703034fef00104e754fefffcc48d77cfc246f003c266f0038206f0040262f004c4aaa0024663042ab0004700142ab000842ab002442ab002842ab002c42ab003042ab01f442ab01f842ab01fc26bc44504103254000242a2b00042e2b0008be8567000136282b000c7207b2846700027c653a7c05bc84670000a07006b08467000208242b001c7004b08466347208b28265000364b4aa0020670000f82542002042aa0014274201f4600000e87208b284670002727c09bc8467000260242b001c202b001072012c2b0014286b0018b280650003244a866700031e2a407203528db284660002684aaa002066000266bbea001066000302e788bcb20800660002f80c8200000100620002ee254d001442aa00182542001c607a282b0014286b0018242b001cb8aa0030630002ccb9fc00000200620002c2200253800c80000000df620002b4203c00000200908cb082650002a64a8c6710b9ea00386600029ab8aa00346600029272017c0ab2aa002c57c02a437100eda89bc04bf5ca0042803af30a345280b08266f6d9c2254c003825440034428027400020202a00202a6a00144a80674453802400ef8ad1c224082848068200000080429cb9c266fa242a00104a8267244aaa0028661e282f0048010467162c3c000001002542001442aa00182546001c52ab01f8202a00144a80676653802200e789286a00182c7218047220240e948cb28264027420283c001770004c0408002c2a001c224043f1ca002009226f0044d3c0202a002c4a80670001ce720a5380e3a82f062f022f082f09d68020434e904fef0010d48c25420018bdc2660442aa0014202a0014bbc0660001dcbe85670001e0274d0028202a002c276a001000244a806704202a0030274001fc27450008600001be242b00147001b0ab0018660001624a826700015cb4aa0034660001542a6b001cbbea003866000148b0aa002c57c0720a2843448071802800e3acd9c44bf4da00b9cd651652802540002c2542003042aa003442aa00386000feb2f4ec49ec001060de4aaa002c67000106282a0030b8ab0014660000fa42aa002c42aa003442aa003842aa001442aa002042ab01f46000fe7a7c01254600286000fe704aaa0010670000cc226b002cb3eb0014660000c042aa001042aa001442ab002c42ab00306000fe48bbea0010660670fe6000fe3ebbea001467f47201b2846666280253840c84000000df62000086b9fc000bb800627c283c000bb800988cb48462704a8c67102800e78cb9f248046662bcb24800665c280044840284001770002a6f0044dbc44bf5ca0042843af34a345284b88266f6e788d9c225860800258c08046000fdca55844a846626e788bcb20800661e4a82671ab4b208046614254d001042aa00282746002c274200306000fd9e70ff6000fd9ae18e2f46002cb0826700fe4273710a00262f002c28102c104c0318002601d690b384b7864684c8864a846c0cd2819381263c7fffffffb38320c3528060c827400028be856600fe284cd77cfc4fef00344e75",
+   "kind": "text",
+   "name": ".text.peer_audio",
+   "size": 1246
+  },
+  {
+   "align": 2,
+   "hex": "206f000420104e75",
+   "kind": "text",
+   "name": ".text.load_word",
+   "size": 8
+  },
+  {
+   "align": 2,
+   "hex": "4fefffe448d71c3c242f0024222f0028246f0020b282650000cc203c0000000092822a00048500000000ba81620000b6048000000000670000ac7601c68008000000660000a022390000000092b900000000b0816200008e26790000000097f900000000200b5880b480657828390000000098b90000000020045880b48065642f0a49f9000000004e94588fb0b9000000006650d7ca2f0b4e94588fb0b9000000006640d88a2f044e94588fb0b900000000663041f2280043f900000000ba83662e26b900000000204420b900000000207900000000287900000000d9c2248c4290d48320024cd71c3c4fef001c4e7549f1380011943800528360c2",
+   "kind": "text",
+   "name": ".text.dk_peer_image_extend",
+   "size": 252
+  },
+  {
+   "align": 2,
+   "hex": "2079000000004feffff048d7041c2010246f0014226f0018262f001c0c8044504103660e2039000000004a80671470f460064a8067f870d04cd7041c4fef00104e7522280008b2a8000466e22212780824015382b882650e74fbc48153824a8267084a83673670fb60ce4a8967f8242a0010280253840c84000000df62e82802d884b68466e0799177a900015489e18c868431830a345280b08266ea2028000452804a80660270012141000c216a00040010216a00080014216a000c001823c000000000216a0010001c21400004206f0020208042806000ff60",
+   "kind": "text",
+   "name": ".text.submit",
+   "size": 218
+  },
+  {
+   "align": 2,
+   "hex": "2039000000004a80660470ff4e75b0af000466f6207900000000223c44504103b290670a42b90000000070f160deb0a8000866182028002072fe42b900000000b280670c4a8067c470fb60c0700160bc70f460b8",
+   "kind": "text",
+   "name": ".text.poll",
+   "size": 84
+  },
+  {
+   "align": 2,
+   "hex": "202f0004b0b900000000660642b9000000004e75",
+   "kind": "text",
+   "name": ".text.abandon",
+   "size": 20
+  },
+  {
+   "align": 2,
+   "hex": "2079000000004feffff0226f001420100c8044504103660e20280008b0a80004671070f460064a8067f870d04fef00104e752ea80024202800282f4000042028002c2f400008202801f4222801fc2f40000c202800042297236f0004000423400014236f00080008234100104280236f000c000c60b6",
+   "kind": "text",
+   "name": ".text.snapshot",
+   "size": 118
+  },
+  {
+   "align": 2,
+   "hex": "444b505400000003000bb800000000e0000004000000000800000000000000000000000000000000",
+   "kind": "data",
+   "name": ".rodata.peer_audio_info",
+   "size": 40
+  },
+  {
+   "align": 2,
+   "hex": "",
+   "kind": "bss",
+   "name": ".bss.outstanding",
+   "size": 4
+  },
+  {
+   "align": 2,
+   "hex": "444b535200000001000000000000000000000000",
+   "kind": "data",
+   "name": ".rodata.store_reader_info",
+   "size": 20
+  }
+ ],
+ "source_sha256": "31beafa750d12a7fbf63857c00afdbb8efbdce1661a3e29613f78154aa6b9da6",
+ "symbols": [
+  {
+   "global": false,
+   "name": ".sec..bss.outstanding",
+   "section": ".bss.outstanding",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.abandon",
+   "section": ".text.abandon",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.load_word",
+   "section": ".text.load_word",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.poll",
+   "section": ".text.poll",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.snapshot",
+   "section": ".text.snapshot",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.submit",
+   "section": ".text.submit",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "abandon",
+   "section": ".text.abandon",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "dk_peer_image_extend",
+   "section": ".text.dk_peer_image_extend",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "dkrt_store_lease",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "dkrt_store_read",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "dkrt_store_unlease",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "load_word",
+   "section": ".text.load_word",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "outstanding",
+   "section": ".bss.outstanding",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "peer_audio_end",
+   "section": ".text.peer_audio",
+   "value": 1246
+  },
+  {
+   "global": true,
+   "name": "peer_audio_entry",
+   "section": ".text.peer_audio",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "peer_audio_frame",
+   "section": ".text.peer_audio",
+   "value": 152
+  },
+  {
+   "global": true,
+   "name": "peer_audio_info",
+   "section": ".rodata.peer_audio_info",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "peer_audio_layout",
+   "section": ".rodata",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "peer_audio_mailbox",
+   "section": ".rodata",
+   "value": 36
+  },
+  {
+   "global": true,
+   "name": "peer_audio_render",
+   "section": ".text.peer_audio",
+   "value": 66
+  },
+  {
+   "global": false,
+   "name": "poll",
+   "section": ".text.poll",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "snapshot",
+   "section": ".text.snapshot",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "store_reader_info",
+   "section": ".rodata.store_reader_info",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "submit",
+   "section": ".text.submit",
+   "value": 0
+  }
+ ],
+ "toolchain": {
+  "as": "GNU assembler (GNU Binutils) 2.47.20260726",
+  "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
+  "gcc": "m68k-elf-gcc (GCC) 16.2.0",
+  "instructions_redecoded": "607",
+  "isa_check": "368c651fa97373599b8e34b4b158481f4b1564fa125bf5d34c32cc13f70bed5b",
+  "ld": "GNU ld (GNU Binutils) 2.47.20260726"
+ }
+}

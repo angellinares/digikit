@@ -701,9 +701,57 @@ fn a_device_without_a_dsp_patches_the_runtime_menu_and_panel_modules_only() {
             if dev.switches.get("card.guard.enabled") == Some(&true) {
                 want.insert(0, "core/card-guard");
             }
+            if set == "emulator-peer" {
+                assert!(
+                    dev.identity.capabilities.peer_audio,
+                    "{} set {set}",
+                    dev.short
+                );
+                let mut base = dev.patch_sets["emulator"].clone();
+                base.push("core/peer-audio".into());
+                assert_eq!(
+                    roots, &base,
+                    "the preview is additive to the default emulator set"
+                );
+                want.push("core/peer-audio");
+                want.sort();
+            }
             assert_eq!(all, want, "{} set {set}", dev.short);
         }
     }
+}
+
+#[test]
+fn peer_audio_generator_refuses_overlapping_pcm_banks() {
+    let Some(lib) = Library::scan_repo_or_skip(&root()) else {
+        return;
+    };
+    let source = std::fs::read_dir(root().join("devices"))
+        .unwrap()
+        .flatten()
+        .filter(|file| file.path().extension().is_some_and(|ext| ext == "toml"))
+        .find_map(|file| {
+            let text = std::fs::read_to_string(file.path()).unwrap();
+            text.contains("[adapter.peer_audio]").then_some(text)
+        })
+        .expect("the peer audio adapter has a device layout");
+    let invalid = source
+        .lines()
+        .map(|line| {
+            if line.starts_with("bank_frames =") {
+                "bank_frames = 1073741824"
+            } else {
+                line
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    let facts = Facts::from_texts([invalid.as_str()]).unwrap();
+    let error = devgen::generate(&lib, &facts, "core/peer-audio").unwrap_err();
+    assert!(
+        error.to_string().contains("overlapping or unaligned"),
+        "{error}"
+    );
 }
 
 #[test]

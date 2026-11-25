@@ -104,6 +104,9 @@ pub struct Identity {
 pub struct Capabilities {
     /// `sharc` (a SHARC+ DSP runs the audio) or `none`.
     pub dsp: String,
+    /// The device can run PCM renderer code on its secondary ColdFire CPU.
+    #[serde(default)]
+    pub peer_audio: bool,
     /// `hmac` (the container is sealed, key in `SEALS` of `syx.rs`) or `none`.
     pub seal: String,
     /// `stock` (run-time samples borrow stock sample slots), `ddr` (a reserved DDR range) or `none`.
@@ -321,6 +324,9 @@ fn validate(n: &str, f: &File, caps: &Capabilities, c: &Container, short: &str) 
     word(n, "card", &caps.card, &CARD_WORDS)?;
     let bad = |m: String| Err(err!("devices/{n}: {m}"));
     let has_dsp = caps.dsp == "sharc";
+    if caps.peer_audio && c.cf2.is_none() {
+        return bad("[capabilities] peer_audio needs [container] cf2".into());
+    }
     if !has_dsp {
         let dsp_limits = f
             .patch

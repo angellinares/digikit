@@ -58,6 +58,7 @@ const SLOT0: Slot = Slot {
 pub struct PoolTable {
     /// Is a backing adapter installed? Without one `add` and `set` refuse (`E_CONTRACT`).
     backed: bool,
+    peer_only: bool,
     open: [bool; CLIENTS],
     slots: [[Slot; ENTRIES]; CLIENTS],
 }
@@ -79,6 +80,7 @@ impl PoolTable {
     pub const fn new() -> PoolTable {
         PoolTable {
             backed: false,
+            peer_only: false,
             open: [false; CLIENTS],
             slots: [[SLOT0; ENTRIES]; CLIENTS],
         }
@@ -91,6 +93,62 @@ impl PoolTable {
             return Err(E_NOT_FOUND);
         }
         Ok(h - 1)
+    }
+
+    fn limit(&self) -> usize {
+        if self.peer_only {
+            1
+        } else {
+            ENTRIES
+        }
+    }
+
+    pub(crate) fn open_peer(&mut self) {
+        self.peer_only = true;
+        self.open[0] = true;
+    }
+
+    pub(crate) fn close_peer(&mut self) {
+        self.open[0] = false;
+        self.slots[0][0] = SLOT0;
+    }
+
+    /// Try the same selection again after a temporary backing refusal. A
+    /// request that arrived meanwhile already owns the entry.
+    pub(crate) fn retry_peer(&mut self) {
+        let slot = &mut self.slots[0][0];
+        if self.open[0] && slot.req == Req::None && slot.status == dkrt_sdk::sample_tracks::QUEUED {
+            slot.req = Req::Select;
+        }
+    }
+
+    pub(crate) fn peer_loading(&mut self) {
+        let slot = &mut self.slots[0][0];
+        if self.open[0] && slot.req == Req::None {
+            slot.status = dkrt_sdk::sample_tracks::LOADING;
+        }
+    }
+
+    pub(crate) fn peak_info(&self, handle: u32, index: u32, token: u32) -> Result<(), i32> {
+        let info = self.info(self.client(handle)?, index)?;
+        if info.token != token {
+            return Err(dkrt_sdk::E_CHANGED);
+        }
+        Ok(())
+    }
+
+    pub(crate) fn finish_peer(&mut self, result: Result<Info, i32>) {
+        let slot = &mut self.slots[0][0];
+        if !self.open[0] || slot.req != Req::None {
+            return;
+        }
+        match result {
+            Ok(info) => {
+                slot.status = READY;
+                slot.info = info;
+            }
+            Err(status) => slot.status = status,
+        }
     }
 
     /// Store `path` as the selection of entry `k` and leave the request.
@@ -111,6 +169,7 @@ impl PoolTable {
             path,
             self.slots[c]
                 .iter()
+                .take(self.limit())
                 .map(|s| (s.status, s.key, &s.path[..s.plen])),
         );
         match pick {
@@ -127,6 +186,9 @@ impl PoolTable {
         if index as usize >= ENTRIES {
             return E_CONTRACT;
         }
+        if index as usize >= self.limit() {
+            return E_POOL;
+        }
         self.select(c, index as usize, key, path);
         0
     }
@@ -134,6 +196,9 @@ impl PoolTable {
     fn clear(&mut self, c: usize, index: u32) -> i32 {
         if index as usize >= ENTRIES {
             return E_CONTRACT;
+        }
+        if index as usize >= self.limit() {
+            return 0;
         }
         let s = &mut self.slots[c][index as usize];
         s.status = UNUSED;
@@ -144,6 +209,9 @@ impl PoolTable {
     fn status(&self, c: usize, index: u32) -> i32 {
         if index as usize >= ENTRIES {
             return E_CONTRACT;
+        }
+        if index as usize >= self.limit() {
+            return dkrt_sdk::sample_tracks::UNAVAILABLE;
         }
         self.slots[c][index as usize].status
     }
@@ -219,6 +287,7 @@ impl PoolTable {
     pub fn reset<C: CoreApi>(cell: &PoolCell, core: &C, backed: bool) {
         cell.with(core, |t| {
             t.backed = false;
+            t.peer_only = false;
             t.open = [false; CLIENTS];
         });
         for c in 0..CLIENTS {

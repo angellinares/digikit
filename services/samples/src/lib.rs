@@ -21,6 +21,7 @@ pub mod dsp;
 pub mod events;
 mod files;
 pub mod peakwin;
+pub mod peer;
 pub mod pool;
 pub mod samples;
 pub mod table;

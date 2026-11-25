@@ -13,6 +13,7 @@
 #define DK_SAMPLE_QUEUED 1
 #define DK_SAMPLE_LOADING 2
 #define DK_SAMPLE_READY 3
+#define DK_SAMPLE_UNAVAILABLE 4 /* the active backing has fewer entries */
 /* The sample errors are the runtime status codes of <dk/core/status.h>. */
 #define DK_SAMPLE_E_NOT_FOUND DK_E_NOT_FOUND
 #define DK_SAMPLE_E_READ DK_E_READ
@@ -27,7 +28,7 @@
 #define DK_SAMPLE_E_SEL_PATH DK_E_SEL_PATH
 #define DK_SAMPLE_E_CONTRACT DK_E_CONTRACT
 
-/* States are DK_SAMPLE_UNUSED/QUEUED/LOADING/READY (0..3); errors are negative.
+/* States are DK_SAMPLE_UNUSED/QUEUED/LOADING/READY/UNAVAILABLE (0..4); errors are negative.
    Reused errors: NOT_FOUND -1, READ -3, FORMAT -5, TOO_BIG -13, CONTRACT -48.
    In this family TOO_BIG means "does not fit the live pool". */
 #define DK_SAMPLE_E_LOST                                                                           \
@@ -100,7 +101,7 @@ typedef struct dk_sample_peak {
    and capacity is at least columns * 4 bytes. UI task only. */
 
 /* The imports (<dk/platform/samples.h>, <dk/gen/imports.h>): `dk_sample_pool_open(ctx, &pool)` in `init` gives the handle `p` of the module's one pool of
-   DK_SAMPLE_POOL_ENTRIES (16) entries; the entry index is the record index the DSP reads (a machine picks it with a parameter, for example SHOT's SMP):
+   up to DK_SAMPLE_POOL_ENTRIES (16) entries; the entry index is the record index the DSP reads (a machine picks it with a parameter, for example SHOT's SMP):
      int32_t dk_sample_pool_add(p, const char *path);            the pool index 0..15, or a negative error
      int32_t dk_sample_pool_set(p, index, const char *path);     0 or error: load into that index, replacing what was there
      int32_t dk_sample_pool_clear(p, index);                     0 or error; index >= 16: E_CONTRACT

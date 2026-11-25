@@ -39,6 +39,7 @@ cf_expansion = [0x478c0000, 0x47bf0000]
 # No SHARC and no seal (finding 70 "Container": no HMAC trailer). Section 7 is the peer CPU's ColdFire program (finding 136).
 [capabilities]
 dsp = "none"
+peer_audio = true
 seal = "none"
 sample_pool = "none"
 card = "slots"
@@ -177,9 +178,24 @@ send_rows = 0
 param_rows = 0
 page_rows = 0
 
+# Private peer DDR and the uncached FlexBus mailbox. Keep the receiver and
+# renderer slots immediately below the PCM banks. The stock stack starts below
+# the reservation. Two 768,000-frame PCM16 banks hold 16 seconds each at 48 kHz.
+[adapter.peer_audio]
+renderer_base = 0x47d10800
+receiver_base = 0x47d11000
+state_base = 0x47d11c00
+pcm_base = 0x47d12000
+ddr_end = 0x48000000
+peer_mailbox = 0x600
+main_mailbox = 0x10000600
+bank_frames = 768000
+renderer_slot_bytes = 1024
+digital_tracks = 8
+
 # core/card-guard is in both sets that hold the runtime: [card.guard] turns the guard on for this device (patchkit refuses a set with the runtime and without it).
 # Module sets patched in by name (the Digitone II file explains them; docs/PATCHING.md "Flashing a Syntakt").
-#   `device`: the runtime and every core module that has a Syntakt port (the same modules as `emulator`), with core/peer-image: it stores the peer
+#   `device`: the default runtime and its core adapters (the same modules as `emulator`), with core/peer-image: it stores the peer
 #     CPU's section 7 packed and unpacks it in MAIN (without it the image is 32 KB over the container limit). The workbench Firmware page flashes this set.
 #   `device-peer`: core/peer-image alone (core/expansion comes with it), no runtime: an optional first flash that proves the packed section 7 on its
 #     own, with `patchkit flash STOCK.syx --port NAME --set device-peer`.
@@ -189,6 +205,9 @@ page_rows = 0
 device = ["core/runtime", "core/card-guard", "core/ui", "core/health", "core/input", "core/peer-image"]
 device-peer = ["core/peer-image"]
 emulator = ["core/runtime", "core/card-guard", "core/ui", "core/health", "core/input", "core/peer-image"]
+
+# The preview keeps the stock/default sets separate from the peer audio extension.
+emulator-peer = ["core/runtime", "core/card-guard", "core/ui", "core/health", "core/input", "core/peer-image", "core/peer-audio"]
 
 # Where the card keeps things (finding 138 "Storage"; sectors are 512 bytes). Read by packages/emulator/device-profile and used by the +Drive builder,
 # reader and exporter (packages/emulator/plusdrive). The MmcFs of OS 1.42 has no kit pool and no kit bitmap, and no path filesystem.
