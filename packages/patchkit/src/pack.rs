@@ -2,6 +2,7 @@
 
 use crate::error::*;
 use crate::module::{Library, Module, ModuleKind};
+use crate::peer_renderer;
 
 /// What `pack_module` takes besides the library and the module id.
 #[derive(Debug, Default, Clone)]
@@ -150,13 +151,14 @@ pub fn pack_module(lib: &Library, id: &str, o: &PackOptions) -> Result<Packed> {
     let m = lib
         .get(id)
         .ok_or_else(|| Error(format!("no module {id}")))?;
-    let cf: Vec<_> = m
-        .objects
-        .iter()
-        .zip(&m.manifest.object)
-        .filter(|(o, _)| o.arch == "cf")
-        .collect();
+    let objects = || m.objects.iter().zip(&m.manifest.object);
     let dynamic = m.manifest.module.dynamic;
+    if !dynamic && objects().any(|(_, r)| r.place == peer_renderer::PLACE) {
+        return Err(err!("{id}: a peer renderer belongs to a run-time machine"));
+    }
+    let cf: Vec<_> = objects()
+        .filter(|(o, r)| o.arch == "cf" && r.place != peer_renderer::PLACE)
+        .collect();
     if cf.len() > 1 || (cf.is_empty() && !dynamic) {
         return Err(Error(format!(
             "{id} has {} ColdFire objects; a .dkm packs exactly one",
@@ -192,13 +194,13 @@ pub fn pack_module(lib: &Library, id: &str, o: &PackOptions) -> Result<Packed> {
                 ports.join(", ")
             )));
         }
-        let sharc: Vec<_> = m
-            .objects
-            .iter()
-            .zip(&m.manifest.object)
-            .filter(|(o, r)| {
-                o.arch == "sharc" && (r.devices.is_empty() || r.devices.iter().any(|d| *d == dev))
-            })
+        let selected =
+            || objects().filter(|(_, r)| r.devices.is_empty() || r.devices.contains(&dev));
+        let peer: Vec<_> = selected()
+            .filter(|(_, r)| r.place == peer_renderer::PLACE)
+            .collect();
+        let sharc: Vec<_> = selected()
+            .filter(|(o, r)| o.arch == "sharc" && r.place != peer_renderer::PLACE)
             .collect();
         if sharc.len() > 1 {
             return Err(Error(format!(
@@ -206,8 +208,20 @@ pub fn pack_module(lib: &Library, id: &str, o: &PackOptions) -> Result<Packed> {
                 sharc.len()
             )));
         }
-        let s = crate::major3::sections(m, &opts.name, &dev, sharc.first().map(|(o, _)| *o))?;
-        dsp_obj = sharc.first().map(|(o, _)| (*o).clone());
+        if peer.len() > 1 || (!peer.is_empty() && !sharc.is_empty()) {
+            return Err(err!("{id}: {dev} needs exactly one renderer backend"));
+        }
+        let s = if let Some((obj, r)) = peer.first() {
+            if r.devices.is_empty() || cf.len() != 1 {
+                return Err(err!(
+                    "{id}: a peer renderer needs explicit devices and one MAIN ColdFire object"
+                ));
+            }
+            peer_renderer::sections(m, &opts.name, &dev, obj)?
+        } else {
+            dsp_obj = sharc.first().map(|(o, _)| (*o).clone());
+            crate::major3::sections(m, &opts.name, &dev, sharc.first().map(|(o, _)| *o))?
+        };
         opts.stereo = s.stereo;
         opts.gate = s.gate;
         dsp = s.dsp;

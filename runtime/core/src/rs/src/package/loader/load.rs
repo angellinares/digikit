@@ -61,6 +61,11 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
                 return E_NOMEM;
             }
         };
+        let processor = self.stage_processor(rec, &c);
+        if processor != OK {
+            self.m.free(blk.addr);
+            return processor;
+        }
         let base = blk.addr.get();
         let Placed { place, init: initaddr, tick: tickaddr } = self.place_image(rec, path, &c, blk, image::Pass::Both);
         let image::Head { image_size, .. } = c.head;
@@ -95,10 +100,12 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         }
         let r = self.complete(rec, keys, initaddr, tickaddr, image_size, steps, place);
         if r != OK {
-            if self.cannot_retire(rec) { return E_BUSY; }
+            if self.retire_processor(rec) != OK || self.cannot_retire(rec) { return E_BUSY; }
             self.m.free(blk.addr);
             m.used = 0;
             crate::package::entry::unbind(rec);
+        } else if self.start_processor(rec) {
+            return LOADING;
         }
         r
     }

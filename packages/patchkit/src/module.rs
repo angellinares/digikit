@@ -978,7 +978,7 @@ pub struct SystemPackageRef {
 #[derive(Clone, Debug, Deserialize)]
 pub struct ObjectRef {
     pub path: String,
-    /// Port region the object is placed in: `dsp.l2`, `cf.expansion`, `cf.flash_cave`.
+    /// Port region (`dsp.l2`, `cf.expansion`, `cf.flash_cave`) or the `peer.renderer` package payload.
     pub place: String,
     /// Restrict to these devices (`dt2`, `dn2`); empty = all.
     #[serde(default)]

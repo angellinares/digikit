@@ -1062,7 +1062,18 @@ plan.json {}",
             println!("tick      {:?}  menu {:?}", d.tick, d.menu);
             println!("keys      {} bytes", d.register.len());
             println!("dsp       {} bytes", d.dsp.len());
-            if !d.dsp.is_empty() {
+            if let Some(renderer) = d.peer_renderer()? {
+                println!(
+                    "renderer  peer ColdFire, ABI {}, device {}, machine {:#010x}, {} bytes",
+                    dkneeds::peer_renderer::ABI,
+                    renderer.header().device(),
+                    renderer.header().machine_key(),
+                    renderer.code().len()
+                );
+            } else {
+                println!("dsp       {} bytes", d.dsp.len());
+            }
+            if !d.dsp.is_empty() && !dkneeds::peer_renderer::has_magic(&d.dsp) {
                 let x = patchkit::dkmdsp::DspSection::parse(&d.dsp)?;
                 println!(
                     "  device {} image {} bytes, bss {}, align {}, {} relocations, imports {}",

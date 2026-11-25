@@ -76,7 +76,7 @@ fn desc_flags(obj: &Dko, desc: &str) -> Result<bool> {
 
 /// The header table (`dkneeds::keys`) of a module for `device`: the `[uses]` counts, the machine and effect keys and the keys of the `[[record]]` entries (generic
 /// kinds), grouped by kind in the order of the kind numbers. The packer adds the needs of the linked imports.
-fn header_table(
+pub(crate) fn header_table(
     mf: &crate::module::Manifest,
     device: &str,
     mk: Vec<u32>,

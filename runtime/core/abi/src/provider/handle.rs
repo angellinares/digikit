@@ -1,8 +1,8 @@
 use super::row::{check, CheckedRow, PartLookup};
 use super::tables::*;
 use super::{
-    ProviderRow, Status, PART_DESCRIBE, PART_DSP, PART_LIFECYCLE, PART_QUERY, PART_RECORDS,
-    PART_TICK,
+    ProviderRow, Status, PART_DESCRIBE, PART_DSP, PART_LIFECYCLE, PART_PROCESSOR, PART_QUERY,
+    PART_RECORDS, PART_TICK,
 };
 use crate::dsp::{DspSec, Job};
 use crate::service::{ApplyCtx, CheckCtx, Claim, ModuleCommitCtx, RowWrite, SettleCtx, TableFault};
@@ -10,7 +10,7 @@ use core::ffi::c_void;
 use core::mem::{align_of, size_of};
 use core::ops::Range;
 use dkrt_sdk::fault::DIAG_WORDS;
-use dkrt_sdk::{E_FORMAT, E_SVC_ABI, OK};
+use dkrt_sdk::{E_FORMAT, E_NO_DSP, E_SVC_ABI, OK};
 
 /// A service row the core read from a file, resolved against the part versions it knows, with the instance its functions work on: what the core keeps for one loaded
 /// provider and calls through. A part the service did not adopt answers with its default (accept, nothing). The pointers stay valid from link until the package is freed: the owner of the handle drops it first.
@@ -21,6 +21,7 @@ pub struct ProviderHandle {
     lifecycle: *const LifecycleV1,
     records: *const RecordsV1,
     dsp: *const DspV1,
+    processor: *const ProcessorV1,
     tick: *const TickV1,
     query: *const QueryV1,
     describe: *const DescribeV1,
@@ -51,6 +52,7 @@ impl ProviderHandle {
         lifecycle: core::ptr::null(),
         records: core::ptr::null(),
         dsp: core::ptr::null(),
+        processor: core::ptr::null(),
         tick: core::ptr::null(),
         query: core::ptr::null(),
         describe: core::ptr::null(),
@@ -93,10 +95,49 @@ impl ProviderHandle {
             lifecycle,
             records,
             dsp: table_of(row.part(PART_DSP, DSP_NEWEST), &extent)?,
+            processor: table_of(row.part(PART_PROCESSOR, PROCESSOR_NEWEST), &extent)?,
             tick: table_of(row.part(PART_TICK, TICK_NEWEST), &extent)?,
             query: table_of(row.part(PART_QUERY, QUERY_NEWEST), &extent)?,
             describe: table_of(row.part(PART_DESCRIBE, DESCRIBE_NEWEST), &extent)?,
         })
+    }
+
+    pub unsafe fn processor_kind(&self) -> Option<u32> {
+        self.processor.as_ref().map(|p| p.kind)
+    }
+
+    pub unsafe fn check_processor(&self, core: *const c_void, bytes: u32) -> i32 {
+        self.processor
+            .as_ref()
+            .map_or(E_NO_DSP, |part| (part.check)(self.instance, core, bytes))
+    }
+
+    pub unsafe fn stage_processor(
+        &self,
+        core: *const c_void,
+        owner: u8,
+        key: u32,
+        bytes: &[u8],
+    ) -> i32 {
+        let Some(part) = self.processor.as_ref() else {
+            return E_NO_DSP;
+        };
+        let Ok(len) = u32::try_from(bytes.len()) else {
+            return E_FORMAT;
+        };
+        (part.stage)(self.instance, core, owner, key, bytes.as_ptr(), len)
+    }
+
+    pub unsafe fn activate_processor(&self, core: *const c_void, owner: u8) -> i32 {
+        self.processor
+            .as_ref()
+            .map_or(E_NO_DSP, |part| (part.activate)(self.instance, core, owner))
+    }
+
+    pub unsafe fn retire_processor(&self, core: *const c_void, owner: u8) -> i32 {
+        self.processor
+            .as_ref()
+            .map_or(E_NO_DSP, |part| (part.retire)(self.instance, core, owner))
     }
 
     /// The name hash of the service.

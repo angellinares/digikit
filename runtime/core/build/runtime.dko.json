@@ -1152,6 +1152,90 @@
   },
   {
    "addend": 0,
+   "offset": 28,
+   "section": ".text._RNvMNtNtCsfgJyBKL6YOn_8dkrt_sdk5store9directoryINtB2_18DirectoryCollectorKj8_E3newCskEQhmZu1bvr_4dkrt",
+   "symbol": "_RNvNtNtCsfgJyBKL6YOn_8dkrt_sdk5store9directory10owned_path",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 80,
+   "section": ".text._RNvMNtNtCsfgJyBKL6YOn_8dkrt_sdk5store9directoryINtB2_18DirectoryCollectorKj8_E3newCskEQhmZu1bvr_4dkrt",
+   "symbol": "memcpy",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 150,
+   "section": ".text._RNvMNtNtCsfgJyBKL6YOn_8dkrt_sdk5store9directoryINtB2_18DirectoryCollectorKj8_E3newCskEQhmZu1bvr_4dkrt",
+   "symbol": "_RNvNtNtCsfgJyBKL6YOn_8dkrt_sdk5store9directory10owned_path",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 192,
+   "section": ".text._RNvMNtNtCsfgJyBKL6YOn_8dkrt_sdk5store9directoryINtB2_18DirectoryCollectorKj8_E3newCskEQhmZu1bvr_4dkrt",
+   "symbol": "memcpy",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 214,
+   "section": ".text._RNvMNtNtCsfgJyBKL6YOn_8dkrt_sdk5store9directoryINtB2_18DirectoryCollectorKj8_E3newCskEQhmZu1bvr_4dkrt",
+   "symbol": "memcpy",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 260,
+   "section": ".text._RNvMNtNtCsfgJyBKL6YOn_8dkrt_sdk5store9directoryINtB2_18DirectoryCollectorKj8_E3newCskEQhmZu1bvr_4dkrt",
+   "symbol": "_RNvMNtCs6uNbiqmv1Ak_4core5sliceSh11starts_withCs7RjeRL46GKI_7dkneeds",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 312,
+   "section": ".text._RNvMNtNtCsfgJyBKL6YOn_8dkrt_sdk5store9directoryINtB2_18DirectoryCollectorKj8_E3newCskEQhmZu1bvr_4dkrt",
+   "symbol": "_RNvNtNtCs6uNbiqmv1Ak_4core5slice6memchr14memchr_aligned",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 358,
+   "section": ".text._RNvMNtNtCsfgJyBKL6YOn_8dkrt_sdk5store9directoryINtB2_18DirectoryCollectorKj8_E3newCskEQhmZu1bvr_4dkrt",
+   "symbol": ".sec..rodata.global.11",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 372,
+   "section": ".text._RNvMNtNtCsfgJyBKL6YOn_8dkrt_sdk5store9directoryINtB2_18DirectoryCollectorKj8_E3newCskEQhmZu1bvr_4dkrt",
+   "symbol": "_RNvNtCs6uNbiqmv1Ak_4core9panicking18panic_bounds_check",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 438,
+   "section": ".text._RNvMNtNtCsfgJyBKL6YOn_8dkrt_sdk5store9directoryINtB2_18DirectoryCollectorKj8_E3newCskEQhmZu1bvr_4dkrt",
+   "symbol": "memcpy",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 448,
+   "section": ".text._RNvMNtNtCsfgJyBKL6YOn_8dkrt_sdk5store9directoryINtB2_18DirectoryCollectorKj8_E3newCskEQhmZu1bvr_4dkrt",
+   "symbol": ".sec..rodata.global.1z",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 500,
+   "section": ".text._RNvMNtNtCsfgJyBKL6YOn_8dkrt_sdk5store9directoryINtB2_18DirectoryCollectorKj8_E3newCskEQhmZu1bvr_4dkrt",
+   "symbol": "memcpy",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
    "offset": 112,
    "section": ".text._RNvNtNtCskEQhmZu1bvr_4dkrt7storage5route9store_key",
    "symbol": ".sec..rodata.global.11",
@@ -1267,97 +1351,6 @@
    "offset": 278,
    "section": ".text._RNvNtNtNtCskEQhmZu1bvr_4dkrt7storage8backends4fwfs6fs_key",
    "symbol": "_RNvNtCs6uNbiqmv1Ak_4core9panicking18panic_bounds_check",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 30,
-   "section": ".text._RNvMNtCs6uNbiqmv1Ak_4core5sliceSh11starts_withCskEQhmZu1bvr_4dkrt",
-   "symbol": "memcmp",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 28,
-   "section": ".text._RNvMNtNtCsfgJyBKL6YOn_8dkrt_sdk5store9directoryINtB2_18DirectoryCollectorKj8_E3newCskEQhmZu1bvr_4dkrt",
-   "symbol": "_RNvNtNtCsfgJyBKL6YOn_8dkrt_sdk5store9directory10owned_path",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 80,
-   "section": ".text._RNvMNtNtCsfgJyBKL6YOn_8dkrt_sdk5store9directoryINtB2_18DirectoryCollectorKj8_E3newCskEQhmZu1bvr_4dkrt",
-   "symbol": "memcpy",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 150,
-   "section": ".text._RNvMNtNtCsfgJyBKL6YOn_8dkrt_sdk5store9directoryINtB2_18DirectoryCollectorKj8_E3newCskEQhmZu1bvr_4dkrt",
-   "symbol": "_RNvNtNtCsfgJyBKL6YOn_8dkrt_sdk5store9directory10owned_path",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 192,
-   "section": ".text._RNvMNtNtCsfgJyBKL6YOn_8dkrt_sdk5store9directoryINtB2_18DirectoryCollectorKj8_E3newCskEQhmZu1bvr_4dkrt",
-   "symbol": "memcpy",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 214,
-   "section": ".text._RNvMNtNtCsfgJyBKL6YOn_8dkrt_sdk5store9directoryINtB2_18DirectoryCollectorKj8_E3newCskEQhmZu1bvr_4dkrt",
-   "symbol": "memcpy",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 260,
-   "section": ".text._RNvMNtNtCsfgJyBKL6YOn_8dkrt_sdk5store9directoryINtB2_18DirectoryCollectorKj8_E3newCskEQhmZu1bvr_4dkrt",
-   "symbol": ".sec..text._RNvMNtCs6uNbiqmv1Ak_4core5sliceSh11starts_withCskEQhmZu1bvr_4dkrt",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 312,
-   "section": ".text._RNvMNtNtCsfgJyBKL6YOn_8dkrt_sdk5store9directoryINtB2_18DirectoryCollectorKj8_E3newCskEQhmZu1bvr_4dkrt",
-   "symbol": "_RNvNtNtCs6uNbiqmv1Ak_4core5slice6memchr14memchr_aligned",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 358,
-   "section": ".text._RNvMNtNtCsfgJyBKL6YOn_8dkrt_sdk5store9directoryINtB2_18DirectoryCollectorKj8_E3newCskEQhmZu1bvr_4dkrt",
-   "symbol": ".sec..rodata.global.11",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 372,
-   "section": ".text._RNvMNtNtCsfgJyBKL6YOn_8dkrt_sdk5store9directoryINtB2_18DirectoryCollectorKj8_E3newCskEQhmZu1bvr_4dkrt",
-   "symbol": "_RNvNtCs6uNbiqmv1Ak_4core9panicking18panic_bounds_check",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 438,
-   "section": ".text._RNvMNtNtCsfgJyBKL6YOn_8dkrt_sdk5store9directoryINtB2_18DirectoryCollectorKj8_E3newCskEQhmZu1bvr_4dkrt",
-   "symbol": "memcpy",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 448,
-   "section": ".text._RNvMNtNtCsfgJyBKL6YOn_8dkrt_sdk5store9directoryINtB2_18DirectoryCollectorKj8_E3newCskEQhmZu1bvr_4dkrt",
-   "symbol": ".sec..rodata.global.1z",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 500,
-   "section": ".text._RNvMNtNtCsfgJyBKL6YOn_8dkrt_sdk5store9directoryINtB2_18DirectoryCollectorKj8_E3newCskEQhmZu1bvr_4dkrt",
-   "symbol": "memcpy",
    "type": "cf.32"
   },
   {
@@ -15896,14 +15889,14 @@
    "addend": 0,
    "offset": 1272,
    "section": ".text._RNvNtNtCskEQhmZu1bvr_4dkrt7storage15storage_adapter10store_next",
-   "symbol": ".sec..text._RNvMNtCs6uNbiqmv1Ak_4core5sliceSh11starts_withCskEQhmZu1bvr_4dkrt",
+   "symbol": "_RNvMNtCs6uNbiqmv1Ak_4core5sliceSh11starts_withCs7RjeRL46GKI_7dkneeds",
    "type": "cf.32"
   },
   {
    "addend": 0,
    "offset": 1356,
    "section": ".text._RNvNtNtCskEQhmZu1bvr_4dkrt7storage15storage_adapter10store_next",
-   "symbol": ".sec..text._RNvMNtCs6uNbiqmv1Ak_4core5sliceSh11starts_withCskEQhmZu1bvr_4dkrt",
+   "symbol": "_RNvMNtCs6uNbiqmv1Ak_4core5sliceSh11starts_withCs7RjeRL46GKI_7dkneeds",
    "type": "cf.32"
   },
   {
@@ -24749,6 +24742,13 @@
   },
   {
    "addend": 0,
+   "offset": 30,
+   "section": ".text._RNvMNtCs6uNbiqmv1Ak_4core5sliceSh11starts_withCs7RjeRL46GKI_7dkneeds",
+   "symbol": "memcmp",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
    "offset": 10,
    "section": ".text._RNvNtCs7RjeRL46GKI_7dkneeds4keys15name_hash_bytes",
    "symbol": "_RNvXs_NtNtCs6uNbiqmv1Ak_4core5slice4iterRShNtNtNtNtB8_4iter6traits7collect12IntoIterator9into_iterB8_",
@@ -28972,6 +28972,13 @@
   },
   {
    "align": 2,
+   "hex": "4e56ee2848d70c0c2448487800012f2e000c2f2e000841eeeee44eb900000000242eeee64fef000c4a2eeee46714248270021540079e200a4cee0c0cee284e5e4e75487800a0486eeee5486eee4347f9000000004e932d42ee44487800a0486eee43486eef864e934fef001843eef16a220e0681fffff20a4219b28966fa4aae00106700012042a72f2e00142f2e001041eef0c84eb900000000266ef0ca4fef000c4a2ef0c8670a248b72021541079e6084487800a0486ef0c9486ef0274eb9000000002d4bf028487800a0486ef027486ef16a4eb9000000004fef00184aae000c67000094266e000c528bb7ee001464622f2e000c2f2e00082f2e00142f2e00104eb9000000004fef00104a006744262e000cb6ae0014644a206e001071b03800722fb280662c60582f092f0b4878002f41eefffa4eb900000000302efffa4fef000c4a40675c6002700171c07201b280665024bcfffffffe76021543079e6000fed44879000000002f2e00142f2e000c4eb9000000004aae001467d6266e000c226e001493cbd7ee00107607b6896598428073b30800762fb68167ac5280b08966f041eef9aa2d48ee3841eefffa2d48ee3c47f900000000487800ca4879000000002f2eee384e93203c000000cad1aeee384fef000c262eee38b6aeee3c66d82d42ef87487800a0486eef86486ef20a47f9000000004e93487800a0486ef16a486ef2aa4e9348780650486ef9aa486ef34a4e932d42f20b262e000c2d43f99a42aef99e42aef9a24fef00244a8357c044801d40f9a642001d40f9a71d40f9a8487807a0486ef20a2f0a4e934fef000c6000fde2",
+   "kind": "text",
+   "name": ".text._RNvMNtNtCsfgJyBKL6YOn_8dkrt_sdk5store9directoryINtB2_18DirectoryCollectorKj8_E3newCskEQhmZu1bvr_4dkrt",
+   "size": 598
+  },
+  {
+   "align": 2,
    "hex": "4fefffd848d74c0c2648246f00302c6f00347007b08e650000b64a8e671042814a321800670000c85281b28e66f27001b0af002c670000f442af001442af001c262f001cd6af00142f4300182403d48e0c820000009f620000b6222f00380681000000a0226f00384219b28966fa4879000000002f2f00182f002f2f00202f2f00484eb9000000004fef00147001b0af001c660e722f206f0038262f001411813800b4af0018656c4879000000002f0e2f0a2f0e206f0048202f0028487008004eb9000000004fef00144240602e2f0e2f0a42a741ef002e4eb900000000302f002e4fef000c4a4066066000ff42700173c074d87601b6816600ff34368027420002200b4cd74c0c4fef00284e7574f3700160e8487900000000487800a02f022f2f00244eb9000000004a8e56c0710044802f40001c203c0000000076072f4300146000fefc",
    "kind": "text",
    "name": ".text._RNvNtNtCskEQhmZu1bvr_4dkrt7storage5route9store_key",
@@ -28983,20 +28990,6 @@
    "kind": "text",
    "name": ".text._RNvNtNtNtCskEQhmZu1bvr_4dkrt7storage8backends4fwfs6fs_key",
    "size": 290
-  },
-  {
-   "align": 2,
-   "hex": "202f0010b0af0008630842007201c0814e752f002f2f00082f2f00144eb9000000004fef000c4a8057c0448060de",
-   "kind": "text",
-   "name": ".text._RNvMNtCs6uNbiqmv1Ak_4core5sliceSh11starts_withCskEQhmZu1bvr_4dkrt",
-   "size": 46
-  },
-  {
-   "align": 2,
-   "hex": "4e56ee2848d70c0c2448487800012f2e000c2f2e000841eeeee44eb900000000242eeee64fef000c4a2eeee46714248270021540079e200a4cee0c0cee284e5e4e75487800a0486eeee5486eee4347f9000000004e932d42ee44487800a0486eee43486eef864e934fef001843eef16a220e0681fffff20a4219b28966fa4aae00106700012042a72f2e00142f2e001041eef0c84eb900000000266ef0ca4fef000c4a2ef0c8670a248b72021541079e6084487800a0486ef0c9486ef0274eb9000000002d4bf028487800a0486ef027486ef16a4eb9000000004fef00184aae000c67000094266e000c528bb7ee001464622f2e000c2f2e00082f2e00142f2e00104eb9000000004fef00104a006744262e000cb6ae0014644a206e001071b03800722fb280662c60582f092f0b4878002f41eefffa4eb900000000302efffa4fef000c4a40675c6002700171c07201b280665024bcfffffffe76021543079e6000fed44879000000002f2e00142f2e000c4eb9000000004aae001467d6266e000c226e001493cbd7ee00107607b6896598428073b30800762fb68167ac5280b08966f041eef9aa2d48ee3841eefffa2d48ee3c47f900000000487800ca4879000000002f2eee384e93203c000000cad1aeee384fef000c262eee38b6aeee3c66d82d42ef87487800a0486eef86486ef20a47f9000000004e93487800a0486ef16a486ef2aa4e9348780650486ef9aa486ef34a4e932d42f20b262e000c2d43f99a42aef99e42aef9a24fef00244a8357c044801d40f9a642001d40f9a71d40f9a8487807a0486ef20a2f0a4e934fef000c6000fde2",
-   "kind": "text",
-   "name": ".text._RNvMNtNtCsfgJyBKL6YOn_8dkrt_sdk5store9directoryINtB2_18DirectoryCollectorKj8_E3newCskEQhmZu1bvr_4dkrt",
-   "size": 598
   },
   {
    "align": 2,
@@ -32612,6 +32605,13 @@
   },
   {
    "align": 2,
+   "hex": "202f0010b0af0008630842007201c0814e752f002f2f00082f2f00144eb9000000004fef000c4a8057c0448060de",
+   "kind": "text",
+   "name": ".text._RNvMNtCs6uNbiqmv1Ak_4core5sliceSh11starts_withCs7RjeRL46GKI_7dkneeds",
+   "size": 46
+  },
+  {
+   "align": 2,
    "hex": "2f2f00082f2f00084eb90000000020402241508f203c811c9dc560124a8867127398b380223c010001934c010800b3c866ea4e75",
    "kind": "text",
    "name": ".text._RNvNtCs7RjeRL46GKI_7dkneeds4keys15name_hash_bytes",
@@ -33885,7 +33885,7 @@
    "size": 24
   }
  ],
- "source_sha256": "0ac0e21fa696a56ca525e106285c3efe5fd5a9765eb56f62999d24fc51c766ee",
+ "source_sha256": "0166b503d502ba951d182fdfbc4a258e014afe49a3235168abe5f6c6a7cb6401",
  "symbols": [
   {
    "global": false,
@@ -35517,12 +35517,6 @@
    "global": false,
    "name": ".sec..text._RNvMNtCs6uNbiqmv1Ak_4core5sliceSPh14swap_uncheckedCsfgJyBKL6YOn_8dkrt_sdk",
    "section": ".text._RNvMNtCs6uNbiqmv1Ak_4core5sliceSPh14swap_uncheckedCsfgJyBKL6YOn_8dkrt_sdk",
-   "value": 0
-  },
-  {
-   "global": false,
-   "name": ".sec..text._RNvMNtCs6uNbiqmv1Ak_4core5sliceSh11starts_withCskEQhmZu1bvr_4dkrt",
-   "section": ".text._RNvMNtCs6uNbiqmv1Ak_4core5sliceSh11starts_withCskEQhmZu1bvr_4dkrt",
    "value": 0
   },
   {
@@ -38299,6 +38293,12 @@
   },
   {
    "global": false,
+   "name": "_RNvMNtCs6uNbiqmv1Ak_4core5sliceSh11starts_withCs7RjeRL46GKI_7dkneeds",
+   "section": ".text._RNvMNtCs6uNbiqmv1Ak_4core5sliceSh11starts_withCs7RjeRL46GKI_7dkneeds",
+   "value": 0
+  },
+  {
+   "global": false,
    "name": "_RNvMNtCs6uNbiqmv1Ak_4core5sliceSh4fillB4_",
    "section": ".text._RNvMNtCs6uNbiqmv1Ak_4core5sliceSh4fillB4_",
    "value": 0
@@ -39891,7 +39891,7 @@
  "toolchain": {
   "exports": "DKRT_ARENA DKRT_AUX_TASK DKRT_BOOT DKRT_CARD DKRT_CRASH DKRT_DSP_STOPPED DKRT_HEALTH DKRT_HOST_DIR DKRT_IO_TASK DKRT_LOG DKRT_LOG_COUNT DKRT_MAILBOX DKRT_MENUS DKRT_MENU_OBJS DKRT_MODULE_RUNTIME DKRT_PATHS DKRT_PD_CUT DKRT_PKG DKRT_POLLS DKRT_POLL_OWNER DKRT_SAVE_MODE DKRT_SDK_BUF DKRT_SECBUF DKRT_SESSION_IDLE DKRT_SET DKRT_SETTINGS DKRT_SETTINGS_HDR DKRT_STABLE_BLOCKS DKRT_STAGE DKRT_STATE DKRT_STORE_CAP DKRT_STORE_FP DKRT_STORE_PEEK DKRT_UI_START DKRT_UNLOAD_OBSERVERS DKRT_UPLOAD_BUF DKRT_UPLOAD_COUNT DKRT_UPLOAD_CUT DKRT_UPLOAD_DROPPED DKRT_UPLOAD_FLIP DKRT_UPLOAD_LAST DKRT_UPLOAD_TEAR DKRT_UPLOAD_WRITES dk_debug_log_sink_set dk_log_event dk_sink_set dk_span_sink_set dkrt_aux_run dkrt_aux_wait dkrt_blocks dkrt_boot dkrt_boot_info dkrt_boot_name dkrt_capacity dkrt_ctx_owner dkrt_diag dkrt_exc dkrt_fit dkrt_fx dkrt_health dkrt_io_wake dkrt_job_cancel dkrt_job_post dkrt_live dkrt_live_state dkrt_load dkrt_menu_built dkrt_menu_release dkrt_midi_rx dkrt_module dkrt_module_header dkrt_phase dkrt_poll_add dkrt_poll_remove dkrt_record_name dkrt_restart dkrt_scan dkrt_scan_reads dkrt_selection_get dkrt_selection_set dkrt_service_query dkrt_settings_flush dkrt_settings_put dkrt_speed_flags dkrt_status dkrt_store_lease dkrt_store_read dkrt_store_stat dkrt_store_unlease dkrt_tick dkrt_ui_settings_rows dkrt_unload_observer_add dkrt_unload_observer_remove",
   "instructions_redecoded": "38171",
-  "isa_check": "07427e20ab8edadbda850159500d805748c70fe68e6a625917b346172b70a255",
+  "isa_check": "99842f828ec1c478d493935984d6b939423a44f3692c46fa77ea7b0ba2c0def9",
   "libgccjit_gcc": "37ea7cd851f04ee6a313c5067c9fde9328f876aa",
   "rustc": "rustc 1.101.0-nightly (6f5da406b 2026-10-10)",
   "rustc_codegen_gcc": "a7d8a5227b520187e3d93c1f7fc01dd1ba8659cf",

@@ -53,6 +53,8 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         }
         // DSP rows must be invalidated before fini can mutate/release module state.
         if !dsp::quiesce(rec) { return E_BUSY; }
+        let processor = self.retire_processor(rec);
+        if processor != OK { return processor; }
         crate::package::module_ui::withdraw(rec);
         // 2. fini, 3. free
         if m.fini != 0 && self.torn[rec] & TORN_FINI == 0 {

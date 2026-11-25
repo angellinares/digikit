@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Sample, prepareUpload } from '@digi/dk-session/dksample';
-import { buildCard } from '@digi/regression/runtime/card-kit.ts';
+import { buildCard } from '@digi/regression/runtime/card-store.ts';
 import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
 import { FIRMWARE, selectDevices, skipEmptyHalf } from '@digi/regression/runtime/devices.ts';
 import { sampleWav } from '@digi/regression/runtime/fixtures.ts';

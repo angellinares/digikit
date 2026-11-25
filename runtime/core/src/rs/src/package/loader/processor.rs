@@ -1,0 +1,261 @@
+//! The package loader's dispatch for provider-owned processor programs.
+
+use super::*;
+use dkneeds::peer_renderer::{self, Renderer};
+use dkrt_abi::provider::ProviderHandle;
+
+#[derive(Clone, Copy)]
+pub(super) struct Section {
+    kind: u32,
+    provider: u32,
+    key: u32,
+    offset: u32,
+    bytes: u32,
+}
+
+#[derive(Clone, Copy)]
+enum State {
+    Staged,
+    Activating(u16),
+    Active,
+    Draining,
+    Retiring,
+    Reclaiming,
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct Job {
+    kind: u32,
+    provider: u32,
+    state: State,
+}
+
+/// Backstop for a boot with a stalled peer or no firmware block clock.
+const ACTIVATION_PASSES: u16 = 1800;
+
+pub(crate) enum ProcessorEvent {
+    Finished(usize, i32),
+    Retired(usize),
+}
+
+impl Job {
+    fn finish_activation_step(&mut self, result: i32, remaining: u16) -> i32 {
+        let (state, result) = if result == OK {
+            (State::Active, OK)
+        } else if result == LOADING && remaining > 1 {
+            (State::Activating(remaining - 1), LOADING)
+        } else {
+            (
+                State::Retiring,
+                if result == LOADING {
+                    E_DSP_XFER
+                } else {
+                    result
+                },
+            )
+        };
+        self.state = state;
+        result
+    }
+}
+
+impl Section {
+    unsafe fn code<'a>(self, c: &'a Checked) -> &'a [u8] {
+        core::slice::from_raw_parts(c.f.add(self.offset as usize), self.bytes as usize)
+    }
+}
+
+fn provider(table: ServiceTable, kind: u32, name: u32) -> Result<ProviderHandle, i32> {
+    let mut found = table.rows.iter().filter(|row| {
+        (name == 0 || row.name() == name) && unsafe { row.processor_kind() == Some(kind) }
+    });
+    let row = *found.next().ok_or(E_NO_DSP)?;
+    if found.next().is_some() {
+        return Err(E_CONTRACT);
+    }
+    Ok(row)
+}
+
+impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
+    pub(super) unsafe fn check_processor(
+        &self,
+        c: &Checked,
+        offset: u32,
+        bytes: &[u8],
+        keys: &[u8],
+    ) -> Result<Section, i32> {
+        if c.role != 0 {
+            return Err(E_DSP_FORMAT);
+        }
+        let payload = Renderer::parse(bytes, keys).map_err(|_| E_DSP_FORMAT)?;
+        if payload.header().device() != self.p.device_id() {
+            return Err(E_DSP_DEVICE);
+        }
+        let table = services();
+        let kind = peer_renderer::MAGIC;
+        let row = provider(table, kind, 0)?;
+        if !Keys::parse(keys)
+            .map_err(|_| E_FORMAT)?
+            .needs()
+            .any(|n| n.hard && n.service == row.name())
+        {
+            return Err(E_MISSING);
+        }
+        let size = payload.code().len() as u32;
+        let code = row.check_processor(table.core, size);
+        if code != OK {
+            return Err(code);
+        }
+        Ok(Section {
+            kind,
+            provider: row.name(),
+            key: payload.header().machine_key(),
+            offset: offset + peer_renderer::HEADER_BYTES as u32,
+            bytes: size,
+        })
+    }
+
+    pub(super) unsafe fn stage_processor(&mut self, rec: usize, c: &Checked) -> i32 {
+        let Some(section) = c.processor else {
+            return OK;
+        };
+        let table = services();
+        let row = match provider(table, section.kind, section.provider) {
+            Ok(row) => row,
+            Err(error) => return error,
+        };
+        let bytes = section.code(c);
+        let code = row.stage_processor(table.core, rec as u8 + 1, section.key, bytes);
+        if code == OK {
+            self.processors[rec] = Some(Job {
+                kind: section.kind,
+                provider: section.provider,
+                state: State::Staged,
+            });
+        }
+        code
+    }
+
+    pub(super) fn start_processor(&mut self, rec: usize) -> bool {
+        if let Some(Some(job)) = self.processors.get_mut(rec) {
+            job.state = State::Activating(ACTIVATION_PASSES);
+            self.processor_work |= 1 << rec;
+            true
+        } else {
+            false
+        }
+    }
+
+    pub(crate) unsafe fn advance_processor(
+        &mut self,
+        table: ServiceTable,
+    ) -> Option<ProcessorEvent> {
+        let mut pending = self.processor_work;
+        let mut retired = None;
+        while pending != 0 {
+            let rec = pending.trailing_zeros() as usize;
+            let bit = 1 << rec;
+            pending &= !bit;
+            let Some(job) = self.processors[rec] else {
+                self.processor_work &= !bit;
+                continue;
+            };
+            if let State::Activating(remaining) = job.state {
+                let result = match provider(table, job.kind, job.provider) {
+                    Ok(row) => row.activate_processor(table.core, rec as u8 + 1),
+                    Err(error) => error,
+                };
+                let mut job = job;
+                let result = job.finish_activation_step(result, remaining);
+                self.processors[rec] = Some(job);
+                if result == OK {
+                    self.processor_work &= !bit;
+                }
+                if result != LOADING {
+                    return Some(ProcessorEvent::Finished(rec, result));
+                }
+            } else if matches!(job.state, State::Retiring) && self.retire_processor(rec) == OK {
+                self.processor_work |= bit;
+                self.processors[rec] = Some(Job {
+                    state: State::Reclaiming,
+                    ..job
+                });
+            }
+            if self.processors[rec].is_some_and(|j| matches!(j.state, State::Reclaiming)) {
+                // Leave the job in place until the package manager can reclaim the consumer.
+                retired.get_or_insert(ProcessorEvent::Retired(rec));
+            }
+        }
+        retired
+    }
+
+    pub(crate) fn cancel_processor(&mut self, rec: usize) -> bool {
+        match self.processors.get_mut(rec) {
+            Some(Some(job)) if matches!(job.state, State::Activating(_)) => {
+                job.state = State::Retiring;
+                self.processor_work |= 1 << rec;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    pub(super) unsafe fn drain_processor(&mut self, rec: usize) -> bool {
+        if let Some(Some(job)) = self.processors.get_mut(rec) {
+            if matches!(job.state, State::Retiring) {
+                return false;
+            }
+            if !matches!(job.state, State::Reclaiming) {
+                job.state = State::Draining;
+            }
+        }
+        self.retire_processor(rec) == OK
+    }
+
+    pub(crate) fn retain_processor_retirement(&mut self, rec: usize) -> bool {
+        match self.processors.get_mut(rec) {
+            Some(Some(job)) if matches!(job.state, State::Draining) => {
+                job.state = State::Retiring;
+                self.processor_work |= 1 << rec;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    pub(crate) fn processor_retained(&self, rec: usize) -> bool {
+        self.processors.get(rec).is_some_and(|job| {
+            job.is_some_and(|j| matches!(j.state, State::Retiring | State::Reclaiming))
+        })
+    }
+
+    pub(crate) fn processor_reclaimed(&mut self, rec: usize) {
+        self.processors[rec] = None;
+        self.processor_work &= !(1 << rec);
+    }
+
+    pub(super) unsafe fn retire_processor(&mut self, rec: usize) -> i32 {
+        let Some(Some(job)) = self.processors.get(rec).copied() else {
+            return OK;
+        };
+        if matches!(job.state, State::Reclaiming) {
+            return OK;
+        }
+        let table = services();
+        let Ok(row) = provider(table, job.kind, job.provider) else {
+            return E_BUSY;
+        };
+        let result = row.retire_processor(table.core, rec as u8 + 1);
+        if result == OK {
+            self.processor_reclaimed(rec);
+        }
+        if result == LOADING {
+            E_BUSY
+        } else {
+            result
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

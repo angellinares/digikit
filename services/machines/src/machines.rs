@@ -34,6 +34,8 @@ pub struct Machines {
     pages: PageTable,
     /// The types in the machine list `start` built (`list`).
     listed: u32,
+    #[cfg(feature = "peer-audio")]
+    peer_renderer: Option<crate::peer_renderer::Renderer>,
 }
 
 impl Machines {
@@ -48,6 +50,8 @@ impl Machines {
             applied: Applied::new(),
             pages: PageTable::new(0),
             listed: 0,
+            #[cfg(feature = "peer-audio")]
+            peer_renderer: None,
         }
     }
 
@@ -228,6 +232,11 @@ impl<C: CoreApi> Provider<C> for Machines {
             Builder::init(core::ptr::addr_of_mut!((*at).builder));
             core::ptr::addr_of_mut!((*at).clicks).write(Slots::new());
             (*at).listed = listed;
+            #[cfg(feature = "peer-audio")]
+            core::ptr::addr_of_mut!((*at).peer_renderer).write(
+                dkrt_abi::peer_audio::PeerAudio::from_info(core)
+                    .map(crate::peer_renderer::Renderer::new),
+            );
             (*at).pages.set_first(first_reserved(core));
             // no module has filled a row yet
             crate::pagerows::init(core, &mut (*at).reg);
@@ -367,5 +376,51 @@ impl<C: CoreApi> Describe<C> for Machines {
     /// The five words of the MODULES reply for module record `who` - 1 (`modules::describe`); none for a module with no voice row, no machine type and no guard count.
     fn describe(core: &C, who: ConsumerId, out: &mut WordSink) {
         crate::modules::describe(core, who.get(), out)
+    }
+}
+
+#[cfg(feature = "peer-audio")]
+impl<C: CoreApi> dkrt_abi::provider::ProcessorPart<C> for Machines {
+    const KIND: u32 = dkneeds::peer_renderer::MAGIC;
+
+    fn check_processor(&self, _: &C, bytes: u32) -> Result<(), Status> {
+        self.peer_renderer
+            .as_ref()
+            .ok_or(dkrt_sdk::E_NO_DSP)?
+            .check(bytes as usize)
+    }
+
+    fn stage_processor(
+        &mut self,
+        _: &C,
+        owner: ConsumerId,
+        key: u32,
+        bytes: &[u8],
+    ) -> Result<(), Status> {
+        self.peer_renderer
+            .as_mut()
+            .ok_or(dkrt_sdk::E_NO_DSP)?
+            .stage(owner, key, bytes)
+    }
+
+    fn activate_processor(&mut self, _: &C, owner: ConsumerId) -> Result<bool, Status> {
+        self.peer_renderer
+            .as_mut()
+            .ok_or(dkrt_sdk::E_NO_DSP)?
+            .activate(owner)
+    }
+
+    fn retire_processor(&mut self, _: &C, owner: ConsumerId) -> Result<bool, Status> {
+        self.peer_renderer
+            .as_mut()
+            .map_or(Ok(true), |renderer| renderer.retire(owner))
+    }
+}
+
+#[cfg(feature = "peer-audio")]
+impl Machines {
+    /// The renderer a lane can attach to, once the peer has acknowledged it.
+    pub fn active_peer_renderer(&self) -> Option<(ConsumerId, u32, u32)> {
+        self.peer_renderer.as_ref()?.active()
     }
 }
