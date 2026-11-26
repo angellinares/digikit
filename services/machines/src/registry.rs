@@ -78,7 +78,8 @@ pub(crate) const MAX_PARAM: usize = limits::PARAM_ROWS;
 pub(crate) const MAX_PAGE: usize = limits::PAGE_ROWS;
 pub(crate) const KNOBS: usize = limits::PAGE_KNOBS;
 
-/// Images with a descriptor-only reservation have no per-type side tables.
+/// Peer images may reserve only the descriptor, without the per-type side tables.
+#[cfg(feature = "peer-audio")]
 pub(crate) unsafe fn write_type_tables<C: CoreApi>(
     core: &C,
     inf: *const u32,

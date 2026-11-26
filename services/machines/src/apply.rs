@@ -216,14 +216,32 @@ impl Applied {
             core.wr(row + iw(inf, w::O_SHORT), short);
             core.wr(row + iw(inf, w::O_SNAME), s.s.mach_short[k].as_ptr() as u32);
             // the per-type tables: the clone's row, our names
-            crate::registry::write_type_tables(
-                core,
-                inf,
-                t,
-                clone,
-                s.s.mach_name[k].as_ptr() as u32,
-                s.s.mach_short[k].as_ptr() as u32,
-            );
+            #[cfg(not(feature = "peer-audio"))]
+            {
+                let nrow = iw(inf, w::NAMES) + 12 * t;
+                core.wr(nrow, s.s.mach_name[k].as_ptr() as u32);
+                core.wr(nrow + 4, s.s.mach_short[k].as_ptr() as u32);
+                core.wr(nrow + 8, core.rd(iw(inf, w::NAMES) + 12 * clone + 8));
+                core.wr(
+                    iw(inf, w::PERMIT) + 4 * t,
+                    core.rd(iw(inf, w::PERMIT) + 4 * clone),
+                );
+                let pt = iw(inf, w::PERTYPE);
+                if pt != 0 {
+                    core.wr8(pt + t, core.rd8(pt + clone));
+                }
+            }
+            #[cfg(feature = "peer-audio")]
+            {
+                crate::registry::write_type_tables(
+                    core,
+                    inf,
+                    t,
+                    clone,
+                    s.s.mach_name[k].as_ptr() as u32,
+                    s.s.mach_short[k].as_ptr() as u32,
+                );
+            }
             // publish: the name pointer marks the row as used (one aligned store)
             set_mach_owner(core, k, owner);
             parking.row_filled(k);

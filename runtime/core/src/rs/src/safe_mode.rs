@@ -1,5 +1,6 @@
 //! Safe mode and the stable period: the safe-mode key, and the UI-loop pass that clears the boot counter once the session has been stable
-//! (`DKRT_STABLE_BLOCKS` DSP blocks, in a safe boot too). A core-only boot never clears it (`KEEP_COUNTER`).
+//! (`DKRT_STABLE_BLOCKS` nominal audio blocks, in a safe boot too). Use the main CPU timer when there is no DSP block counter.
+//! A core-only boot never clears the counter (`KEEP_COUNTER`).
 
 use crate::boot::{info, INFO_MAGIC};
 use crate::dlog;
@@ -12,6 +13,9 @@ use dkrt_abi::platform::Platform;
 use dkrt_sdk::sel::Record;
 use dkrt_sdk::*;
 
+mod clock;
+use clock::Clock;
+
 /// The stable period in DSP blocks (`STABLE_BLOCKS`). A static so that the scenarios can shorten it (they poke it; nothing else writes it).
 #[repr(C, align(4))]
 pub struct Knob(pub u32); // a ColdFire gcc aligns a u32 to 2: the emulator's poke wants a word
@@ -21,6 +25,7 @@ pub static mut DKRT_STABLE_BLOCKS: Knob = Knob(STABLE_BLOCKS);
 #[no_mangle]
 pub static mut DKRT_UI_START: Knob = Knob(0);
 static mut UI_PASSES: u32 = 0;
+static mut MAIN_CLOCK: Option<Clock> = None;
 /// The boot counter a stable session leaves behind: 1 after a boot that found the crash record of a session that had been stable, else 0.
 pub(crate) static mut LATE_FLOOR: u32 = 0;
 /// This boot is core-only, whatever the cause (`Level::keeps_counter`): the stable period does not clear the counter. Writing the system package file or RETRY clears it (`clear_counter_with`).
@@ -43,15 +48,32 @@ pub(crate) unsafe fn key_held_with<P: Platform>(p: &P) -> bool {
     }
 }
 
-/// Every pass of the UI loop (`dkrt_tick`). The first pass notes the block count; the boot counter goes back to 0 when the session has run
-/// `DKRT_STABLE_BLOCKS` blocks past it (a safe boot too: the counter of a safe boot the counter caused stays until then). A hang or a fault in between
+/// Every pass of the UI loop (`dkrt_tick`). The first pass starts the stability interval; the boot counter goes back to 0 after
+/// `DKRT_STABLE_BLOCKS` blocks or the equivalent timer interval. A hang or a fault in between
 /// leaves the counter raised, so the next boots count it: two such boots in a row start the third in safe mode, four the next one core-only.
 pub unsafe fn ui_pass() {
-    ui_pass_with(&PLATFORM)
+    ui_pass_with_clock(&PLATFORM, |period| {
+        #[cfg(not(test))]
+        {
+            let mut hz = 0;
+            let register = crate::report::debug_span_clock(&mut hz) as *const u32;
+            Clock::start(register, hz, period)
+        }
+        #[cfg(test)]
+        {
+            let _ = period;
+            None
+        }
+    })
 }
 
-/// `ui_pass` over a platform (the host tests drive it with `FakePlatform`, whose block counter they move).
-pub(crate) unsafe fn ui_pass_with<P: Platform>(p: &P) {
+/// Tests using just the DSP block clock or the UI-pass fallback.
+#[cfg(test)]
+unsafe fn ui_pass_with<P: Platform>(p: &P) {
+    ui_pass_with_clock(p, |_| None)
+}
+
+unsafe fn ui_pass_with_clock<P: Platform>(p: &P, main_clock: impl FnOnce(u32) -> Option<Clock>) {
     let b = info();
     if b.stable != 0 {
         return;
@@ -61,20 +83,28 @@ pub(crate) unsafe fn ui_pass_with<P: Platform>(p: &P) {
         b.stable = 1;
         return; // the boot hook did not run (an image patched without the boot site)
     }
-    let now = p.blocks().unwrap_or(0);
+    let blocks = p.blocks();
+    let now = blocks.unwrap_or(0);
+    let period = core::ptr::read_volatile(addr_of!(DKRT_STABLE_BLOCKS.0));
     if b.ui_reached == 0 {
         b.ui_reached = 1;
         DKRT_UI_START.0 = now;
         UI_PASSES = 0;
+        MAIN_CLOCK = if blocks.is_none() { main_clock(period) } else { None };
         dlog::ev(logk::UI_FIRST, dlog::INFO, [now, b.safe, b.loaded, 0, 0]);
         // The UI loop starts only after the boot intro: a host that waits for FW_READY may use the stock MidiRpc service from here on.
         dlog::ev(logk::FW_READY, dlog::INFO, [now, 0, 0, 0, 0]);
     }
-    UI_PASSES = UI_PASSES.wrapping_add(1);
-    let elapsed = now.wrapping_sub(DKRT_UI_START.0);
-    let period = core::ptr::read_volatile(addr_of!(DKRT_STABLE_BLOCKS.0));
-    let dead = elapsed == 0 && UI_PASSES >= DEAD_CLOCK_PASSES;
-    if elapsed >= period || dead {
+    let stable = if let Some(mut clock) = MAIN_CLOCK {
+        let stable = clock.advance();
+        MAIN_CLOCK = Some(clock);
+        stable
+    } else {
+        UI_PASSES = UI_PASSES.wrapping_add(1);
+        let elapsed = now.wrapping_sub(DKRT_UI_START.0);
+        elapsed >= period || (elapsed == 0 && UI_PASSES >= DEAD_CLOCK_PASSES)
+    };
+    if stable {
         b.stable = 1;
         // A boot that followed a crash in a stable session leaves one bad boot counted (`LATE_FLOOR`), so that a second such crash leads to safe mode.
         // With SAFE_READ the record is unknown: the counter stays as it is. A core-only boot keeps it (`KEEP_COUNTER`).
