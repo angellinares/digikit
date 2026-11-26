@@ -11,3 +11,15 @@
 **[D]** With no sample saved, the SHOT settings browser selected the card file and published it. A subsequent panel capture measured −8.55 dBFS in the 440 Hz band. That run reported two peer note starts during the capture window, so it is not proof of one start per press in the menu-to-play flow.
 
 **[O]** The preview owns one lane and does not persist the selected machine in the stock kit. Analog tracks, native SYN controls for the peer module, and hardware behavior are outside this pass.
+
+## Follow-up on the extra start
+
+**[D]** The extra start did not reproduce in 31 traced presses. Six presses after loading through the native SHOT chooser each produced one decoder press, one release and one peer start. A no-input interval produced neither a decoder call nor a start. Another 24 presses, with different delays before the press and a saved sample, each produced the same decoder pair, one observed track-1 pulse in the shared window and one peer start.
+
+**[D]** Replaying the original chooser-to-capture flow with one 280 ms step gave peer counts of 0 before pause, 0 after pause, 0 at capture start, 1 after the press and step, 1 after capture stopped, and 1 after resume. Both earlier WAVs contain repeated 32-sample blocks, including the take with one counted start. Repeated PCM alone cannot identify a duplicate note event.
+
+**[O]** The original count of two does not distinguish an extra event outside the intended press from two starts caused by the press. If it recurs, record the counter at the paused boundaries and correlate MAIN's note publication with the peer's frame consumption. Do not add a debounce that would discard legitimate adjacent notes without first showing a repeated event.
+
+**[D]** The same-image module swap reproduced two starts during one `input.tap` while both counter reads were inside the paused capture. A write watch on Syntakt 1.42 MAIN's staged note byte (`0x80002180`, store at `0x400a4e0c`) logged one write with the track-1 bit set in epoch 3, between MAIN instructions 1,675,157,415 and 1,712,117,415. The peer counter advanced by two in that same interval. This separates the duplicate from two MAIN note events or the free-running edges of the capture.
+
+**[O]** Next compare completed DMA publications and the peer's frame interrupts to distinguish repeated delivery from a frame interrupt arriving before fresh data. Do not filter consecutive trigs by time or by the value of the note bit. Two distinct frames can legitimately carry a note for the same lane.

@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { noDspShorts } from '../device-files.mjs';
 import { checkRecordsCover, checkSubjectCoverage, deviceTargets, fileDevices, taskMode } from '../device-tests.mjs';
 
 const none = () => [];
@@ -68,6 +69,31 @@ it('rejects a devices list with an unknown device or none', () => {
 it('gives a device that boots cold only to the file that names it', () => {
   expect(fileDevices('a', [{ files: ['a'], devices: ['st'] }])).toEqual(['st']);
   expect(fileDevices('a', [])).toEqual(['dt2', 'dn2']);
+});
+
+it('builds only the daemon of the selected device but always keeps the assembly gate', () => {
+  const [peer] = noDspShorts();
+  const [sharc] = fileDevices('a.device.test.ts', []);
+  const targets = deviceTargets(
+    'test-device',
+    'p',
+    ['a.device.test.ts'],
+    [{ files: ['a.device.test.ts'], devices: [sharc, peer] }],
+    null,
+    none,
+    none,
+    false,
+    { twin: true },
+  );
+  for (const name of ['test-device', 'test-device-all']) {
+    const cold = targets[`${name}--${peer}`].dependsOn;
+    const coupled = targets[`${name}--${sharc}`].dependsOn;
+    expect(cold).toContain('digi-control:daemon-nodsp');
+    expect(cold).not.toContain('digi-control:daemons');
+    expect(coupled).toContain('digi-control:daemons');
+    expect(coupled).not.toContain('digi-control:daemon-nodsp');
+    for (const half of [cold, coupled]) expect(half).toContain('core/runtime:test-assembly');
+  }
 });
 
 it('takes the DSP mode of a task from the records that list its files', () => {

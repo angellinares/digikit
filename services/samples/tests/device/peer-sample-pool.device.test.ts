@@ -3,25 +3,23 @@ import os from 'node:os';
 import path from 'node:path';
 import { Sample, prepareUpload } from '@digi/dk-session/dksample';
 import { buildCard } from '@digi/regression/runtime/card-store.ts';
-import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
-import { FIRMWARE, selectDevices, skipEmptyHalf } from '@digi/regression/runtime/devices.ts';
+import { selectDevices, skipEmptyHalf } from '@digi/regression/runtime/devices.ts';
 import { sampleWav } from '@digi/regression/runtime/fixtures.ts';
 import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/install.ts';
 import { liveOptions } from '@digi/regression/runtime/live-options.ts';
 import { neededServices, portFile, servicePath } from '@digi/regression/runtime/service-files.ts';
 import { expectRuntimeBoot, withPatchedSession } from '@digi/regression/support.ts';
-import { repoRoot, type Device } from '@digi/test-support';
+import { repoRoot } from '@digi/test-support';
 import { afterAll, describe, expect, test } from 'vitest';
 
-const fixture = 'test/peer-pool-client';
+const fixture = { id: 'test/peer-pool-client', devices: ['st'] as const };
 const debug = 'digikit/debug';
 const proof = 'the samples service publishes a card sample on the peer';
-const targets = (Object.keys(FIRMWARE) as Device[]).filter((id) => deviceProfile(id).capabilities.peer_audio);
-const selected = selectDevices(targets);
+const selected = selectDevices(fixture.devices);
 skipEmptyHalf(selected, proof);
 
 for (const device of selected) {
-  describe('Syntakt peer sample pool', () => {
+  describe('Peer sample pool', () => {
     let directory: string | undefined;
     afterAll(() => {
       if (directory) fs.rmSync(directory, { recursive: true, force: true });
@@ -36,7 +34,7 @@ for (const device of selected) {
           const sound = prepareUpload(sample, 'peer-hit.wav', sampleWav(1));
           const native = path.join(directory, 'peer-hit');
           fs.writeFileSync(native, sound.stored);
-          const clients = [debug, fixture].map((id) => ({ name: moduleStorePath(device, id), file: moduleArtifact(device, id) }));
+          const clients = [debug, fixture.id].map((id) => ({ name: moduleStorePath(device, id), file: moduleArtifact(device, id) }));
           const services = neededServices(clients.map((client) => client.file)).map(({ service, moduleId }) => ({
             name: servicePath(service),
             file: moduleArtifact(device, moduleId),

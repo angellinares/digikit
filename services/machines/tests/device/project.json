@@ -21,6 +21,7 @@
         "firmwareOnly": "the native picker routes a real panel trig to the peer and stock converter output resumes on unload",
         "modules": [
           "test/peer-machine",
+          "digikit/shot",
           "core/services/machines",
           "core/services/samples",
           "digikit/debug"
@@ -35,6 +36,10 @@
         "plusdrive": true,
         "dksampleWasm": true,
         "incidental": [
+          {
+            "module": "digikit/shot",
+            "reason": "a second card-installed renderer proves the same image can run a different client"
+          },
           {
             "module": "core/services/samples",
             "reason": "publishes the fixture PCM; sample lease behavior is covered by samples tests"
