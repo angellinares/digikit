@@ -8,6 +8,7 @@ use crate::backing::Backing;
 use crate::dsp;
 use crate::peakwin::{PeakJob, PeakJobs, PeakWindows};
 use crate::pool::Pool;
+use crate::store_pool::Overviews;
 use crate::table::{PoolCell, PoolTable, POOL_TABLE};
 use crate::tracks::Tracks;
 use core::mem::MaybeUninit;
@@ -22,6 +23,8 @@ pub struct Samples {
     tracks: Tracks,
     pool: Pool,
     backing: Backing,
+    /// The overviews of the store backing's entries (empty and unused on the standard backing).
+    overviews: Overviews,
     peaks: PeakWindows,
     /// The pool table (`table.rs`): a cell outside this object, shared with the exports that answer at once. The owner meets it in short sections.
     table: &'static PoolCell,
@@ -35,6 +38,7 @@ impl Samples {
             tracks: Tracks::new(),
             pool,
             backing: Backing::Card,
+            overviews: Overviews::new(),
             peaks: PeakWindows::new(),
             table,
         }
@@ -78,6 +82,7 @@ impl Samples {
             self.table,
             &self.tracks,
             &self.pool,
+            &self.overviews,
             handle,
             index,
             token,
@@ -151,6 +156,7 @@ impl<C: CoreApi> Provider<C> for Samples {
             Tracks::init(&mut *(addr_of_mut!((*p).tracks) as *mut MaybeUninit<Tracks>));
             PeakWindows::init(&mut *(addr_of_mut!((*p).peaks) as *mut MaybeUninit<PeakWindows>));
             let pool = Pool::from_info(core);
+            Overviews::init(&mut *(addr_of_mut!((*p).overviews) as *mut MaybeUninit<Overviews>));
             addr_of_mut!((*p).pool).write(pool);
             addr_of_mut!((*p).table).write(&POOL_TABLE);
             addr_of_mut!((*p).backing).write(Backing::Card);
@@ -232,8 +238,14 @@ impl<C: CoreApi> Ticker<C> for Samples {
     }
 
     fn tick(&mut self, core: &C, phase: u32) {
-        self.backing
-            .tick(core, self.table, &mut self.tracks, &self.pool, phase);
+        self.backing.tick(
+            core,
+            self.table,
+            &mut self.tracks,
+            &self.pool,
+            &mut self.overviews,
+            phase,
+        );
     }
 }
 

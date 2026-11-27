@@ -3,9 +3,8 @@
 
 /* The mailbox commands that stage renderer code, then the voice host and the sample pool. */
 static inline __attribute__((always_inline)) int32_t
-command(volatile PeerAudioWire *wire, PeerAudioState *state,
-        int16_t pcm[PEER_AUDIO_BANKS][PEER_AUDIO_BANK_FRAMES], PeerRendererSlots *slots,
-        uint8_t *arena, volatile PeerAudioStats *stats)
+command(volatile PeerAudioWire *wire, PeerAudioState *state, int16_t pcm[PEER_AUDIO_HEAP_BYTES / 2],
+        PeerRendererSlots *slots, uint8_t *arena, volatile PeerAudioStats *stats)
 {
     uint32_t op = wire->command;
     if (op >= PEER_AUDIO_VOICE_WRITE && op <= PEER_AUDIO_VOICE_COUNT)
@@ -30,8 +29,7 @@ command(volatile PeerAudioWire *wire, PeerAudioState *state,
 /* The image loader copies this section to peer DDR. This entry has no absolute code or data
  * references. Its arguments provide all the memory it needs. */
 void PEER_TEXT peer_audio_frame(volatile PeerAudioWire *wire, PeerAudioState *state,
-                                int32_t *output,
-                                int16_t pcm[PEER_AUDIO_BANKS][PEER_AUDIO_BANK_FRAMES],
+                                int32_t *output, int16_t pcm[PEER_AUDIO_HEAP_BYTES / 2],
                                 PeerRendererSlots *slots, const PeerFrame *stock,
                                 volatile PeerAudioStats *stats, volatile const uint32_t *timer,
                                 uint8_t *arena)

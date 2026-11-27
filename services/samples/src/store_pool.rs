@@ -4,13 +4,13 @@
 //! A module is a client (the slots of the pool table, `table.rs`) named to the store by its owner: the consumer id the runtime numbers it by, the one the machines adapter gave the
 //! voice host when it installed the module's voice. Entry `k` of client `c` is entry `k` of the pool the host keeps for that owner. The requests the module's calls leave in the
 //! table are served one at a time, because the host has one command in flight: a load (`load.rs`) is `clear`, `reserve`, `write` chunks in order and `publish`, one store call for each
-//! tick; a clear is `clear`. A replaced entry is cleared first and reserved again, so it gets a new token, and a released module has all its entries cleared before its slot is free.
+//! tick; a clear is `clear`. A host that does not know the owner yet (`E_NOT_FOUND` to the first call of a load) is "not yet": see `load.rs`. Overviews (peaks) are kept for each entry of each client (`overview.rs`). A replaced entry is cleared first and reserved again, so it gets a new token, and a released module has all its entries cleared before its slot is free.
 
 mod load;
 mod overview;
 
 use crate::table::{PoolCell, Req};
-use crate::tracks::{CLIENTS, ENTRIES};
+use crate::tracks::ENTRIES;
 use core::ffi::CStr;
 use dkrt_abi::core_api::{CoreApi, LOG_INFO};
 use dkrt_abi::store_reader::{Sector, StoreReader};
@@ -21,10 +21,14 @@ use dkrt_sdk::{
     logk, E_BUSY, E_CHANGED, E_CONTRACT, E_NOMEM, E_NOT_FOUND, E_POOL, E_SEL_PATH, E_TOO_BIG,
 };
 use load::Load;
-use overview::Overview;
+pub(crate) use overview::Overviews;
 
 // A job is the one thing in flight and lives in the owner: there is no allocator to box the load.
 #[allow(clippy::large_enum_variant)]
+/// Client slots of a store backing: one for each voice type the host can install (the device files' `[adapter.peer_audio] voice_types`, most of all peer devices), since a module
+/// that has a pool has a voice installed under its owner.
+pub(crate) const STORE_CLIENTS: usize = dkrt_abi::profiles::PEER_VOICE_TYPES_MAX;
+
 enum Job {
     Load { c: usize, k: usize, load: Load },
     Clear { c: usize, k: usize },
@@ -34,14 +38,12 @@ pub(crate) struct StorePool {
     store: SampleStore,
     reader: StoreReader,
     /// The owner (consumer id) of each client slot, 0 when free.
-    owner: [u8; CLIENTS],
+    owner: [u8; STORE_CLIENTS],
     /// The entries of each client the host may hold space for (bit `k`): reserved, loading or published.
-    held: [u16; CLIENTS],
+    held: [u16; STORE_CLIENTS],
     /// The module of the slot is gone: its held entries are being cleared, then the slot is free.
-    leaving: [bool; CLIENTS],
+    leaving: [bool; STORE_CLIENTS],
     job: Option<Job>,
-    /// The overview of the sample loaded last; the pool keeps one.
-    overview: Overview,
     buffer: Sector,
 }
 
@@ -60,11 +62,10 @@ impl StorePool {
         Self {
             store,
             reader,
-            owner: [0; CLIENTS],
-            held: [0; CLIENTS],
-            leaving: [false; CLIENTS],
+            owner: [0; STORE_CLIENTS],
+            held: [0; STORE_CLIENTS],
+            leaving: [false; STORE_CLIENTS],
             job: None,
-            overview: Overview::new(),
             buffer: Sector::zeroed(),
         }
     }
@@ -105,12 +106,20 @@ impl StorePool {
         }
     }
 
-    /// `dk_sample_pool_peaks`: the overview of the sample loaded last; `E_CHANGED` for any other token.
+    /// `dk_sample_pool_peaks`: the overview of entry `index` of client `c` (the caller has checked that the entry is READY with `token`); `E_CHANGED` when the overview is not the
+    /// one of that token.
     ///
     /// # Safety
     /// `out` is null or writable for `capacity` bytes.
-    pub(crate) unsafe fn peaks(&self, token: u32, out: *mut u8, capacity: u32) -> i32 {
-        let Some(bins) = self.overview.bins(token) else {
+    pub(crate) unsafe fn peaks(
+        overviews: &Overviews,
+        c: usize,
+        index: u32,
+        token: u32,
+        out: *mut u8,
+        capacity: u32,
+    ) -> i32 {
+        let Some(bins) = overviews.bins(c, index as usize, token) else {
             return E_CHANGED;
         };
         let bytes = core::mem::size_of_val(bins);
@@ -122,10 +131,15 @@ impl StorePool {
     }
 
     /// One step of the one job in flight, or the start of the next: a clear for a module that left, then the oldest request of a module.
-    pub(crate) fn tick<C: CoreApi>(&mut self, core: &C, table: &PoolCell) {
+    pub(crate) fn tick<C: CoreApi>(
+        &mut self,
+        core: &C,
+        table: &PoolCell,
+        overviews: &mut Overviews,
+    ) {
         if self.job.is_some() {
             self.supersede(core, table);
-            self.step(core, table);
+            self.step(core, table, overviews);
             return;
         }
         if self.start_leaving() {
@@ -153,7 +167,7 @@ impl StorePool {
     }
 
     fn start_leaving(&mut self) -> bool {
-        for c in 0..CLIENTS {
+        for c in 0..STORE_CLIENTS {
             if !self.leaving[c] {
                 continue;
             }
@@ -207,7 +221,7 @@ impl StorePool {
     }
 
     /// One store call of the job in flight.
-    fn step<C: CoreApi>(&mut self, core: &C, table: &PoolCell) {
+    fn step<C: CoreApi>(&mut self, core: &C, table: &PoolCell, overviews: &mut Overviews) {
         match self.job.take() {
             Some(Job::Clear { c, k }) => {
                 let owner = u32::from(self.owner[c]);
@@ -219,7 +233,7 @@ impl StorePool {
                 }
             }
             Some(Job::Load { c, k, mut load }) => {
-                match load.step(&self.store, &mut self.buffer, &mut self.overview) {
+                match load.step(&self.store, &mut self.buffer, overviews.entry(c, k)) {
                     Ok(None) => self.job = Some(Job::Load { c, k, load }),
                     Ok(Some(info)) => self.finish(core, table, c, k, Ok(info), info.token),
                     Err(error) => self.finish(core, table, c, k, Err(error), load.token()),

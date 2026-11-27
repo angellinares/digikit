@@ -6,7 +6,7 @@
 
 use crate::peakwin::PeakWindows;
 use crate::pool::Pool;
-use crate::store_pool::StorePool;
+use crate::store_pool::{Overviews, StorePool};
 use crate::table::PoolCell;
 use crate::tracks::Tracks;
 use dkrt_abi::core_api::CoreApi;
@@ -60,6 +60,7 @@ impl Backing {
         table: &PoolCell,
         tracks: &Tracks,
         pool: &Pool,
+        overviews: &Overviews,
         handle: u32,
         index: u32,
         token: u32,
@@ -68,12 +69,10 @@ impl Backing {
     ) -> i32 {
         match self {
             Backing::Card => tracks.peaks(pool, handle, index, token, out, capacity),
-            Backing::Store(store) => {
-                match table.with(core, |t| t.peak_info(handle, index, token)) {
-                    Ok(()) => store.peaks(token, out, capacity),
-                    Err(error) => error,
-                }
-            }
+            Backing::Store(_) => match table.with(core, |t| t.peak_info(handle, index, token)) {
+                Ok(c) => StorePool::peaks(overviews, c, index, token, out, capacity),
+                Err(error) => error,
+            },
         }
     }
 
@@ -113,13 +112,14 @@ impl Backing {
         table: &PoolCell,
         tracks: &mut Tracks,
         pool: &Pool,
+        overviews: &mut Overviews,
         phase: u32,
     ) {
         if phase != tick_phase::EARLY {
             return;
         }
         match self {
-            Backing::Store(store) => store.tick(core, table),
+            Backing::Store(store) => store.tick(core, table, overviews),
             Backing::Card => {
                 if pool.present() {
                     // the requests of the calls of a module first, then one step of every track, then what a call reads is the new state

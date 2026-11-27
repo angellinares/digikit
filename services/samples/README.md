@@ -38,7 +38,7 @@ What goes where:
   (UI task only). The table is not a field of `Samples` (it holds a reference to the static); a host test gives its own cell.
   Longest sections: `add` scans 16 entries by 32-bit key and compares the bytes of at most one stored path (one of 255 bytes at most, where keys are equal), then copies the path in (16 compares, one 255-byte compare, one 255-byte copy: bounded by that count
   of steps, about a thousand ColdFire cycles at most, a few microseconds; an estimate, not timed on the device). The old code held the mask over the byte compare of every entry of equal length (up to 16 x 255
-  bytes). `publish` stores 32 entries (copied outside the section), `take_request` scans 32 entries and copies one path.
+  bytes). `publish` stores 32 entries (copied outside the section), `take_request` scans one entry for each client slot and copies one path.
 - Named statics stay only where something reads them by symbol: `DKRT_SMP_RECORDS` and `DKRT_SMP_CONTROL` (the L2 addresses of the 16 records and 16 control sets of each client;
   read by the device tests of the shot machine). `Tracks::reserve` is the only writer; the logic reads the copies in `Writes`.
 - `Ticker::tick` runs in the early phase only. The adapter's `dkpool_tick` is the part's pre-tick step (`Ticker::pre_tick`): the table's tick function runs it first, before the owner

@@ -15,7 +15,7 @@ static PeerAudioWire wire;
 volatile PeerAudioWire *const peer_audio_mailbox = &wire;
 static PeerRendererSlots slots;
 static PeerAudioState state;
-static int16_t pcm[PEER_AUDIO_BANKS][PEER_AUDIO_BANK_FRAMES];
+static int16_t pcm[PEER_AUDIO_HEAP_BYTES / 2];
 static int32_t audio[PEER_AUDIO_TRACKS * PEER_AUDIO_BLOCK_FRAMES];
 static PeerFrame stock;
 static PeerAudioStats stats;
@@ -114,7 +114,7 @@ static void test_removed_commands(void)
         assert(send(command, 0, 1, 0, 1) == PEER_AUDIO_INVALID);
     for (unsigned command = 8; command <= 9; ++command)
         assert(send(command, 0, 1, 0, 1) == PEER_AUDIO_INVALID);
-    assert(pcm[0][0] == 0);
+    assert(pcm[0] == 0);
 }
 
 static void test_renderer_slots(void)
@@ -1033,7 +1033,7 @@ static void test_pool_lifecycle(void)
     assert(pool_send(PEER_AUDIO_POOL_PUBLISH, 1, 0, token, 0, 0) == PEER_AUDIO_OK);
 
     /* every voice of the type holds the record, ready last */
-    const int16_t *heap = &pcm[0][0];
+    const int16_t *heap = &pcm[0];
     for (unsigned track = 0; track < PEER_AUDIO_TRACKS; ++track) {
         volatile dk_sample_pool_entry *r = pool_record(1, track, 0);
         assert(r->ready == 1 && r->token == token && r->frames == 500 && r->rate == 44100);

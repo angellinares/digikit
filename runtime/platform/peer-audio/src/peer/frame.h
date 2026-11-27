@@ -20,9 +20,8 @@ _Static_assert(sizeof(PeerAudioState) <= PA_STATE_BYTES,
  * `stock` the peer's copy of the MAIN-to-peer frame, `stats` the statistics block, `timer` the
  * counter, `arena` the voice arena. `pcm` is the PCM memory: the sample pool's heap (pool.h). */
 void peer_audio_frame(volatile PeerAudioWire *wire, PeerAudioState *state, int32_t *output,
-                      int16_t pcm[PEER_AUDIO_BANKS][PEER_AUDIO_BANK_FRAMES],
-                      PeerRendererSlots *slots, const PeerFrame *stock,
-                      volatile PeerAudioStats *stats, volatile const uint32_t *timer,
-                      uint8_t *arena);
+                      int16_t pcm[PEER_AUDIO_HEAP_BYTES / 2], PeerRendererSlots *slots,
+                      const PeerFrame *stock, volatile PeerAudioStats *stats,
+                      volatile const uint32_t *timer, uint8_t *arena);
 
 #endif

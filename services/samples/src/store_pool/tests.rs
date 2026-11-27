@@ -46,11 +46,22 @@ struct Host {
     loading: bool,
     reserve_status: i32,
     publish_status: i32,
+    /// The owners the host knows (their voice is installed); `None`: every owner. Others get `E_NOT_FOUND` from `reserve` and `clear`.
+    known: Option<Vec<u32>>,
     tokens: u32,
     files: Vec<(String, Vec<u8>)>,
 }
 
 std::thread_local! { static HOST: RefCell<Host> = RefCell::new(Host::default()); }
+
+fn unknown(owner: u32) -> bool {
+    HOST.with(|h| {
+        h.borrow()
+            .known
+            .as_ref()
+            .is_some_and(|known| !known.contains(&owner))
+    })
+}
 
 /// The answer of a call: record it; LOADING when the host is slow and this is not the repeat of the call before.
 fn answer(call: Call, status: i32) -> i32 {
@@ -75,7 +86,11 @@ unsafe extern "C" fn reserve(
     channels: u32,
     token: *mut u32,
 ) -> i32 {
-    let status = HOST.with(|h| h.borrow().reserve_status);
+    let status = if unknown(owner) {
+        dkrt_sdk::E_NOT_FOUND
+    } else {
+        HOST.with(|h| h.borrow().reserve_status)
+    };
     let next = HOST.with(|h| h.borrow().tokens) + 1;
     *token = next;
     let result = answer(
@@ -133,7 +148,12 @@ unsafe extern "C" fn publish(_: *mut c_void, owner: u32, index: u32, token: u32)
     )
 }
 unsafe extern "C" fn clear(_: *mut c_void, owner: u32, index: u32) -> i32 {
-    answer(Call::Clear { owner, index }, 0)
+    let status = if unknown(owner) {
+        dkrt_sdk::E_NOT_FOUND
+    } else {
+        0
+    };
+    answer(Call::Clear { owner, index }, status)
 }
 
 /// The layout of `sample_store.h` on the host (the sdk's own test checks it against the header).
@@ -225,6 +245,7 @@ struct Rig {
     core: FakeCore,
     table: &'static PoolCell,
     pool: StorePool,
+    overviews: Box<Overviews>,
 }
 
 /// A store of 4 entries, `chunk` frames to a write and the stereo flag `flags`.
@@ -266,6 +287,7 @@ fn rig(chunk: u32, flags: u16) -> Rig {
         core,
         table,
         pool: StorePool::new(store, reader),
+        overviews: Box::new(Overviews::new()),
     }
 }
 
@@ -301,7 +323,7 @@ impl Rig {
     }
     fn run(&mut self, ticks: u32) {
         for _ in 0..ticks {
-            self.pool.tick(&self.core, self.table);
+            self.pool.tick(&self.core, self.table, &mut self.overviews);
         }
     }
 }
@@ -527,9 +549,8 @@ fn releasing_a_module_clears_its_entries_and_frees_its_slot() {
             Call::Clear { owner: 5, index: 2 }
         ]
     );
-    // the slot is free again: two other modules fit
+    // the slot is free again: a module fits where the full set was
     r.open(6);
-    r.open(7);
 }
 
 #[test]
@@ -557,14 +578,153 @@ fn two_modules_have_separate_owners_and_pools() {
 }
 
 #[test]
-fn open_refuses_no_module_a_third_module_and_an_index_past_the_store() {
+fn open_refuses_no_module_one_module_too_many_and_an_index_past_the_store() {
     let mut r = rig(224, 0);
     add_file("a.nat", 30, 1);
     r.core.source.set(0);
     assert_eq!(r.pool.open(&r.core, r.table), dkrt_sdk::E_NOT_FOUND);
     let h = r.open(3);
-    r.open(4);
-    r.core.source.set(5);
+    for owner in 4..3 + STORE_CLIENTS as u8 {
+        r.open(owner);
+    }
+    r.core.source.set(3 + STORE_CLIENTS as u8);
     assert_eq!(r.pool.open(&r.core, r.table), E_POOL);
     assert_eq!(r.set(h, 4, "a.nat"), E_POOL, "the store has 4 entries");
+}
+
+#[test]
+fn as_many_modules_as_the_host_has_voice_types_hold_pools() {
+    // the count is the device files' `voice_types` (the host table's `types_max`), most of all peer devices
+    let mut r = rig(224, 0);
+    add_file("a.nat", 30, 1);
+    let handles: Vec<u32> = (1..=STORE_CLIENTS as u8).map(|o| r.open(o)).collect();
+    for (i, h) in handles.iter().enumerate() {
+        assert_eq!(r.set(*h, 0, "a.nat"), 0, "module {i}");
+    }
+    r.run(20 * STORE_CLIENTS as u32);
+    for (i, h) in handles.iter().enumerate() {
+        assert_eq!(r.status(*h, 0), READY, "module {i}");
+        assert_eq!(
+            took(&calls(), i as u32 + 1, 0).len(),
+            3,
+            "reserve, write, publish for owner {}",
+            i + 1
+        );
+    }
+}
+
+#[test]
+fn a_request_before_the_host_knows_the_owner_is_kept_and_retried_until_it_does() {
+    let mut r = rig(224, 0);
+    add_file("a.nat", 100, 1);
+    HOST.with(|h| h.borrow_mut().known = Some(vec![]));
+    let h = r.open(5);
+    assert_eq!(r.set(h, 0, "a.nat"), 0);
+    r.run(10);
+    let waiting = calls();
+    assert!(
+        waiting.len() >= 5 && waiting.iter().all(|c| matches!(c, Call::Reserve { .. })),
+        "the reserve is repeated: {waiting:?}"
+    );
+    assert!(
+        waiting.len() <= 10,
+        "one store call for each tick: {waiting:?}"
+    );
+    assert_eq!(
+        r.status(h, 0),
+        LOADING,
+        "not a failure while the owner is unknown"
+    );
+
+    // the voice install reaches the host
+    HOST.with(|h| h.borrow_mut().known = Some(vec![5]));
+    r.run(20);
+    assert_eq!(r.status(h, 0), READY);
+    assert!(matches!(
+        calls().last(),
+        Some(Call::Publish { owner: 5, .. })
+    ));
+}
+
+#[test]
+fn closing_the_client_ends_the_retry_of_an_owner_the_host_never_learned() {
+    let mut r = rig(224, 0);
+    add_file("a.nat", 100, 1);
+    HOST.with(|h| h.borrow_mut().known = Some(vec![]));
+    let h = r.open(5);
+    r.set(h, 0, "a.nat");
+    r.run(6);
+    r.pool.release(&r.core, r.table, 5);
+    r.run(4);
+    let after = calls().len();
+    r.run(10);
+    assert_eq!(
+        calls().len(),
+        after,
+        "no store call is made for the closed client"
+    );
+    assert_eq!(r.status(h, 0), dkrt_sdk::E_NOT_FOUND, "the pool is closed");
+    assert_eq!(r.open(5), h, "the slot is free again");
+}
+
+#[test]
+fn an_unknown_owner_after_the_reserve_is_an_error() {
+    let mut r = rig(10, 0);
+    add_file("a.nat", 100, 1);
+    let h = r.open(5);
+    r.set(h, 0, "a.nat");
+    r.run(2);
+    assert_eq!(r.status(h, 0), LOADING);
+    // the host drops the owner while the chunks are written
+    HOST.with(|h| h.borrow_mut().publish_status = dkrt_sdk::E_NOT_FOUND);
+    r.run(40);
+    assert_eq!(r.status(h, 0), dkrt_sdk::E_NOT_FOUND);
+}
+
+#[test]
+fn peaks_are_kept_for_every_entry_of_a_module() {
+    let mut r = rig(224, 0);
+    add_file("a.nat", 100, 1);
+    add_file("b.nat", 700, 1);
+    let h = r.open(5);
+    r.set(h, 1, "a.nat");
+    r.set(h, 3, "b.nat");
+    r.run(30);
+    let peaks = |r: &Rig, index: u32| {
+        let token = r.token(h, index);
+        let mut out = [0u8; 2048];
+        let c = (h - 1) as usize;
+        // SAFETY: 2048 bytes
+        let n = unsafe { StorePool::peaks(&r.overviews, c, index, token, out.as_mut_ptr(), 2048) };
+        (n, out)
+    };
+    let (first, bytes) = peaks(&r, 1);
+    assert_eq!(first, 100, "one bin for each frame of a short sample");
+    let min = i16::from_ne_bytes([bytes[0], bytes[1]]);
+    let max = i16::from_ne_bytes([bytes[2], bytes[3]]);
+    assert_eq!((min, max), (value(0).min(0), value(0).max(0)));
+    let (second, _) = peaks(&r, 3);
+    assert_eq!(
+        second, 350,
+        "two frames for each bin: 700 / ceil(700 / 512)"
+    );
+
+    // a stale token is refused, and entry 1 is untouched by a reload of entry 3
+    let mut out = [0u8; 2048];
+    // SAFETY: 2048 bytes
+    let stale = unsafe {
+        StorePool::peaks(
+            &r.overviews,
+            (h - 1) as usize,
+            1,
+            99,
+            out.as_mut_ptr(),
+            2048,
+        )
+    };
+    assert_eq!(stale, dkrt_sdk::E_CHANGED);
+    r.set(h, 3, "a.nat");
+    r.run(20);
+    assert_eq!(peaks(&r, 1).0, 100);
+    assert_eq!(peaks(&r, 3).0, 100);
 }

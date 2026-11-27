@@ -115,3 +115,6 @@ pub const ALL: [DeviceProfile; 3] = [DN2, DT2, ST];
 /// The `[capabilities] dsp` word of each device file, by device id (`DspKind::of`). Kept beside the profiles, outside the service ABI files.
 pub const DSP_KINDS: [(u32, DspKind); 3] =
     [(2, DspKind::Sharc), (1, DspKind::Sharc), (3, DspKind::Peer)];
+
+/// The most voice types a peer device's voice host installs (`[adapter.peer_audio] voice_types`, the host table's `types_max`): the sample pools a peer backing has to hold, one for each type.
+pub const PEER_VOICE_TYPES_MAX: usize = 4;

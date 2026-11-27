@@ -8,7 +8,7 @@ use dkrt_sdk::sample::{native_header, HEADER_BYTES, RATE};
 use dkrt_sdk::sample_store::SampleStore;
 use dkrt_sdk::sample_tracks::Info;
 use dkrt_sdk::voice_host::Step;
-use dkrt_sdk::E_FORMAT;
+use dkrt_sdk::{E_FORMAT, E_NOT_FOUND};
 
 /// Most frames of one staged chunk (stereo needs twice the samples).
 const STAGE_FRAMES: usize = 256;
@@ -81,9 +81,26 @@ impl Load {
         self.token
     }
 
-    /// Make one call of the store. `Ok(None)`: not finished, step again. `Ok(Some(info))`: the sample is published. `Err`: the load failed (the entry may still hold space; the next
+    /// Make one call of the store. A host that does not know the owner yet answers `E_NOT_FOUND` to the first call (`clear`, `reserve`): the module's voice install has not reached
+    /// the host (at boot a module may ask for its saved samples before that). That is "not yet", not a failure: the same call is made again on a later step, one call a step, until the
+    /// host knows the owner or the load is dropped (the client closes or a newer request replaces it, `StorePool::release` and `supersede`). Past `reserve` the host has had the
+    /// owner, so `E_NOT_FOUND` is an error then.
+    ///
+    /// `Ok(None)`: not finished, step again. `Ok(Some(info))`: the sample is published. `Err`: the load failed (the entry may still hold space; the next
     /// load of it clears first).
     pub(super) fn step(
+        &mut self,
+        store: &SampleStore,
+        buffer: &mut Sector,
+        overview: &mut Overview,
+    ) -> Result<Option<Info>, i32> {
+        match self.step_call(store, buffer, overview) {
+            Err(E_NOT_FOUND) if matches!(self.phase, Phase::Clear | Phase::Reserve) => Ok(None),
+            result => result,
+        }
+    }
+
+    fn step_call(
         &mut self,
         store: &SampleStore,
         buffer: &mut Sector,

@@ -2805,6 +2805,16 @@ fn rust_profiles(module: &str, lib: &Library, facts: &Facts) -> Result<String> {
         kinds.len(),
         kinds.join(", ")
     );
+    let peer_types = facts
+        .docs
+        .values()
+        .filter_map(|e| e.peer_layout.as_ref().map(|p| p.voice_types))
+        .max()
+        .unwrap_or(0);
+    let _ = writeln!(
+        s,
+        "\n/// The most voice types a peer device's voice host installs (`[adapter.peer_audio] voice_types`, the host table's `types_max`): the sample pools a peer backing has to hold, one for each type.\npub const PEER_VOICE_TYPES_MAX: usize = {peer_types};"
+    );
     Ok(s)
 }
 

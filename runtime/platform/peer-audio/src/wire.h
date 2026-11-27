@@ -6,9 +6,6 @@
 
 enum {
     PEER_AUDIO_V6 = 0x44504106,
-    PEER_AUDIO_BANKS =
-        2, /* the PCM memory is shaped as two banks (layout.h); the pool heap is all of it */
-    PEER_AUDIO_BANK_FRAMES = PA_BANK_FRAMES,
     PEER_AUDIO_CHUNK_FRAMES = 224,
     PEER_AUDIO_BLOCK_FRAMES = 32,
     PEER_AUDIO_TRACKS = PA_DIGITAL_TRACKS,
