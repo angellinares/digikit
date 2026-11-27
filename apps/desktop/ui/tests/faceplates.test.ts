@@ -19,3 +19,12 @@ describe('faceplate choice', () => {
     expect(Object.hasOwn(panels, 'constructor')).toBe(false);
   });
 });
+
+describe('faceplate keys follow the device key table', () => {
+  it('draws FUNC on the key the device data names FUNC, which is the key that latches', () => {
+    for (const [id, panel] of Object.entries(panels)) {
+      if (panel.func === undefined) continue;
+      expect(panel.keys.find((k) => k.legend === 'FUNC')?.code, id).toBe(panel.func);
+    }
+  });
+});

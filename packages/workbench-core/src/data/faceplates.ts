@@ -67,6 +67,8 @@ export type Panel = {
   name: string;
   accent: string;
   func_legend: string;
+  /** Wire code of the FUNC key, from the device's LED key table (devices/<device>-leds.toml, `label = "FUNC"`). */
+  func: number | undefined;
   bezel: number[];
   glass: number[];
   wordmark: number[];
@@ -82,12 +84,13 @@ type Source = {
   leds: Panel['leds'];
   controls: { screws: Panel['screws']; keys: Key[]; knobs: Knob[]; texts: Text[] };
 };
-type LedMap = { key?: { code: number; led?: number }[]; indicator?: { led: number }[] };
+type LedMap = { key?: { code: number; label?: string; led?: number }[]; indicator?: { led: number }[] };
 function panel(name: string, source: string, ledSource: string): Panel {
   const data = parse(source) as unknown as Source,
     map = parse(ledSource) as unknown as LedMap;
   const byCode = new Map((map.key ?? []).filter((k) => k.led !== undefined).map((k) => [k.code, k.led as number]));
   const keys = data.controls.keys.map((key) => ({ ...key, led: key.led ?? byCode.get(key.code) }));
+  const func = (map.key ?? []).find((k) => k.label === 'FUNC')?.code;
   // The 8 circles beside the display are the PAGE1..8 LEDs, in reading order.
   const idx = (map.indicator ?? []).map((i) => i.led);
   const grid = data.leds.x.length * data.leds.y.length;
@@ -103,6 +106,7 @@ function panel(name: string, source: string, ledSource: string): Panel {
     name,
     accent: data.faceplate.accent,
     func_legend: data.faceplate.func_legend,
+    func,
     bezel: data.display.bezel,
     glass: data.display.glass,
     wordmark: data.display.wordmark,

@@ -45,7 +45,8 @@ export default function LivePanel(props: LivePanelProps): JSX.Element {
   // A mouse cannot hold FUNC while clicking another key, and the firmware only sees a chord when FUNC
   // stays down across the other key's press and release (docs/findings/03-ui-and-panel.md). A click
   // on FUNC latches it; the next key's release (or a second click on FUNC) releases it.
-  const FUNC = 17;
+  // From the device's LED key table (devices/<device>-leds.toml); no FUNC key means nothing latches.
+  const FUNC = props.panel.func ?? -1;
   let funcLatched = false;
   let suppressedKnob: SVGGElement | undefined;
   let clearSuppression: number | undefined;

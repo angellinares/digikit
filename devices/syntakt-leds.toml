@@ -126,12 +126,12 @@ seen = "own"
 
 [[key]]
 code = 17
-label = "FUNC"
+label = "TRK"
 seen = "none"
 
 [[key]]
 code = 18
-label = "TRK"
+label = "FUNC"
 seen = "none"
 
 [[key]]
