@@ -55,17 +55,36 @@ fn the_voice_host_table_of_the_peer_image_is_a_version_1_table_of_the_device_fac
         .iter()
         .find(|dev| dev.identity.capabilities.dsp == "peer")
         .expect("a peer audio target");
-    let Ok(raw) = std::fs::read(root.join("firmware/Syntakt_OS1.42.syx")) else {
+    // The newest stock image of the target (names are the device name and the version), and the device file by its short name.
+    let mut images: Vec<_> = std::fs::read_dir(root.join("firmware"))
+        .unwrap()
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| {
+            p.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.starts_with(&target.name) && n.ends_with(".syx"))
+        })
+        .collect();
+    images.sort();
+    let Some(Ok(raw)) = images.last().map(std::fs::read) else {
         return;
     };
     let Some(lib) = Library::scan_repo_or_skip(&root) else {
         return;
     };
     let registry = Registry::from_dir(&root.join("ports")).unwrap();
-    let device: toml::Table = std::fs::read_to_string(root.join("devices/syntakt.toml"))
+    let device: toml::Table = std::fs::read_dir(root.join("devices"))
         .unwrap()
-        .parse()
-        .unwrap();
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| p.extension().is_some_and(|x| x == "toml"))
+        .filter_map(|p| std::fs::read_to_string(p).ok()?.parse::<toml::Table>().ok())
+        .find(|t| {
+            t.get("device")
+                .and_then(|d| d.get("short"))
+                .and_then(|s| s.as_str())
+                == Some(&target.short)
+        })
+        .expect("the device file of the target");
     let peer = device["adapter"]["peer_audio"].as_table().unwrap();
     let fact = |key: &str| peer[key].as_integer().unwrap() as u32;
 
