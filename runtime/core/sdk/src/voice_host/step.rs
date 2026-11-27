@@ -10,7 +10,7 @@ pub enum Step<T> {
 impl<T> Step<T> {
     /// Maps a status word: `OK` is done (with the value `done` makes), `LOADING` is loading, a negative code is an error.
     /// Any other positive word is not in the contract and is a format error.
-    pub(super) fn from_status(status: i32, done: impl FnOnce() -> T) -> Result<Self, i32> {
+    pub(crate) fn from_status(status: i32, done: impl FnOnce() -> T) -> Result<Self, i32> {
         match status {
             OK => Ok(Step::Done(done())),
             LOADING => Ok(Step::Loading),
