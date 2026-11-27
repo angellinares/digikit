@@ -30,7 +30,8 @@ typedef struct VoiceHostState {
     uint8_t type, requested, target_state, target_voices, rebind_next;
     uint32_t ticket, arg, generation, words, sent;
     uint16_t ranges[2 * PEER_AUDIO_VOICE_RANGES];
-    uint8_t staging[VOICE_HOST_PAYLOAD_MAX]; /* host-owned copy of the payload of the install in progress */
+    uint8_t staging
+        [VOICE_HOST_PAYLOAD_MAX]; /* host-owned copy of the payload of the install in progress */
 } VoiceHostState;
 
 extern const dk_voice_host_v1 voice_host_info;

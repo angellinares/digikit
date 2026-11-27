@@ -38,10 +38,26 @@ _Static_assert(DK_VH_LOADING == PEER_AUDIO_PENDING, "the transport's pending is 
  * render: moveq #DK_DONE,d0; rts. One voice per track and no state. */
 #define W(x) (uint8_t)((x) >> 24), (uint8_t)((x) >> 16), (uint8_t)((x) >> 8), (uint8_t)(x)
 static const uint8_t silent_voice[PEER_VOICE_HEADER_BYTES + 8] = {
-    W(PEER_VOICE_MAGIC), W(PEER_VOICE_ABI), W(PA_DEVICE_ID), W(0u) /* machine key */,
-    W(0u) /* note_on */, W(4u) /* render */, W(DK_MACHINE_V1), W(0u) /* params */,
-    W(PEER_AUDIO_TRACKS), W(0u) /* state bytes */, W(0u) /* clear bytes */, W(8u) /* code bytes */,
-    0x70, 0x00, 0x4e, 0x75, 0x70, DK_DONE, 0x4e, 0x75,
+    W(PEER_VOICE_MAGIC),
+    W(PEER_VOICE_ABI),
+    W(PA_DEVICE_ID),
+    W(0u) /* machine key */,
+    W(0u) /* note_on */,
+    W(4u) /* render */,
+    W(DK_MACHINE_V1),
+    W(0u) /* params */,
+    W(PEER_AUDIO_TRACKS),
+    W(0u) /* state bytes */,
+    W(0u) /* clear bytes */,
+    W(8u) /* code bytes */,
+    0x70,
+    0x00,
+    0x4e,
+    0x75,
+    0x70,
+    DK_DONE,
+    0x4e,
+    0x75,
 };
 #undef W
 
@@ -157,8 +173,7 @@ static int32_t install_steps(VoiceHostState *h)
             break;
         }
         default: /* PH_REBIND: the tracks that were bound to the type, one command each */
-            while (h->rebind_next < PEER_AUDIO_TRACKS &&
-                   h->bound[h->rebind_next] != type)
+            while (h->rebind_next < PEER_AUDIO_TRACKS && h->bound[h->rebind_next] != type)
                 ++h->rebind_next;
             if (h->rebind_next == PEER_AUDIO_TRACKS) {
                 finish(h);

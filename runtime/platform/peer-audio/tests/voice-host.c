@@ -17,7 +17,8 @@ static Logged log_[64];
 static unsigned logged;
 static uint32_t outstanding, next_ticket = 100, abandoned_ticket;
 static bool peer_acks;
-static int32_t reply = DK_OK; /* what poll answers for the ticket: DK_OK, DK_E_BUSY (IN_USE) or DK_E_FORMAT */
+static int32_t reply =
+    DK_OK; /* what poll answers for the ticket: DK_OK, DK_E_BUSY (IN_USE) or DK_E_FORMAT */
 static uint32_t polled_foreign;
 static uint32_t foreign_ticket; /* another client's command in flight */
 static unsigned abandons;
@@ -220,8 +221,10 @@ static void test_facts(void)
     assert(voice_host_info.budget == PA_VOICE_BUDGET);
     assert(voice_host_info.flags == 0);
     assert(voice_host_info.ctx == &voice_host_state);
-    assert(voice_host_info.install == voice_host_install && voice_host_info.bind == voice_host_bind);
-    assert(voice_host_info.retire == voice_host_retire && voice_host_info.stats == voice_host_stats);
+    assert(voice_host_info.install == voice_host_install &&
+           voice_host_info.bind == voice_host_bind);
+    assert(voice_host_info.retire == voice_host_retire &&
+           voice_host_info.stats == voice_host_stats);
 }
 
 static void test_install_streams_the_payload_and_copies_it_on_the_first_call(void)
@@ -295,8 +298,8 @@ static void test_silent_voice_reserves_parks_and_is_taken_over(void)
     assert(host->type_state[0] == VH_SILENT);
     /* The silent voice is a packed voice of the peer: it has a header the peer accepts. */
     assert(log_[0].command == PEER_AUDIO_VOICE_WRITE && log_[0].count == 28);
-    assert((log_[0].data[0] << 24 | log_[0].data[1] << 16 | log_[0].data[2] << 8 | log_[0].data[3]) ==
-           PEER_VOICE_MAGIC);
+    assert((log_[0].data[0] << 24 | log_[0].data[1] << 16 | log_[0].data[2] << 8 |
+            log_[0].data[3]) == PEER_VOICE_MAGIC);
     unsigned commands = logged;
     type = 1;
     assert(install_first(&silent, &type) == DK_OK && logged == commands); /* reserved already */
@@ -548,7 +551,8 @@ static void test_retire_gives_up_an_install_in_progress(void)
     assert(voice_host_retire(host, 1) == DK_VH_LOADING); /* the install's command is abandoned */
     assert(abandons == 1 && host->op == VH_OP_RETIRE);
     peer_acks = true;
-    assert(voice_host_retire(host, 1) == DK_VH_LOADING); /* the abandoned command answered, retire sent */
+    assert(voice_host_retire(host, 1) ==
+           DK_VH_LOADING); /* the abandoned command answered, retire sent */
     assert(voice_host_retire(host, 1) == DK_OK);
     assert(log_[logged - 1].command == PEER_AUDIO_VOICE_RETIRE && host->type_state[0] == VH_FREE);
 }
