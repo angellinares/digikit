@@ -111,7 +111,7 @@ fn imports_of_other_modules_get_stubs_from_absent() {
     ));
     // core/input has a stub too; the row names the module the boot report asks for
     assert!(rs.contains(
-        "(\"dk_input_key\", addresses[23] as usize, absent::dk_input_key as usize, \"core/input\"),"
+        "(\"dk_input_key\", addresses[24] as usize, absent::dk_input_key as usize, \"core/input\"),"
     ));
     // the runtime's own table is the imports without `requires`
     assert!(rs.contains("pub const BUILTIN_NAMES"));

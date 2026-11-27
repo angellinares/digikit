@@ -283,8 +283,44 @@ fn service_list(lib: &str, key: &str) -> Option<Vec<(String, Option<String>)>> {
     )
 }
 
-/// Does `text` (the lib.rs of `dks/src`, comments blanked) hold the `service!` call and nothing else? Attributes, `use` and `mod` lines are allowed.
+/// Does `text` (the lib.rs of `dks/src`, comments blanked) hold the `service!` call and nothing else? Attributes, `use` and `mod` lines are allowed. A call may be repeated behind
+/// `#[cfg(...)]` attributes (one per build feature): the calls after the first are dropped before the check.
 fn only_service_call(text: &str) -> bool {
+    let mut text = text.to_string();
+    while let Some(first) = text.find("service!(") {
+        let from = first + "service!(".len();
+        let Some(rel) = text[from..].find("service!(") else {
+            break;
+        };
+        let at = from + rel;
+        let mut depth = 0usize;
+        let mut end = None;
+        for (i, c) in text[at..].char_indices() {
+            match c {
+                '(' => depth += 1,
+                ')' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        end = Some(at + i + 1);
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let Some(end) = end else {
+            return false;
+        };
+        let start = text[..at]
+            .trim_end_matches(|c: char| c.is_alphanumeric() || c == '_' || c == ':')
+            .len();
+        let end = end + text[end..].len() - text[end..].trim_start().trim_start_matches(';').len();
+        text.replace_range(start..end, "");
+    }
+    one_service_call(&text)
+}
+
+fn one_service_call(text: &str) -> bool {
     let Some(at) = text.find("service!(") else {
         return false;
     };
