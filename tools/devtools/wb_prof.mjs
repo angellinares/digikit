@@ -4,6 +4,7 @@
 //     wb [--format json|text] addrmap lookup ADDR... [--map F]... [--image X.syx] [--loads F | --snapshot F] [--load ID=BASE] [--dsp-base ID=PC] [--cpu cf|sharc] [--ret]
 //     wb [--format json|text] module analyse MODULE.dkm DSP.dko.json
 //     wb [--format json|text] profile report FILE [--run-id ID] [--top N] [--map F]... [--image X.syx] [--loads F] [--analyse ID=MODULE.dkm:DSP.dko.json]...
+//     wb [--format json|text] profile report FILE --peer-frames devices/D.toml   (a `record --cpu peer` file: instructions per frame in the frame handler and outside it)
 //     wb profile calibrate fit --device D.json... --model E.json... --out cal.json [--block-cycles N] [--model-id ID]   (device and model captures of the same cases: docs/INSTRUMENTATION.md "Calibration")
 //     wb [--format json|text] profile calibrate report cal.json [--model-profile FILE]    (--calibration FILE on `profile report` adds the estimate to a model profile's DSP rows)
 //     wb profile calibrate run --profile NAME|FILE [--out DIR]   (the capture runner: tools/devtools/wb_calibrate.mjs, docs/INSTRUMENTATION.md "Calibration runs")
@@ -21,6 +22,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { parse as parseToml } from 'smol-toml';
 import { DkProf } from '../../packages/dk-session/src/dkprof.ts';
 import {
   readProfileHotspots,
@@ -220,6 +222,11 @@ function reportProfile(prof, opts, format, profile, fail) {
     }
     if (trace) rep.text += `Main CPU trace: ${trace.events.length} retained events, ${trace.dropped} dropped\n`;
   }
+  if (opts['peer-frames']) {
+    const frames = peerFrames(profile, opts['peer-frames'], fail);
+    if (format === 'json') rep.peer_frames = frames;
+    else rep.text += formatPeerFrames(frames);
+  }
   if (opts.calibration) {
     const cal = readJson(opts.calibration);
     const est = prof.calibrateReport({ calibration: cal, profile: req.profile, estimate_only: true, format });
@@ -227,6 +234,51 @@ function reportProfile(prof, opts, format, profile, fail) {
     else rep.text += est.text;
   }
   return rep;
+}
+
+/**
+ * `--peer-frames devices/D.toml`: the frame split of a peer recording. The frame is `frame_samples` at `sample_rate`
+ * (`[emulator.peer_audio]`) of emulated time at `instructions_per_second` (`[emulator]`) of the device; the recording gives the
+ * instructions in the frame handler (`peer.isr_instructions`) and in all (the stepped instructions of the paths) over `peer.frames_taken` frames.
+ */
+function peerFrames(profile, deviceFile, fail) {
+  const emu = parseToml(readFileSync(deviceFile, 'utf8')).emulator;
+  const ips = emu?.instructions_per_second;
+  const audio = emu?.peer_audio;
+  if (!(ips > 0) || !(audio?.sample_rate > 0) || !(audio?.frame_samples > 0))
+    fail(`${deviceFile}: no [emulator] instructions_per_second and [emulator.peer_audio] sample_rate, frame_samples`);
+  const metric = (name) => profile.metrics?.find((m) => m.name === name)?.value;
+  const [frames, isr, isrMax] = ['frames_taken', 'isr_instructions', 'isr_max'].map((k) => metric(`peer.${k}`));
+  // Stepped instructions: the peer profile samples every instruction, so the paths hold them exactly (`peer.icount` is not this count).
+  const stepped = (profile.metrics ?? [])
+    .filter((m) => /^path\..*\.instructions$/.test(m.name))
+    .reduce((sum, m) => sum + m.value, 0);
+  if (isr === undefined || !(frames > 0))
+    fail('the profile has no peer.* metrics or no frames: record it with --cpu peer');
+  const frameInsn = (ips * audio.frame_samples) / audio.sample_rate;
+  const rows = (profile.raw ?? []).filter((r) => r.series === 'peer_pc').sort((a, b) => b.count - a.count);
+  return {
+    frames,
+    frame_instructions: frameInsn,
+    per_frame: stepped / frames,
+    handler_per_frame: isr / frames,
+    handler_share: isr / frames / frameInsn,
+    outside_per_frame: (stepped - isr) / frames,
+    outside_share: (stepped - isr) / frames / frameInsn,
+    isr_max: isrMax,
+    top_pcs: rows.slice(0, 3).map((r) => ({ pc: `0x${r.addr.toString(16)}`, share: r.count / stepped })),
+  };
+}
+
+function formatPeerFrames(f) {
+  const n = (v) => Math.round(v).toLocaleString('en-US');
+  const pct = (v) => `${(v * 100).toFixed(1)} %`;
+  return (
+    `Peer frames: ${n(f.frames)} frames of ${n(f.frame_instructions)} instructions (${n(f.per_frame)} stepped per frame)\n` +
+    `  frame handler  ${n(f.handler_per_frame)} per frame  ${pct(f.handler_share)}  (largest run ${n(f.isr_max)})\n` +
+    `  outside        ${n(f.outside_per_frame)} per frame  ${pct(f.outside_share)}\n` +
+    f.top_pcs.map((r) => `  pc ${r.pc}  ${pct(r.share)} of the instructions\n`).join('')
+  );
 }
 
 const sha256 = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
@@ -389,7 +441,7 @@ async function record(ctx) {
   if (cpu !== 'cf' && cpu !== 'peer') fail('--cpu is cf, peer or sharc');
   const core = cpu === 'peer' ? 'peer' : 'main';
   const seconds = Number(opts.seconds);
-  if (!(seconds > 0) || !opts.out)
+  if ((!opts['since-boot'] && !(seconds > 0)) || !opts.out)
     fail('profile record --seconds N --out FILE [--image X.syx] [--run-dir DIR] [--since-boot] [--cpu cf|sharc]');
   const client = await connectDaemon(ctx);
   try {
@@ -415,7 +467,7 @@ async function record(ctx) {
     const profile = buildProfile({ run, cf: part });
     const raw = profile.raw;
     writeFileSync(opts.out, `${JSON.stringify(profile)}\n`);
-    console.log(`${opts.out}: ${raw.length} counters over ${seconds} s`);
+    console.log(`${opts.out}: ${raw.length} counters${opts['since-boot'] ? '' : ` over ${seconds} s`}`);
   } finally {
     client.close();
   }

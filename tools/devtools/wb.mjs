@@ -135,6 +135,7 @@ for (let i = 0; i < args.length; i++) {
       '--dsp-base',
       '--analyse',
       '--cpu',
+      '--peer-frames',
       '--top',
       '--seconds',
       '--run-dir',

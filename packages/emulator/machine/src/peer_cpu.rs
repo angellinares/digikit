@@ -549,10 +549,12 @@ pub struct PeerCpu {
     native: NativeMode,
     /// Kernel runs the check compared, and instructions in them.
     pub native_checked: (u64, u64),
-    /// The ColdFire profile of this core (`cf.profile {core: "peer"}`); `None` (the default) costs one test per stepped instruction.
-    /// While it is set the kernels are off: they run many instructions at once and could not be sampled.
+    /// The ColdFire profile of this core (`cf.profile {core: "peer"}`, feature `cf-profile`, like MAIN's); a build without the feature has
+    /// no field and no test in the step loop. While it is set the kernels are off: they run many instructions at once and could not be sampled.
+    #[cfg(feature = "cf-profile")]
     prof: Option<Box<crate::cfprof::CfProf>>,
     /// `icount`, `frames_raised`, `frames_taken` and `isr_instructions` when the profile started: the report counts from there.
+    #[cfg(feature = "cf-profile")]
     prof_base: [u64; 4],
 }
 
@@ -592,12 +594,15 @@ impl PeerCpu {
             isr_profile: Self::profile_requested().then(BTreeMap::new),
             native: Self::native_mode(),
             native_checked: (0, 0),
+            #[cfg(feature = "cf-profile")]
             prof: None,
+            #[cfg(feature = "cf-profile")]
             prof_base: [0; 4],
         }
     }
 
     /// Starts (`true`) or stops (`false`) the profile and clears its counters. Every instruction is sampled once, so the counts are exact.
+    #[cfg(feature = "cf-profile")]
     pub fn set_profile(&mut self, on: bool) {
         self.prof = on.then(Default::default);
         self.prof_base = [
@@ -610,6 +615,7 @@ impl PeerCpu {
 
     /// The profile since `set_profile(true)` in the shape of `CfProf::report`, plus this core's own counters over the same window (`icount`,
     /// the frame handler's entries and instructions; `isr_max` is the largest handler run since the core started); `None` while it is off.
+    #[cfg(feature = "cf-profile")]
     pub fn profile(&self) -> Option<serde_json::Value> {
         let mut v = self.prof.as_ref()?.report();
         v["core"] = "peer".into();
@@ -620,6 +626,19 @@ impl PeerCpu {
         v["isr_instructions"] = (self.isr_instructions - base[3]).into();
         v["isr_max"] = self.isr_max.into();
         Some(v)
+    }
+
+    /// Whether the profile is recording (always `false` without the feature).
+    #[inline(always)]
+    fn profiling(&self) -> bool {
+        #[cfg(feature = "cf-profile")]
+        {
+            self.prof.is_some()
+        }
+        #[cfg(not(feature = "cf-profile"))]
+        {
+            false
+        }
     }
 
     /// `DIGI_CF_NATIVE`: `0` off, `check` compare with the interpreter, else on. The profile needs every instruction, so it turns kernels off.
@@ -728,7 +747,7 @@ impl PeerCpu {
             }
             self.mem.pc = self.cpu.pc;
             self.mem.icount = self.cpu.icount;
-            if self.prof.is_none() && self.cpu.native_wants() {
+            if !self.profiling() && self.cpu.native_wants() {
                 let mut bus = PeerBus {
                     mem: &mut self.mem,
                     window,
@@ -764,6 +783,7 @@ impl PeerCpu {
             {
                 *profile.entry(self.cpu.pc & !0x3f).or_default() += 1;
             }
+            #[cfg(feature = "cf-profile")]
             if let Some(prof) = self.prof.as_mut() {
                 prof.add(2, 0, 1);
                 prof.sample(self.cpu.pc, 1);
@@ -814,6 +834,7 @@ impl PeerCpu {
         }
         self.cpu.a[0] = a0 + k as u32;
         self.cpu.icount += 3 * k;
+        #[cfg(feature = "cf-profile")]
         if let Some(prof) = self.prof.as_mut() {
             prof.add(0, 0, 3 * k);
         }
@@ -887,6 +908,7 @@ mod tests {
         assert_eq!(peer.cpu.pc, spin);
     }
 
+    #[cfg(feature = "cf-profile")]
     #[test]
     fn the_profile_is_off_until_started_and_counts_every_instruction_by_pc() {
         let code = [0x60, 0xfe]; // bra.b .

@@ -1924,6 +1924,7 @@ impl Emulator {
     }
 
     /// Starts or stops the profile of the peer CPU (`cf.profile {core: "peer"}`) and clears it. `false` when this runtime has no peer core.
+    #[cfg(feature = "cf-profile")]
     pub fn set_peer_profile(&mut self, on: bool) -> bool {
         match self.peer_cpu.as_mut() {
             Some(peer) => {
@@ -1935,6 +1936,7 @@ impl Emulator {
     }
 
     /// The peer core's profile since `set_peer_profile(true)`; `None` without a peer core or while it is off.
+    #[cfg(feature = "cf-profile")]
     pub fn peer_profile(&self) -> Option<serde_json::Value> {
         self.peer_cpu.as_ref()?.profile()
     }

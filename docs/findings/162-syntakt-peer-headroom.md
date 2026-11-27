@@ -13,22 +13,21 @@ Marks: **[D]** measured once, **[O]** open. Context: [finding 136](136-syntakt-p
 
 ## Method
 
-Emulator only, stock image, MAIN and peer in lock step (1 peer instruction per MAIN instruction). `cf.profile {core: "peer"}` ([CONTROL.md](../CONTROL.md)) samples every peer instruction; `isr_instructions` counts from the interrupt to the RTE that restores the mask. The tool steps until the handler ran 100 times (7 emulated seconds after the cold boot), clears the profile and measures 2 emulated seconds idle, then clears again, queues `90 3c 64 91 40 64 92 44 64 93 48 64` on MIDI DIN and measures 2 more.
+Emulator only, stock image, MAIN and peer in lock step (1 peer instruction per MAIN instruction). `cf.profile {core: "peer"}` ([CONTROL.md](../CONTROL.md)) samples every peer instruction; `isr_instructions` counts from the interrupt to the RTE that restores the mask. On a paused daemon: step 132,000,000 instructions at a time until the handler ran 100 times (7 steps after the cold boot), clear the profile and measure a window of 264,000,000 instructions idle, then clear again, queue `90 3c 64 91 40 64 92 44 64 93 48 64` on MIDI DIN and measure 264,000,000 more. `wb profile report --peer-frames` ([INSTRUMENTATION.md](../INSTRUMENTATION.md#profiles)) computes the frame split; the frame length (126,619 instructions) comes from `devices/syntakt.toml`.
 
 ```sh
-uv run python -m tools.emulator.native_emu --daemon --build-only   # prints the cf-profile digi-emud
-DIGI_EMUD=dist/native-target/nogen/cfprof/release/digi-emud \
-  node tools/devtools/peer_headroom.mjs --syx firmware/Syntakt_OS1.42.syx --run-dir out/runs/peer-headroom --seconds 2 --notes 4
+D=out/runs/peer-frames
+mise run emu:serve -- firmware/Syntakt_OS1.42.syx --run-dir $D      # paused, cf-profile daemon
+mise run emu:ctl -- --run-dir $D call cf.profile enable=true core='"peer"'
+mise run emu:ctl -- --run-dir $D step 132000000                      # repeat until frames_taken > 100
+mise run emu:ctl -- --run-dir $D call cf.profile enable=true core='"peer"'
+mise run emu:ctl -- --run-dir $D step 264000000
+node tools/devtools/wb.mjs profile record --cpu peer --since-boot --run-dir $D --out $D/idle.json
+node tools/devtools/wb.mjs profile report $D/idle.json --peer-frames devices/syntakt.toml
+# notes: clear the profile, `call midi.in bytes=903c64913c64923c64933c64 period=0`, step 264000000, record to notes.json, report
 ```
 
-The profile JSON is in `out/runs/peer-headroom/peer-idle.json` and `peer-notes.json`. The run took about 35 s of wall time.
-
-## Peer clock
-
-- **[V]** Static: section 6 (peer stage 1) has the only clock-module write in either peer section. It reads PLL_DR (0xFC0C0004) at 0x8000058e (operand at 0x590), ANDs 0xFFFF83FF, ORs 0x1800 (OUTDIV3 = 6, the eSDHC divider), writes at 0x800005a0, and polls PLL_SR (0xFC0C0008) with `btst.b #4` (loop 0x800005b8..0x800005c2). Section 6 touches only 0xFC0C0004 and 0xFC0C0008. Section 7 has no 0xFC0C00xx reference. Neither section writes PLL_CR or OUTDIV1/2, so the peer keeps its reset-config dividers. MAIN's bootstrap does the same single-field write.
-- **[D]** MAIN's readout (finding 07, 2026-11-08): PLL_CR 0x1015 (fVCO 528 MHz), PLL_DR 0x00071861 (core 264 MHz, bus 132 MHz).
-- **[D]** Inference: the peer runs at 264 MHz core. That is 176,000 cycles per 1,500 Hz frame. At CPI 1.39 that is 126,619 instructions. At CPI 2.0 it is 88,000. The stock maximum of 89,884 instructions would need a CPI of at most 1.96 to fit.
-- **[O]** The peer's reference clock and reset pins, its CPI (mac.l-heavy code from DDR), and its part identity (no CIR read). A direct check needs a run-time measurement on the peer: its own timer around the frame handler.
+Rerun with this command (peer-frames report): idle 86,217 per frame (largest run 86,225), outside 40,403; four notes 87,123 per frame (largest run 89,884), outside 39,495. Same numbers as above.
 
 ## Address names
 

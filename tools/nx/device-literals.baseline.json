@@ -967,7 +967,6 @@
   "tools/devtools/memory_live.mjs": 1,
   "tools/devtools/module_audit.sh": 4,
   "tools/devtools/pcdump_names.py": 3,
-  "tools/devtools/peer_headroom.mjs": 3,
   "tools/devtools/perf.py": 16,
   "tools/devtools/perf_agg.py": 1,
   "tools/devtools/perf_calls.py": 2,

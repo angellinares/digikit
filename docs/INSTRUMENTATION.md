@@ -808,7 +808,17 @@ Use **Show current target** to return to the live target.
 
 **Peer profile (`--cpu peer`).** On a two-CPU device (Syntakt) `wb profile record --cpu peer --seconds N --out FILE` records `cf.profile {core: "peer"}` ([CONTROL.md](CONTROL.md)): rows `{cpu: "cf", series: "peer_pc"}` (the schema has no peer CPU yet, so a report does not name them), clock `emu.peer.insn`, and metrics `peer.icount`, `peer.frames_taken`, `peer.isr_instructions` and `peer.isr_max`.
 
-`node tools/devtools/peer_headroom.mjs [--syx FILE] [--run-dir DIR] [--seconds N] [--notes K]` boots the image on its own daemon (`DIGI_EMUD` names the cf-profile build of `native_emu --daemon --build-only`), steps until the peer's frame handler runs, then writes `peer-idle.json` and `peer-notes.json` (K note-ons on MIDI channels 1..K) in the run dir and prints per frame instructions, the frame handler's share (`isr_instructions`) and the rest (the wait loop).
+**Frames of the peer CPU.** `wb profile report FILE --peer-frames devices/syntakt.toml` reads such a recording and prints, per frame, the instructions in the frame handler (`peer.isr_instructions`) and outside it (the wait loop), each as a share of the frame, the largest handler run and the three hottest PCs. The frame length is computed from the device file: `frame_samples` at `sample_rate` of `[emulator.peer_audio]` at `instructions_per_second` of `[emulator]`; `--format json` adds it as `peer_frames`. Use a paused emulator, so the window is exact in emulated time:
+
+```sh
+mise run emu:serve -- firmware/Syntakt_OS1.42.syx --run-dir out/runs/peer-frames    # paused; the daemon has cf-profile
+mise run emu:ctl -- --run-dir out/runs/peer-frames call cf.profile enable=true core='"peer"'
+mise run emu:ctl -- --run-dir out/runs/peer-frames step 264000000                   # the window: 264,000,000 instructions
+node tools/devtools/wb.mjs profile record --cpu peer --since-boot --run-dir out/runs/peer-frames --out out/runs/peer-frames/idle.json
+node tools/devtools/wb.mjs profile report out/runs/peer-frames/idle.json --peer-frames devices/syntakt.toml
+```
+
+For a window with notes, start the profile again (`cf.profile enable=true core='"peer"'`), queue `midi.in` bytes, step and record to another file. The peer starts after MAIN sent its program (about 7 emulated seconds after the cold boot): step (132,000,000 at a time) until `cf.profile core='"peer"'` shows `frames_taken` above 100, then clear the profile and measure. The report counts the stepped instructions (the sum of the profile's `paths`), not `peer.icount`.
 
 **DSP profile (`--cpu sharc`).** A daemon built with `--features sharc-profile` (it implies `sharc` and `play`: a DSP core and its audio output) answers `sharc.profile` ([CONTROL.md](CONTROL.md)).
 `wb profile record --cpu sharc --seconds N --out FILE [--image X.syx] [--run-dir DIR]` starts the counting, waits N seconds (a live emulator) and writes the counts as a profile
