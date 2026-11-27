@@ -5,7 +5,7 @@ pub mod card_file;
 #[cfg(feature = "cf-mix")]
 pub mod cfmix;
 #[cfg(feature = "cf-profile")]
-pub mod cfprof;
+pub use machine::cfprof;
 mod common;
 pub mod cputime;
 mod dspi1_status;

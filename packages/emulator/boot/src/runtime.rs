@@ -1923,6 +1923,22 @@ impl Emulator {
         self.prof.report()
     }
 
+    /// Starts or stops the profile of the peer CPU (`cf.profile {core: "peer"}`) and clears it. `false` when this runtime has no peer core.
+    pub fn set_peer_profile(&mut self, on: bool) -> bool {
+        match self.peer_cpu.as_mut() {
+            Some(peer) => {
+                peer.set_profile(on);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// The peer core's profile since `set_peer_profile(true)`; `None` without a peer core or while it is off.
+    pub fn peer_profile(&self) -> Option<serde_json::Value> {
+        self.peer_cpu.as_ref()?.profile()
+    }
+
     pub fn icount(&self) -> u64 {
         self.cpu.icount
     }

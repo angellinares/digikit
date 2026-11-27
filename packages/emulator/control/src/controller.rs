@@ -780,10 +780,12 @@ struct Actor {
     sharc_profile_base: (u64, u64, u64),
     /// `cf.profile` and `sharc.profile` were switched on and not off since: a new runtime (firmware load, restart) starts them again.
     cf_profile_wanted: bool,
+    cf_profile_peer_wanted: bool,
     sharc_profile_wanted: bool,
     /// How many times a new runtime re-armed each profile since the last explicit `enable` of that profile: the counters of a
     /// read restarted that many times, and the reader can tell its recording has a gap.
     cf_profile_restarts: u64,
+    cf_profile_peer_restarts: u64,
     sharc_profile_restarts: u64,
     /// The session id the webview protocol checks.
     session: u64,
@@ -885,6 +887,39 @@ fn no_firmware<T>() -> Result<T, RpcError> {
     Err(RpcError::no_firmware())
 }
 
+/// The ColdFire core a `cf.profile` call addresses.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(feature = "cf-profile"), allow(dead_code))]
+enum CfCore {
+    Main,
+    Peer,
+}
+
+#[cfg_attr(not(feature = "cf-profile"), allow(dead_code))]
+impl CfCore {
+    fn parse(core: Option<&str>) -> Result<Self, RpcError> {
+        match core {
+            None | Some("main") => Ok(Self::Main),
+            Some("peer") => Ok(Self::Peer),
+            Some(other) => Err(RpcError::bad_params(format!(
+                "core is \"main\" or \"peer\", not \"{other}\""
+            ))),
+        }
+    }
+}
+
+/// The peer profile needs a peer core in the runtime (its presence comes from the device profile).
+#[cfg_attr(not(feature = "cf-profile"), allow(dead_code))]
+fn require_peer(has_peer_cpu: bool) -> Result<(), RpcError> {
+    if has_peer_cpu {
+        Ok(())
+    } else {
+        Err(RpcError::bad_params(
+            "no peer CPU in this runtime (the device has none, or it runs the mailbox responder)",
+        ))
+    }
+}
+
 #[cfg(feature = "sharc")]
 fn frames(runtime: &Runtime) -> u64 {
     runtime.frames_sent()
@@ -925,8 +960,10 @@ impl Actor {
             pcm_source: config.pcm_source,
             sharc_profile_base: (0, 0, 0),
             cf_profile_wanted: false,
+            cf_profile_peer_wanted: false,
             sharc_profile_wanted: false,
             cf_profile_restarts: 0,
+            cf_profile_peer_restarts: 0,
             sharc_profile_restarts: 0,
             session: 0,
             epoch: 0,
@@ -1428,6 +1465,10 @@ impl Actor {
         if self.cf_profile_wanted {
             runtime.set_cf_profile(true);
             self.cf_profile_restarts += 1;
+        }
+        #[cfg(feature = "cf-profile")]
+        if self.cf_profile_peer_wanted && runtime.set_peer_profile(true) {
+            self.cf_profile_peer_restarts += 1;
         }
         // A runtime without a DSP session answers false: it does not count and does not fail the install.
         #[cfg(feature = "sharc-profile")]
@@ -3653,12 +3694,17 @@ impl Actor {
         })
     }
 
-    /// `cf.profile {enable?}`: true starts the ColdFire profile and clears it, false stops and clears, no argument
-    /// reads the counters since the start (like `sharc.profile`).
+    /// `cf.profile {enable?, core?}`: true starts the ColdFire profile of the core and clears it, false stops and clears, no `enable`
+    /// reads the counters since the start (like `sharc.profile`). `core` is `"main"` (default) or `"peer"` (the second ColdFire of a
+    /// two-CPU board; refused where the runtime has none). The cores are independent.
     fn rpc_cf_profile(&mut self, p: &Params) -> RpcResult {
         #[cfg(feature = "cf-profile")]
         {
             let enable = p.opt_bool("enable")?;
+            let core = CfCore::parse(p.opt_str("core")?)?;
+            if core == CfCore::Peer {
+                return self.rpc_cf_profile_peer(enable);
+            }
             let restarts = self.cf_profile_restarts;
             // Set before the runtime call: a stop always clears the flag, a start is kept until a runtime arms it.
             if let Some(on) = enable {
@@ -3668,9 +3714,10 @@ impl Actor {
             self.with_runtime(|r| {
                 if let Some(on) = enable {
                     r.set_cf_profile(on);
-                    return Ok(json!({"enabled": on}));
+                    return Ok(json!({"enabled": on, "core": "main"}));
                 }
                 let mut v = r.cf_profile();
+                v["core"] = "main".into();
                 v["controller_cpu_ns"] = elektron_native_boot::thread_cpu_ns().into();
                 v["restarts"] = restarts.into();
                 Ok(v)
@@ -3684,6 +3731,27 @@ impl Actor {
                 "built without cf-profile",
             ))
         }
+    }
+
+    /// The `core: "peer"` half of `cf.profile`.
+    #[cfg(feature = "cf-profile")]
+    fn rpc_cf_profile_peer(&mut self, enable: Option<bool>) -> RpcResult {
+        let restarts = self.cf_profile_peer_restarts;
+        let runtime = self.runtime.as_mut().ok_or_else(RpcError::no_firmware)?;
+        require_peer(runtime.has_peer_cpu())?;
+        if let Some(on) = enable {
+            self.cf_profile_peer_wanted = on;
+            self.cf_profile_peer_restarts = 0;
+            runtime.set_peer_profile(on);
+            return Ok(json!({"enabled": on, "core": "peer"}));
+        }
+        let mut v = runtime.peer_profile().ok_or_else(|| {
+            RpcError::bad_params(
+                "the peer profile is off: start it with cf.profile {enable: true, core: \"peer\"}",
+            )
+        })?;
+        v["restarts"] = restarts.into();
+        Ok(v)
     }
 
     /// `sharc.profile {enable?}`: DSP instruction counts as raw `dk.profile/1` counters (docs/CONTROL.md). `enable: true` starts (and clears) the
@@ -6095,7 +6163,18 @@ mod pace_tests {
 
 #[cfg(all(test, feature = "sharc"))]
 mod tests {
-    use super::patched_pair_key;
+    use super::{CfCore, patched_pair_key, require_peer};
+
+    #[test]
+    fn cf_profile_core_defaults_to_main_and_refuses_unknown_and_missing_peer() {
+        assert_eq!(CfCore::parse(None).unwrap(), CfCore::Main);
+        assert_eq!(CfCore::parse(Some("main")).unwrap(), CfCore::Main);
+        assert_eq!(CfCore::parse(Some("peer")).unwrap(), CfCore::Peer);
+        assert!(CfCore::parse(Some("sharc")).is_err());
+        require_peer(true).unwrap();
+        let e = require_peer(false).unwrap_err();
+        assert!(e.to_string().contains("no peer CPU"), "{e}");
+    }
 
     #[test]
     fn the_ready_pair_key_follows_main_dsp_inputs_and_card() {

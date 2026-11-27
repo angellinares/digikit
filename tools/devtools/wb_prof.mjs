@@ -386,19 +386,27 @@ async function record(ctx) {
   const { opts, fail } = ctx;
   const cpu = opts.cpu ?? 'cf';
   if (cpu === 'sharc') return recordSharc(ctx);
-  if (cpu !== 'cf') fail('--cpu is cf or sharc');
+  if (cpu !== 'cf' && cpu !== 'peer') fail('--cpu is cf, peer or sharc');
+  const core = cpu === 'peer' ? 'peer' : 'main';
   const seconds = Number(opts.seconds);
   if (!(seconds > 0) || !opts.out)
     fail('profile record --seconds N --out FILE [--image X.syx] [--run-dir DIR] [--since-boot] [--cpu cf|sharc]');
   const client = await connectDaemon(ctx);
   try {
     if (!opts['since-boot']) {
-      await client.call('cf.profile', { enable: true });
+      await client.call('cf.profile', { enable: true, core });
       await sleep(seconds * 1000);
     }
-    const after = await client.call('cf.profile');
+    const after = await client.call('cf.profile', { core });
     const run = await runInfo(ctx, client);
     const part = cfPart(undefined, after);
+    if (core === 'peer') {
+      // dk.profile/1 has no peer CPU yet: the rows stay `cf` with the series renamed, so a report never names them through MAIN's maps.
+      part.clock.source = 'emu.peer.insn';
+      for (const r of part.raw) r.series = `peer_${r.series}`;
+      for (const k of ['icount', 'frames_taken', 'isr_instructions', 'isr_max'])
+        part.metrics.push({ name: `peer.${k}`, value: after[k] ?? 0, unit: k === 'frames_taken' ? 'frames' : 'insn' });
+    }
     part.metrics.push({
       name: 'sharc.pc',
       unit: 'insn',

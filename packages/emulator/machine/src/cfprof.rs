@@ -1,5 +1,5 @@
-//! ColdFire host-time and PC profile (feature `cf-profile`; recording starts
-//! at run time with `Emulator::set_cf_profile(true)`):
+//! ColdFire host-time and PC profile (recording starts at run time with `set_cf_profile(true)` on the MAIN
+//! runtime (feature `cf-profile`) or `PeerCpu::set_profile(true)`; one table type serves both cores):
 //! which execution path (RAM-clear batch, `run_fast` including fused loops,
 //! `step_once`, the analytic idle skip) the instructions and the host time go
 //! to, and a PC histogram (sampled every 64 instructions in `run_fast`, every
