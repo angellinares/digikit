@@ -617,3 +617,63 @@ fn peer_renderer_is_keyed_to_one_machine_and_uses_no_sharc_rows() {
         Err(Error::PeerRenderer)
     );
 }
+
+/// The packed voice of the peer voice host: header words as peer/payload.h lists them.
+fn voice_section(device: u32, key: u32, code: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    for w in [
+        peer_voice::MAGIC,
+        peer_voice::ABI,
+        device,
+        key,
+        0,
+        2,
+        1,
+        0,
+        1,
+        0,
+        0,
+        code.len() as u32,
+    ] {
+        out.extend_from_slice(&w.to_be_bytes());
+    }
+    out.resize(peer_voice::HEADER_BYTES, 0);
+    out.extend_from_slice(code);
+    out
+}
+
+#[test]
+fn a_peer_voice_is_keyed_to_one_machine_like_a_renderer() {
+    let table = register(&[KIND_MACHINE]);
+    let mut payload = voice_section(3, 0x100, &[0x70, 0x00, 0x4e, 0x75]);
+    let voice = peer_voice::Voice::parse(&payload, &table).unwrap();
+    assert_eq!(voice.header().device(), 3);
+    assert_eq!(voice.header().machine_key(), 0x100);
+    assert_eq!(voice.section(), &payload[..]);
+    let file = dkm(32, 0, &table, &payload);
+    let needs = needs_of(&mut &file[..]).unwrap();
+    assert_eq!(needs.machine_rows, 1);
+    assert_eq!(
+        (needs.voice_rows, needs.dsp_area, needs.arena_xfer),
+        (0, 0, 0)
+    );
+
+    let mut service = file;
+    put(&mut service, H_ROLE as usize, 1);
+    assert_eq!(needs_of(&mut &service[..]), Err(Error::PeerRenderer));
+
+    let two = register(&[KIND_MACHINE, KIND_MACHINE]);
+    assert!(peer_voice::Voice::parse(&payload, &two).is_err());
+    // an entry outside the code, an odd code length, a declared length that is not the section's, an ABI of another version
+    for (at, value) in [(19, 4u8), (47, 2), (47, 6), (7, 2)] {
+        let saved = payload[at];
+        payload[at] = value;
+        assert!(peer_voice::Voice::parse(&payload, &table).is_err());
+        assert_eq!(
+            needs_of(&mut &dkm(32, 0, &table, &payload)[..]),
+            Err(Error::PeerRenderer)
+        );
+        payload[at] = saved;
+    }
+    assert!(peer_voice::Voice::parse(&payload[..peer_voice::HEADER_BYTES - 4], &table).is_err());
+}

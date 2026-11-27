@@ -17,6 +17,7 @@
 #[rustfmt::skip]
 mod gen_limits;
 pub mod peer_renderer;
+pub mod peer_voice;
 /// The loader's format limits, from `[limits.format]` of sdk/sdk.toml (`HEADER`, `DSP_HEADER`, `MAX_RECORDS`, `MAX_RELOCS`, `MAX_IMPORTS`,
 /// `MAX_CF_IMPORTS`, `MAX_VOICES`, `MAX_FX`, `MAX_STATE_VOICES`, `MAX_STATE_BYTES`, `GRANULE`, `DSP_SLACK`, `ARENA_HDR`).
 pub use gen_limits::*;
@@ -76,7 +77,7 @@ impl Error {
         } else if self == Error::Register {
             "the register table is malformed"
         } else if self == Error::PeerRenderer {
-            "the peer renderer section is malformed or uses an unsupported ABI"
+            "the peer renderer or voice section is malformed or uses an unsupported ABI"
         } else {
             "the DSP section is malformed"
         }
@@ -206,7 +207,18 @@ pub fn needs_of<B: Bytes>(src: &mut B) -> Result<Needs, Error> {
     if !inside(dsp_off, dsp_size, size) {
         return Err(Error::Sizes);
     }
-    if dsp_size >= 4 && word(src, dsp_off)? == peer_renderer::MAGIC {
+    if dsp_size >= 4 && word(src, dsp_off)? == peer_voice::MAGIC {
+        // STOPGAP: the packed voice of the peer voice host passes the same checks as the renderer (peer_voice.rs).
+        let mut header = [0; peer_voice::HEADER_BYTES];
+        if dsp_size < header.len() as u32 {
+            return Err(Error::PeerRenderer);
+        }
+        if !src.read(dsp_off, &mut header) {
+            return Err(Error::Unreadable);
+        }
+        let voice = peer_voice::Header::parse(&header, dsp_size as usize)?;
+        check_peer_keys(src, voice.machine_key(), reg_off, reg_size)?;
+    } else if dsp_size >= 4 && word(src, dsp_off)? == peer_renderer::MAGIC {
         let mut header = [0; peer_renderer::HEADER_BYTES];
         if dsp_size < header.len() as u32 {
             return Err(Error::PeerRenderer);
@@ -215,18 +227,18 @@ pub fn needs_of<B: Bytes>(src: &mut B) -> Result<Needs, Error> {
             return Err(Error::Unreadable);
         }
         let renderer = peer_renderer::Header::parse(&header, dsp_size as usize)?;
-        check_peer_keys(src, &renderer, reg_off, reg_size)?;
+        check_peer_keys(src, renderer.machine_key(), reg_off, reg_size)?;
     } else if dsp_size != 0 {
         dsp(src, dsp_off, dsp_size, &mut n)?;
     }
     Ok(n)
 }
 
-/// Peer renderers must be content modules, with a boot-sized table that binds
+/// Peer renderers and voices must be content modules, with a boot-sized table that binds
 /// the submitted code to exactly one machine key.
 fn check_peer_keys<B: Bytes>(
     src: &mut B,
-    renderer: &peer_renderer::Header,
+    machine_key: u32,
     off: u32,
     size: u32,
 ) -> Result<(), Error> {
@@ -239,7 +251,7 @@ fn check_peer_keys<B: Bytes>(
     if !src.read(off, bytes) {
         return Err(Error::Unreadable);
     }
-    renderer.check_table(bytes)
+    peer_renderer::check_machine_table(machine_key, bytes)
 }
 
 /// The header table of the file (`keys.rs`): the resources the packer wrote in its `USES` entry. The table is read entry by entry (the head, then

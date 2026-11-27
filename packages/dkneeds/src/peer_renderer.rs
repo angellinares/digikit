@@ -58,18 +58,23 @@ impl Header {
     }
 
     pub(crate) fn check_table(&self, table: &[u8]) -> Result<(), Error> {
-        if table.len() > crate::keys::BOOT_TABLE_MAX {
-            return Err(Error::PeerRenderer);
-        }
-        let keys = Keys::parse(table).map_err(|_| Error::Register)?;
-        if !keys.has_key(KIND_MACHINE, self.machine_key())
-            || keys.machine_keys().count() != 1
-            || keys.fx_keys().next().is_some()
-        {
-            return Err(Error::PeerRenderer);
-        }
-        Ok(())
+        check_machine_table(self.machine_key(), table)
     }
+}
+
+/// The header table of a peer section (renderer or voice) holds exactly the machine `machine_key` and no effect.
+pub(crate) fn check_machine_table(machine_key: u32, table: &[u8]) -> Result<(), Error> {
+    if table.len() > crate::keys::BOOT_TABLE_MAX {
+        return Err(Error::PeerRenderer);
+    }
+    let keys = Keys::parse(table).map_err(|_| Error::Register)?;
+    if !keys.has_key(KIND_MACHINE, machine_key)
+        || keys.machine_keys().count() != 1
+        || keys.fx_keys().next().is_some()
+    {
+        return Err(Error::PeerRenderer);
+    }
+    Ok(())
 }
 
 pub fn valid_code_len(len: usize) -> bool {

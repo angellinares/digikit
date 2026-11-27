@@ -2,6 +2,7 @@
 
 use super::*;
 use dkneeds::peer_renderer::{self, Renderer};
+use dkneeds::peer_voice::{self, Voice};
 use dkrt_abi::provider::ProviderHandle;
 
 #[derive(Clone, Copy)]
@@ -89,12 +90,27 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         if c.role != 0 {
             return Err(E_DSP_FORMAT);
         }
-        let payload = Renderer::parse(bytes, keys).map_err(|_| E_DSP_FORMAT)?;
-        if payload.header().device() != self.p.device_id() {
+        // STOPGAP, with the magic check in check.rs: two kinds of peer section, told by magic. A renderer's provider gets its code, a voice's
+        // provider gets the packed voice with its header (the host parses it). The payload routing by kind replaces both.
+        let (kind, device, key, offset, size) = if peer_voice::has_magic(bytes) {
+            let voice = Voice::parse(bytes, keys).map_err(|_| E_DSP_FORMAT)?;
+            let h = voice.header();
+            (peer_voice::MAGIC, h.device(), h.machine_key(), offset, voice.section().len() as u32)
+        } else {
+            let payload = Renderer::parse(bytes, keys).map_err(|_| E_DSP_FORMAT)?;
+            let h = payload.header();
+            (
+                peer_renderer::MAGIC,
+                h.device(),
+                h.machine_key(),
+                offset + peer_renderer::HEADER_BYTES as u32,
+                payload.code().len() as u32,
+            )
+        };
+        if device != self.p.device_id() {
             return Err(E_DSP_DEVICE);
         }
         let table = services();
-        let kind = peer_renderer::MAGIC;
         let row = provider(table, kind, 0)?;
         if !Keys::parse(keys)
             .map_err(|_| E_FORMAT)?
@@ -103,7 +119,6 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         {
             return Err(E_MISSING);
         }
-        let size = payload.code().len() as u32;
         let code = row.check_processor(table.core, size);
         if code != OK {
             return Err(code);
@@ -111,8 +126,8 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         Ok(Section {
             kind,
             provider: row.name(),
-            key: payload.header().machine_key(),
-            offset: offset + peer_renderer::HEADER_BYTES as u32,
+            key,
+            offset,
             bytes: size,
         })
     }

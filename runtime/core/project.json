@@ -84,6 +84,7 @@
       ],
       "dependsOn": [
         "test/peer-machine:pack",
+        "test/peer-voice:pack",
         "test/sine:pack",
         "test/dyn-dn2:pack",
         "test/dyn-fx-gain:pack",
