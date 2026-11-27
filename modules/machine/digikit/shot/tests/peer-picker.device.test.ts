@@ -13,7 +13,7 @@ import { seedSettingsCard } from '@digi/regression/runtime/project-kit.ts';
 import { neededServices, portFile, servicePath } from '@digi/regression/runtime/service-files.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { expectRuntimeBoot, withPatchedSession } from '@digi/regression/support.ts';
-import { measure, parseFloatWav } from '../../../../packages/sharc-rig-kit/src/pcmpin.ts';
+import { measure, parseFloatWav } from '../../../../../packages/sharc-rig-kit/src/pcmpin.ts';
 import { MS, repoRoot, stepWithProgress, type Session } from '@digi/test-support';
 import { afterAll, describe, expect, test } from 'vitest';
 
