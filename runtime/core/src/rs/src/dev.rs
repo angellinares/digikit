@@ -214,7 +214,7 @@ mod tests {
         let _g = crate::fake_platform::test_arena::TestArena::lock();
         // (the fixture has no store area, so its health runs without the store: `store_total` would be the area's size)
         with_profile(device(|p| {
-            p.has_dsp = false;
+            p.dsp = dkrt_abi::platform::DspKind::None;
             p.has_store = false;
             p.dyn_types = 0;
             p.dsp_block_cycles = 0;

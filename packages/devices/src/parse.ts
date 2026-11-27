@@ -7,8 +7,8 @@ import { parse as parseToml } from 'smol-toml';
 export type Device = string;
 
 export interface Capabilities {
-  dsp: 'sharc' | 'none';
-  peer_audio?: boolean;
+  /** `sharc`: a SHARC+ DSP runs the audio; `peer`: the secondary ColdFire CPU renders it; `none`. */
+  dsp: 'sharc' | 'peer' | 'none';
   seal: 'hmac' | 'none';
   sample_pool: 'stock' | 'ddr' | 'none';
   card: 'path-fs' | 'slots' | 'none' | 'unknown';
@@ -125,7 +125,7 @@ export interface Registry {
 }
 
 const WORDS = {
-  dsp: ['sharc', 'none'],
+  dsp: ['sharc', 'peer', 'none'],
   seal: ['hmac', 'none'],
   sample_pool: ['stock', 'ddr', 'none'],
   card: ['path-fs', 'slots', 'none', 'unknown'],
@@ -156,18 +156,8 @@ function capabilities(file: string, t: unknown): Capabilities {
       throw new Error(`devices/${file}: [capabilities] ${key} must be one of ${WORDS[key].join(', ')}`);
     out[key] = v;
   }
-  for (const key of Object.keys(c)) {
-    if (key === 'peer_audio') {
-      out[key] = need(
-        file,
-        '[capabilities] peer_audio',
-        c[key],
-        (value): value is boolean => typeof value === 'boolean',
-      );
-    } else if (!Object.hasOwn(WORDS, key)) {
-      throw new Error(`devices/${file}: [capabilities] has an unknown key ${key}`);
-    }
-  }
+  for (const key of Object.keys(c))
+    if (!Object.hasOwn(WORDS, key)) throw new Error(`devices/${file}: [capabilities] has an unknown key ${key}`);
   return out as unknown as Capabilities;
 }
 
@@ -250,8 +240,8 @@ function container(file: string, t: unknown, caps: Capabilities): Container {
     if (id !== undefined && !ro.includes(id))
       throw new Error(`devices/${file}: [container] ${role} section ${id} must be in readonly`);
   }
-  if (caps.peer_audio && out.cf2 === undefined)
-    throw new Error(`devices/${file}: [capabilities] peer_audio needs [container] cf2`);
+  if (caps.dsp === 'peer' && out.cf2 === undefined)
+    throw new Error(`devices/${file}: [capabilities] dsp = "peer" needs [container] cf2`);
   if ((caps.dsp === 'sharc') !== (out.dsp !== undefined))
     throw new Error(`devices/${file}: [container] dsp is present exactly when [capabilities] dsp = "sharc"`);
   return out;

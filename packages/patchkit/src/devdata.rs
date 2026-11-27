@@ -22,7 +22,7 @@ pub struct DeviceInfo {
     /// `[capabilities]`, `[container]` and `[acceptance]` (see [`Identity`]).
     pub identity: Identity,
     /// `[patch]`: container and section limits of a port (a default for an image with no port). The `dsp_*` limits are 0 on a
-    /// device without a DSP (`[capabilities] dsp = "none"`).
+    /// device without a SHARC DSP (`[capabilities] dsp` is not `sharc`).
     pub container_max: u64,
     pub dsp_stored_max: u64,
     pub dsp_depacked_max: u64,
@@ -102,11 +102,8 @@ pub struct Identity {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Capabilities {
-    /// `sharc` (a SHARC+ DSP runs the audio) or `none`.
+    /// `sharc` (a SHARC+ DSP runs the audio), `peer` (PCM renderer code runs on the secondary ColdFire CPU) or `none`.
     pub dsp: String,
-    /// The device can run PCM renderer code on its secondary ColdFire CPU.
-    #[serde(default)]
-    pub peer_audio: bool,
     /// `hmac` (the container is sealed, key in `SEALS` of `syx.rs`) or `none`.
     pub seal: String,
     /// `stock` (run-time samples borrow stock sample slots), `ddr` (a reserved DDR range) or `none`.
@@ -301,7 +298,7 @@ struct Patch {
 }
 
 /// Words each capability may take.
-const DSP_WORDS: [&str; 2] = ["sharc", "none"];
+const DSP_WORDS: [&str; 3] = ["sharc", "peer", "none"];
 const SEAL_WORDS: [&str; 2] = ["hmac", "none"];
 const SAMPLE_POOL_WORDS: [&str; 3] = ["stock", "ddr", "none"];
 const CARD_WORDS: [&str; 4] = ["path-fs", "slots", "none", "unknown"];
@@ -326,8 +323,8 @@ fn validate(n: &str, f: &File, caps: &Capabilities, c: &Container, short: &str) 
     word(n, "card", &caps.card, &CARD_WORDS)?;
     let bad = |m: String| Err(err!("devices/{n}: {m}"));
     let has_dsp = caps.dsp == "sharc";
-    if caps.peer_audio && c.cf2.is_none() {
-        return bad("[capabilities] peer_audio needs [container] cf2".into());
+    if caps.dsp == "peer" && c.cf2.is_none() {
+        return bad("[capabilities] dsp = \"peer\" needs [container] cf2".into());
     }
     if !has_dsp {
         let dsp_limits = f
@@ -341,7 +338,7 @@ fn validate(n: &str, f: &File, caps: &Capabilities, c: &Container, short: &str) 
                 .as_ref()
                 .is_some_and(|k| k.dsp_area_bytes.is_some());
         if f.firmware.iter().any(|w| w.dsp.is_some()) || dsp_limits || c.dsp.is_some() {
-            return bad("[capabilities] dsp = \"none\" forbids [[firmware]] dsp, dsp_* limits and [container] dsp".into());
+            return bad("[capabilities] a device without a SHARC (dsp = \"none\" or \"peer\") forbids [[firmware]] dsp, dsp_* limits and [container] dsp".into());
         }
     } else if c.dsp.is_none() {
         return bad("[capabilities] dsp = \"sharc\" needs [container] dsp".into());

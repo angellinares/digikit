@@ -11,7 +11,7 @@ pub fn sections(module: &Module, name: &str, device: &str, object: &Dko) -> Resu
     let id = &manifest.module.id;
     let dev = crate::devdata::by_short(device)
         .ok_or_else(|| err!("{id}: unknown renderer target {device}"))?;
-    if !dev.identity.capabilities.peer_audio {
+    if dev.identity.capabilities.dsp != "peer" {
         return Err(err!(
             "{id}: {device} does not support a peer audio renderer"
         ));

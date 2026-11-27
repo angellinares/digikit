@@ -7,7 +7,7 @@ fn the_peer_samples_artifacts_agree_on_the_emulator_backing() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let target = patchkit::devdata::all()
         .iter()
-        .find(|dev| dev.identity.capabilities.peer_audio)
+        .find(|dev| dev.identity.capabilities.dsp == "peer")
         .expect("a peer audio target");
     let Ok(raw) = std::fs::read(root.join("firmware/Syntakt_OS1.42.syx")) else {
         return;

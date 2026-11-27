@@ -13,11 +13,11 @@ use dkrt_sdk::records::KINDS_MACHINES;
 use dkrt_svc_machines::dsp::dyndsp;
 use dkrt_svc_machines::machines::Machines;
 use dkrt_svc_machines::records::{mach_owner, types_of};
-use dkrt_svc_machines::rows::{self, vrows, VoiceRows};
-use dkrt_svc_rows::rows_info::{w, RegState};
+use dkrt_svc_machines::rows::{self, VoiceRows, vrows};
+use dkrt_svc_rows::rows_info::{RegState, w};
 use dkrt_test_support::contract::{Dsp, Fixture, Init, Lifecycle, Module, Rows};
 use dkrt_test_support::{
-    provider_contract, subject, Driver, FakeCore, Provided, Recipe, RowBuilder,
+    Driver, FakeCore, Provided, Recipe, RowBuilder, provider_contract, subject,
 };
 
 // the core imports of the file's code (no runtime is linked)
@@ -27,7 +27,7 @@ mod stubs;
 // the service file's source: its `service!` call is the one place that lists the parts
 #[path = "../dks/src/lib.rs"]
 pub mod file;
-pub use file::{builder, fw, native, DK_SVC_OWNER};
+pub use file::{DK_SVC_OWNER, builder, fw, native};
 
 /// The registry state of the owner the suite's driver started: the owners of the parameter and page rows, and the strings the firmware's rows point at. The owner lives as long as the
 /// `Lifecycle` of the test that calls this, and nothing changes it while the test reads.
@@ -50,8 +50,8 @@ impl Recipe for MachinesRecipe {
     const NAME: &'static str = "machines";
     fn parts(b: RowBuilder<Machines>) -> RowBuilder<Machines> {
         use dkrt_abi::provider::{
-            check, PartLookup, DESCRIBE_NEWEST, DSP_NEWEST, PART_DESCRIBE, PART_DSP, PART_QUERY,
-            PART_RECORDS, PART_TICK, QUERY_NEWEST, RECORDS_NEWEST, TICK_NEWEST,
+            DESCRIBE_NEWEST, DSP_NEWEST, PART_DESCRIBE, PART_DSP, PART_QUERY, PART_RECORDS,
+            PART_TICK, PartLookup, QUERY_NEWEST, RECORDS_NEWEST, TICK_NEWEST, check,
         };
         // SAFETY: the row is a static of this binary
         let row = unsafe { check(file::dk_svc_row(), 0..usize::MAX) }.expect("a valid row");
@@ -653,8 +653,8 @@ fn forget_numbers_but(l: &Lifecycle<Provided<MachinesRecipe>>, mods: &[&Module])
 }
 
 #[test]
-fn a_voice_row_of_an_absent_module_is_a_disabled_placeholder_that_keeps_its_type_while_the_map_holds_its_number(
-) {
+fn a_voice_row_of_an_absent_module_is_a_disabled_placeholder_that_keeps_its_type_while_the_map_holds_its_number()
+ {
     use dkrt_abi::dsp::{PLACEHOLDER_OWNER, PLACEHOLDER_PC};
     use dkrt_test_support::contract::locked;
     let _g = locked();
@@ -892,7 +892,7 @@ fn a_removal_writes_missing_only_when_a_voice_row_is_parked_and_a_busy_loader_is
 #[test]
 fn settle_forgets_the_parking_state_of_the_earlier_plan() {
     use dkrt_abi::dsp::PH_IDLE;
-    use dkrt_abi::service::{tick_phase, SettleCtx};
+    use dkrt_abi::service::{SettleCtx, tick_phase};
     use dkrt_test_support::contract::locked;
     let _g = locked();
     let f = fixture(DT2.id);
@@ -968,9 +968,11 @@ fn a_real_load_takes_the_row_of_a_placeholder_and_the_number_is_parked_again_whe
     );
     assert_eq!(gave[0].1, 1, "reason: a real load took the row");
     let lost = gave[0].0;
-    assert!(rows_owned_by(&l.core, PLACEHOLDER_OWNER)
-        .iter()
-        .all(|r| vrows().row_type[*r] != lost));
+    assert!(
+        rows_owned_by(&l.core, PLACEHOLDER_OWNER)
+            .iter()
+            .all(|r| vrows().row_type[*r] != lost)
+    );
     tick();
     assert_eq!(
         rows_owned_by(&l.core, PLACEHOLDER_OWNER).len(),
@@ -1023,8 +1025,8 @@ fn a_boot_that_fits_exactly_loads_every_selected_module_beside_a_parked_number()
 }
 
 #[test]
-fn the_parked_rows_of_absent_numbers_are_bounded_by_the_free_rows_and_no_pass_runs_during_a_live_operation(
-) {
+fn the_parked_rows_of_absent_numbers_are_bounded_by_the_free_rows_and_no_pass_runs_during_a_live_operation()
+ {
     use dkrt_abi::dsp::PLACEHOLDER_OWNER;
     use dkrt_abi::service::tick_phase;
     use dkrt_test_support::contract::locked;
@@ -1503,7 +1505,10 @@ fn the_dsp_checks_of_a_reload_leave_the_module_being_replaced_out_of_used_by_ano
 fn the_native_pages_of_a_module_are_in_the_table_while_it_is_loaded() {
     use dkrt_test_support::contract::locked;
     let _g = locked();
-    for p in dkrt_abi::profiles::ALL.iter().filter(|p| p.has_dsp) {
+    for p in dkrt_abi::profiles::ALL
+        .iter()
+        .filter(|p| p.dsp == dkrt_abi::platform::DspKind::Sharc)
+    {
         let f = fixture(p.id);
         let l = Lifecycle::<Provided<MachinesRecipe>>::new(&f);
         let ty = DYN_TYPE_FIRST + 7;
@@ -1540,7 +1545,10 @@ fn a_loaded_page_row_names_its_page_and_title_as_string_representations() {
     use dkrt_test_support::contract::locked;
     let _g = locked();
     let mut with_rows = 0;
-    for p in dkrt_abi::profiles::ALL.iter().filter(|p| p.has_dsp) {
+    for p in dkrt_abi::profiles::ALL
+        .iter()
+        .filter(|p| p.dsp == dkrt_abi::platform::DspKind::Sharc)
+    {
         let f = fixture(p.id);
         let l = Lifecycle::<Provided<MachinesRecipe>>::new(&f);
         assert_eq!(l.load(0, &f.a), dkrt_sdk::OK);

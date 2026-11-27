@@ -209,7 +209,7 @@ impl Samples {
         if !backed
             && dkrt_abi::profiles::ALL
                 .iter()
-                .any(|p| p.id == core.device_id() && !p.has_dsp)
+                .any(|p| p.id == core.device_id() && p.dsp == dkrt_abi::platform::DspKind::Peer)
         {
             return Err(dkrt_sdk::E_CONTRACT);
         }

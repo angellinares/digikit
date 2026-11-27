@@ -19,7 +19,7 @@ const devices = (workspaceRoot) =>
           short: t.device.short,
           stem: basename(file, '.toml'),
           cell: Boolean(t.acceptance?.ready_dir),
-          dsp: t.capabilities?.dsp !== 'none',
+          dsp: t.capabilities?.dsp === 'sharc',
         },
       ];
     });

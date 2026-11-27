@@ -14,7 +14,7 @@ import {
 
 describe('DSP tick', () => {
   it('is offered by a device with a DSP or a second CPU, from the device data', () => {
-    const offered = registry.devices.filter((d) => d.capabilities.dsp === 'sharc' || d.container.cf2 !== undefined);
+    const offered = registry.devices.filter((d) => d.capabilities.dsp !== 'none');
     expect(offered.length).toBeGreaterThan(0);
     for (const d of registry.devices) expect(hasDspChoice(d)).toBe(offered.includes(d));
   });

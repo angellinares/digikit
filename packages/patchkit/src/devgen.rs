@@ -301,11 +301,9 @@ struct Board {
     dsp_clock_hz: Option<u64>,
     dsp_blocks_per_second: Option<u64>,
 }
-/// `[capabilities]`: the DSP and card modes, and whether a secondary CPU accepts peer audio.
+/// `[capabilities]`: the DSP backend (`sharc`, `peer`, `none`) and the card mode.
 #[derive(Deserialize)]
 struct Capabilities {
-    #[serde(default)]
-    peer_audio: bool,
     dsp: String,
     card: String,
 }
@@ -403,7 +401,8 @@ struct DeviceTables {
 
 #[derive(Debug)]
 struct Entry {
-    peer_audio: bool,
+    /// The `[capabilities] dsp` word as the generated `DspKind` variant.
+    dsp_kind: &'static str,
     peer_layout: Option<AdapterPeerAudio>,
     board: BoardF,
     digikit: DigikitF,
@@ -802,7 +801,11 @@ impl Facts {
                 .insert(
                     short.clone(),
                     Entry {
-                        peer_audio: cap.peer_audio,
+                        dsp_kind: match cap.dsp.as_str() {
+                            "sharc" => "Sharc",
+                            "peer" => "Peer",
+                            _ => "None",
+                        },
                         peer_layout,
                         board: BoardF {
                             console_uart_base: b.console_uart_base,
@@ -2571,7 +2574,7 @@ const NOTE: &str =
 /// (`device.s`, `dkrt_dev`) and what the host tests' `FakePlatform` and a service (through the device id) take their facts from, so they cannot differ.
 fn rust_profiles(module: &str, lib: &Library, facts: &Facts) -> Result<String> {
     let mut s = format!(
-        "// {module}: {NOTE}.\n// One DeviceProfile for each device file, from the same facts as the device objects' words.\n\nuse crate::platform::{{DeviceProfile, KeyFlagBits}};\n"
+        "// {module}: {NOTE}.\n// One DeviceProfile for each device file, from the same facts as the device objects' words.\n\nuse crate::platform::{{DeviceProfile, DspKind, KeyFlagBits}};\n"
     );
     let mut names = vec![];
     for (dev, e) in &facts.docs {
@@ -2611,14 +2614,14 @@ fn rust_profiles(module: &str, lib: &Library, facts: &Facts) -> Result<String> {
         };
         let _ = writeln!(
             s,
-            "\n/// `{dev}`: the device files' facts: [digikit] id, name, sample_path_max, keep_*, safe_key, [board], [capabilities], [card.store] and the DSP headroom and voices.\npub const {up}: DeviceProfile = DeviceProfile {{\n    id: {},\n    name: {},\n    samples_in_store: {},\n    sample_path_max: {},\n    dsp_headroom: {},\n    dsp_voices: {},\n    has_dsp: {},\n    has_store: {},\n    has_sdhc: {},\n    safe_key: {safe_key},\n    ddr_base: {},\n    ddr_bytes: {},\n    keep_base: {},\n    keep_bytes: {},\n    esdhc_base: {},\n    dsp_block_cycles: {},\n    stock_machine_types: {},\n    dyn_type_first: {},\n    dyn_types: {},\n    tracks: {},\n    key_codes: {key_codes},\n    key_flags: KeyFlagBits {{\n        press: {},\n        func: {},\n        repeat: {},\n        release: {},\n    }},\n}};",
+            "\n/// `{dev}`: the device files' facts: [digikit] id, name, sample_path_max, keep_*, safe_key, [board], [capabilities], [card.store] and the DSP headroom and voices.\npub const {up}: DeviceProfile = DeviceProfile {{\n    id: {},\n    name: {},\n    samples_in_store: {},\n    sample_path_max: {},\n    dsp_headroom: {},\n    dsp_voices: {},\n    dsp: DspKind::{},\n    has_store: {},\n    has_sdhc: {},\n    safe_key: {safe_key},\n    ddr_base: {},\n    ddr_bytes: {},\n    keep_base: {},\n    keep_bytes: {},\n    esdhc_base: {},\n    dsp_block_cycles: {},\n    stock_machine_types: {},\n    dyn_type_first: {},\n    dyn_types: {},\n    tracks: {},\n    key_codes: {key_codes},\n    key_flags: KeyFlagBits {{\n        press: {},\n        func: {},\n        repeat: {},\n        release: {},\n    }},\n}};",
             v("DEVICE_ID")?,
             hex(v("DEVICE_NAME_WORD")? as i64),
             e.digikit.samples_in_store,
             v("SAMPLE_PATH_MAX")?,
             v("DSP_HEADROOM")?,
             v("DSP_VOICES")?,
-            e.caps & DEV_HAS_DSP != 0,
+            e.dsp_kind,
             e.caps & DEV_HAS_STORE != 0,
             e.caps & DEV_HAS_SDHC != 0,
             hex(v("DDR_CACHED_BASE")? as i64),
@@ -3182,7 +3185,7 @@ pub fn generate(lib: &Library, facts: &Facts, module: &str) -> Result<Vec<GenFil
                 let layout = entry
                     .peer_layout
                     .as_ref()
-                    .filter(|_| entry.peer_audio)
+                    .filter(|_| entry.dsp_kind == "Peer")
                     .ok_or_else(|| err!("{module}: {dev} has no peer audio layout"))?;
                 let constants = layout.constants(dev)?;
                 let text = if g.kind == "gas-peer-audio" {

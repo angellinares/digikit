@@ -142,7 +142,7 @@ pub unsafe fn dkrt_health_light(o: &mut DkrtHealth, walk_heap: bool) {
         o.cpu_x10 = 1000u32.saturating_sub(share.min(1000));
         fl |= HEALTH_CPU;
     }
-    if p.has_dsp && r.flags & RAW_WINDOW != 0 && r.dsp_n != 0 {
+    if p.dsp == dkrt_abi::platform::DspKind::Sharc && r.flags & RAW_WINDOW != 0 && r.dsp_n != 0 {
         o.dsp_avg = r.dsp_avg;
         o.dsp_max = r.dsp_max;
         let period = p.dsp_block_cycles.max(1);

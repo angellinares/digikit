@@ -36,10 +36,10 @@ port = true
 cf_flash_cave = [0x40339730, 0x4033a000]
 cf_expansion = [0x478c0000, 0x47bf0000]
 
-# No SHARC and no seal (finding 70 "Container": no HMAC trailer). Section 7 is the peer CPU's ColdFire program (finding 136).
+# No SHARC and no seal (finding 70 "Container": no HMAC trailer). The DSP backend is the peer CPU: section 7 is its ColdFire program and MAIN
+# mixes the peer's voices itself (finding 136). `dsp = "peer"` needs [container] cf2.
 [capabilities]
-dsp = "none"
-peer_audio = true
+dsp = "peer"
 seal = "none"
 sample_pool = "none"
 card = "slots"
@@ -74,7 +74,7 @@ byte_order = "big"
 apply = "restart"
 
 # What patchkit needs of this device (the DT2 and DN2 files explain each key; tools/patchkit/port_resolve.py copies the limits into
-# ports/st-1.42.toml). There are no dsp_* keys: the device has no DSP (`[capabilities] dsp = "none"`).
+# ports/st-1.42.toml). There are no dsp_* keys: the device has no SHARC (`[capabilities] dsp = "peer"`).
 [patch]
 # The container (the OS image in the NOR flash) is at most 0x1FFE00 bytes: the OS-upgrade receiver stages it in RAM at 0x403d10d0, 2 MiB, 101 bytes per
 # message and no size check (finding 146 section 4), so 20763 messages of 101 bytes = 2,097,063 bytes fit the stage, rounded down to a 0x200 page: 0x1FFE00. The stock container is

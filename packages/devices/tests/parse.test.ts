@@ -42,14 +42,13 @@ describe('parse', () => {
     );
   });
 
-  test('peer audio is an optional device capability', () => {
-    const peer = identity('x')
-      .replace('card = "unknown"', 'card = "unknown"\npeer_audio = true')
-      .replace('main = 1', 'main = 1\ncf2 = 2');
-    expect(parse({ 'x.toml': peer }).get('x').capabilities.peer_audio).toBe(true);
-    expect(parse({ 'x.toml': identity('x') }).get('x').capabilities.peer_audio).toBeUndefined();
-    expect(() => parse({ 'x.toml': peer.replace('peer_audio = true', 'peer_audio = 1') })).toThrow(/peer_audio/);
+  test('the peer DSP backend is a capability word that needs the peer section', () => {
+    const peer = identity('x').replace('dsp = "none"', 'dsp = "peer"').replace('main = 1', 'main = 1\ncf2 = 2');
+    expect(parse({ 'x.toml': peer }).get('x').capabilities.dsp).toBe('peer');
     expect(() => parse({ 'x.toml': peer.replace('cf2 = 2', '') })).toThrow(/needs .*cf2/);
+    expect(() =>
+      parse({ 'x.toml': identity('x').replace('card = "unknown"', 'card = "unknown"\npeer_audio = true') }),
+    ).toThrow(/unknown key/);
   });
 
   test('the container must agree with the capabilities and keep roles apart', () => {

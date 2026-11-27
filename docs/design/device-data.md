@@ -27,12 +27,12 @@ What a device file contains decides what the tools do with the device:
 
 `[digikit]` without `[patch]` is an error: a runtime target must be patchable. `[panel]` is optional.
 
-`[capabilities]` says what the device has: `dsp` (`sharc` | `none`), `seal` (`hmac` | `none`), `sample_pool` (`stock` |
+`[capabilities]` says what the device has: `dsp` (`sharc` | `peer` | `none`: the backend that renders the audio; `peer` is the secondary ColdFire CPU and needs `[container] cf2`), `seal` (`hmac` | `none`), `sample_pool` (`stock` |
 `ddr` | `none`) and `card` (`path-fs` | `slots` | `none` | `unknown`). Code branches on these values, not on device names.
 `[container]` names the role of each syx section (`main`, `dsp`, `cf2`, `fpga`) and lists the `readonly` sections that are never
 written; a section may have a role and be read-only, but `main` may not be read-only. `repack` lists roles of read-only sections that a module may store packed
 when it declares that it unpacks them (`[[repack]]` of its `module.toml`, [PATCHING.md](../PATCHING.md) "Repacking a read-only section"); each must be a role with a read-only section. `devdata.rs` `validate` checks that
-the capabilities agree with the other tables (for example `dsp = "none"` forbids a `[[firmware]].dsp` image and `container.dsp`).
+the capabilities agree with the other tables (for example `dsp = "none"` or `"peer"` forbids a `[[firmware]].dsp` image and `container.dsp`).
 `[patch] main_dest`, `main_stage`, `main_margin_min`, `boot_load`: where the bootstrap unpacks MAIN OS to (`main_dest`, 0x40000400), where it first stages the packed MAIN (`main_stage`: 0x40400000
 on the Digitakt II and Digitone II, 0x40200000 on the Syntakt), the least in-place margin an image may have there (`main_margin_min`, bytes of unread stream ahead of the output, default 8192) and the
 address the bootstrap is loaded at (`boot_load`, used by `tools/firmware/aplib_check.py`). patchkit stores MAIN with a literal tail when needed and refuses an image below the floor (finding 152).
@@ -117,7 +117,7 @@ files and `types.toml`; `gen --check` fails when one is stale. The kinds (`packa
   file's; each field takes its value from a device constant (`DKDV_VALUE` in `devgen.rs`). `gas-dkdv-offsets`: `.equ DKDV_<FIELD>, offset`
   for assembly that reads the object (`tramp.s`), one file for all devices. The capability bits are derived: `DEV_HAS_DSP` from
   `[capabilities] dsp = "sharc"`, `DEV_HAS_STORE` from `[card.store]`, `DEV_HAS_SDHC` from `[board] esdhc_base`, `DEV_HAS_SAFE_KEY` from
-  `[digikit] safe_key`; the facts of an absent capability are absent from the file (the validator refuses DSP facts when `dsp = "none"`).
+  `[digikit] safe_key`; the facts of an absent capability are absent from the file (the validator refuses SHARC DSP facts unless `dsp = "sharc"`).
 - `gas-card-guard`: `.equ CG_*` lines for `core/card-guard` from `[card.guard]` (the rows after merging touching rows of one class; at most 8), one file per device; only for a device whose switch is on.
 - `gas`: `.equ` lines, one file per device (`path` contains `{dev}`), for the device objects: `.include "device-dt2.inc"`.
 - `sharc`: `#define` lines, one file per device, for DSP sources (`#include "device-dt2.inc"`). Each note is on its own line:

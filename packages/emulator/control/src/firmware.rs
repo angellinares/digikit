@@ -35,7 +35,7 @@ impl Roles {
         };
         Roles {
             main: container.main,
-            dsp: if caps.dsp == "none" {
+            dsp: if caps.dsp != "sharc" {
                 None
             } else {
                 container.dsp

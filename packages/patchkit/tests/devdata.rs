@@ -678,7 +678,7 @@ fn a_device_without_sharc_keeps_peer_machine_support_emulator_only() {
     // Nothing in these sets installs a content machine or a SHARC module.
     for dev in devdata::all()
         .iter()
-        .filter(|d| !d.patch_sets.is_empty() && d.identity.capabilities.dsp == "none")
+        .filter(|d| !d.patch_sets.is_empty() && d.identity.capabilities.dsp != "sharc")
     {
         for (set, roots) in &dev.patch_sets {
             let (mut all, _) = lib.with_requires(roots).unwrap();
@@ -703,10 +703,10 @@ fn a_device_without_sharc_keeps_peer_machine_support_emulator_only() {
             }
             match set.as_str() {
                 "emulator-peer" => {
-                    assert!(dev.identity.capabilities.peer_audio);
+                    assert!(dev.identity.capabilities.dsp == "peer");
                     want.push("core/peer-audio");
                 }
-                "emulator" | "emulator-peer-rows" if dev.identity.capabilities.peer_audio => {
+                "emulator" | "emulator-peer-rows" if dev.identity.capabilities.dsp == "peer" => {
                     want.extend(["core/peer-audio", "core/rows"]);
                     if set == "emulator-peer-rows" {
                         assert_eq!(

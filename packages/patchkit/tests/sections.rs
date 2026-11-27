@@ -14,9 +14,9 @@ fn device(seal: &str, dsp: &str) -> Device {
         .unwrap_or_else(|| panic!("no patchable device with seal {seal} and dsp {dsp}"));
     Device::from_id(d.syx_id).unwrap()
 }
-/// The device without a seal and without a DSP, and one with both.
+/// The device without a seal and without a SHARC (its DSP backend is the peer), and one with both.
 fn bare() -> Device {
-    device("none", "none")
+    device("none", "peer")
 }
 fn sealed() -> Device {
     device("hmac", "sharc")

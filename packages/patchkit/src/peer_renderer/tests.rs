@@ -130,7 +130,7 @@ fn a_compiled_fixture_packs_with_its_machine_key_and_target() {
 
     let other = crate::devdata::all()
         .iter()
-        .find(|d| d.digikit_id.is_some() && !d.identity.capabilities.peer_audio)
+        .find(|d| d.digikit_id.is_some() && d.identity.capabilities.dsp != "peer")
         .unwrap();
     let refused = pack_module(
         &lib,
