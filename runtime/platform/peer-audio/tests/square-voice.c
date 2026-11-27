@@ -1,4 +1,4 @@
-#include "voice.h"
+#include "square-voice.h"
 
 VOICE_DATA const dk_machine_desc voice_desc = {
     .magic = DK_MAGIC,

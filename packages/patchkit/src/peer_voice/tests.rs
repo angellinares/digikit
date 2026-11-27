@@ -284,7 +284,7 @@ fn a_compiled_fixture_packs_with_its_machine_key_and_target() {
     if !crate::build::toolchain::Env::new(&root).m68k_or_skip() {
         return;
     }
-    let ids = ["test/peer-voice".into()];
+    let ids = ["test/sine".into()];
     let lib = selected_library(&root, &LibrarySource::default(), false, &ids, &ids).unwrap();
     let id = &ids[0];
     let target = &lib

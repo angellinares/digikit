@@ -1,7 +1,7 @@
 //! The seam between this adapter and the MAIN side of the peer audio module: the real `Renderer` over the real `dsp_host` table (voice host and sample store parts) of
-//! `runtime/platform/peer-audio/src/main` (dsp host, voice host, owner map and sample store, built for the host), with the packed `test/peer-voice`
+//! `runtime/platform/peer-audio/src/main` (dsp host, voice host, owner map and sample store, built for the host), with the packed `test/sine`
 //! voice. Only the mailbox transport under them is fake (`real_host/shim.c`): a peer that acknowledges every command at once.
-//! Needs `pnpm nx:pilot run test/peer-voice:pack`.
+//! Needs `pnpm nx:pilot run test/sine:pack`.
 use super::*;
 use dkrt_sdk::dsp_host::DspHost;
 use dkrt_sdk::sample_store::SampleStore;
@@ -64,9 +64,9 @@ fn tables() -> (VoiceHost, SampleStore) {
 
 /// The DSP section of the packed fixture.
 fn packed_voice() -> std::vec::Vec<u8> {
-    let path = repo().join("dist/modules/st/peer-voice.dkm");
+    let path = repo().join("dist/modules/st/sine.dkm");
     let file = std::fs::read(&path)
-        .unwrap_or_else(|_| panic!("missing {path:?}: run pnpm nx:pilot run test/peer-voice:pack"));
+        .unwrap_or_else(|_| panic!("missing {path:?}: run pnpm nx:pilot run test/sine:pack"));
     let be = |at: u32| u32::from_be_bytes(file[at as usize..at as usize + 4].try_into().unwrap());
     let start = be(dkneeds::H_DSP_OFF) as usize;
     file[start..start + be(dkneeds::H_DSP_SIZE) as usize].to_vec()

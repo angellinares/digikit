@@ -1,6 +1,6 @@
 #include "../src/peer/frame.h"
 #include "../src/main/transport.h"
-#include "../../../../tests/fixtures/modules/peer-voice/src/voice/voice.h"
+#include "square-voice.h"
 #include <dk/core/status.h>
 #include <assert.h>
 #include <stdbool.h>
@@ -9,7 +9,7 @@
 
 /* The host tests of the peer: the mailbox, the voice host and the transport that MAIN calls.
  * ColdFire code cannot run here, so the voice host calls the native build of the packed fixture
- * voice (tests/fixtures/modules/peer-voice) through peer_voice_entry. */
+ * voice (square-voice.c) through peer_voice_entry. */
 
 static PeerAudioWire wire;
 volatile PeerAudioWire *const peer_audio_mailbox = &wire;

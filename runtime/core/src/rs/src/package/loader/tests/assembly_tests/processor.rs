@@ -160,8 +160,8 @@ fn a_packed_peer_renderer_requires_the_matching_device_and_waits_for_its_provide
 #[test]
 fn a_dropped_consumer_keeps_its_processor_job_until_the_provider_acknowledges() {
     let artifact = read(
-        &repo().join("dist/modules/st/peer-voice.dkm"),
-        "pnpm nx:pilot run test/peer-voice:pack",
+        &repo().join("dist/modules/st/sine.dkm"),
+        "pnpm nx:pilot run test/sine:pack",
     );
     let _g = clean();
     let mut peer = PeerVoice::default();
@@ -203,8 +203,8 @@ fn a_dropped_consumer_keeps_its_processor_job_until_the_provider_acknowledges() 
 #[test]
 fn a_packed_peer_voice_reaches_its_provider_whole_after_the_stopgap_check() {
     let artifact = read(
-        &repo().join("dist/modules/st/peer-voice.dkm"),
-        "pnpm nx:pilot run test/peer-voice:pack",
+        &repo().join("dist/modules/st/sine.dkm"),
+        "pnpm nx:pilot run test/sine:pack",
     );
     let at = be(&artifact, dkneeds::H_DSP_OFF) as usize;
     let end = at + be(&artifact, dkneeds::H_DSP_SIZE) as usize;

@@ -25,8 +25,8 @@ test("the peer plays voices from the stock frame, guards them, and acknowledges 
         join(directory, "frame-host.c"),
         join(directory, "../src/peer/frame.c"),
         join(directory, "../src/main/transport.c"),
-        // the native build of the fixture voice that tests/fixtures/modules/peer-voice packs
-        join(directory, "../../../../tests/fixtures/modules/peer-voice/src/voice/voice.c"),
+        // the native square-wave voice with fault triggers that this host test drives
+        join(directory, "square-voice.c"),
         "-o",
         binary,
       ],
