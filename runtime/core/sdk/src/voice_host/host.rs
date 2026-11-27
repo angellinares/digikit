@@ -91,6 +91,8 @@ impl VoiceHost {
 
     /// Installs a voice type; `Done` carries its type number (never 0, which is the stock machine). `Loading`: call again with the same
     /// request, which must stay valid and unchanged until another answer. Refused with `E_NOMEM` when the voices do not fit the host.
+    /// After any answer other than `Loading` the host holds no pointer into the request, the payload or any service or module memory:
+    /// it has copied what it needs. It keeps no callbacks into a service, so a service reload can retire its types and install them again.
     pub fn install(&self, request: &Install<'_>) -> Result<Step<u32>, i32> {
         let mut ty = 0u32;
         // SAFETY: the pointers were checked non-null at `from_info`; `request` and `ty` are live for the call.
@@ -105,7 +107,9 @@ impl VoiceHost {
         Step::from_status(status, || ())
     }
 
-    /// Releases a type. `Loading` until no voice runs it.
+    /// Releases a type. `Loading`: call again, like `install`. While a type retires, every track bound to it plays the stock fallback
+    /// (silent for digikit). The host releases the type's placed code and voice state only when `retire` returns `Done`. Keep calling
+    /// until `Done` or an error.
     pub fn retire(&self, ty: u32) -> Result<Step<()>, i32> {
         // SAFETY: as in `install`.
         let status = unsafe { (self.retire)(self.ctx, ty) };

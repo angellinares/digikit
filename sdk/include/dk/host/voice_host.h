@@ -5,12 +5,12 @@
 
    Rules:
    - Every call runs in the UI task and does not block. A call returns DK_OK, DK_VH_LOADING (the work goes on: call again with the same arguments later) or a negative DK_E_* code.
-   - `req` and its payload stay valid and unchanged until `install` returns something other than DK_VH_LOADING. The host needs no copy.
+   - No retained pointers. While `install` returns DK_VH_LOADING, `req` and its payload stay valid and unchanged (the caller holds them). Once any call returns something other than DK_VH_LOADING, the host holds no pointer into `req`, the payload, or any service or module memory: it has copied what it needs (the payload is placed into host-owned memory). The host keeps no callbacks into a service. So a service reload can retire its types and install them again from the new copy.
    - The payload format belongs to the host kind and carries its own header and version. The service never parses it; patchkit writes it from the module's `requires`.
    - Control values do not pass through this API. Each host reads the firmware's track knob words itself.
    - `install` refuses with DK_E_NOMEM when `cost * desc->voices` does not fit `budget`, or when `types_max`, `payload_bytes_max` or `state_bytes_max` is exceeded.
    - `bind` is called for every host when a track's machine changes. Type 0 is the stock machine.
-   - `retire` answers DK_VH_LOADING until no voice runs the type.
+   - `retire` may return DK_VH_LOADING ("call again"), like `install`. While a type retires, every track bound to it plays the stock fallback (silent for digikit). The host releases the type's placed code and voice state only when `retire` returns DK_OK. A consumer keeps calling `retire` until it returns DK_OK or an error.
    - `stats` feeds PROFILE_DSP rows and HEALTH.
    - New fields go only at the end of dk_voice_host_v1; `size` says how many bytes the host wrote. A consumer needs the same major and at least the minor it knows.
 
