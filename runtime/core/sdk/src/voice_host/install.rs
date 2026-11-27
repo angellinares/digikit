@@ -2,8 +2,9 @@ use super::machine_desc::MachineDesc;
 use super::table::RANGES;
 use core::marker::PhantomData;
 
-/// `dk_voice_install`: one voice type to install. It borrows the payload and the description, which the host reads until `install`
-/// answers something other than `Loading`.
+/// `dk_voice_install`: one voice type to install. It borrows the payload and the description. The host copies the payload during the
+/// first `install` call for the request; later calls while it answers `Loading` pass a null payload. A null payload with 0 bytes is
+/// the silent voice.
 #[derive(Clone, Copy)]
 #[repr(C)]
 pub struct Install<'a> {
