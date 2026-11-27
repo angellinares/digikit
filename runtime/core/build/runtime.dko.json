@@ -26589,10 +26589,10 @@
    "type": "cf.32"
   },
   {
-   "addend": 6,
+   "addend": 8,
    "offset": 594,
    "section": ".text._RNvNtCsfgJyBKL6YOn_8dkrt_sdk5store11plan_rename",
-   "symbol": ".sec..rodata.global.1Z",
+   "symbol": ".sec..rodata.global.20",
    "type": "cf.32"
   },
   {
@@ -26984,7 +26984,7 @@
    "addend": 0,
    "offset": 14,
    "section": ".text._RNvNtCsfgJyBKL6YOn_8dkrt_sdk8settings6crc_of",
-   "symbol": ".sec..rodata.global.2b",
+   "symbol": ".sec..rodata.global.2c",
    "type": "cf.32"
   },
   {
@@ -27653,10 +27653,10 @@
    "type": "cf.32"
   },
   {
-   "addend": 17,
+   "addend": 9,
    "offset": 48,
    "section": ".text._RNvNtCsfgJyBKL6YOn_8dkrt_sdk5fault4rows",
-   "symbol": ".sec..rodata.global.1F",
+   "symbol": ".sec..rodata.global.1G",
    "type": "cf.32"
   },
   {
@@ -27674,10 +27674,10 @@
    "type": "cf.32"
   },
   {
-   "addend": 0,
+   "addend": 8,
    "offset": 136,
    "section": ".text._RNvNtCsfgJyBKL6YOn_8dkrt_sdk5fault4rows",
-   "symbol": ".sec..rodata.global.1H",
+   "symbol": ".sec..rodata.global.1I",
    "type": "cf.32"
   },
   {
@@ -27695,10 +27695,10 @@
    "type": "cf.32"
   },
   {
-   "addend": 8,
+   "addend": 16,
    "offset": 284,
    "section": ".text._RNvNtCsfgJyBKL6YOn_8dkrt_sdk5fault4rows",
-   "symbol": ".sec..rodata.global.1I",
+   "symbol": ".sec..rodata.global.1J",
    "type": "cf.32"
   },
   {
@@ -27716,10 +27716,10 @@
    "type": "cf.32"
   },
   {
-   "addend": 16,
+   "addend": 1024,
    "offset": 558,
    "section": ".text._RNvNtCsfgJyBKL6YOn_8dkrt_sdk5fault4rows",
-   "symbol": ".sec..rodata.global.1J",
+   "symbol": ".sec..rodata.global.1K",
    "type": "cf.32"
   },
   {
@@ -27737,10 +27737,10 @@
    "type": "cf.32"
   },
   {
-   "addend": 1024,
+   "addend": 0,
    "offset": 604,
    "section": ".text._RNvNtCsfgJyBKL6YOn_8dkrt_sdk5fault4rows",
-   "symbol": ".sec..rodata.global.1K",
+   "symbol": ".sec..rodata.global.1L",
    "type": "cf.32"
   },
   {
@@ -27754,7 +27754,7 @@
    "addend": 0,
    "offset": 628,
    "section": ".text._RNvNtCsfgJyBKL6YOn_8dkrt_sdk5fault4rows",
-   "symbol": ".sec..rodata.global.1O",
+   "symbol": ".sec..rodata.global.1P",
    "type": "cf.32"
   },
   {
@@ -27768,7 +27768,7 @@
    "addend": 0,
    "offset": 682,
    "section": ".text._RNvNtCsfgJyBKL6YOn_8dkrt_sdk5fault4rows",
-   "symbol": ".sec..rodata.global.1T",
+   "symbol": ".sec..rodata.global.1U",
    "type": "cf.32"
   },
   {
@@ -27782,7 +27782,7 @@
    "addend": 0,
    "offset": 714,
    "section": ".text._RNvNtCsfgJyBKL6YOn_8dkrt_sdk5fault4rows",
-   "symbol": ".sec..rodata.global.1L",
+   "symbol": ".sec..rodata.global.1M",
    "type": "cf.32"
   },
   {
@@ -27796,7 +27796,7 @@
    "addend": 0,
    "offset": 740,
    "section": ".text._RNvNtCsfgJyBKL6YOn_8dkrt_sdk5fault4rows",
-   "symbol": ".sec..rodata.global.1M",
+   "symbol": ".sec..rodata.global.1N",
    "type": "cf.32"
   },
   {
@@ -27810,28 +27810,28 @@
    "addend": 0,
    "offset": 764,
    "section": ".text._RNvNtCsfgJyBKL6YOn_8dkrt_sdk5fault4rows",
-   "symbol": ".sec..rodata.global.1Q",
+   "symbol": ".sec..rodata.global.1R",
    "type": "cf.32"
   },
   {
    "addend": 0,
    "offset": 774,
    "section": ".text._RNvNtCsfgJyBKL6YOn_8dkrt_sdk5fault4rows",
-   "symbol": ".sec..rodata.global.1R",
+   "symbol": ".sec..rodata.global.1S",
    "type": "cf.32"
   },
   {
    "addend": 0,
    "offset": 784,
    "section": ".text._RNvNtCsfgJyBKL6YOn_8dkrt_sdk5fault4rows",
-   "symbol": ".sec..rodata.global.1S",
+   "symbol": ".sec..rodata.global.1T",
    "type": "cf.32"
   },
   {
    "addend": 0,
    "offset": 796,
    "section": ".text._RNvNtCsfgJyBKL6YOn_8dkrt_sdk5fault4rows",
-   "symbol": ".sec..rodata.global.1P",
+   "symbol": ".sec..rodata.global.1Q",
    "type": "cf.32"
   },
   {
@@ -27849,10 +27849,10 @@
    "type": "cf.32"
   },
   {
-   "addend": 20,
+   "addend": 9,
    "offset": 840,
    "section": ".text._RNvNtCsfgJyBKL6YOn_8dkrt_sdk5fault4rows",
-   "symbol": ".sec..rodata.global.1D",
+   "symbol": ".sec..rodata.global.1E",
    "type": "cf.32"
   },
   {
@@ -27870,10 +27870,10 @@
    "type": "cf.32"
   },
   {
-   "addend": 9,
+   "addend": 0,
    "offset": 928,
    "section": ".text._RNvNtCsfgJyBKL6YOn_8dkrt_sdk5fault4rows",
-   "symbol": ".sec..rodata.global.1G",
+   "symbol": ".sec..rodata.global.1H",
    "type": "cf.32"
   },
   {
@@ -27894,7 +27894,7 @@
    "addend": 0,
    "offset": 1100,
    "section": ".text._RNvNtCsfgJyBKL6YOn_8dkrt_sdk5fault4rows",
-   "symbol": ".sec..rodata.global.1N",
+   "symbol": ".sec..rodata.global.1O",
    "type": "cf.32"
   },
   {
@@ -27905,10 +27905,10 @@
    "type": "cf.32"
   },
   {
-   "addend": 9,
+   "addend": 17,
    "offset": 1244,
    "section": ".text._RNvNtCsfgJyBKL6YOn_8dkrt_sdk5fault4rows",
-   "symbol": ".sec..rodata.global.1E",
+   "symbol": ".sec..rodata.global.1F",
    "type": "cf.32"
   },
   {
@@ -27926,10 +27926,10 @@
    "type": "cf.32"
   },
   {
-   "addend": 0,
+   "addend": 8,
    "offset": 1332,
    "section": ".text._RNvNtCsfgJyBKL6YOn_8dkrt_sdk5fault4rows",
-   "symbol": ".sec..rodata.global.1H",
+   "symbol": ".sec..rodata.global.1I",
    "type": "cf.32"
   },
   {
@@ -31170,17 +31170,17 @@
   },
   {
    "align": 2,
-   "hex": "0000000400000005",
+   "hex": "0000000400000005000000000000000000000000000000000000000000000000000000000000000000000000000000000100",
    "kind": "data",
    "name": ".rodata.global.20",
-   "size": 8
+   "size": 50
   },
   {
-   "align": 2,
-   "hex": "446b4a6f6200000000000000000000000000000000000000000000000000000000000000000000000000000000000100",
+   "align": 1,
+   "hex": "446b4a6f6200",
    "kind": "data",
    "name": ".rodata.global.1Z",
-   "size": 48
+   "size": 6
   },
   {
    "align": 2,
@@ -31191,52 +31191,52 @@
   },
   {
    "align": 2,
-   "hex": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff564f494345",
+   "hex": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff504320",
    "kind": "data",
    "name": ".rodata.global.1K",
-   "size": 1029
+   "size": 1027
   },
   {
    "align": 1,
-   "hex": "72756e74696d65000000000000000000504320",
+   "hex": "72756e74696d65000000000000000000494e20",
    "kind": "data",
    "name": ".rodata.global.1J",
    "size": 19
   },
   {
    "align": 8,
-   "hex": "646b2f6661756c74494e20",
+   "hex": "646b2f6661756c74494e20554e4b4e4f574e",
    "kind": "data",
    "name": ".rodata.global.1I",
-   "size": 11
+   "size": 18
   },
   {
    "align": 1,
-   "hex": "53414645204d4f4445494e204649524d57415245",
+   "hex": "53414645204d4f44454641554c543a204453502053544f50",
    "kind": "data",
    "name": ".rodata.global.1G",
-   "size": 20
+   "size": 24
   },
   {
    "align": 8,
-   "hex": "4e4f204d4f44554c4553204c4f414445444641554c543a204453502053544f50",
+   "hex": "4e4f204d4f44554c4553204c4f414445444641554c543a204350552050414e4943",
    "kind": "data",
    "name": ".rodata.global.1F",
-   "size": 32
+   "size": 33
   },
   {
    "align": 1,
-   "hex": "434f5245204f4e4c594641554c543a204350552050414e4943",
+   "hex": "434f5245204f4e4c594641554c543a20435055204352415348",
    "kind": "data",
    "name": ".rodata.global.1E",
    "size": 25
   },
   {
    "align": 8,
-   "hex": "646967696b69742f73797374656d2e646b7370004641554c543a20435055204352415348",
+   "hex": "646967696b69742f73797374656d2e646b737000",
    "kind": "data",
    "name": ".rodata.global.1D",
-   "size": 36
+   "size": 20
   },
   {
    "align": 16,
@@ -33573,78 +33573,85 @@
    "align": 2,
    "hex": "444b535400000012000020000001",
    "kind": "data",
-   "name": ".rodata.global.2b",
+   "name": ".rodata.global.2c",
    "size": 14
   },
   {
    "align": 1,
    "hex": "3f",
    "kind": "data",
-   "name": ".rodata.global.1T",
+   "name": ".rodata.global.1U",
    "size": 1
   },
   {
    "align": 1,
    "hex": "454e544552",
    "kind": "data",
-   "name": ".rodata.global.1S",
+   "name": ".rodata.global.1T",
    "size": 5
   },
   {
    "align": 1,
    "hex": "524554",
    "kind": "data",
-   "name": ".rodata.global.1R",
+   "name": ".rodata.global.1S",
    "size": 3
   },
   {
    "align": 1,
    "hex": "43414c4c",
    "kind": "data",
-   "name": ".rodata.global.1Q",
+   "name": ".rodata.global.1R",
    "size": 4
   },
   {
    "align": 1,
    "hex": "5354455020",
    "kind": "data",
-   "name": ".rodata.global.1P",
+   "name": ".rodata.global.1Q",
    "size": 5
   },
   {
    "align": 1,
    "hex": "20",
    "kind": "data",
-   "name": ".rodata.global.1O",
+   "name": ".rodata.global.1P",
    "size": 1
   },
   {
    "align": 1,
    "hex": "5349544520554e4b4e4f574e",
    "kind": "data",
-   "name": ".rodata.global.1N",
+   "name": ".rodata.global.1O",
    "size": 12
   },
   {
    "align": 1,
    "hex": "46582053454e44",
    "kind": "data",
-   "name": ".rodata.global.1M",
+   "name": ".rodata.global.1N",
    "size": 7
   },
   {
    "align": 1,
    "hex": "4658204d4153544552",
    "kind": "data",
-   "name": ".rodata.global.1L",
+   "name": ".rodata.global.1M",
    "size": 9
   },
   {
    "align": 1,
-   "hex": "494e20554e4b4e4f574e",
+   "hex": "564f494345",
+   "kind": "data",
+   "name": ".rodata.global.1L",
+   "size": 5
+  },
+  {
+   "align": 1,
+   "hex": "494e204649524d57415245",
    "kind": "data",
    "name": ".rodata.global.1H",
-   "size": 10
+   "size": 11
   },
   {
    "align": 2,
@@ -34046,7 +34053,7 @@
    "size": 24
   }
  ],
- "source_sha256": "068307f1aaee39c01ffe4d240840354ed7ec0a9aa731ef96d919ac75af718f51",
+ "source_sha256": "73a13615c9ef932b2dc0d78509a19aa3775c8926de4fce9b6cd3bf203ba70143",
  "symbols": [
   {
    "global": false,
@@ -35160,6 +35167,12 @@
   },
   {
    "global": false,
+   "name": ".sec..rodata.global.1U",
+   "section": ".rodata.global.1U",
+   "value": 0
+  },
+  {
+   "global": false,
    "name": ".sec..rodata.global.1Y",
    "section": ".rodata.global.1Y",
    "value": 0
@@ -35352,8 +35365,8 @@
   },
   {
    "global": false,
-   "name": ".sec..rodata.global.2b",
-   "section": ".rodata.global.2b",
+   "name": ".sec..rodata.global.2c",
+   "section": ".rodata.global.2c",
    "value": 0
   },
   {
@@ -40064,7 +40077,7 @@
  "toolchain": {
   "exports": "DKRT_ARENA DKRT_AUX_TASK DKRT_BOOT DKRT_CARD DKRT_CRASH DKRT_DSP_STOPPED DKRT_HEALTH DKRT_HOST_DIR DKRT_IO_TASK DKRT_LOG DKRT_LOG_COUNT DKRT_MAILBOX DKRT_MENUS DKRT_MENU_OBJS DKRT_MODULE_RUNTIME DKRT_PATHS DKRT_PD_CUT DKRT_PKG DKRT_POLLS DKRT_POLL_OWNER DKRT_SAVE_MODE DKRT_SDK_BUF DKRT_SECBUF DKRT_SESSION_IDLE DKRT_SET DKRT_SETTINGS DKRT_SETTINGS_HDR DKRT_STABLE_BLOCKS DKRT_STAGE DKRT_STATE DKRT_STORE_CAP DKRT_STORE_FP DKRT_STORE_PEEK DKRT_UI_START DKRT_UNLOAD_OBSERVERS DKRT_UPLOAD_BUF DKRT_UPLOAD_COUNT DKRT_UPLOAD_CUT DKRT_UPLOAD_DROPPED DKRT_UPLOAD_FLIP DKRT_UPLOAD_LAST DKRT_UPLOAD_TEAR DKRT_UPLOAD_WRITES dk_debug_log_sink_set dk_log_event dk_sink_set dk_span_sink_set dkrt_aux_run dkrt_aux_wait dkrt_blocks dkrt_boot dkrt_boot_info dkrt_boot_name dkrt_capacity dkrt_ctx_owner dkrt_diag dkrt_exc dkrt_fit dkrt_fx dkrt_health dkrt_io_wake dkrt_job_cancel dkrt_job_post dkrt_live dkrt_live_state dkrt_load dkrt_menu_built dkrt_menu_release dkrt_midi_rx dkrt_module dkrt_module_header dkrt_phase dkrt_poll_add dkrt_poll_remove dkrt_record_name dkrt_restart dkrt_scan dkrt_scan_reads dkrt_selection_get dkrt_selection_set dkrt_service_query dkrt_settings_flush dkrt_settings_put dkrt_speed_flags dkrt_status dkrt_store_lease dkrt_store_read dkrt_store_stat dkrt_store_unlease dkrt_tick dkrt_ui_settings_rows dkrt_unload_observer_add dkrt_unload_observer_remove",
   "instructions_redecoded": "38247",
-  "isa_check": "0e399990772ad77a3b4199b0768f308a4f66c6421e49010ca7f08c8840d8e500",
+  "isa_check": "c7de3374c4dbd5bd4b2f47a6dac39ead2677aaed9eed78098b062d2b76e3b1ee",
   "libgccjit_gcc": "37ea7cd851f04ee6a313c5067c9fde9328f876aa",
   "rustc": "rustc 1.101.0-nightly (6f5da406b 2026-10-10)",
   "rustc_codegen_gcc": "a7d8a5227b520187e3d93c1f7fc01dd1ba8659cf",
