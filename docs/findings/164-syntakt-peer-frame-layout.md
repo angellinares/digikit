@@ -1,6 +1,6 @@
 # Syntakt 1.42: the MAIN-to-peer frame, field by field
 
-Marks: **[D]** read once in the decompiled MAIN and peer images (static, no emulator), **[O]** open, **[C]** corrects an earlier claim. Nothing here is **[V]**: no second agent has checked it against image bytes. Context: [143](143-syntakt-analog-frame.md) (parameter block, analog frame), [160](160-syntakt-native-rows.md) (native rows), [161](161-syntakt-peer-picker.md), [162](162-syntakt-peer-headroom.md), [163](163-syntakt-peer-link-window.md) (window map: frame at window `0x0..0x1af`). Addresses are Syntakt 1.42; MAIN is `st-1.42`, the peer is section 7 (`st-1.42-peer` database).
+Marks: **[V]** verified against image bytes by a second agent (`out/sections/st-1.42`, sha matches `firmware/Syntakt_OS1.42.syx`), **[D]** read once in the decompiled MAIN and peer images (static, no emulator), **[O]** open, **[C]** corrects an earlier claim. Rows and claims without **[V]** were not checked by a second agent. Context: [143](143-syntakt-analog-frame.md) (parameter block, analog frame), [160](160-syntakt-native-rows.md) (native rows), [161](161-syntakt-peer-picker.md), [162](162-syntakt-peer-headroom.md), [163](163-syntakt-peer-link-window.md) (window map: frame at window `0x0..0x1af`). Addresses are Syntakt 1.42; MAIN is `st-1.42`, the peer is section 7 (`st-1.42-peer` database).
 
 ## One index for everything: the record index
 
@@ -14,29 +14,29 @@ Built in `vector_191_handler` `0x400a38ce` (the frame loop after `FUN_400965a4`)
 
 | Offset | Size, stride | Meaning | Source on MAIN | Reader on the peer | Mark |
 | --- | --- | --- | --- | --- | --- |
-| `0x00 + 0x14*v` word 0 | u16 | machine type `<< 8` (the peer reads the high byte); index 17 slot | `(i8)0x80002f50[v] << 8` | `FUN_40004324` (type -> class table `0x40014950`) | **[D]** |
-| word 1 | u16 | index 18: **TUNE** of every digital machine (default `0x4000`, range `0x2800..0x5800`) | working copy | `FUN_40002596` reads `record + 0x24` | **[D]** |
-| words 2, 3, 4, 6, 9 | u16 | indices 19, 20, 21, 23, 26: machine knobs (table below) | working copy | machine functions | **[D]** |
-| word 5 | u16 | index 22: knob; MAIN sends `0x7f00 - value`, except for machine types 0x25 and 0x2c (no inversion) | frame loop in `vector_191_handler` | machine functions | **[D]** |
-| word 7 | u16 | index 24: **gate**, not a knob. `rec[+0x80] != 0 ? 1 : (rec[+0x6e] > 0x7eff)` i.e. AMP MODE set, or AMP HOLD at maximum | tick, `rec + 0x4c` | `FUN_40004324` `0x4000444c` -> voice state `+0x3ec` | **[D]** |
-| word 8 | u16 | index 25: knob | working copy | machine functions | **[D]** |
+| `0x00 + 0x14*v` word 0 | u16 | machine type `<< 8` (the peer reads the high byte); index 17 slot | `(i8)0x80002f50[v] << 8` | `FUN_40004324` (type -> class table `0x40014950`) | **[V]** |
+| word 1 | u16 | index 18: **TUNE** of every digital machine (default `0x4000`, range `0x2800..0x5800`) | working copy | `FUN_40002596` reads `record + 0x24` | **[V]** |
+| words 2, 3, 4, 6, 9 | u16 | indices 19, 20, 21, 23, 26: machine knobs (table below) | working copy | machine functions | **[V]** |
+| word 5 | u16 | index 22: knob; MAIN sends `0x7f00 - value`, except for machine types 0x25 and 0x2c (no inversion) | frame loop in `vector_191_handler` | machine functions | **[V]** |
+| word 7 | u16 | index 24: **gate**, not a knob. `rec[+0x80] != 0 ? 1 : (rec[+0x6e] > 0x7eff)` i.e. AMP MODE set, or AMP HOLD at maximum | tick, `rec + 0x4c` | `FUN_40004324` `0x4000444c` -> voice state `+0x3ec` | **[V]** |
+| word 8 | u16 | index 25: knob | working copy | machine functions | **[V]** |
 | `0xa0 + 8*v` | 4 x u16 | indices 27 (FILTER TYPE), 29 (RESO or GAIN), 37 (BASE), 38 (WDTH) | rec `+0x52, +0x56, +0x66, +0x68` | filter `FUN_400019d6` (`param_1`) | **[D]** |
 | `0xe0 + 0xe*v` | 7 x u16 | AMP: indices 40 ATK, 41 HOLD, 42 DEC, 43 SUS, 44 REL, 50 MODE, 51 AENR | rec `+0x6c,+0x6e,+0x70,+0x72,+0x74,+0x80,+0x82` | amp envelope `FUN_40001476` via `FUN_4000168e` | **[D]** |
-| `0x150 + 4*v` | u32 | smoothed note, **note << 16** (127 = `0x7f0000`), transpose and portamento in, TUNE not in | `0x80004688[v]` (`FUN_4011a1ac` of `0x800046b8[v]` = note << 16) | `FUN_40004324` `0x40004496` passes it to the machine call as the note | **[D]** |
-| `0x170 + 2*v` | u16 | event velocity, `1..127 << 8` (trig default `0x6400`) | `0x80004670[v]` = event word 5 | only the unreferenced `FUN_400024e0` | **[D]** |
-| `0x180` | u8 | note start mask (bit v) | `uVar10 & ~mute` | arg3 = `u16(0x180) & ~u16(0x182)` | **[D]** |
-| `0x181` | u8 | note release mask | `local_50 & ~mute` | arg4 = `u16(0x182) \| byte(0x181)` | **[D]** |
-| `0x182` | u16 (mask in byte `0x183`) | kill (choke) mask | `_DAT_43bdf440 & 0xff` | arg4 and arg3 (see below) | **[D]** |
+| `0x150 + 4*v` | u32 | smoothed note, **note << 16** (127 = `0x7f0000`), transpose and portamento in, TUNE not in | `0x80004688[v]` (`FUN_4011a1ac` of `0x800046b8[v]` = note << 16) | `FUN_40004324` `0x40004496` passes it to the machine call as the note | **[V]** |
+| `0x170 + 2*v` | u16 | event velocity, `1..127 << 8` (trig default `0x6400`) | `0x80004670[v]` = event word 5 | only the unreferenced `FUN_400024e0` | **[V]** copy and reader; **[O]** upstream encoding of event velocity |
+| `0x180` | u8 | note start mask (bit v) | `uVar10 & ~mute` | arg3 = `u16(0x180) & ~u16(0x182)` | **[V]** |
+| `0x181` | u8 | note release mask | `local_50 & ~mute` | arg4 = `u16(0x182) \| byte(0x181)` | **[V]** |
+| `0x182` | u16 (mask in byte `0x183`) | kill (choke) mask | `_DAT_43bdf440 & 0xff` | arg4 and arg3 (see below) | **[V]** |
 | `0x184` | u32 | `DAT_402d7360` | copy | `0x8000a07c`, read at `0x4000584c` (`FUN_40005728`) | **[O]** role |
-| `0x188 + 4*v` | u32 | **filter cutoff**, Q31 note units (`0x7f000000` = note 127) | `FUN_40095734(rec+0x52, keytrack, note, v)` | filter `FUN_400019d6` `param_3` | **[C]** |
-| `0x1a8` | u8 | kill or mute mask (bit v) | `byte(0x43bdf440) \| mute` | arg5 of `FUN_4000168e` (AMP) | **[D]** |
+| `0x188 + 4*v` | u32 | **filter cutoff**, Q31 note units (`0x7f000000` = note 127) | `FUN_40095734(rec+0x52, keytrack, note, v)` | filter `FUN_400019d6` `param_3` | **[C]** **[V]** |
+| `0x1a8` | u8 | kill or mute mask (bit v) | `byte(0x43bdf440) \| mute` | arg5 of `FUN_4000168e` (AMP) | **[V]** |
 | `0x1a9..0x1af` | 7 bytes | no writer or reader found | | | **[O]** |
 
 ## Answers
 
 ### 1. Knob mapping
 
-**[D]** The machine's eight descriptors are in the 44-byte machine table at `0x41b9fc0c + 44*type` (built at boot by `FUN_40188796`; field n at `+8 + 4n` holds a parameter code, the row of the parameter table). Field n is knob n of the SYN page: the manual's parameter order (Syntakt manual, A.2) matches field order for all of types 0-7. Digital machine types are 0-7 and 36, 37, 38, 44 (the ids without an analog handler; the peer class table `0x40014950` maps exactly these to classes 0..11).
+**[V]** The frame words (words 1..6, 8, 9 = indices 18..23, 25, 26 for types 0-7, 0x24, 0x25, 0x26, 0x2c) and the peer class table (non-zero only for those types) are verified; the machine table at `0x41b9fc0c` is **[O]** (knob order confirmed by names only). The machine's eight descriptors are in the 44-byte machine table at `0x41b9fc0c + 44*type` (built at boot by `FUN_40188796`; field n at `+8 + 4n` holds a parameter code, the row of the parameter table). Field n is knob n of the SYN page: the manual's parameter order (Syntakt manual, A.2) matches field order for all of types 0-7. Digital machine types are 0-7 and 36, 37, 38, 44 (the ids without an analog handler; the peer class table `0x40014950` maps exactly these to classes 0..11).
 
 Knob position -> record index -> frame word, for the types whose fields read cleanly:
 
@@ -60,7 +60,7 @@ All eight knobs of every digital machine lie in the `0x00 + 0x14*v` block. None 
 
 ### 2. Mask roles
 
-**[D]** Event bookkeeping in the tick (the event loop of `vector_191_handler`, `0x400a3f..` to `0x400a4a..`):
+**[V]** The mask forms and the peer use (last bullet) are verified; the rest is **[D]**. Event bookkeeping in the tick (the event loop of `vector_191_handler`, `0x400a3f..` to `0x400a4a..`):
 
 - A note-on event (event flag `0x80`) stores the event velocity at `0x80004670 + 2t`, sets bit t in `uVar18` (this tick's starts), and clears it in `local_60`. A note-off or end clears the track and sets bit t in `local_60`. `local_50 = local_60 | (local_54 & ~uVar18)` collects voices that end this tick (note-off, or stolen by a new note).
 - After the loop `local_60 = ~mute & uVar18`; `uVar10` starts as this and drops tracks whose state word at `0x80002964 + 0x7c*t` is 3 and whose bit is in `0x80003152` (meaning **[O]**). So **`0x180` = note start (trig this tick), minus mute**.
@@ -70,13 +70,13 @@ All eight knobs of every digital machine lie in the `0x00 + 0x14*v` block. None 
 
 ### 3. Velocity
 
-**[D]** The velocity of a note is the event velocity at `0x170 + 2v`, scale `1..127 << 8` (descriptor 'Trig Velocity': min 256, max 32512, default 25600 = 100 << 8), the same scale as `dk_voice_in.velocity` (`0 .. 127 << 8`). AMP `+0x6e` (frame `0xe2`) is **not** velocity: it is index 41, AMP HOLD. The stock voice does not read `0x170` either: its only reader `FUN_400024e0` (a per-voice gain, `v * 0x2040000`) has no caller, no pointer and no data reference in the peer image (refscan, 97.9 % coverage) **[D]**, so it is dead code or reached by a path the scan misses (**[O]**). MAIN applies velocity itself: `FUN_40097b74` runs the per-track modulation matrix at state `+0x754 + 0x7c*t` with the velocity as a source, which adds `velocity * amount` to up to four record indices before the frame is built. So a stock voice sees velocity only as changes in its knob, filter or AMP words. A digikit voice host passes `0x170 + 2v` as `velocity` and gets the same value the matrix sees.
+**[V]** The `0x170` copy, the descriptor range and the missing call site and pointer of `FUN_400024e0` are verified; the upstream encoding of event velocity is **[O]**. The velocity of a note is the event velocity at `0x170 + 2v`, scale `1..127 << 8` (descriptor 'Trig Velocity': min 256, max 32512, default 25600 = 100 << 8), the same scale as `dk_voice_in.velocity` (`0 .. 127 << 8`). AMP `+0x6e` (frame `0xe2`) is **not** velocity: it is index 41, AMP HOLD. The stock voice does not read `0x170` either: its only reader `FUN_400024e0` (a per-voice gain, `v * 0x2040000`) has no caller, no pointer and no data reference in the peer image (refscan, 97.9 % coverage) **[D]**, so it is dead code or reached by a path the scan misses (**[O]**). MAIN applies velocity itself: `FUN_40097b74` runs the per-track modulation matrix at state `+0x754 + 0x7c*t` with the velocity as a source, which adds `velocity * amount` to up to four record indices before the frame is built. So a stock voice sees velocity only as changes in its knob, filter or AMP words. A digikit voice host passes `0x170 + 2v` as `velocity` and gets the same value the matrix sees.
 
 ### 4. Pitch
 
-**[C]** `0x188 + 4v` is **not** pitch. `FUN_40095734(rec + 0x52, keytrack, note, v)` computes `FILTER FREQ` (index 28, `rec + 0x54`) `<< 16` plus keytrack times `(note - 48)` plus `(ENV depth - 0x4000)` times the filter envelope state `0x43bdd0a0 + 12v`, clamped to `0..0x7f000000`; the peer's filter `FUN_400019d6` indexes its coefficient tables with `param_3 >> 0x15` (and `0x7f000000` is note 127). Q31 `0x7f000000` = 127 << 24, so semitones << 8 = `value >> 16`. The earlier reading "final pitch to the sample kernel" was wrong: `FUN_400019d6` is the per-voice filter. The stock filter runs after the machine renderer on every voice buffer (`0x80003840 + 0x80*v`), so a digikit renderer's output is filtered and enveloped by the stock filter and amp unless the host bypasses them.
+**[C]** **[V]** `0x188 + 4v` is **not** pitch. `FUN_40095734(rec + 0x52, keytrack, note, v)` computes `FILTER FREQ` (index 28, `rec + 0x54`) `<< 16` plus keytrack times `(note - 48)` plus `(ENV depth - 0x4000)` times the filter envelope state `0x43bdd0a0 + 12v`, clamped to `0..0x7f000000`; the peer's filter `FUN_400019d6` indexes its coefficient tables with `param_3 >> 0x15` (and `0x7f000000` is note 127). Q31 `0x7f000000` = 127 << 24, so semitones << 8 = `value >> 16`. The earlier reading "final pitch to the sample kernel" was wrong: `FUN_400019d6` is the per-voice filter. The stock filter runs after the machine renderer on every voice buffer (`0x80003840 + 0x80*v`), so a digikit renderer's output is filtered and enveloped by the stock filter and amp unless the host bypasses them.
 
-**[D]** The note that a machine renders comes from `0x150 + 4v` (Q16: `0x7f0000` = 127; the peer clamps to `0..0x7f0000`). Machine pitch is `note + TUNE term` in `FUN_40002596`: `note + voice[+0x40] + voice[+0x44] * (u16 record[+0x24] << 16)`, with `voice[+0x44] = 0x800000`, so the TUNE term is `TUNE / 256` semitones in Q16 (TUNE in 1/256 semitone) and `voice[+0x40]` is a per-machine offset (BD MODERN: `-0x580000` = -88, so `TUNE = 0x4000` gives -24 semitones). Conversion to the `dk_voice_in` convention (`semitones << 8`, tune added; `sdk/include/dk/gen/machine.h`):
+**[V]** The note formula, the `FUN_40002596` pitch sum and the `FUN_40006968` constants are verified (`(note >> 8) + (TUNE - 0x4000)` holds up to the per-machine offset: a convention, not a stock identity); that `FUN_40006968` belongs to type 0 is **[O]**. The note that a machine renders comes from `0x150 + 4v` (Q16: `0x7f0000` = 127; the peer clamps to `0..0x7f0000`). Machine pitch is `note + TUNE term` in `FUN_40002596`: `note + voice[+0x40] + voice[+0x44] * (u16 record[+0x24] << 16)`, with `voice[+0x44] = 0x800000`, so the TUNE term is `TUNE / 256` semitones in Q16 (TUNE in 1/256 semitone) and `voice[+0x40]` is a per-machine offset (BD MODERN: `-0x580000` = -88, so `TUNE = 0x4000` gives -24 semitones). Conversion to the `dk_voice_in` convention (`semitones << 8`, tune added; `sdk/include/dk/gen/machine.h`):
 
 ```text
 pitch = (u32 @ 0x150 + 4v) >> 8   +   (i16(TUNE word 1) - 0x4000)
@@ -101,4 +101,4 @@ For each of the 8 digital voices, from the peer copy at `0x80008000` (peer windo
 - **[O]** The Syntakt builder's mirror index for reserved parameter rows (slot_base 25 would hit the filter words).
 - **[O]** The per-machine pitch offset (`voice[+0x40]`) for machines other than BD MODERN.
 - **[O]** Whether `FUN_400024e0` is reachable (velocity gain); role of `0x184`; the per-track keytrack byte at state `+0x7cd + 0x7c*t`; bytes `0x1a9..0x1af`.
-- **[O]** Every row above needs a second-agent check against image bytes before **[V]**.
+- **[O]** Rows and claims not marked **[V]** need a second-agent check against image bytes. Not checked: the boot-built machine table at `0x41b9fc0c` (knob order confirmed by names only).
