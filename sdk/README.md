@@ -66,6 +66,17 @@ The headers of the services are `core/log.h`, `core/mem.h`, `core/time.h`, `plat
 `intro.h`, `param.h`, `samples.h`, `shortcuts.h`, `ui.h`, `input.h`, `usb_bulk.h`, `dsp_link.h` and `debug.h`, and `page/page.h` for canvas pages. The logical key names
 (`DK_KEY_TRK`, `DK_KEY_TRIG(n)`, type `dk_key`) are in the generated `gen/keys.h`: `patchkit gen` writes them from `[input.keys]` of the device files.
 
+## VoiceHost v1
+
+`<dk/host/voice_host.h>` (Rust: `dkrt_sdk::voice_host`) is the table of a platform host that plays a digikit machine voice on a track: `core/peer-audio` now, `core/dsp-voice` later. The host publishes it as the `[[info]]` table `voice_host`; the machines service finds it with `CoreApi::info(name_hash("voice_host"))` and is its only consumer. A device has one host. Modules do not call it.
+
+- The table starts with magic `DKVH`, major and minor (1.0) and its size, then the host's limits (`tracks`, `types_max`, `payload_bytes_max`, `state_bytes_max`, `budget`, `flags`), a `ctx` and four calls: `install`, `bind`, `retire`, `stats`. New fields go at the end. A consumer needs the same major and at least the minor it knows.
+- Every call runs in the UI task and does not block. It returns `DK_OK`, `DK_VH_LOADING` (call again later with the same arguments) or a negative `DK_E_*` code.
+- `install` takes the payload that patchkit packed for the host (opaque to the service), the `dk_machine_desc`, the parameter ranges and `dsp_cost_voice`. The request stays valid until `install` returns something other than loading. It answers `DK_E_NOMEM` when `cost * voices` does not fit `budget` or a limit of the table is exceeded.
+- Control values do not pass through the API: each host reads the firmware's track knob words itself.
+- `bind(track, type)` is called for every host when a track's machine changes (type 0 is the stock machine). `retire` answers loading until no voice runs the type. `stats` feeds PROFILE_DSP and HEALTH.
+- `sdk/tests/host/voice_host.c` and the Rust unit tests assert the same layout.
+
 ## Include paths
 
 The build passes these search paths, in this order:

@@ -1,0 +1,47 @@
+use super::machine_desc::MachineDesc;
+use super::table::RANGES;
+use core::marker::PhantomData;
+
+/// `dk_voice_install`: one voice type to install. It borrows the payload and the description, which the host reads until `install`
+/// answers something other than `Loading`.
+#[derive(Clone, Copy)]
+#[repr(C)]
+pub struct Install<'a> {
+    pub(super) payload: *const u8,
+    pub(super) payload_bytes: u32,
+    pub(super) desc: *const MachineDesc,
+    pub(super) range_min: [i32; RANGES],
+    pub(super) range_max: [i32; RANGES],
+    pub(super) cost: u32,
+    borrowed: PhantomData<&'a ()>,
+}
+
+impl<'a> Install<'a> {
+    /// `ranges` are the machine's `[[param]]` (min, max) pairs in order; the rest of the eight entries stay zero.
+    /// Returns `None` for more than eight ranges or a payload over `u32::MAX` bytes.
+    pub fn new(
+        payload: &'a [u8],
+        desc: &'a MachineDesc,
+        ranges: &[(i32, i32)],
+        cost: u32,
+    ) -> Option<Self> {
+        if ranges.len() > RANGES {
+            return None;
+        }
+        let mut range_min = [0; RANGES];
+        let mut range_max = [0; RANGES];
+        for (i, (min, max)) in ranges.iter().enumerate() {
+            range_min[i] = *min;
+            range_max[i] = *max;
+        }
+        Some(Self {
+            payload: payload.as_ptr(),
+            payload_bytes: u32::try_from(payload.len()).ok()?,
+            desc,
+            range_min,
+            range_max,
+            cost,
+            borrowed: PhantomData,
+        })
+    }
+}
