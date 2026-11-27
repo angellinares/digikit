@@ -22,20 +22,32 @@ static int32_t submit(const PeerAudioRequest *request, const uint8_t *data, uint
         return ready;
     if (outstanding || wire->request != wire->response)
         return DK_E_BUSY;
-    if (request->command < PEER_AUDIO_WRITE || request->command > PEER_AUDIO_SUSPEND_NOTES)
+    if (request->command < PEER_AUDIO_WRITE || request->command > PEER_AUDIO_VOICE_COUNT)
         return DK_E_FORMAT;
 
-    bool writes =
-        request->command == PEER_AUDIO_WRITE || request->command == PEER_AUDIO_WRITE_RENDERER;
-    if (writes) {
-        if (!data || !request->count || request->count > PEER_AUDIO_CHUNK_FRAMES ||
-            bytes != request->count * 2)
+    /* The data words go into pcm[]: a sample or renderer chunk and a voice chunk as many as
+     * `count`, the install of a voice the 16 range words (`count` is then the words of the voice). */
+    uint32_t words = 0;
+    switch (request->command) {
+    case PEER_AUDIO_WRITE:
+    case PEER_AUDIO_WRITE_RENDERER:
+    case PEER_AUDIO_VOICE_WRITE:
+        words = request->count;
+        if (!data || !words || words > PEER_AUDIO_CHUNK_FRAMES || bytes != words * 2)
             return DK_E_FORMAT;
-        for (uint32_t i = 0; i < request->count; ++i)
-            wire->pcm[i] = (int16_t)((uint16_t)data[2 * i] << 8 | data[2 * i + 1]);
-    } else if (bytes) {
-        return DK_E_FORMAT;
+        break;
+    case PEER_AUDIO_VOICE_INSTALL:
+        words = 2 * PEER_AUDIO_VOICE_RANGES;
+        if (!data || bytes != words * 2)
+            return DK_E_FORMAT;
+        break;
+    default:
+        if (bytes)
+            return DK_E_FORMAT;
+        break;
     }
+    for (uint32_t i = 0; i < words; ++i)
+        wire->pcm[i] = (int16_t)((uint16_t)data[2 * i] << 8 | data[2 * i + 1]);
 
     uint32_t seq = wire->request + 1;
     if (!seq)

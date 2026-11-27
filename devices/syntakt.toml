@@ -235,6 +235,8 @@ mirror_base = 18
 # Private peer DDR and the uncached FlexBus mailbox. Keep the receiver and
 # renderer slots immediately below the voice arena and the PCM banks. The stock stack starts below
 # the reservation. Two 750,000-frame PCM16 banks hold 15.6 seconds each at 48 kHz.
+# `voice_budget` is the DSP cost (instructions per block, as `core.dsp_cost`) that one install may take, `cost * voices`; PROVISIONAL: set low from finding 162 (the stock
+# frame handler leaves between 0 and about 36,000 of 126,600 instructions per frame, depending on the CPI) and raised only after the voice counters have been read on hardware.
 # The voice arena holds `voice_types` slots of `voice_stride` bytes: the packed voice (a 48-byte header and at most `voice_code_bytes` of
 # code) and the states of its voices. `stats_base` is the voice counter block in the link window (finding 163: 0x1000..0x10ff is free;
 # `main_stats` is the same bytes on MAIN). `stock_frame` is where the peer holds its copy of the MAIN-to-peer frame (layout: `PeerFrame` in
@@ -251,6 +253,7 @@ voice_base = 0x47d12400
 voice_types = 4
 voice_stride = 0x4000
 voice_code_bytes = 0x2000
+voice_budget = 8000
 pcm_base = 0x47d22400
 ddr_end = 0x48000000
 peer_mailbox = 0x600

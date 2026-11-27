@@ -193,7 +193,7 @@
   },
   {
    "addend": 0,
-   "offset": 192,
+   "offset": 204,
    "section": ".text.submit",
    "symbol": ".sec..bss.outstanding",
    "type": "cf.32"
@@ -273,6 +273,202 @@
    "offset": 36,
    "section": ".rodata.peer_audio_info",
    "symbol": ".sec..text.abandon",
+   "type": "cf.32"
+  },
+  {
+   "addend": 28,
+   "offset": 14,
+   "section": ".text.exchange",
+   "symbol": "peer_audio_info",
+   "type": "cf.32"
+  },
+  {
+   "addend": 24,
+   "offset": 62,
+   "section": ".text.exchange",
+   "symbol": "peer_audio_info",
+   "type": "cf.32"
+  },
+  {
+   "addend": 36,
+   "offset": 14,
+   "section": ".text.finish",
+   "symbol": "peer_audio_info",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 68,
+   "section": ".text.voice_host_stats",
+   "symbol": "peer_audio_stats",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 74,
+   "section": ".text.voice_host_stats",
+   "symbol": "peer_audio_stats",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 126,
+   "section": ".text.voice_host_bind",
+   "symbol": ".sec..text.exchange",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 156,
+   "section": ".text.voice_host_bind",
+   "symbol": ".sec..text.finish",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 78,
+   "section": ".text.voice_host_retire",
+   "symbol": ".sec..text.finish",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 158,
+   "section": ".text.voice_host_retire",
+   "symbol": ".sec..text.exchange",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 178,
+   "section": ".text.voice_host_retire",
+   "symbol": ".sec..text.finish",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 190,
+   "section": ".text.voice_host_retire",
+   "symbol": ".sec..text.forget_type",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 248,
+   "section": ".text.voice_host_retire",
+   "symbol": ".sec..text.finish",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 24,
+   "section": ".text.install_run",
+   "symbol": ".sec..text.exchange",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 370,
+   "section": ".text.install_run",
+   "symbol": ".sec..text.finish",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 492,
+   "section": ".text.install_run",
+   "symbol": ".sec..text.finish",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 514,
+   "section": ".text.install_run",
+   "symbol": ".sec..text.forget_type",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 98,
+   "section": ".text.voice_host_install",
+   "symbol": ".sec..text.install_run",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 178,
+   "section": ".text.voice_host_install",
+   "symbol": ".sec..text.be32",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 514,
+   "section": ".text.voice_host_install",
+   "symbol": "__muldi3",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 714,
+   "section": ".text.voice_host_install",
+   "symbol": ".sec..rodata.silent_voice",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 778,
+   "section": ".text.voice_host_install",
+   "symbol": ".sec..text.install_run",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 116,
+   "section": ".text.voice_host_count",
+   "symbol": ".sec..text.exchange",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 138,
+   "section": ".text.voice_host_count",
+   "symbol": ".sec..text.finish",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 32,
+   "section": ".rodata.voice_host_info",
+   "symbol": ".sec..bss.voice_host_state",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 36,
+   "section": ".rodata.voice_host_info",
+   "symbol": ".sec..text.voice_host_install",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 40,
+   "section": ".rodata.voice_host_info",
+   "symbol": ".sec..text.voice_host_bind",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 44,
+   "section": ".rodata.voice_host_info",
+   "symbol": ".sec..text.voice_host_retire",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 48,
+   "section": ".rodata.voice_host_info",
+   "symbol": ".sec..text.voice_host_stats",
    "type": "cf.32"
   },
   {
@@ -496,17 +692,17 @@
  "sections": [
   {
    "align": 4,
-   "hex": "2f2f00082f2f00084eb900000000508f4a80672e2f4000084ef9000000004a2f000b67182f2f00044eb900000000588f4a8067085380660a42af00084ef9000000004e752f084eb900000000588f4e75",
+   "hex": "2f2f00082f2f00084eb900000000508f4a80672e2f4000084ef9000000004a2f000b67182f2f00044eb900000000588f4a8067085380660a42af00084ef9000000004e752f084eb900000000588f4e754fefffe848d7041c226f0020206f002845ef00242009220824004840260148413802c8c3c4c1c6c0c2c0200442404840d480d483640606810001000048427000300234042f420014d0812f400010200922084c1208004cd7041c2240202f001c4c010800222f00142040202f0010d089d0884fef00184e75",
    "kind": "text",
    "name": ".text",
-   "size": 80
+   "size": 200
   },
   {
    "align": 4,
-   "hex": "4000040040001070480000004000107c4000168e40000abe47d1100047d1200047d1080010000600",
+   "hex": "4000040040001070480000004000107c4000168e40000abe47d1100047d1200047d108001000060010001000",
    "kind": "data",
    "name": ".rodata",
-   "size": 40
+   "size": 44
   },
   {
    "align": 2,
@@ -531,10 +727,10 @@
   },
   {
    "align": 2,
-   "hex": "2079000000004feffff048d7041c2010246f0014226f0018262f001c0c8044504104660e2039000000004a80671470f460064a8067f870d04cd7041c4fef00104e7522280008b2a8000466e22212780824015382b882650e74fbc48153824a8267084a83673670fb60ce4a8967f8242a0010280253840c84000000df62e82802d884b68466e0799177a900015489e18c868431830a345280b08266ea2028000452804a80660270012141000c216a00040010216a00080014216a000c001823c000000000216a0010001c21400004206f0020208042806000ff60",
+   "hex": "2079000000004feffff048d7041c2010246f0014226f0018262f001c0c8044504104660e2039000000004a80671470f460064a8067f870d04cd7041c4fef00104e7522280008b2a8000466e22212780d24015382b882640470fb60dc740ab4816512243c000004220302661c4a8366e842826030780bb88166f24a8967da7420b48366d47410601c4a8967cc242a0010280253840c84000000df62bc2802d884b68466b4b082663e2028000452804a80660270012141000c216a00040010216a00080014216a000c001823c000000000216a0010001c21400004206f0020208042806000ff54799177a900015489e18c868431830a34528060aa",
    "kind": "text",
    "name": ".text.submit",
-   "size": 218
+   "size": 250
   },
   {
    "align": 2,
@@ -570,6 +766,97 @@
    "kind": "bss",
    "name": ".bss.outstanding",
    "size": 4
+  },
+  {
+   "align": 2,
+   "hex": "206f000420104e75",
+   "kind": "text",
+   "name": ".text.be32",
+   "size": 8
+  },
+  {
+   "align": 2,
+   "hex": "2f0a246f00084a2a001367282079000000002f2a001a4e90588f7201b28067424201154100134a80673872f4b280663270e9602e486a001a2f2f00182079000000002f2f00182f2f00184e904fef001072f4b280670a4a8066087001154000137001245f4e75",
+   "kind": "text",
+   "name": ".text.exchange",
+   "size": 102
+  },
+  {
+   "align": 2,
+   "hex": "2f0a246f00084a2a0013670e2079000000002f2a001a4e90588f42001540001315400010245f4e75",
+   "kind": "text",
+   "name": ".text.finish",
+   "size": 40
+  },
+  {
+   "align": 2,
+   "hex": "4201206f0004202f000843e8000841e80010118108ef118108f37399b081660642011341ffffb1c966f04e75",
+   "kind": "text",
+   "name": ".text.forget_type",
+   "size": 44
+  },
+  {
+   "align": 2,
+   "hex": "4feffff4206f001048d70c04222f0014226f00184a88660c70fb4cd70c044fef000c4e754a8967f0200174035380b48065464a300800674474184c0208004c021800207900000000247900000000d1c022a800082368000c000423680010000823680014000c47f218004280235300102368001c001460a270ea609e70ff609a",
+   "kind": "text",
+   "name": ".text.voice_host_stats",
+   "size": 128
+  },
+  {
+   "align": 2,
+   "hex": "4e56ffe82f032f02262e000c242e00104aae0008660e70fb242effe0262effe44e5e4e757007b08365ec7204b282650000b0206e000810280010676e718057804a806704700160d0206e000871a80014b48066f0b6a8001e66ea42a7700c42a7486effec2f2e00082d40ffec2d42fff042aefff442aefff82d43fffc4eb9000000004fef00104a80664c206e0008118238082f2e00082d40ffe84eb900000000588f202effe86000ff704a826714206e00084a3028ff672e71b02803b6806400ff567003206e0008114200142143001e1140001060847201b28066b66000ff3a70ea6000ff3470ff6000ff2e",
+   "kind": "text",
+   "name": ".text.voice_host_bind",
+   "size": 236
+  },
+  {
+   "align": 2,
+   "hex": "4e56ffe048d7001c262e000c4aae0008670000f0240370035382b082650000ea206e00087801122800107181b8806600009a71a80014b680670e740120024cee001cffe04e5e4e752f2e00084eb900000000588f7001206e00084a280010661a4a30280066064a80670000a47002206e0008114300141140001042a7700d42a7486effec2f2e00082d40ffec2d43fff042aefff442aefff842aefffc4eb9000000004fef001024004a80663e2f2e00084eb9000000002f032f2e00084eb9000000004fef000c6000ff744a0166044280608455804a806600ff62206e000871a80014b6806600ff5460e47201b2806700ff4c2f2e00084eb900000000588f6000ff3c74fb6000ff3674ea6000ff3074ff6000ff2a",
+   "kind": "text",
+   "name": ".text.voice_host_retire",
+   "size": 276
+  },
+  {
+   "align": 2,
+   "hex": "4fefffac48d74c7c2c6f0058280f2a0f06840000003445f90000000006850000002047ee004e77ae0014102e001174017380b481674455814a81670000aa4a006600011a700d2f4000342f43003842af003c42af004042af004442a742a72f042f0e4e924fef001024004a8066000170323c01003d41001160b0202e002a2c2e00269c800c86000000e063062c3c000000e02206740ad2812f4200342f4300382f6e0022003c2f4000402f46004402810001fffe2f0148730a002f042f0e4e924fef001024004a8066000114dcae002a2d46002abcae00266600ff5070021d4000116000ff4641ef003443ee002e2208301954882400e08a1140ffff1142fffeb7c966ec740b2f4200202f4300242f6e0022002842af002c2f6e00260030487800202f012f052f0e4e924fef001024004a80660000aa41ee00161d9038ff4200720341ee00171d9038031d4000181d4100116000fed652801d400018102e001874077380b481641e7408b48166202f0e4eb900000000588f428220024cd74c7c4fef00544e7575b61808b48366c875ae0017b481621052801d40001842001d8018086000fe86740c2f4200342f43003842af003c42af00402f41004442a742a72f042f0e4e924fef001024004a80660e102e001852801d4000186000fe4e7001b082679677ae00112f0e4eb900000000588f5383e28b668271ae00142f002f0e4eb900000000508f6000ff70",
+   "kind": "text",
+   "name": ".text.install_run",
+   "size": 524
+  },
+  {
+   "align": 2,
+   "hex": "4fefffcc48d77cfc246f0038286f003c4a8a67044a8c660c70fb4cd77cfc4fef00344e754aaf004067ee102a0010206f00402a104a006740718053804a80661071aa0015ba80670c71aa0014ba806704700160c6242a001eb4ac000466f22f0a4eb900000000588f4a8066ae73aa0014206f0040208160a27004b085650002e02654282c00044a8b66064a84670001de2c6c00084a8e67804a8b6700ff7c7231b2846400ff74080400006600ff6c2f0b4bf9000000004e95588f0c80444b50566600ff56486b00044e95588f53804a806600ff46486b00084e95588f57804a806600ff36486b002c4e95588f2c007001b0866400ff24486b00104e95588f486b00142e004e95588f220782808286080100006600ff042206068100000030b8816600fef6be866400fef0b0866400feea486b00184e95588f0880000953804a806600fed6486b001c4e95588fb0ae00086600fec67c08bc806500febe486b00204e95588f2c00b0ae000c6600feac486b00244e95588f2e00b0ae00106600fe9a7003c0874a806600fe90486b00284e95588fb0ae00146600fe80b0876200fe7a4a866700fe7441ec000c43ec002c22104a816d00fe642028002058880c80000100006c00fe54b0816d00fe4eb3c866de0c840000203062067008b086640670f86000fe380c8700001fd062f22f0642822f022f07260642862e3c00001fd042a74bf9000000004e954fef00109e819d8065cc2f6c004c003042af002c2f032f024282263c00001f402f2f00382f2f00384e954fef00109681958065a291c84a85663c70014a3208ff6728428152807605b68067224a8167ec71b218ff4a8867227c01bc80662442806000fdb0307c000160cc220060d64a8166de6000ff62220560d67e02be80670000dc154100144a8056c157c0154500152544001e4481448015400011202a00221541001272ffb2806768528042022540002242aa002a4280154200134a88676041f90000000043f0080072381591084e5280b28066f0363c0108741c200a06800000004e2542002641ea002e354300164258b08866fa72017401154100102f0a4eb900000000588fb4806500fd066000fd547001609641f308001590084e5280b88066f2e28843ea002e25400026700215400016206c00081568000f001741ec000c49ec002c201832c03368001e000eb1cc66f260a070ea6000fcb870e96000fcb2",
+   "kind": "text",
+   "name": ".text.voice_host_install",
+   "size": 874
+  },
+  {
+   "align": 2,
+   "hex": "4e56ffe8202e000c2f024aae0008660a70fb242effe44e5e4e757201b28065f0206e0008122800106716738159814a816704700160dc206e0008b0a8001e66f27204206e0008740142aefff042aefff42140001e2d6e0010fff82d40fffc11410010720e2d41ffec42a742a7486effec2f084eb9000000004fef0010b48067922f2e00082d40ffe84eb900000000588f202effe86000ff7c",
+   "kind": "text",
+   "name": ".text.voice_host_count",
+   "size": 152
+  },
+  {
+   "align": 1,
+   "hex": "444b5056000000010000000300000000000000000000000400000001000000000000000800000000000000000000000870004e7570014e75",
+   "kind": "data",
+   "name": ".rodata.silent_voice",
+   "size": 56
+  },
+  {
+   "align": 2,
+   "hex": "444b56480001000000000034000800040000203000001fd000001f40000000000000000000000000000000000000000000000000",
+   "kind": "data",
+   "name": ".rodata.voice_host_info",
+   "size": 52
+  },
+  {
+   "align": 2,
+   "hex": "",
+   "kind": "bss",
+   "name": ".bss.voice_host_state",
+   "size": 8318
   },
   {
    "align": 2,
@@ -642,7 +929,7 @@
    "size": 24
   }
  ],
- "source_sha256": "7efdc5d777249783fc377aaca555c29d7ea8684e37e9d7e87f99be90cf4abeef",
+ "source_sha256": "489dce5bfff1e0d1496fecb1cb2b13c2420f21a1e608a42cb99fc075a5e38b67",
  "symbols": [
   {
    "global": false,
@@ -664,6 +951,12 @@
   },
   {
    "global": false,
+   "name": ".sec..bss.voice_host_state",
+   "section": ".bss.voice_host_state",
+   "value": 0
+  },
+  {
+   "global": false,
    "name": ".sec..rodata.empty.0",
    "section": ".rodata.empty.0",
    "value": 0
@@ -676,8 +969,44 @@
   },
   {
    "global": false,
+   "name": ".sec..rodata.silent_voice",
+   "section": ".rodata.silent_voice",
+   "value": 0
+  },
+  {
+   "global": false,
    "name": ".sec..text.abandon",
    "section": ".text.abandon",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.be32",
+   "section": ".text.be32",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.exchange",
+   "section": ".text.exchange",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.finish",
+   "section": ".text.finish",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.forget_type",
+   "section": ".text.forget_type",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.install_run",
+   "section": ".text.install_run",
    "value": 0
   },
   {
@@ -712,8 +1041,44 @@
   },
   {
    "global": false,
+   "name": ".sec..text.voice_host_bind",
+   "section": ".text.voice_host_bind",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.voice_host_install",
+   "section": ".text.voice_host_install",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.voice_host_retire",
+   "section": ".text.voice_host_retire",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.voice_host_stats",
+   "section": ".text.voice_host_stats",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "__muldi3",
+   "section": ".text",
+   "value": 80
+  },
+  {
+   "global": false,
    "name": "abandon",
    "section": ".text.abandon",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "be32",
+   "section": ".text.be32",
    "value": 0
   },
   {
@@ -778,9 +1143,33 @@
   },
   {
    "global": false,
+   "name": "exchange",
+   "section": ".text.exchange",
+   "value": 0
+  },
+  {
+   "global": false,
    "name": "fault",
    "section": ".text.peer_audio",
    "value": 170
+  },
+  {
+   "global": false,
+   "name": "finish",
+   "section": ".text.finish",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "forget_type",
+   "section": ".text.forget_type",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "install_run",
+   "section": ".text.install_run",
+   "value": 0
   },
   {
    "global": false,
@@ -862,6 +1251,12 @@
   },
   {
    "global": true,
+   "name": "peer_audio_stats",
+   "section": ".rodata",
+   "value": 40
+  },
+  {
+   "global": true,
    "name": "peer_picker_callback",
    "section": null,
    "value": 0
@@ -934,6 +1329,12 @@
   },
   {
    "global": false,
+   "name": "silent_voice",
+   "section": ".rodata.silent_voice",
+   "value": 0
+  },
+  {
+   "global": false,
    "name": "snapshot",
    "section": ".text.snapshot",
    "value": 0
@@ -949,14 +1350,56 @@
    "name": "submit",
    "section": ".text.submit",
    "value": 0
+  },
+  {
+   "global": true,
+   "name": "voice_host_bind",
+   "section": ".text.voice_host_bind",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "voice_host_count",
+   "section": ".text.voice_host_count",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "voice_host_info",
+   "section": ".rodata.voice_host_info",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "voice_host_install",
+   "section": ".text.voice_host_install",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "voice_host_retire",
+   "section": ".text.voice_host_retire",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "voice_host_state",
+   "section": ".bss.voice_host_state",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "voice_host_stats",
+   "section": ".text.voice_host_stats",
+   "value": 0
   }
  ],
  "toolchain": {
   "as": "GNU assembler (GNU Binutils) 2.47.20260726",
   "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
   "gcc": "m68k-elf-gcc (GCC) 16.2.0",
-  "instructions_redecoded": "1632",
-  "isa_check": "64d2b8c6ca1af1d0f231d108d819b0612a00bade5893905b9b9ce427d52574f3",
+  "instructions_redecoded": "2480",
+  "isa_check": "3bbc5c343a11d4251d3ee1d247375d1c5169a489137eb8d2ce66dba6d6ee819d",
   "ld": "GNU ld (GNU Binutils) 2.47.20260726"
  }
 }

@@ -63,9 +63,11 @@ peer_audio_render:
 
     .section .rodata
     .balign 4
-    .globl peer_audio_layout, peer_audio_mailbox
+    .globl peer_audio_layout, peer_audio_mailbox, peer_audio_stats
 peer_audio_layout:
     .long STOCK_IMAGE,STOCK_ENTRY,STOCK_STACK,STOCK_STACK_OPERAND
     .long STOCK_RENDER,STOCK_RENDER_OPERAND,PA_RECEIVER,PA_STATE,PA_RENDERERS
 peer_audio_mailbox:
     .long PA_MAIN_MAILBOX
+peer_audio_stats:
+    .long PA_MAIN_STATS

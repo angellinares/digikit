@@ -185,6 +185,9 @@ struct AdapterPeerAudio {
     voice_types: u32,
     voice_stride: u32,
     voice_code_bytes: u32,
+    /// The DSP cost the voice host admits for one install (`cost * voices`, instructions per block, as `core.dsp_cost`). Provisional on the peer until the
+    /// voice counters have been read on hardware.
+    voice_budget: u32,
     pcm_base: u32,
     ddr_end: u32,
     peer_mailbox: u32,
@@ -217,7 +220,7 @@ struct AdapterPeerAudio {
 const PEER_VOICE_HEADER_BYTES: u64 = 48;
 
 impl AdapterPeerAudio {
-    fn constants(&self, device: &str) -> Result<Vec<C>> {
+    fn constants(&self, device: &str, device_id: u64) -> Result<Vec<C>> {
         let addresses = [
             self.renderer_base,
             self.receiver_base,
@@ -243,6 +246,7 @@ impl AdapterPeerAudio {
             || self.voice_stride % 16 != 0
             || self.voice_code_bytes == 0
             || self.voice_code_bytes % 16 != 0
+            || self.voice_budget == 0
             || slot_used >= u64::from(self.voice_stride)
             || self.peer_mailbox % 512 != 0
             || self.main_mailbox % 512 != 0
@@ -298,6 +302,8 @@ impl AdapterPeerAudio {
             ("PA_VOICE_TYPES", self.voice_types.into()),
             ("PA_VOICE_STRIDE", self.voice_stride.into()),
             ("PA_VOICE_CODE_BYTES", self.voice_code_bytes.into()),
+            ("PA_VOICE_BUDGET", self.voice_budget.into()),
+            ("PA_DEVICE_ID", device_id),
             ("PA_PCM", self.pcm_base.into()),
             ("PA_PEER_MAILBOX", self.peer_mailbox.into()),
             ("PA_MAIN_MAILBOX", self.main_mailbox.into()),
@@ -3329,7 +3335,7 @@ pub fn generate(lib: &Library, facts: &Facts, module: &str) -> Result<Vec<GenFil
                     .as_ref()
                     .filter(|_| entry.dsp_kind == "Peer")
                     .ok_or_else(|| err!("{module}: {dev} has no peer audio layout"))?;
-                let constants = layout.constants(dev)?;
+                let constants = layout.constants(dev, entry.digikit.id)?;
                 let text = if g.kind == "gas-peer-audio" {
                     gas(module, dev, &constants, None)
                 } else {

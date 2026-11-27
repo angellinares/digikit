@@ -17,6 +17,10 @@
 // [adapter.peer_audio]
 #define PA_VOICE_CODE_BYTES 8192
 // [adapter.peer_audio]
+#define PA_VOICE_BUDGET 8000
+// [adapter.peer_audio]
+#define PA_DEVICE_ID 3
+// [adapter.peer_audio]
 #define PA_PCM 1204954112
 // [adapter.peer_audio]
 #define PA_PEER_MAILBOX 1536

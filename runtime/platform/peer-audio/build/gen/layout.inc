@@ -7,6 +7,8 @@
     .equ PA_VOICE_TYPES, 0x4    /* [adapter.peer_audio] */
     .equ PA_VOICE_STRIDE, 0x4000    /* [adapter.peer_audio] */
     .equ PA_VOICE_CODE_BYTES, 0x2000    /* [adapter.peer_audio] */
+    .equ PA_VOICE_BUDGET, 0x1f40    /* [adapter.peer_audio] */
+    .equ PA_DEVICE_ID, 0x3    /* [adapter.peer_audio] */
     .equ PA_PCM, 0x47d22400    /* [adapter.peer_audio] */
     .equ PA_PEER_MAILBOX, 0x600    /* [adapter.peer_audio] */
     .equ PA_MAIN_MAILBOX, 0x10000600    /* [adapter.peer_audio] */
