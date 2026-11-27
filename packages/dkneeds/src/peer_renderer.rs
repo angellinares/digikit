@@ -1,7 +1,7 @@
 //! Versioned peer renderer section of a `.dkm`. All words are big-endian.
 //! The code starts immediately after the header at its sole entry point.
 
-use crate::{Error, KIND_MACHINE, keys::Keys};
+use crate::{keys::Keys, Error, KIND_MACHINE};
 
 pub const MAGIC: u32 = u32::from_be_bytes(*b"DKPR");
 pub const ABI: u32 = 1;

@@ -359,7 +359,11 @@ test('a patched boot without an image id writes no system package', async () => 
     throw new Error('unexpected session');
   });
   const read = vi.fn(async () => ({ runtime: 1, bytes: new Uint8Array(), plan: vi.fn(async () => []) }));
-  const { firmware, runtime, defaults, callbacks } = mountFirmware({}, { kind: 'midi', port: 'USB' }, { read, session });
+  const { firmware, runtime, defaults, callbacks } = mountFirmware(
+    {},
+    { kind: 'midi', port: 'USB' },
+    { read, session },
+  );
   runtime.firmwareInfo.mockResolvedValue({ runtime: { patched: true, set: 'emulator' } });
   defaults.tickedFor.mockReturnValue(['test/module']);
   await firmware.bootPath('/tmp/stock.syx', 'Loaded at');

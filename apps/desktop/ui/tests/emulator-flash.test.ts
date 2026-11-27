@@ -179,22 +179,25 @@ test.each([
   { recipe: undefined, restore: false },
   { recipe: 'device', restore: false },
   { recipe: undefined, restore: true },
-])('reports the controller runtime report as is and only the prepared recipe after a verified flash (%j)', async (c) => {
-  const f = await fixture();
-  f.p.recipe = c.recipe;
-  f.p.restore = c.restore;
-  const report = { patched: false, reason: 'prepatched', has_runtime: false } as const;
-  f.send.mockImplementation(async (msg) => {
-    if (msg === 2) f.setStatus({ ...booted, firmware: { ...booted.firmware, runtime: report } });
-  });
+])(
+  'reports the controller runtime report as is and only the prepared recipe after a verified flash (%j)',
+  async (c) => {
+    const f = await fixture();
+    f.p.recipe = c.recipe;
+    f.p.restore = c.restore;
+    const report = { patched: false, reason: 'prepatched', has_runtime: false } as const;
+    f.send.mockImplementation(async (msg) => {
+      if (msg === 2) f.setStatus({ ...booted, firmware: { ...booted.firmware, runtime: report } });
+    });
 
-  expect((await f.flash()).state.phase).toBe('done');
-  expect(f.refreshed).toHaveBeenCalledExactlyOnceWith({
-    runtime: report,
-    ...(!c.restore && c.recipe ? { flashedRecipe: c.recipe } : {}),
-    imageSha256: syx,
-  });
-});
+    expect((await f.flash()).state.phase).toBe('done');
+    expect(f.refreshed).toHaveBeenCalledExactlyOnceWith({
+      runtime: report,
+      ...(!c.restore && c.recipe ? { flashedRecipe: c.recipe } : {}),
+      imageSha256: syx,
+    });
+  },
+);
 
 test('rejects a reboot into a different container despite a guest acknowledgement', async () => {
   const f = await fixture();

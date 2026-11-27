@@ -57,8 +57,8 @@ pub mod sha256;
 pub mod shared;
 pub mod state;
 pub mod storage;
-pub mod store_reader;
 pub mod store_path;
+pub mod store_reader;
 pub mod version;
 
 /// Module records of the runtime: the selection record's size (`SEL_MAX`, `[limits.max] modules` of sdk/sdk.toml); the device files' `[limits] modules` may not exceed it.

@@ -400,7 +400,7 @@ fn absurd_sizes_and_counts_are_refused_without_a_panic() {
         Err(Error::Register)
     ); // the first entry is longer than the table
     assert_eq!(of(&edit(H_REG_SIZE as usize, 8)), Err(Error::Register)); // too short for its head
-    // DSP section
+                                                                         // DSP section
     let d = |at: usize, v: u32| edit(dsp_off + at, v);
     assert_eq!(of(&d(0, 0)), Err(Error::Dsp));
     assert_eq!(of(&d(4, 0)), Err(Error::Dsp));
