@@ -113,4 +113,5 @@ pub const ST: DeviceProfile = DeviceProfile {
 pub const ALL: [DeviceProfile; 3] = [DN2, DT2, ST];
 
 /// The `[capabilities] dsp` word of each device file, by device id (`DspKind::of`). Kept beside the profiles, outside the service ABI files.
-pub const DSP_KINDS: [(u32, DspKind); 3] = [(2, DspKind::Sharc), (1, DspKind::Sharc), (3, DspKind::Peer)];
+pub const DSP_KINDS: [(u32, DspKind); 3] =
+    [(2, DspKind::Sharc), (1, DspKind::Sharc), (3, DspKind::Peer)];

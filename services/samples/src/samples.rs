@@ -206,7 +206,10 @@ impl Samples {
         PoolTable::reset(self.table, core, backed);
         // The SHARC service declares adapter slots, so admission already
         // checks its backing. The peer variant has no slots to check.
-        if !backed && dkrt_abi::dsp_kind::DspKind::of(core.device_id()) == dkrt_abi::dsp_kind::DspKind::Peer {
+        if !backed
+            && dkrt_abi::dsp_kind::DspKind::of(core.device_id())
+                == dkrt_abi::dsp_kind::DspKind::Peer
+        {
             return Err(dkrt_sdk::E_CONTRACT);
         }
         Ok(())

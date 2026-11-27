@@ -2651,7 +2651,7 @@ fn rust_profiles(module: &str, lib: &Library, facts: &Facts) -> Result<String> {
     );
     let _ = writeln!(
         s,
-        "\n/// The `[capabilities] dsp` word of each device file, by device id (`DspKind::of`). Kept beside the profiles, outside the service ABI files.\npub const DSP_KINDS: [(u32, DspKind); {}] = [{}];",
+        "\n/// The `[capabilities] dsp` word of each device file, by device id (`DspKind::of`). Kept beside the profiles, outside the service ABI files.\npub const DSP_KINDS: [(u32, DspKind); {}] =\n    [{}];",
         kinds.len(),
         kinds.join(", ")
     );
