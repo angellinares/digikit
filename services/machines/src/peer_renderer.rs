@@ -1,107 +1,120 @@
-//! One owner's publication to the peer's executable slots. The adapter owns
-//! the memory and mailbox. This object owns the upload bytes and reply ticket.
-use dkneeds::peer_renderer::{valid_code_len, ABI, MAX_CODE_BYTES};
-use dkrt_abi::peer_audio::{PeerAudio, Reply, Ticket};
+//! One owner's voice type on the voice host (`VoiceHost`): install, bind a track, retire. The host owns the placed code and the
+//! transport. This object owns the held type and the payload until the host has taken it.
+use dkneeds::peer_voice::{valid_code_len, Header, HEADER_BYTES, MAX_CODE_BYTES};
 use dkrt_abi::provider::{ConsumerId, Status};
-use dkrt_sdk::{E_BUSY, E_DSP_FORMAT, E_NOT_FOUND, E_RANGE};
+use dkrt_sdk::voice_host::{Install, InstallStep, MachineDesc, Step, VoiceHost, RANGES};
+use dkrt_sdk::{E_BUSY, E_CONTRACT, E_DSP_FORMAT, E_NOT_FOUND, E_RANGE};
 
 mod lane;
 use lane::Lane;
 
-pub(crate) trait Transport {
-    type Ticket;
-
-    fn capacity(&self) -> usize;
-    fn chunk_bytes(&self) -> usize;
+/// The calls this owner makes on the voice host (`VoiceHost`), so a test gives a fake.
+pub(crate) trait Host {
     fn tracks(&self) -> u32;
-    fn select(&mut self, generation: u32, track: u32) -> Result<Self::Ticket, Status>;
-    fn next_generation(&self) -> Result<u32, Status>;
-    fn active_generation(&self) -> Result<u32, Status>;
-    fn write(&mut self, generation: u32, offset: u32, bytes: &[u8])
-        -> Result<Self::Ticket, Status>;
-    fn install(&mut self, generation: u32, bytes: u32) -> Result<Self::Ticket, Status>;
-    fn remove(&mut self, generation: u32) -> Result<Self::Ticket, Status>;
-    fn poll(&mut self, ticket: &Self::Ticket) -> Reply;
+    fn payload_bytes_max(&self) -> u32;
+    /// `payload` is the packed voice of the first call and `None` of a continuation (a null payload).
+    fn install(
+        &mut self,
+        payload: Option<&[u8]>,
+        spec: &Spec,
+        requested: u32,
+    ) -> Result<InstallStep, Status>;
+    fn bind(&mut self, track: u32, ty: u32) -> Result<Step<()>, Status>;
+    fn retire(&mut self, ty: u32) -> Result<Step<()>, Status>;
 }
 
-impl Transport for PeerAudio {
-    type Ticket = Ticket;
+/// What an install request carries besides the payload.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Spec {
+    desc: MachineDesc,
+    ranges: [(i32, i32); RANGES],
+    cost: u32,
+}
 
-    fn capacity(&self) -> usize {
-        self.renderer_bytes()
-    }
-    fn chunk_bytes(&self) -> usize {
-        PeerAudio::chunk_bytes(self)
-    }
+impl Host for VoiceHost {
     fn tracks(&self) -> u32 {
-        PeerAudio::tracks(self)
+        VoiceHost::tracks(self) as u32
     }
-    fn select(&mut self, generation: u32, track: u32) -> Result<Ticket, Status> {
-        self.select_track(generation, track)
+    fn payload_bytes_max(&self) -> u32 {
+        VoiceHost::payload_bytes_max(self)
     }
-    fn next_generation(&self) -> Result<u32, Status> {
-        self.snapshot()?.next_renderer_generation().ok_or(E_RANGE)
+    fn install(
+        &mut self,
+        payload: Option<&[u8]>,
+        spec: &Spec,
+        requested: u32,
+    ) -> Result<InstallStep, Status> {
+        let first = Install::new(payload.unwrap_or(&[]), &spec.desc, &spec.ranges, spec.cost)
+            .ok_or(E_RANGE)?;
+        let request = if payload.is_some() {
+            first
+        } else {
+            first.continuation()
+        };
+        VoiceHost::install(self, &request, requested)
     }
-    fn active_generation(&self) -> Result<u32, Status> {
-        Ok(self.snapshot()?.renderer_generation())
+    fn bind(&mut self, track: u32, ty: u32) -> Result<Step<()>, Status> {
+        VoiceHost::bind(self, track, ty)
     }
-    fn write(&mut self, generation: u32, offset: u32, bytes: &[u8]) -> Result<Ticket, Status> {
-        self.write_renderer(generation, offset, bytes)
-    }
-    fn install(&mut self, generation: u32, bytes: u32) -> Result<Ticket, Status> {
-        self.activate_renderer(generation, ABI, bytes)
-    }
-    fn remove(&mut self, generation: u32) -> Result<Ticket, Status> {
-        self.retire_renderer(generation)
-    }
-    fn poll(&mut self, ticket: &Ticket) -> Reply {
-        ticket.poll()
+    fn retire(&mut self, ty: u32) -> Result<Step<()>, Status> {
+        VoiceHost::retire(self, ty)
     }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Phase {
+    /// The host has not taken the first call yet (it was busy): the payload is still kept.
     Staged,
-    Writing,
-    Activating,
+    /// The host answered LOADING with the type held for this install.
+    Installing,
+    /// The host finished; `activate` exposes it.
+    Installed,
     Active,
     Retiring,
     Failed(Status),
 }
 
-struct Publication<T> {
+struct Publication {
     owner: ConsumerId,
     key: u32,
-    generation: u32,
+    /// The voice type the host holds for this publication; 0 while it holds none.
+    ty: u32,
     phase: Phase,
-    ticket: Option<T>,
-    code: [u8; MAX_CODE_BYTES],
+    payload: [u8; HEADER_BYTES + MAX_CODE_BYTES],
     len: usize,
-    cursor: usize,
-    lane: Lane<T>,
+    spec: Spec,
+    lane: Lane,
 }
 
-pub(crate) struct Renderer<T: Transport = PeerAudio> {
-    peer: T,
-    publication: Option<Publication<T::Ticket>>,
+pub(crate) struct Renderer<H: Host = VoiceHost> {
+    host: H,
+    publication: Option<Publication>,
 }
 
-impl<T: Transport> Renderer<T> {
-    pub(crate) fn new(peer: T) -> Self {
+fn word(bytes: &[u8], index: usize) -> u32 {
+    let w = &bytes[index * 4..index * 4 + 4];
+    u32::from_be_bytes([w[0], w[1], w[2], w[3]])
+}
+
+impl<H: Host> Renderer<H> {
+    pub(crate) fn new(host: H) -> Self {
         Self {
-            peer,
+            host,
             publication: None,
         }
     }
 
+    /// `len` is the whole packed voice, header included.
     pub(crate) fn check(&self, len: usize) -> Result<(), Status> {
-        if valid_code_len(len) && len <= self.peer.capacity() {
+        let code = len.saturating_sub(HEADER_BYTES);
+        if valid_code_len(code) && len <= self.host.payload_bytes_max() as usize {
             Ok(())
         } else {
             Err(E_DSP_FORMAT)
         }
     }
 
+    /// Copies the packed voice and makes the first install call now: the host copies the payload during it.
     pub(crate) fn stage(
         &mut self,
         owner: ConsumerId,
@@ -112,26 +125,43 @@ impl<T: Transport> Renderer<T> {
             return Err(E_BUSY);
         }
         self.check(bytes.len())?;
-        let mut code = [0; MAX_CODE_BYTES];
-        code[..bytes.len()].copy_from_slice(bytes);
-        self.publication = Some(Publication {
+        Header::parse(bytes, bytes.len()).map_err(|_| E_DSP_FORMAT)?;
+        // The header holds the module's `dk_machine_desc` words but not its stack and call depth, which stay 0. It holds no
+        // parameter ranges either: each range is the full word range, so the host clamps nothing (the machine's [[param]] ranges
+        // are not reachable from this file). The cost is 0, unknown here: the module's `dsp_cost_voice` is not reachable either.
+        let spec = Spec {
+            desc: MachineDesc::new(
+                word(bytes, 7),
+                word(bytes, 8),
+                word(bytes, 9),
+                word(bytes, 10),
+                0,
+                0,
+            ),
+            ranges: [(i32::MIN, i32::MAX); RANGES],
+            cost: 0,
+        };
+        let mut payload = [0; HEADER_BYTES + MAX_CODE_BYTES];
+        payload[..bytes.len()].copy_from_slice(bytes);
+        let mut p = Publication {
             owner,
             key,
-            generation: 0,
+            ty: 0,
             phase: Phase::Staged,
-            ticket: None,
-            code,
+            payload,
             len: bytes.len(),
-            cursor: 0,
+            spec,
             lane: Lane::new(),
-        });
+        };
+        p.install(&mut self.host)?;
+        self.publication = Some(p);
         Ok(())
     }
 
-    /// A lane can only bind the identity acknowledged by the renderer peer.
+    /// A lane can only bind the type the host has finished installing.
     pub(crate) fn active(&self) -> Option<(ConsumerId, u32, u32)> {
         let p = self.publication.as_ref()?;
-        (p.phase == Phase::Active).then_some((p.owner, p.key, p.generation))
+        (p.phase == Phase::Active).then_some((p.owner, p.key, p.ty))
     }
 
     pub(crate) fn owns_track(&self, track: u32) -> bool {
@@ -146,13 +176,14 @@ impl<T: Transport> Renderer<T> {
             .is_some_and(|p| p.phase == Phase::Active && p.lane.affects(track))
     }
 
+    /// `generation` is the voice type from [`Renderer::active`]; track 0 gives the lane back to the stock machine.
     pub(crate) fn select(&mut self, generation: u32, track: u32) -> Result<(), Status> {
         let p = self
             .publication
             .as_mut()
-            .filter(|p| p.phase == Phase::Active && p.generation == generation)
+            .filter(|p| p.phase == Phase::Active && p.ty == generation)
             .ok_or(E_NOT_FOUND)?;
-        p.lane.select(track, self.peer.tracks())
+        p.lane.select(track, self.host.tracks())
     }
 
     pub(crate) fn advance_lane(&mut self) {
@@ -161,7 +192,7 @@ impl<T: Transport> Renderer<T> {
             .as_mut()
             .filter(|p| p.phase == Phase::Active)
         {
-            p.lane.advance(&mut self.peer, p.generation, false);
+            p.lane.advance(&mut self.host, p.ty, false);
         }
     }
 
@@ -171,88 +202,39 @@ impl<T: Transport> Renderer<T> {
             .as_mut()
             .filter(|p| p.owner == owner)
             .ok_or(E_NOT_FOUND)?;
+        // An `if` chain: a `match` on the phase compiles to a jump table of data words, which the object check refuses in code.
         if p.phase == Phase::Retiring {
             return Err(E_BUSY);
         }
         if let Phase::Failed(error) = p.phase {
             return Err(error);
         }
-        match p.drain(&mut self.peer) {
-            Ok(true) => {}
-            Ok(false) => return Ok(false),
-            Err(error) => {
+        if p.phase == Phase::Staged || p.phase == Phase::Installing {
+            if let Err(error) = p.install(&mut self.host) {
                 p.phase = Phase::Failed(error);
                 return Err(error);
             }
         }
-        if p.phase == Phase::Activating {
+        if p.phase == Phase::Installed {
             p.phase = Phase::Active;
         }
-        if p.phase == Phase::Active {
-            return Ok(true);
-        }
-        if p.phase == Phase::Staged {
-            p.generation = match self.peer.next_generation() {
-                Ok(generation) => generation,
-                Err(E_BUSY) => return Ok(false),
-                Err(error) => return Err(error),
-            };
-            p.phase = Phase::Writing;
-        }
-        let sent = if p.cursor == p.len {
-            self.peer.install(p.generation, p.len as u32).map(|ticket| {
-                p.phase = Phase::Activating;
-                ticket
-            })
-        } else {
-            let chunk = self.peer.chunk_bytes();
-            if chunk < 2 || chunk % 2 != 0 {
-                return Err(E_DSP_FORMAT);
-            }
-            let end = p.len.min(p.cursor.saturating_add(chunk));
-            self.peer
-                .write(p.generation, p.cursor as u32, &p.code[p.cursor..end])
-                .map(|ticket| {
-                    p.cursor = end;
-                    ticket
-                })
-        };
-        match sent {
-            Ok(ticket) => p.ticket = Some(ticket),
-            Err(E_BUSY) => {}
-            Err(error) => return Err(error),
-        }
-        Ok(false)
+        Ok(p.phase == Phase::Active)
     }
 
-    /// A late installation reply still belongs to this publication. Wait for
-    /// it, retire its generation if it became active, and only then release it.
+    /// Retires the type until the host answers OK; this also cancels an install that has not finished.
     pub(crate) fn retire(&mut self, owner: ConsumerId) -> Result<bool, Status> {
         let Some(p) = self.publication.as_mut().filter(|p| p.owner == owner) else {
             return Ok(true);
         };
-        // The acknowledgement may come after the caller abandons activation.
-        // Do not make this identity available to any new lane during teardown.
+        // Do not make this type available to any new lane during teardown.
         p.phase = Phase::Retiring;
-        if !p.lane.advance(&mut self.peer, p.generation, true) {
+        if !p.lane.advance(&mut self.host, p.ty, true) {
             return Ok(false);
         }
-        if let Ok(false) = p.drain(&mut self.peer) {
-            return Ok(false);
-        }
-        if p.generation != 0 {
-            match self.peer.active_generation() {
-                Ok(generation) if generation == p.generation => {
-                    match self.peer.remove(generation) {
-                        Ok(ticket) => p.ticket = Some(ticket),
-                        Err(E_BUSY) => {}
-                        Err(error) => return Err(error),
-                    }
-                    return Ok(false);
-                }
-                Ok(_) => {}
-                Err(E_BUSY) => return Ok(false),
-                Err(error) => return Err(error),
+        if p.ty != 0 {
+            match self.host.retire(p.ty)? {
+                Step::Done(()) => {}
+                Step::Loading => return Ok(false),
             }
         }
         self.publication = None;
@@ -260,19 +242,29 @@ impl<T: Transport> Renderer<T> {
     }
 }
 
-impl<T> Publication<T> {
-    fn drain(&mut self, peer: &mut impl Transport<Ticket = T>) -> Result<bool, Status> {
-        let Some(ticket) = &self.ticket else {
-            return Ok(true);
+impl Publication {
+    /// One install call: the first with the payload, then continuations by type. A busy host (`Loading(0)`) is tried again at
+    /// the next pass. After an error the host holds no type for this install.
+    fn install(&mut self, host: &mut impl Host) -> Result<(), Status> {
+        let step = match self.phase {
+            Phase::Staged => host.install(Some(&self.payload[..self.len]), &self.spec, 0),
+            _ => host.install(None, &self.spec, self.ty),
         };
-        match peer.poll(ticket) {
-            Reply::Pending => Ok(false),
-            Reply::Acknowledged => {
-                self.ticket = None;
-                Ok(true)
+        match step {
+            Ok(InstallStep::Done(0)) => Err(E_CONTRACT),
+            Ok(InstallStep::Done(ty)) => {
+                self.ty = ty;
+                self.phase = Phase::Installed;
+                Ok(())
             }
-            Reply::Refused(error) => {
-                self.ticket = None;
+            Ok(InstallStep::Loading(0)) => Ok(()),
+            Ok(InstallStep::Loading(ty)) => {
+                self.ty = ty;
+                self.phase = Phase::Installing;
+                Ok(())
+            }
+            Err(error) => {
+                self.ty = 0;
                 Err(error)
             }
         }

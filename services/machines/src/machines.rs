@@ -229,9 +229,13 @@ impl<C: CoreApi> Provider<C> for Machines {
         #[cfg(feature = "peer-audio")]
         let (listed, renderer) = (
             0,
-            unsafe { dkrt_abi::peer_audio::PeerAudio::from_info(core) }
-                .map(crate::peer_renderer::Renderer::new)
-                .ok_or(dkrt_sdk::E_NO_DSP)?,
+            unsafe {
+                dkrt_sdk::voice_host::VoiceHost::from_info(
+                    core.info(dkrt_sdk::voice_host::NAME_HASH).cast(),
+                )
+            }
+            .map(crate::peer_renderer::Renderer::new)
+            .map_err(|_| dkrt_sdk::E_NO_DSP)?,
         );
         let at = slot.as_mut_ptr();
         // SAFETY: every field of `Machines` is valid as zero bytes (integers, `None`, closed flags) once `init` has written the words that are not zero
@@ -391,7 +395,7 @@ impl<C: CoreApi> Describe<C> for Machines {
 
 #[cfg(feature = "peer-audio")]
 impl<C: CoreApi> dkrt_abi::provider::ProcessorPart<C> for Machines {
-    const KIND: u32 = dkneeds::peer_renderer::MAGIC;
+    const KIND: u32 = dkneeds::peer_voice::MAGIC;
 
     fn check_processor(&self, _: &C, bytes: u32) -> Result<(), Status> {
         self.peer_renderer

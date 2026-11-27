@@ -1,4 +1,4 @@
-//! The packed renderer meets the loader's provider boundary. No firmware or
+//! The packed renderer and the packed peer voice meet the loader's provider boundary (the renderer test keeps the loader's DKPR branch covered). No firmware or
 //! renderer code executes in this test: its callbacks model acknowledgments.
 use super::*;
 use crate::package::core_api::RealCore;
@@ -54,6 +54,7 @@ impl ProcessorPart<RealCore> for Peer {
 #[derive(Default)]
 struct PeerVoice {
     staged: Vec<u8>,
+    retire: bool,
 }
 
 impl Provider<RealCore> for PeerVoice {
@@ -86,8 +87,10 @@ impl ProcessorPart<RealCore> for PeerVoice {
     }
 
     fn retire_processor(&mut self, _: &RealCore, _: ConsumerId) -> Result<bool, i32> {
-        self.staged.clear();
-        Ok(true)
+        if self.retire {
+            self.staged.clear();
+        }
+        Ok(self.retire)
     }
 }
 
@@ -157,19 +160,21 @@ fn a_packed_peer_renderer_requires_the_matching_device_and_waits_for_its_provide
 #[test]
 fn a_dropped_consumer_keeps_its_processor_job_until_the_provider_acknowledges() {
     let artifact = read(
-        &repo().join("dist/modules/st/peer-machine.dkm"),
-        "pnpm nx:pilot run test/peer-machine:pack",
+        &repo().join("dist/modules/st/peer-voice.dkm"),
+        "pnpm nx:pilot run test/peer-voice:pack",
     );
     let _g = clean();
-    let mut peer = Peer::default();
+    let mut peer = PeerVoice::default();
     unsafe {
         let _ = services();
         provider_rows::remove(MAX_MODULES + PROVIDER_MAX - 1);
         let _restore = MachineRow;
-        let row = Fixture::of::<Peer>("machines").processor::<Peer>().row();
+        let row = Fixture::of::<PeerVoice>("machines")
+            .processor::<PeerVoice>()
+            .row();
         let source = RowSource {
             row,
-            instance: (&mut peer as *mut Peer).cast(),
+            instance: (&mut peer as *mut PeerVoice).cast(),
             extent: 0..usize::MAX,
         };
         assert_eq!(provider_rows::add(MAX_MODULES, source, Some(200)), OK);
