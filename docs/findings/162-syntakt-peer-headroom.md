@@ -25,7 +25,7 @@ The profile JSON is in `out/runs/peer-headroom/peer-idle.json` and `peer-notes.j
 
 ## Peer clock
 
-- **[D]** Static: section 6 (peer stage 1) has the only clock-module write in either peer section, at offset 0x590. It reads PLL_DR (0xFC0C0004), clears bits with 0xFFFF83FF, sets 0x1800 (OUTDIV3 = 6, the eSDHC divider) and polls PLL_SR (0xFC0C0008) bit 2. MAIN's bootstrap does the same single-field write. Section 7 has no 0xFC0C00xx reference. Neither section writes PLL_CR or OUTDIV1/2, so the peer keeps its reset-config dividers.
+- **[V]** Static: section 6 (peer stage 1) has the only clock-module write in either peer section. It reads PLL_DR (0xFC0C0004) at 0x8000058e (operand at 0x590), ANDs 0xFFFF83FF, ORs 0x1800 (OUTDIV3 = 6, the eSDHC divider), writes at 0x800005a0, and polls PLL_SR (0xFC0C0008) with `btst.b #4` (loop 0x800005b8..0x800005c2). Section 6 touches only 0xFC0C0004 and 0xFC0C0008. Section 7 has no 0xFC0C00xx reference. Neither section writes PLL_CR or OUTDIV1/2, so the peer keeps its reset-config dividers. MAIN's bootstrap does the same single-field write.
 - **[D]** MAIN's readout (finding 07, 2026-11-08): PLL_CR 0x1015 (fVCO 528 MHz), PLL_DR 0x00071861 (core 264 MHz, bus 132 MHz).
 - **[D]** Inference: the peer runs at 264 MHz core. That is 176,000 cycles per 1,500 Hz frame. At CPI 1.39 that is 126,619 instructions. At CPI 2.0 it is 88,000. The stock maximum of 89,884 instructions would need a CPI of at most 1.96 to fit.
 - **[O]** The peer's reference clock and reset pins, its CPI (mac.l-heavy code from DDR), and its part identity (no CIR read). A direct check needs a run-time measurement on the peer: its own timer around the frame handler.
