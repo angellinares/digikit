@@ -149,6 +149,22 @@ impl PoolTable {
         }
     }
 
+    /// The stored path of entry `k` of client `c` into `out` (its length) if the entry is READY with `token`: what a recount of its overview reads.
+    pub(crate) fn recount_path(
+        &self,
+        c: usize,
+        k: usize,
+        token: u32,
+        out: &mut [u8; PATH],
+    ) -> Option<usize> {
+        let s = self.slots.get(c)?.get(k)?;
+        if !self.open[c] || s.status != READY || s.info.token != token {
+            return None;
+        }
+        out[..s.plen].copy_from_slice(&s.path[..s.plen]);
+        Some(s.plen)
+    }
+
     /// The client of `handle` if entry `index` is READY with `token`.
     pub(crate) fn peak_info(&self, handle: u32, index: u32, token: u32) -> Result<usize, i32> {
         let c = self.client(handle)?;

@@ -682,7 +682,7 @@ fn an_unknown_owner_after_the_reserve_is_an_error() {
 }
 
 #[test]
-fn peaks_are_kept_for_every_entry_of_a_module() {
+fn peaks_of_another_entry_are_recounted_from_its_file_after_a_retry() {
     let mut r = rig(224, 0);
     add_file("a.nat", 100, 1);
     add_file("b.nat", 700, 1);
@@ -690,41 +690,61 @@ fn peaks_are_kept_for_every_entry_of_a_module() {
     r.set(h, 1, "a.nat");
     r.set(h, 3, "b.nat");
     r.run(30);
-    let peaks = |r: &Rig, index: u32| {
-        let token = r.token(h, index);
+    let c = (h - 1) as usize;
+    let peaks = |r: &Rig, index: u32, token: u32| {
         let mut out = [0u8; 2048];
-        let c = (h - 1) as usize;
         // SAFETY: 2048 bytes
         let n = unsafe { StorePool::peaks(&r.overviews, c, index, token, out.as_mut_ptr(), 2048) };
         (n, out)
     };
-    let (first, bytes) = peaks(&r, 1);
-    assert_eq!(first, 100, "one bin for each frame of a short sample");
+
+    // entry 3 was loaded last: its overview is there. Entry 1 is not: not ready, until a tick recounts it.
+    let (token3, token1) = (r.token(h, 3), r.token(h, 1));
+    let (n, _) = peaks(&r, 3, token3);
+    assert_eq!(n, 350, "two frames for each bin: 700 / ceil(700 / 512)");
+    assert_eq!(peaks(&r, 1, token1).0, dkrt_sdk::E_CHANGED);
+    r.run(10);
+    let (n, bytes) = peaks(&r, 1, token1);
+    assert_eq!(n, 100, "one bin for each frame of a short sample");
     let min = i16::from_ne_bytes([bytes[0], bytes[1]]);
     let max = i16::from_ne_bytes([bytes[2], bytes[3]]);
     assert_eq!((min, max), (value(0).min(0), value(0).max(0)));
-    let (second, _) = peaks(&r, 3);
-    assert_eq!(
-        second, 350,
-        "two frames for each bin: 700 / ceil(700 / 512)"
-    );
 
-    // a stale token is refused, and entry 1 is untouched by a reload of entry 3
-    let mut out = [0u8; 2048];
-    // SAFETY: 2048 bytes
-    let stale = unsafe {
-        StorePool::peaks(
-            &r.overviews,
-            (h - 1) as usize,
-            1,
-            99,
-            out.as_mut_ptr(),
-            2048,
-        )
-    };
-    assert_eq!(stale, dkrt_sdk::E_CHANGED);
+    // the overview is now entry 1's; entry 3 asks again and is counted again
+    assert_eq!(peaks(&r, 3, token3).0, dkrt_sdk::E_CHANGED);
+    r.run(10);
+    assert_eq!(peaks(&r, 3, token3).0, 350);
+
+    // a stale token is refused and never recounted
+    assert_eq!(peaks(&r, 1, 99).0, dkrt_sdk::E_CHANGED);
+    r.run(10);
+    assert_eq!(peaks(&r, 1, 99).0, dkrt_sdk::E_CHANGED);
+
+    // a reload makes its entry the overview
     r.set(h, 3, "a.nat");
     r.run(20);
-    assert_eq!(peaks(&r, 1).0, 100);
-    assert_eq!(peaks(&r, 3).0, 100);
+    assert_eq!(peaks(&r, 3, r.token(h, 3)).0, 100);
+}
+
+#[test]
+fn a_recount_answers_not_ready_until_the_whole_file_is_counted() {
+    let mut r = rig(224, 0);
+    add_file("a.nat", 100, 1);
+    add_file("b.nat", 3000, 1);
+    let h = r.open(5);
+    r.set(h, 1, "b.nat");
+    r.set(h, 2, "a.nat");
+    r.run(60);
+    let c = (h - 1) as usize;
+    let token = r.token(h, 1);
+    let mut out = [0u8; 2048];
+    let mut ask = |r: &Rig| {
+        // SAFETY: 2048 bytes
+        unsafe { StorePool::peaks(&r.overviews, c, 1, token, out.as_mut_ptr(), 2048) }
+    };
+    assert_eq!(ask(&r), dkrt_sdk::E_CHANGED);
+    r.run(1);
+    assert_eq!(ask(&r), dkrt_sdk::E_CHANGED, "started, not done");
+    r.run(40);
+    assert!(ask(&r) > 0);
 }

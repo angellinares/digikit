@@ -5,7 +5,6 @@
 mod host;
 mod install;
 mod install_step;
-mod name;
 mod stats;
 mod step;
 mod table;
@@ -13,7 +12,6 @@ mod table;
 pub use host::VoiceHost;
 pub use install::Install;
 pub use install_step::InstallStep;
-pub use name::{NAME, NAME_HASH};
 pub use stats::Stats;
 pub use step::Step;
 pub use table::{FLAG_STEREO, MAGIC, MAJOR, MINOR, RANGES};

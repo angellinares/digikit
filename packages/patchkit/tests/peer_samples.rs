@@ -40,7 +40,7 @@ fn the_peer_samples_artifacts_agree_on_the_emulator_backing() {
         let (modules, _) = lib.with_requires(&target.patch_sets[set]).unwrap();
         let image = apply::apply(&raw, &registry, &lib, &modules).unwrap();
         for (name, header) in [
-            ("sample_store", [0x444b5353, 0x0001_0000]),
+            ("dsp_host", [0x444b4448, 0x0001_0000]),
             ("store_reader_info", [0x444b5352, 1]),
         ] {
             let item = image.plan.info.iter().find(|entry| entry.name == name);

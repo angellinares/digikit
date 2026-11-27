@@ -229,13 +229,12 @@ impl<C: CoreApi> Provider<C> for Machines {
         #[cfg(feature = "peer-audio")]
         let (listed, renderer) = (
             0,
+            // SAFETY: as in `start_in`
             unsafe {
-                dkrt_sdk::voice_host::VoiceHost::from_info(
-                    core.info(dkrt_sdk::voice_host::NAME_HASH).cast(),
-                )
+                crate::peer_renderer::voices(core.info(dkrt_sdk::dsp_host::NAME_HASH).cast())
             }
             .map(crate::peer_renderer::Renderer::new)
-            .map_err(|_| dkrt_sdk::E_NO_DSP)?,
+            .ok_or(dkrt_sdk::E_NO_DSP)?,
         );
         let at = slot.as_mut_ptr();
         // SAFETY: every field of `Machines` is valid as zero bytes (integers, `None`, closed flags) once `init` has written the words that are not zero

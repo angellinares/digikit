@@ -117,13 +117,14 @@ impl Load {
                     store.reserve(self.owner, self.index, self.frames, RATE, self.channels)?;
                 if let Step::Done(token) = step {
                     self.token = token;
-                    overview.begin(token, self.frames);
+                    overview.begin(self.index, token, self.frames);
                     self.phase = Phase::Write;
                 }
             }
             Phase::Write => self.write(store, buffer, overview)?,
             Phase::Publish => {
                 if let Step::Done(()) = store.publish(self.owner, self.index, self.token)? {
+                    overview.finish();
                     return Ok(Some(Info {
                         frames: self.frames,
                         rate: RATE,
