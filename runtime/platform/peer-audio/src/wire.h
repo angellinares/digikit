@@ -28,8 +28,11 @@ enum {
  *                  packed voice (peer/payload.h) of an inactive type.
  *   VOICE_INSTALL  type, generation of the staged payload, count = its words: check the header,
  *                  take the 16 range words from pcm[0 .. 16) (eight minimum, then eight maximum)
- *                  as the machine's [[param]] ranges, make the voice playable. An installed
- *                  type answers IN_USE: retire it first.
+ *                  as the machine's [[param]] ranges, make the voice playable. With count 0 it
+ *                  installs the silent type instead: no code, one voice per track, the ranges
+ *                  are ignored, the host never calls it and its tracks play silence. The silent
+ *                  type keeps the type reserved; retire it and install again to give it code.
+ *                  An installed type answers IN_USE: retire it first.
  *   VOICE_BIND     type, offset = 0, count = track (0 .. tracks): the track plays the type's
  *                  voice instead of the stock machine, or the stock machine for type 0. Any voice
  *                  of the track ends.

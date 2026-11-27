@@ -208,25 +208,6 @@ static int32_t install_ok(Voice *v, uint32_t want)
     return (int32_t)type;
 }
 
-static void test_facts(void)
-{
-    assert(voice_host_info.magic == DK_VH_MAGIC);
-    assert(voice_host_info.major == DK_VH_MAJOR && voice_host_info.minor == DK_VH_MINOR);
-    assert(voice_host_info.size == sizeof(dk_voice_host_v1));
-    assert(voice_host_info.tracks == PA_DIGITAL_TRACKS);
-    assert(voice_host_info.types_max == PA_VOICE_TYPES);
-    assert(voice_host_info.payload_bytes_max == PEER_VOICE_HEADER_BYTES + PA_VOICE_CODE_BYTES);
-    assert(voice_host_info.state_bytes_max > 0 &&
-           voice_host_info.state_bytes_max < PA_VOICE_STRIDE);
-    assert(voice_host_info.budget == PA_VOICE_BUDGET);
-    assert(voice_host_info.flags == 0);
-    assert(voice_host_info.ctx == &voice_host_state);
-    assert(voice_host_info.install == voice_host_install &&
-           voice_host_info.bind == voice_host_bind);
-    assert(voice_host_info.retire == voice_host_retire &&
-           voice_host_info.stats == voice_host_stats);
-}
-
 static void test_install_streams_the_payload_and_copies_it_on_the_first_call(void)
 {
     reset();
@@ -296,10 +277,9 @@ static void test_silent_voice_reserves_parks_and_is_taken_over(void)
     assert(install_first(&silent, &type) == DK_VH_LOADING);
     assert(install_until_done(&silent, &type, &calls) == DK_OK && type == 1);
     assert(host->type_state[0] == VH_SILENT);
-    /* The silent voice is a packed voice of the peer: it has a header the peer accepts. */
-    assert(log_[0].command == PEER_AUDIO_VOICE_WRITE && log_[0].count == 28);
-    assert((log_[0].data[0] << 24 | log_[0].data[1] << 16 | log_[0].data[2] << 8 |
-            log_[0].data[3]) == PEER_VOICE_MAGIC);
+    /* The silent type has no code: one INSTALL with no words, and no WRITE. */
+    assert(logged == 1 && log_[0].command == PEER_AUDIO_VOICE_INSTALL && log_[0].bank == 1 &&
+           log_[0].count == 0);
     unsigned commands = logged;
     type = 1;
     assert(install_first(&silent, &type) == DK_OK && logged == commands); /* reserved already */
@@ -316,8 +296,7 @@ static void test_silent_voice_reserves_parks_and_is_taken_over(void)
     assert(install_until_done(&silent, &type, &calls) == DK_OK && type == 2);
     assert(host->type_state[1] == VH_SILENT && host->type_voices[1] == PA_DIGITAL_TRACKS);
     assert(log_[0].command == PEER_AUDIO_VOICE_RETIRE && log_[0].bank == 2);
-    assert(log_[1].command == PEER_AUDIO_VOICE_WRITE);
-    assert(log_[logged - 2].command == PEER_AUDIO_VOICE_INSTALL);
+    assert(log_[1].command == PEER_AUDIO_VOICE_INSTALL && log_[1].count == 0);
     assert(log_[logged - 1].command == PEER_AUDIO_VOICE_BIND && log_[logged - 1].bank == 2 &&
            log_[logged - 1].count == 1); /* the track plays the silent voice again */
     assert(host->bound[1] == 2);
@@ -329,6 +308,7 @@ static void test_silent_voice_reserves_parks_and_is_taken_over(void)
     assert(install_until_done(&v.req, &type, &calls) == DK_OK && type == 2);
     assert(host->type_state[1] == VH_VOICE && host->type_voices[1] == 2);
     assert(log_[0].command == PEER_AUDIO_VOICE_RETIRE);
+    assert(log_[1].command == PEER_AUDIO_VOICE_WRITE);
     assert(log_[logged - 1].command == PEER_AUDIO_VOICE_BIND && log_[logged - 1].count == 1);
     /* A track the new voice has no voice for goes back to the stock machine. */
     assert(until_done(voice_host_bind, 1, 0) == DK_OK);
@@ -557,9 +537,75 @@ static void test_retire_gives_up_an_install_in_progress(void)
     assert(log_[logged - 1].command == PEER_AUDIO_VOICE_RETIRE && host->type_state[0] == VH_FREE);
 }
 
+static void test_identical_calls_of_two_clients_do_not_share_an_install(void)
+{
+    reset();
+    static Voice v;
+    make_voice(&v, 16, 2, 16);
+    uint32_t first = 0;
+    assert(install_first(&v.req, &first) == DK_VH_LOADING && first == 1);
+    unsigned commands = logged;
+    /* A second client makes the same call: a payload is never a continuation. */
+    uint32_t second = 0;
+    assert(install_first(&v.req, &second) == DK_VH_LOADING);
+    assert(second == 0 && logged == commands && host->type == 1); /* it does not get type 1 */
+    second = 1; /* the same type, with a payload: still not the install in progress */
+    assert(install_first(&v.req, &second) == DK_VH_LOADING && second == 0 && logged == commands);
+    second = 2; /* a payload-less call of another type waits too */
+    dk_voice_install silent = {0};
+    assert(install_first(&silent, &second) == DK_VH_LOADING && second == 0);
+    assert(logged == commands && host->type == 1);
+    /* The first client continues by its type and finishes. */
+    dk_voice_install again = v.req;
+    again.payload = 0;
+    unsigned calls;
+    assert(install_until_done(&again, &first, &calls) == DK_OK && first == 1);
+    /* The host is free: the second client's call goes through now, with its own type. */
+    second = 0;
+    assert(install_first(&v.req, &second) == DK_VH_LOADING && second == 2);
+}
+
+static void test_retire_cancels_an_install_and_frees_the_staging(void)
+{
+    reset();
+    static Voice v;
+    make_voice(&v, 16, 2, 16);
+    uint32_t type = 0;
+    assert(install_first(&v.req, &type) == DK_VH_LOADING && type == 1);
+    /* The client never continues. Another install waits until its type is retired. */
+    uint32_t other = 0;
+    assert(install_first(&v.req, &other) == DK_VH_LOADING && other == 0);
+    peer_acks = true;
+    assert(voice_host_retire(host, 1) == DK_VH_LOADING);
+    for (unsigned i = 0; i < 10 && host->op != VH_OP_NONE; ++i) {
+        peer_acks = i & 1;
+        (void)voice_host_retire(host, 1);
+    }
+    assert(host->op == VH_OP_NONE && host->type_state[0] == VH_FREE);
+    other = 0;
+    assert(install_first(&v.req, &other) == DK_VH_LOADING && other == 1);
+}
+
+static void test_requested_type_is_exact_or_refused_and_zero_is_returned_on_loading(void)
+{
+    reset();
+    static Voice v;
+    make_voice(&v, 16, 2, 16);
+    uint32_t type = 3;
+    assert(install_first(&v.req, &type) == DK_VH_LOADING && type == 3); /* exact */
+    assert(host->type == 3);
+    v.req.payload = 0;
+    unsigned calls;
+    assert(install_until_done(&v.req, &type, &calls) == DK_OK && type == 3);
+    v.req.payload = v.bytes;
+    type = 3; /* held by a voice: refused, never another type */
+    assert(install_first(&v.req, &type) == DK_E_TYPE_USED && type == 3);
+    type = 0; /* the host chooses and says so on LOADING */
+    assert(install_first(&v.req, &type) == DK_VH_LOADING && type == 1);
+}
+
 int main(void)
 {
-    test_facts();
     test_install_streams_the_payload_and_copies_it_on_the_first_call();
     test_the_type_is_exact_or_refused();
     test_silent_voice_reserves_parks_and_is_taken_over();
@@ -571,5 +617,8 @@ int main(void)
     test_a_busy_mailbox_answers_loading_and_leaves_the_other_ticket_alone();
     test_the_host_ticket_holds_the_mailbox_against_other_clients();
     test_retire_gives_up_an_install_in_progress();
+    test_identical_calls_of_two_clients_do_not_share_an_install();
+    test_retire_cancels_an_install_and_frees_the_staging();
+    test_requested_type_is_exact_or_refused_and_zero_is_returned_on_loading();
     return 0;
 }

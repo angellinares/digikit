@@ -51,6 +51,7 @@ typedef int32_t peer_voice_render_fn(void *state, const dk_voice_in *in, const i
 typedef struct PeerVoiceType {
     uint32_t active;
     uint32_t disabled; /* the guard has silenced the type */
+    uint32_t silent;   /* installed with no code: no call is made, the bound tracks play silence */
     uint32_t staged_generation;
     uint32_t staged_words;
     uint32_t note_on; /* byte offsets of the entries from the first byte of the code */

@@ -4,6 +4,7 @@
 
 mod host;
 mod install;
+mod install_step;
 mod machine_desc;
 mod name;
 mod stats;
@@ -12,6 +13,7 @@ mod table;
 
 pub use host::VoiceHost;
 pub use install::Install;
+pub use install_step::InstallStep;
 pub use machine_desc::MachineDesc;
 pub use name::{NAME, NAME_HASH};
 pub use stats::Stats;

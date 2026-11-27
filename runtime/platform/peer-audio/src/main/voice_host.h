@@ -27,7 +27,7 @@ typedef struct VoiceHostState {
     uint8_t bound[PEER_AUDIO_TRACKS]; /* the type each track was bound to (0: stock) */
     /* The one call in progress: its identity, the step it is at and the command in flight. */
     uint8_t op, phase, replace, have_ticket;
-    uint8_t type, requested, target_state, target_voices, rebind_next;
+    uint8_t type, target_state, target_voices, rebind_next;
     uint32_t ticket, arg, generation, words, sent;
     uint16_t ranges[2 * PEER_AUDIO_VOICE_RANGES];
     uint8_t staging

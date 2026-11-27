@@ -53,7 +53,9 @@ struct Fake {
 unsafe extern "C" fn fake_install(ctx: *mut c_void, req: *const Install<'_>, ty: *mut u32) -> i32 {
     let fake = &*(ctx as *const Fake);
     assert_eq!((*req).cost, 7);
-    *ty = 3;
+    if *ty == 0 {
+        *ty = 3; // the host chooses
+    }
     fake.status
 }
 unsafe extern "C" fn fake_bind(ctx: *mut c_void, track: u32, ty: u32) -> i32 {
@@ -147,7 +149,7 @@ fn calls_map_the_status_words() {
 
     let f = fake(0);
     let host = read(&f).unwrap();
-    assert_eq!(host.install(&req), Ok(Step::Done(3)));
+    assert_eq!(host.install(&req, 0), Ok(InstallStep::Done(3)));
     assert_eq!(host.bind(2, 3), Ok(Step::Done(())));
     assert_eq!(
         host.stats(3).map(|s| match s {
@@ -159,16 +161,40 @@ fn calls_map_the_status_words() {
 
     let f = fake(LOADING);
     let host = read(&f).unwrap();
-    assert_eq!(host.install(&req), Ok(Step::Loading));
+    assert_eq!(host.install(&req, 0), Ok(InstallStep::Loading(3)));
     assert_eq!(host.retire(3), Ok(Step::Loading));
 
     let f = fake(E_NOMEM);
     let host = read(&f).unwrap();
-    assert_eq!(host.install(&req), Err(E_NOMEM));
+    assert_eq!(host.install(&req, 0), Err(E_NOMEM));
 
     let f = fake(5);
     let host = read(&f).unwrap();
     assert_eq!(host.retire(3), Err(E_FORMAT));
+}
+
+#[test]
+fn install_passes_the_requested_type_and_returns_it_on_loading() {
+    let desc = MachineDesc::new(2, 4, 64, 16, 1, 128);
+    let req = Install::new(&[1, 2, 3], &desc, &[], 7).unwrap();
+    let f = fake(0);
+    let host = read(&f).unwrap();
+    assert_eq!(host.install(&req, 5), Ok(InstallStep::Done(5)));
+    let f = fake(LOADING);
+    let host = read(&f).unwrap();
+    let step = host.install(&req, 5).unwrap();
+    assert_eq!((step, step.type_id()), (InstallStep::Loading(5), 5));
+}
+
+#[test]
+fn an_empty_payload_is_null_and_a_continuation_has_none() {
+    let desc = MachineDesc::new(0, 1, 0, 0, 0, 0);
+    let silent = Install::new(&[], &desc, &[], 1).unwrap();
+    assert!(silent.payload.is_null() && silent.payload_bytes == 0);
+    let req = Install::new(&[1, 2], &desc, &[], 1).unwrap();
+    assert!(!req.payload.is_null());
+    let next = req.continuation();
+    assert!(next.payload.is_null() && next.payload_bytes == 0 && next.cost == 1);
 }
 
 #[test]

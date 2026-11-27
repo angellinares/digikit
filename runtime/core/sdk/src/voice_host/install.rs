@@ -3,8 +3,8 @@ use super::table::RANGES;
 use core::marker::PhantomData;
 
 /// `dk_voice_install`: one voice type to install. It borrows the payload and the description. The host copies the payload during the
-/// first `install` call for the request; later calls while it answers `Loading` pass a null payload. A null payload with 0 bytes is
-/// the silent voice.
+/// first `install` call for the request. A continuation (the call after `Loading`) passes a null payload: [`Install::continuation`].
+/// A null payload with 0 bytes is the silent voice: [`Install::new`] makes it from an empty slice.
 #[derive(Clone, Copy)]
 #[repr(C)]
 pub struct Install<'a> {
@@ -36,7 +36,12 @@ impl<'a> Install<'a> {
             range_max[i] = *max;
         }
         Some(Self {
-            payload: payload.as_ptr(),
+            // An empty slice has a dangling, non-null pointer: the host reads only NULL as "no payload".
+            payload: if payload.is_empty() {
+                core::ptr::null()
+            } else {
+                payload.as_ptr()
+            },
             payload_bytes: u32::try_from(payload.len()).ok()?,
             desc,
             range_min,
@@ -44,5 +49,14 @@ impl<'a> Install<'a> {
             cost,
             borrowed: PhantomData,
         })
+    }
+
+    /// The same request without its payload: the call that continues an install after the host answered `Loading`.
+    pub fn continuation(&self) -> Self {
+        Self {
+            payload: core::ptr::null(),
+            payload_bytes: 0,
+            ..*self
+        }
     }
 }

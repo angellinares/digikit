@@ -33,34 +33,6 @@ _Static_assert(sizeof(PeerVoiceCounters) == sizeof(dk_voice_stats), "the counter
 _Static_assert(PEER_AUDIO_VOICE_RANGES == DK_VH_RANGES, "the install carries the machine ranges");
 _Static_assert(DK_VH_LOADING == PEER_AUDIO_PENDING, "the transport's pending is LOADING");
 
-/* The silent voice: the packed voice (peer/payload.h) of a machine that is done at once and writes
- * nothing. The block is zero before render, so the track plays silence. note_on: moveq #0,d0; rts.
- * render: moveq #DK_DONE,d0; rts. One voice per track and no state. */
-#define W(x) (uint8_t)((x) >> 24), (uint8_t)((x) >> 16), (uint8_t)((x) >> 8), (uint8_t)(x)
-static const uint8_t silent_voice[PEER_VOICE_HEADER_BYTES + 8] = {
-    W(PEER_VOICE_MAGIC),
-    W(PEER_VOICE_ABI),
-    W(PA_DEVICE_ID),
-    W(0u) /* machine key */,
-    W(0u) /* note_on */,
-    W(4u) /* render */,
-    W(DK_MACHINE_V1),
-    W(0u) /* params */,
-    W(PEER_AUDIO_TRACKS),
-    W(0u) /* state bytes */,
-    W(0u) /* clear bytes */,
-    W(8u) /* code bytes */,
-    0x70,
-    0x00,
-    0x4e,
-    0x75,
-    0x70,
-    DK_DONE,
-    0x4e,
-    0x75,
-};
-#undef W
-
 static uint32_t be32(const uint8_t *p)
 {
     return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3];
@@ -143,7 +115,7 @@ static int32_t install_steps(VoiceHostState *h)
             if (status != DK_OK)
                 return status;
             h->replace = 0;
-            h->phase = PH_WRITE;
+            h->phase = h->words ? PH_WRITE : PH_INSTALL;
             break;
         case PH_WRITE: {
             uint32_t chunk = h->words - h->sent;
@@ -256,11 +228,15 @@ int32_t voice_host_install(void *ctx, const dk_voice_install *req, uint32_t *typ
         return DK_E_FORMAT;
     const uint32_t asked = *type_out;
     if (h->op != VH_OP_NONE) {
-        /* The install in progress again: the same type (as requested or as chosen) and payload
-         * size. Its payload argument is NULL and is not read. Any other call finds the host busy. */
-        if (h->op != VH_OP_INSTALL || (asked != h->requested && asked != h->type) ||
-            req->payload_bytes != h->arg)
+        /* The install in progress again: a call with the type it occupies (the host wrote it to
+         * `type_out` when it answered LOADING) and a NULL payload. Any other call finds the host
+         * busy, also a call that is identical to the one in progress: the host has one staging
+         * buffer and only the type tells a continuation from another client's request. Only
+         * `retire` of the type gives the install up and frees the buffer. */
+        if (h->op != VH_OP_INSTALL || req->payload || asked != h->type) {
+            *type_out = 0; /* not accepted: no type is held for this call */
             return DK_VH_LOADING;
+        }
         int32_t status = install_run(h);
         if (status == DK_OK)
             *type_out = h->type;
@@ -289,17 +265,13 @@ int32_t voice_host_install(void *ctx, const dk_voice_install *req, uint32_t *typ
         return DK_E_TYPE_USED; /* only a parked type takes a payload over */
 
     h->type = (uint8_t)type;
-    h->requested = (uint8_t)asked;
-    h->arg = req->payload_bytes;
     h->replace = held != VH_FREE;
-    h->phase = h->replace ? PH_RETIRE_OLD : PH_WRITE;
+    h->phase = h->replace ? PH_RETIRE_OLD : silent ? PH_INSTALL : PH_WRITE;
     h->generation = h->generation + 1 ? h->generation + 1 : 1;
     h->have_ticket = 0;
     h->sent = 0;
     if (silent) {
-        for (uint32_t i = 0; i < sizeof(silent_voice); ++i)
-            h->staging[i] = silent_voice[i];
-        h->words = sizeof(silent_voice) / 2;
+        h->words = 0; /* no code: the peer installs its silent type */
         h->target_state = VH_SILENT;
         h->target_voices = PEER_AUDIO_TRACKS;
         for (uint32_t i = 0; i < 2 * PEER_AUDIO_VOICE_RANGES; ++i)

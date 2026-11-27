@@ -48,6 +48,26 @@ static PEER_TEXT int32_t install(PeerVoiceHost *host, volatile PeerAudioWire *wi
     PeerVoiceType *t = &host->type[type - 1];
     const uint16_t *words = (const uint16_t *)slot_base(arena, type);
     uint32_t count = wire->count;
+    if (count == 0) {
+        /* The silent type: no code and no states. The host never calls it; its tracks play silence.
+         * The type stays reserved until it is retired; a later install with code takes it over. */
+        t->silent = 1;
+        t->voices = PEER_AUDIO_TRACKS;
+        t->state_bytes = t->state_clear_bytes = t->n_params = 0;
+        t->note_on = t->render = 0;
+        t->disabled = 0;
+        t->window_start = 0;
+        t->window_faults = 0;
+        t->staged_generation = 0;
+        t->staged_words = 0;
+        for (uint32_t i = 0; i < PEER_AUDIO_VOICE_RANGES; ++i)
+            t->range_min[i] = t->range_max[i] = 0;
+        stats->type[type - 1].faults = 0;
+        stats->disabled &= ~(1u << (type - 1));
+        t->active = 1;
+        wire->voice_types |= 1u << (type - 1);
+        return PEER_AUDIO_OK;
+    }
     if (!wire->generation || wire->generation != t->staged_generation || count != t->staged_words ||
         count < PEER_VOICE_WORDS * 2)
         return PEER_AUDIO_INVALID;
@@ -80,6 +100,7 @@ static PEER_TEXT int32_t install(PeerVoiceHost *host, volatile PeerAudioWire *wi
         t->range_min[i] = (uint16_t)wire->pcm[i];
         t->range_max[i] = (uint16_t)wire->pcm[PEER_AUDIO_VOICE_RANGES + i];
     }
+    t->silent = 0;
     t->note_on = note_on;
     t->render = render;
     t->voices = voices;
@@ -105,6 +126,7 @@ static PEER_TEXT int32_t retire(PeerVoiceHost *host, volatile PeerAudioWire *wir
     PeerVoiceType *t = &host->type[type - 1];
     end_voices(host, type);
     t->active = 0;
+    t->silent = 0;
     t->disabled = 0;
     t->staged_generation = 0;
     t->staged_words = 0;
@@ -262,7 +284,7 @@ run_track(PeerVoiceHost *host, volatile PeerAudioWire *wire, const PeerFrame *st
         lane[i] = 0; /* the stock machine of a bound track is replaced */
     if (stock->kill & bit)
         v->running = 0;
-    if (t->disabled) {
+    if (t->disabled || t->silent) {
         v->running = 0;
         return 0;
     }

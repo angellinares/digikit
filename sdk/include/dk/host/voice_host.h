@@ -4,10 +4,11 @@
    `CoreApi::info(name_hash("voice_host"))` and calls it. A device has one host. The Rust mirror is `dkrt_sdk::voice_host` (runtime/core/sdk), and a host test checks that both layouts agree.
 
    Rules:
-   - Every call runs in the UI task and does not block. A call returns DK_OK, DK_VH_LOADING (the work goes on: call again with the same arguments later) or a negative DK_E_* code.
+   - Every call runs in the UI task and does not block. A call returns DK_OK, DK_VH_LOADING (the work goes on or the host is busy: call again, see the continuation rule) or a negative DK_E_* code.
    - `type_out` is in and out. On entry, a non-zero value is the machine type the service requests (on SHARC it is the firmware machine type that stored projects use, so the service chooses it). The host uses exactly that type or refuses with an error; it never returns a different type. Zero on entry means the host chooses and writes the type it chose.
-   - An `install` with no payload (`payload` NULL and `payload_bytes` 0) installs the silent voice: it reserves a type that plays silence, or, for a type that is already installed, parks it in place (its tracks play silence and the type number stays reserved). A later `install` with a payload for a parked type takes it over. `retire` frees a silent or parked type like any other.
-   - No retained pointers. The host copies the payload during the first `install` call for a request (it places it in host-owned memory or a host-owned staging buffer); the caller's staging memory is reused afterwards. Later calls for the same request while the host answers DK_VH_LOADING pass `payload` NULL and must be accepted. Once any call returns, the host holds no pointer into `req`, the payload, or any service or module memory. The host keeps no callbacks into a service. So a service reload can retire its types and install them again from the new copy.
+   - Continuation: when `install` answers DK_VH_LOADING with a non-zero `*type_out`, the request is accepted and `*type_out` holds the type it occupies (the requested one, or the one the host chose now). The caller continues by calling `install` again with that exact type in `*type_out` and `payload` NULL. A call with a NULL payload and the type of the install in progress is a continuation; so a silent-voice request (NULL payload, 0 bytes) for the type that is in flight is taken as a continuation too. Any other call while an install is in progress, also one identical to the first, answers DK_VH_LOADING with `*type_out` set to 0: it is not accepted, and the caller calls again later with its full request. The host has one staging buffer, so one install is in flight; it ends with DK_OK, an error, or `retire` of its type. An install that its caller abandons holds the buffer until that `retire`, which frees the buffer for the next install.
+   - An `install` with no payload (`payload` NULL and `payload_bytes` 0), made when no install of that type is in flight, installs the silent voice: it reserves a type that plays silence, or, for a type that is already installed, parks it in place (its tracks play silence and the type number stays reserved). A later `install` with a payload for a parked type takes it over. `retire` frees a silent or parked type like any other.
+   - No retained pointers. The host copies the payload during the first `install` call for a request (it places it in host-owned memory or a host-owned staging buffer); the caller's staging memory is reused afterwards. Continuations pass `payload` NULL and must be accepted. Once any call returns, the host holds no pointer into `req`, the payload, or any service or module memory. The host keeps no callbacks into a service. So a service reload can retire its types and install them again from the new copy.
    - The payload format belongs to the host kind and carries its own header and version. The service never parses it; patchkit writes it from the module's `requires`.
    - Control values do not pass through this API. Each host reads the firmware's track knob words itself.
    - `install` refuses with DK_E_NOMEM when `cost * desc->voices` does not fit `budget`, or when `types_max`, `payload_bytes_max` or `state_bytes_max` is exceeded.
@@ -41,7 +42,7 @@
 
 typedef struct dk_voice_install {
     const void *
-        payload; /* the voice object as patchkit packed it for this host; opaque to the service. NULL with payload_bytes 0: the silent voice. The host copies it during the first install call; later calls for the request pass NULL */
+        payload; /* the voice object as patchkit packed it for this host; opaque to the service. NULL with payload_bytes 0: the silent voice. The host copies it during the first install call; a continuation passes NULL */
     uint32_t payload_bytes;
     const dk_machine_desc
         *desc; /* voices, state_bytes, state_clear_bytes, n_params, stack_bytes, max_call_depth */
@@ -65,7 +66,7 @@ typedef struct dk_voice_host_v1 {
     uint32_t budget;          /* cost units per block the host admits (device data) */
     uint32_t flags;           /* DK_VH_STEREO, ... */
     void *ctx;                /* the first argument of every call */
-    /* type_out is in and out: non-zero on entry is the type requested (used exactly or refused), zero lets the host choose and write it */
+    /* type_out is in and out: non-zero on entry is the type requested (used exactly or refused), zero lets the host choose and write it. On DK_VH_LOADING a non-zero value is the type the request occupies: continue with it and a NULL payload; 0 means not accepted yet. */
     int32_t (*install)(void *ctx, const dk_voice_install *req, uint32_t *type_out);
     int32_t (*bind)(void *ctx, uint32_t track, uint32_t type); /* type 0: the stock machine */
     int32_t (*retire)(void *ctx, uint32_t type);

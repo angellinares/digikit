@@ -1,4 +1,5 @@
 use super::install::Install;
+use super::install_step::InstallStep;
 use super::stats::Stats;
 use super::step::Step;
 use super::table::{BindFn, InstallFn, RetireFn, StatsFn, Table, FLAG_STEREO, MAGIC, MAJOR, MINOR};
@@ -89,18 +90,28 @@ impl VoiceHost {
         self.flags & FLAG_STEREO != 0
     }
 
-    /// Installs a voice type; `Done` carries its type number (never 0, which is the stock machine). `type_out` is in and out: a non-zero
-    /// value on entry is the type the service requests, which the host uses exactly or refuses; zero lets the host choose. A request with
-    /// no payload (null, 0 bytes) installs the silent voice, or parks an installed type in place; a later install with a payload takes
-    /// it over. `Loading`: call again for the same request. The host copies the payload during the first call, so later calls pass a
-    /// null payload and must be accepted. Refused with `E_NOMEM` when the voices do not fit the host.
-    /// Once a call returns, the host holds no pointer into the request, the payload or any service or module memory.
-    /// It keeps no callbacks into a service, so a service reload can retire its types and install them again.
-    pub fn install(&self, request: &Install<'_>) -> Result<Step<u32>, i32> {
-        let mut ty = 0u32;
+    /// Installs a voice type. `requested` is the type the service asks for: non-zero is used exactly or the call is refused (it never
+    /// answers another type), zero lets the host choose. `Done(type)` finished; `Loading(type)` is not finished and `type` is the type
+    /// the request occupies (chosen now when `requested` was 0). `Loading(0)` means the host is busy with another install and did not
+    /// accept this call: call again later with the same request, payload included.
+    ///
+    /// Continuation rule: the call after `Loading` passes that type as `requested` and [`Install::continuation`] (a null payload).
+    /// A call with a null payload and the type of the install in progress is the continuation; any other call, also one identical to
+    /// the first, answers `Loading(0)` while an install is in progress: the host has one staging buffer.
+    /// The in-flight install ends with `Done`, an error, or `retire` of its type, which frees the buffer for the next install.
+    ///
+    /// A request with no payload (an empty slice) installs the silent voice, or parks an installed type in place; a later install with
+    /// a payload takes it over. The host copies the payload during the first call. Refused with `E_NOMEM` when the voices do not fit
+    /// the host. Once a call returns, the host holds no pointer into the request, the payload or any service or module memory. It
+    /// keeps no callbacks into a service, so a service reload can retire its types and install them again.
+    pub fn install(&self, request: &Install<'_>, requested: u32) -> Result<InstallStep, i32> {
+        let mut ty = requested;
         // SAFETY: the pointers were checked non-null at `from_info`; `request` and `ty` are live for the call.
         let status = unsafe { (self.install)(self.ctx, request, &mut ty) };
-        Step::from_status(status, || ty)
+        match Step::from_status(status, || ty)? {
+            Step::Done(ty) => Ok(InstallStep::Done(ty)),
+            Step::Loading => Ok(InstallStep::Loading(ty)),
+        }
     }
 
     /// Selects `ty` for `track` (type 0: the stock machine).

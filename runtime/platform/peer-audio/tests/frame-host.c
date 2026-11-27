@@ -464,6 +464,41 @@ static void test_install_and_refusals(void)
     assert(send(PEER_AUDIO_VOICE_WRITE + 100, 1, 1, 0, 1) == PEER_AUDIO_INVALID);
 }
 
+static void test_silent_type_reserves_parks_and_is_taken_over(void)
+{
+    const unsigned track = 1;
+    one_voice(track);
+    /* Park the installed type in place: retire, then the silent install (no code, count 0). */
+    assert(send(PEER_AUDIO_VOICE_RETIRE, 1, 0, 0, 0) == PEER_AUDIO_OK);
+    wire.pcm[0] = 0;
+    assert(send(PEER_AUDIO_VOICE_INSTALL, 1, 1, 0, 0) == PEER_AUDIO_OK);
+    assert(wire.voice_types == 1 && state.voices.type[0].active && state.voices.type[0].silent);
+    assert(state.voices.type[0].voices == PEER_AUDIO_TRACKS);
+    /* A silent type is installed: it is in use until retired, and every track can bind it. */
+    assert(send(PEER_AUDIO_VOICE_INSTALL, 1, 1, 0, 0) == PEER_AUDIO_IN_USE);
+    bind(track, 1);
+    bind(PEER_AUDIO_TRACKS - 1, 1);
+    uint32_t renders = calls_render, notes = calls_note_on;
+    start_frame(track);
+    stock_frame();
+    assert(calls_render == renders && calls_note_on == notes); /* the voice is never called */
+    expect_lane(track, 0);                                     /* the stock machine is replaced */
+    assert(state.voices.voice[track].running == 0);
+    assert(wire.voice_starts == 0);
+
+    /* A voice takes the type over after a retire; the bound track keeps its bind to the type. */
+    VoiceSpec spec = good_spec();
+    assert(send(PEER_AUDIO_VOICE_RETIRE, 1, 0, 0, 0) == PEER_AUDIO_OK);
+    assert(wire.voice_types == 0 && !state.voices.type[0].silent);
+    assert(install(1, &spec) == PEER_AUDIO_OK && !state.voices.type[0].silent);
+    bind(track, 1);
+    stock.voice[track].word[1] = PA_TUNE_CENTER;
+    stock.note[track] = 60 << 16;
+    stock.velocity[track] = 100 << 8;
+    start_frame(track);
+    assert(calls_note_on == notes + 1 && wire.voice_starts == 1);
+}
+
 static void test_start_release_and_kill(void)
 {
     const unsigned track = 2;
@@ -886,6 +921,7 @@ int main(void)
     test_full_spare_bank();
     test_renderer_slots();
     test_install_and_refusals();
+    test_silent_type_reserves_parks_and_is_taken_over();
     test_start_release_and_kill();
     test_params();
     test_bind_is_bounded_by_the_voices_of_the_type();
