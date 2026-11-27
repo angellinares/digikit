@@ -389,6 +389,8 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
               const pkg = await packageSource.read();
               packageSignal.throwIfAborted();
               check();
+              // the package is written only to the image the controller reported: without its id the target cannot be told from another firmware
+              if (typeof imageId !== 'string') throw new Error('The booted firmware reported no image id.');
               return activateSystemPackage(await packageSource.session(), pkg, {
                 identity: { device, imageId },
                 signal: packageSignal,

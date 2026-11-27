@@ -582,6 +582,15 @@ fn installed_runtime_info(image: &[u8], report: &Value) -> Option<Value> {
         .or_else(|| patch_runtime_info(image))
 }
 
+/// The runtime report of a load. A report this load built (`patched: true`) is the answer. Otherwise the report kept for the same installed image (a restart) stays: an input that
+/// already has a patch record reports `patched: false` without a set, which would replace the kept report with less.
+fn load_runtime_report(requested: Option<Value>, kept: Option<Value>) -> Option<Value> {
+    match requested {
+        Some(r) if r["patched"] == true => Some(r),
+        other => kept.or(other),
+    }
+}
+
 struct Loaded {
     /// The .syx the DSP audio profile and the device profile belong to, when
     /// known (a first load of an already patched .syx has none).
@@ -4045,15 +4054,15 @@ impl Actor {
                 }
             }
         }
-        if let Some(r) = runtime_report.or_else(|| {
-            if !restart {
-                return None;
-            }
+        let kept = if restart {
             self.loaded
                 .as_ref()
                 .filter(|l| l.current == bytes)
                 .and_then(|l| l.runtime_info.clone())
-        }) {
+        } else {
+            None
+        };
+        if let Some(r) = load_runtime_report(runtime_report, kept) {
             report["runtime"] = r;
         }
 
@@ -6265,6 +6274,25 @@ mod reset_tests {
             flash[0x400] ^= 1;
             assert!(FlashBoot::read(&flash, &stock, 14).is_err());
         }
+    }
+
+    #[test]
+    fn a_same_image_restart_keeps_its_runtime_report() {
+        let built = json!({"patched": true, "set": "emulator", "image_id": "ab", "has_runtime": true});
+        let prepatched = json!({"patched": false, "reason": "the input has a patch record"});
+        let skipped = json!({"patched": false, "skipped": "device has no digikit runtime"});
+        // first load: the report of the load itself, or none for an image without a record
+        assert_eq!(load_runtime_report(Some(built.clone()), None), Some(built.clone()));
+        assert_eq!(load_runtime_report(Some(prepatched.clone()), None), Some(prepatched.clone()));
+        assert_eq!(load_runtime_report(None, None), None);
+        // restart of the installed image with `runtime: true`: the kept report stays
+        assert_eq!(load_runtime_report(Some(prepatched.clone()), Some(built.clone())), Some(built.clone()));
+        assert_eq!(load_runtime_report(None, Some(built.clone())), Some(built.clone()));
+        // a report this load built wins over a kept one (another image has no kept report, so this is a fresh patch of the same bytes)
+        let rebuilt = json!({"patched": true, "set": "emulator", "image_id": "cd"});
+        assert_eq!(load_runtime_report(Some(rebuilt.clone()), Some(built)), Some(rebuilt));
+        // a load that is not a restart passes no kept report: nothing stale carries over
+        assert_eq!(load_runtime_report(Some(skipped.clone()), None), Some(skipped));
     }
 
     #[test]

@@ -354,6 +354,20 @@ test.each([
   },
 );
 
+test('a patched boot without an image id writes no system package', async () => {
+  const session = vi.fn(async () => {
+    throw new Error('unexpected session');
+  });
+  const read = vi.fn(async () => ({ runtime: 1, bytes: new Uint8Array(), plan: vi.fn(async () => []) }));
+  const { firmware, runtime, defaults, callbacks } = mountFirmware({}, { kind: 'midi', port: 'USB' }, { read, session });
+  runtime.firmwareInfo.mockResolvedValue({ runtime: { patched: true, set: 'emulator' } });
+  defaults.tickedFor.mockReturnValue(['test/module']);
+  await firmware.bootPath('/tmp/stock.syx', 'Loaded at');
+  expect(callbacks.setReloadNote).toHaveBeenLastCalledWith(expect.stringContaining('reported no image id'));
+  expect(session).not.toHaveBeenCalled();
+  expect(defaults.install).not.toHaveBeenCalled();
+});
+
 test('an imported patched emulator image is left alone', async () => {
   const read = vi.fn(async () => {
     throw new Error('unexpected package read');

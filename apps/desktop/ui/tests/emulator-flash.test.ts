@@ -162,7 +162,7 @@ test('waits for a fresh matching boot receipt and ready runtime even when the co
   const result = await run;
   expect(result.state).toMatchObject({ phase: 'done', lines: [] });
   expect(f.refreshed).toHaveBeenCalledExactlyOnceWith({
-    runtime: { patched: false, has_runtime: true },
+    runtime: { patched: true },
     flashedRecipe: 'device',
     imageSha256: syx,
   });
@@ -176,24 +176,21 @@ test('waits for a fresh matching boot receipt and ready runtime even when the co
 });
 
 test.each([
-  { recipe: undefined, restore: false, has_runtime: true },
-  { recipe: 'device', restore: false, has_runtime: false },
-  { recipe: undefined, restore: true, has_runtime: false },
-])('reports only the prepared recipe and actual runtime presence after a verified flash (%j)', async (c) => {
+  { recipe: undefined, restore: false },
+  { recipe: 'device', restore: false },
+  { recipe: undefined, restore: true },
+])('reports the controller runtime report as is and only the prepared recipe after a verified flash (%j)', async (c) => {
   const f = await fixture();
   f.p.recipe = c.recipe;
   f.p.restore = c.restore;
-  if (!c.has_runtime) {
-    f.p.imageId = null;
-    f.p.runtime = null;
-  }
+  const report = { patched: false, reason: 'prepatched', has_runtime: false } as const;
   f.send.mockImplementation(async (msg) => {
-    if (msg === 2) f.setStatus(booted);
+    if (msg === 2) f.setStatus({ ...booted, firmware: { ...booted.firmware, runtime: report } });
   });
 
   expect((await f.flash()).state.phase).toBe('done');
   expect(f.refreshed).toHaveBeenCalledExactlyOnceWith({
-    runtime: c.restore ? null : { patched: false, has_runtime: c.has_runtime },
+    runtime: report,
     ...(!c.restore && c.recipe ? { flashedRecipe: c.recipe } : {}),
     imageSha256: syx,
   });
