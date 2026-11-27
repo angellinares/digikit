@@ -12,7 +12,7 @@ fn an_image_without_a_dsp_needs_the_peer_and_reader_tables() {
     let mut core = FakeCore::new();
     core.device = dkrt_abi::profiles::ALL
         .iter()
-        .find(|p| p.dsp == dkrt_abi::platform::DspKind::Peer)
+        .find(|p| dkrt_abi::dsp_kind::DspKind::of(p.id) == dkrt_abi::dsp_kind::DspKind::Peer)
         .unwrap()
         .id;
     let mut owner = Samples::new(Pool::none(), table());

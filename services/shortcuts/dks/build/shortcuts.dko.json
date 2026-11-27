@@ -27,7 +27,7 @@
    "addend": 0,
    "offset": 22,
    "section": ".text._RINvMNtCs8dDqq4rJObH_18dkrt_svc_shortcuts9shortcutsNtB3_9Shortcuts8dispatchNtNtCs9OOXqtcoFf3_11dkrt_svc_rt11import_core10ImportCoreECsimPFcmWylEo_22dkrt_svc_shortcuts_dks",
-   "symbol": "_RNvMs_NtCsasIlYZE7vxe_8dkrt_abi8platformNtB4_13DeviceProfile5by_id",
+   "symbol": "_RNvMNtCsasIlYZE7vxe_8dkrt_abi8platformNtB2_13DeviceProfile5by_id",
    "type": "cf.32"
   },
   {
@@ -664,7 +664,7 @@
    "addend": 0,
    "offset": 148,
    "section": ".text._RNvXNtCs8dDqq4rJObH_18dkrt_svc_shortcuts7recordsNtNtB4_9shortcuts9ShortcutsINtNtNtCsasIlYZE7vxe_8dkrt_abi8provider5parts7RecordsNtNtCs9OOXqtcoFf3_11dkrt_svc_rt11import_core10ImportCoreE5applyCsimPFcmWylEo_22dkrt_svc_shortcuts_dks",
-   "symbol": "_RNvMs_NtCsasIlYZE7vxe_8dkrt_abi8platformNtB4_13DeviceProfile5by_id",
+   "symbol": "_RNvMNtCsasIlYZE7vxe_8dkrt_abi8platformNtB2_13DeviceProfile5by_id",
    "type": "cf.32"
   },
   {
@@ -741,14 +741,14 @@
    "addend": 0,
    "offset": 558,
    "section": ".text._RNvXNtCs8dDqq4rJObH_18dkrt_svc_shortcuts7recordsNtNtB4_9shortcuts9ShortcutsINtNtNtCsasIlYZE7vxe_8dkrt_abi8provider5parts7RecordsNtNtCs9OOXqtcoFf3_11dkrt_svc_rt11import_core10ImportCoreE5applyCsimPFcmWylEo_22dkrt_svc_shortcuts_dks",
-   "symbol": "_RNvMs_NtCsasIlYZE7vxe_8dkrt_abi8platformNtB4_13DeviceProfile8key_code",
+   "symbol": "_RNvMNtCsasIlYZE7vxe_8dkrt_abi8platformNtB2_13DeviceProfile8key_code",
    "type": "cf.32"
   },
   {
    "addend": 0,
    "offset": 586,
    "section": ".text._RNvXNtCs8dDqq4rJObH_18dkrt_svc_shortcuts7recordsNtNtB4_9shortcuts9ShortcutsINtNtNtCsasIlYZE7vxe_8dkrt_abi8provider5parts7RecordsNtNtCs9OOXqtcoFf3_11dkrt_svc_rt11import_core10ImportCoreE5applyCsimPFcmWylEo_22dkrt_svc_shortcuts_dks",
-   "symbol": "_RNvMs_NtCsasIlYZE7vxe_8dkrt_abi8platformNtB4_13DeviceProfile8key_code",
+   "symbol": "_RNvMNtCsasIlYZE7vxe_8dkrt_abi8platformNtB2_13DeviceProfile8key_code",
    "type": "cf.32"
   },
   {
@@ -1406,7 +1406,7 @@
    "addend": 0,
    "offset": 14,
    "section": ".text._RNvMNtCs8dDqq4rJObH_18dkrt_svc_shortcuts9shortcutsNtB2_9Shortcuts6on_key",
-   "symbol": "_RNvMs_NtCsasIlYZE7vxe_8dkrt_abi8platformNtB4_13DeviceProfile11logical_key",
+   "symbol": "_RNvMNtCsasIlYZE7vxe_8dkrt_abi8platformNtB2_13DeviceProfile11logical_key",
    "type": "cf.32"
   },
   {
@@ -1881,49 +1881,49 @@
   {
    "addend": 0,
    "offset": 38,
-   "section": ".text._RINvYINtNtNtCs6uNbiqmv1Ak_4core5slice4iter4IterNtNtCsasIlYZE7vxe_8dkrt_abi8platform13DeviceProfileENtNtNtNtBa_4iter6traits8iterator8Iterator8try_folduNCINvNtNtB1F_8adapters6copied13copy_try_foldBJ_uINtNtNtBa_3ops12control_flow11ControlFlowBJ_ENCINvNvB1z_4find5checkBJ_NCNvMs_BL_BJ_5by_id0E0E0B3a_EBN_",
+   "section": ".text._RINvYINtNtNtCs6uNbiqmv1Ak_4core5slice4iter4IterNtNtCsasIlYZE7vxe_8dkrt_abi8platform13DeviceProfileENtNtNtNtBa_4iter6traits8iterator8Iterator8try_folduNCINvNtNtB1F_8adapters6copied13copy_try_foldBJ_uINtNtNtBa_3ops12control_flow11ControlFlowBJ_ENCINvNvB1z_4find5checkBJ_NCNvMBL_BJ_5by_id0E0E0B3a_EBN_",
    "symbol": "memcpy",
    "type": "cf.32"
   },
   {
    "addend": 0,
    "offset": 176,
-   "section": ".text._RINvYINtNtNtCs6uNbiqmv1Ak_4core5slice4iter4IterNtNtCsasIlYZE7vxe_8dkrt_abi8platform13DeviceProfileENtNtNtNtBa_4iter6traits8iterator8Iterator8try_folduNCINvNtNtB1F_8adapters6copied13copy_try_foldBJ_uINtNtNtBa_3ops12control_flow11ControlFlowBJ_ENCINvNvB1z_4find5checkBJ_NCNvMs_BL_BJ_5by_id0E0E0B3a_EBN_",
+   "section": ".text._RINvYINtNtNtCs6uNbiqmv1Ak_4core5slice4iter4IterNtNtCsasIlYZE7vxe_8dkrt_abi8platform13DeviceProfileENtNtNtNtBa_4iter6traits8iterator8Iterator8try_folduNCINvNtNtB1F_8adapters6copied13copy_try_foldBJ_uINtNtNtBa_3ops12control_flow11ControlFlowBJ_ENCINvNvB1z_4find5checkBJ_NCNvMBL_BJ_5by_id0E0E0B3a_EBN_",
    "symbol": "memcpy",
    "type": "cf.32"
   },
   {
-   "addend": 414,
+   "addend": 434,
    "offset": 16,
-   "section": ".text._RNvMs_NtCsasIlYZE7vxe_8dkrt_abi8platformNtB4_13DeviceProfile5by_id",
-   "symbol": ".sec..rodata.global.1b",
+   "section": ".text._RNvMNtCsasIlYZE7vxe_8dkrt_abi8platformNtB2_13DeviceProfile5by_id",
+   "symbol": ".sec..rodata.global.16",
    "type": "cf.32"
   },
   {
-   "addend": 0,
+   "addend": 20,
    "offset": 22,
-   "section": ".text._RNvMs_NtCsasIlYZE7vxe_8dkrt_abi8platformNtB4_13DeviceProfile5by_id",
-   "symbol": ".sec..rodata.global.1b",
+   "section": ".text._RNvMNtCsasIlYZE7vxe_8dkrt_abi8platformNtB2_13DeviceProfile5by_id",
+   "symbol": ".sec..rodata.global.16",
    "type": "cf.32"
   },
   {
    "addend": 0,
    "offset": 28,
-   "section": ".text._RNvMs_NtCsasIlYZE7vxe_8dkrt_abi8platformNtB4_13DeviceProfile5by_id",
+   "section": ".text._RNvMNtCsasIlYZE7vxe_8dkrt_abi8platformNtB2_13DeviceProfile5by_id",
    "symbol": ".sec..text._RINvYINtNtNtCs6uNbiqmv1Ak_4core5slice4iter4IterNtNtCsasIlYZE7vxe_8dkrt_abi8platform13DeviceProfileENtNtNtNtBa_4iter6traits8iterator8Iterator6copiedBJ_EBN_",
    "type": "cf.32"
   },
   {
    "addend": 0,
    "offset": 56,
-   "section": ".text._RNvMs_NtCsasIlYZE7vxe_8dkrt_abi8platformNtB4_13DeviceProfile5by_id",
-   "symbol": ".sec..text._RINvYINtNtNtCs6uNbiqmv1Ak_4core5slice4iter4IterNtNtCsasIlYZE7vxe_8dkrt_abi8platform13DeviceProfileENtNtNtNtBa_4iter6traits8iterator8Iterator8try_folduNCINvNtNtB1F_8adapters6copied13copy_try_foldBJ_uINtNtNtBa_3ops12control_flow11ControlFlowBJ_ENCINvNvB1z_4find5checkBJ_NCNvMs_BL_BJ_5by_id0E0E0B3a_EBN_",
+   "section": ".text._RNvMNtCsasIlYZE7vxe_8dkrt_abi8platformNtB2_13DeviceProfile5by_id",
+   "symbol": ".sec..text._RINvYINtNtNtCs6uNbiqmv1Ak_4core5slice4iter4IterNtNtCsasIlYZE7vxe_8dkrt_abi8platform13DeviceProfileENtNtNtNtBa_4iter6traits8iterator8Iterator8try_folduNCINvNtNtB1F_8adapters6copied13copy_try_foldBJ_uINtNtNtBa_3ops12control_flow11ControlFlowBJ_ENCINvNvB1z_4find5checkBJ_NCNvMBL_BJ_5by_id0E0E0B3a_EBN_",
    "type": "cf.32"
   },
   {
    "addend": 0,
    "offset": 86,
-   "section": ".text._RNvMs_NtCsasIlYZE7vxe_8dkrt_abi8platformNtB4_13DeviceProfile5by_id",
+   "section": ".text._RNvMNtCsasIlYZE7vxe_8dkrt_abi8platformNtB2_13DeviceProfile5by_id",
    "symbol": "memcpy",
    "type": "cf.32"
   },
@@ -2568,7 +2568,7 @@
   },
   {
    "align": 2,
-   "hex": "8a0105a6",
+   "hex": "e561fde9",
    "kind": "data",
    "name": ".rodata.dk_svc_abi",
    "size": 4
@@ -2974,10 +2974,10 @@
   },
   {
    "align": 2,
-   "hex": "0000000000000004000000020000000000000000",
+   "hex": "000000000000000400000002000000000000000000010000001300000002646e32000000009700016a7c00000010400000000800000047fe000000001000fc0cc000000a2c2b00000010000000080000000500000010000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031000000000000000000000000000000010304010101010001000000130000000164743200000000fe0002f6c400000010400000000800000047fe000000001000fc0cc000000a2c2b00000010000000080000000700000010000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031000000000000000000000000000000010304000101010001000000270000000373740000000000970000000000000000400000000800000047bf000000001000fc0cc0000000000000000000000000000000000000000000000000000000000000000c000d0000110000000000000000000000000000000000000000000000000000000000000000003000000000000000000000000000000001030401000101",
    "kind": "data",
    "name": ".rodata.global.16",
-   "size": 20
+   "size": 434
   },
   {
    "align": 2,
@@ -3018,7 +3018,7 @@
    "align": 2,
    "hex": "4e56fdac48d73cfc2848266e00082a6e000c2a2b0004260e0683fffffeec243c0000008a45f900000000280e0684ffffff762c0e0686fffffe622213ba816700009a204141e8008a26884a816700008c2f022f012f034e922f022f032f044e92202efef22d40fdd44fef0018b09566ca2d40ff7c2f022f042f064e923e2eff764fef000c71c77202b28067ae3d47fe62206efdd42d48fe68240e0682fffffdd8263c0000008a2f03486efe622f0245f9000000004e923d47fdd8202efdd42d40fdde2f032f022f0c4e924fef0018200c4cee3cfcfdac4e5e4e7538bc000260ee",
    "kind": "text",
-   "name": ".text._RINvYINtNtNtCs6uNbiqmv1Ak_4core5slice4iter4IterNtNtCsasIlYZE7vxe_8dkrt_abi8platform13DeviceProfileENtNtNtNtBa_4iter6traits8iterator8Iterator8try_folduNCINvNtNtB1F_8adapters6copied13copy_try_foldBJ_uINtNtNtBa_3ops12control_flow11ControlFlowBJ_ENCINvNvB1z_4find5checkBJ_NCNvMs_BL_BJ_5by_id0E0E0B3a_EBN_",
+   "name": ".text._RINvYINtNtNtCs6uNbiqmv1Ak_4core5slice4iter4IterNtNtCsasIlYZE7vxe_8dkrt_abi8platform13DeviceProfileENtNtNtNtBa_4iter6traits8iterator8Iterator8try_folduNCINvNtNtB1F_8adapters6copied13copy_try_foldBJ_uINtNtNtBa_3ops12control_flow11ControlFlowBJ_ENCINvNvB1z_4find5checkBJ_NCNvMBL_BJ_5by_id0E0E0B3a_EBN_",
    "size": 224
   },
   {
@@ -3039,21 +3039,21 @@
    "align": 2,
    "hex": "2f032f02202f00104a806606241f261f4e75222f000c068100000042242f000c068200000082600a20417798b680670a2208b48166f2428060d270be90af000cd08160c8",
    "kind": "text",
-   "name": ".text._RNvMs_NtCsasIlYZE7vxe_8dkrt_abi8platformNtB4_13DeviceProfile11logical_key",
+   "name": ".text._RNvMNtCsasIlYZE7vxe_8dkrt_abi8platformNtB2_13DeviceProfile11logical_key",
    "size": 68
   },
   {
    "align": 2,
    "hex": "4e56ff642d48ff642d6e0008ff6a4879000000004879000000004eb900000000508f2d40ff6e2d41ff72486eff6a486eff6e41eeff764eb900000000508f71eeff767202b280671e4878008a486eff762f2eff644eb9000000004fef000c202eff644e5e4e75206eff6430bc000260ee",
    "kind": "text",
-   "name": ".text._RNvMs_NtCsasIlYZE7vxe_8dkrt_abi8platformNtB4_13DeviceProfile5by_id",
+   "name": ".text._RNvMNtCsasIlYZE7vxe_8dkrt_abi8platformNtB2_13DeviceProfile5by_id",
    "size": 112
   },
   {
    "align": 2,
    "hex": "202f0008723fb280650a206f000471b008424e75428060fa",
    "kind": "text",
-   "name": ".text._RNvMs_NtCsasIlYZE7vxe_8dkrt_abi8platformNtB4_13DeviceProfile8key_code",
+   "name": ".text._RNvMNtCsasIlYZE7vxe_8dkrt_abi8platformNtB2_13DeviceProfile8key_code",
    "size": 24
   },
   {
@@ -3097,13 +3097,6 @@
    "kind": "text",
    "name": ".text._RNvNtNtCsasIlYZE7vxe_8dkrt_abi8provider3row9name_hash",
    "size": 48
-  },
-  {
-   "align": 2,
-   "hex": "00010000001300000002646e32000000009700016a7c00000010400000000800000047fe000000001000fc0cc000000a2c2b00000010000000080000000500000010000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031000000000000000000000000000000010304010101010001000000130000000164743200000000fe0002f6c400000010400000000800000047fe000000001000fc0cc000000a2c2b00000010000000080000000700000010000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031000000000000000000000000000000010304000101010001000000270000000373740000000000970000000000000000400000000800000047bf000000001000fc0cc0000000000000000000000000000000000000000000000000000000000000000c000d0000110000000000000000000000000000000000000000000000000000000000000000003000000000000000000000000000000001030401010102",
-   "kind": "data",
-   "name": ".rodata.global.1b",
-   "size": 414
   },
   {
    "align": 2,
@@ -3309,7 +3302,7 @@
    "size": 24
   }
  ],
- "source_sha256": "1a06b52b1ce0d0037fd485dc1a583696bd08e62830bde5f0ebb8405714857141",
+ "source_sha256": "0b915612dff333ee65009e108feb957c749f2d392fd711143c8e40e18d583103",
  "symbols": [
   {
    "global": false,
@@ -3393,12 +3386,6 @@
    "global": false,
    "name": ".sec..rodata.global.19",
    "section": ".rodata.global.19",
-   "value": 0
-  },
-  {
-   "global": false,
-   "name": ".sec..rodata.global.1b",
-   "section": ".rodata.global.1b",
    "value": 0
   },
   {
@@ -3655,8 +3642,8 @@
   },
   {
    "global": false,
-   "name": ".sec..text._RINvYINtNtNtCs6uNbiqmv1Ak_4core5slice4iter4IterNtNtCsasIlYZE7vxe_8dkrt_abi8platform13DeviceProfileENtNtNtNtBa_4iter6traits8iterator8Iterator8try_folduNCINvNtNtB1F_8adapters6copied13copy_try_foldBJ_uINtNtNtBa_3ops12control_flow11ControlFlowBJ_ENCINvNvB1z_4find5checkBJ_NCNvMs_BL_BJ_5by_id0E0E0B3a_EBN_",
-   "section": ".text._RINvYINtNtNtCs6uNbiqmv1Ak_4core5slice4iter4IterNtNtCsasIlYZE7vxe_8dkrt_abi8platform13DeviceProfileENtNtNtNtBa_4iter6traits8iterator8Iterator8try_folduNCINvNtNtB1F_8adapters6copied13copy_try_foldBJ_uINtNtNtBa_3ops12control_flow11ControlFlowBJ_ENCINvNvB1z_4find5checkBJ_NCNvMs_BL_BJ_5by_id0E0E0B3a_EBN_",
+   "name": ".sec..text._RINvYINtNtNtCs6uNbiqmv1Ak_4core5slice4iter4IterNtNtCsasIlYZE7vxe_8dkrt_abi8platform13DeviceProfileENtNtNtNtBa_4iter6traits8iterator8Iterator8try_folduNCINvNtNtB1F_8adapters6copied13copy_try_foldBJ_uINtNtNtBa_3ops12control_flow11ControlFlowBJ_ENCINvNvB1z_4find5checkBJ_NCNvMBL_BJ_5by_id0E0E0B3a_EBN_",
+   "section": ".text._RINvYINtNtNtCs6uNbiqmv1Ak_4core5slice4iter4IterNtNtCsasIlYZE7vxe_8dkrt_abi8platform13DeviceProfileENtNtNtNtBa_4iter6traits8iterator8Iterator8try_folduNCINvNtNtB1F_8adapters6copied13copy_try_foldBJ_uINtNtNtBa_3ops12control_flow11ControlFlowBJ_ENCINvNvB1z_4find5checkBJ_NCNvMBL_BJ_5by_id0E0E0B3a_EBN_",
    "value": 0
   },
   {
@@ -4069,6 +4056,24 @@
   },
   {
    "global": false,
+   "name": "_RNvMNtCsasIlYZE7vxe_8dkrt_abi8platformNtB2_13DeviceProfile11logical_key",
+   "section": ".text._RNvMNtCsasIlYZE7vxe_8dkrt_abi8platformNtB2_13DeviceProfile11logical_key",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "_RNvMNtCsasIlYZE7vxe_8dkrt_abi8platformNtB2_13DeviceProfile5by_id",
+   "section": ".text._RNvMNtCsasIlYZE7vxe_8dkrt_abi8platformNtB2_13DeviceProfile5by_id",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "_RNvMNtCsasIlYZE7vxe_8dkrt_abi8platformNtB2_13DeviceProfile8key_code",
+   "section": ".text._RNvMNtCsasIlYZE7vxe_8dkrt_abi8platformNtB2_13DeviceProfile8key_code",
+   "value": 0
+  },
+  {
+   "global": false,
    "name": "_RNvMNtCshV94AX0qLWp_13dkrt_svc_rows7builderNtB2_4Gate11is_open_for",
    "section": ".text._RNvMNtCshV94AX0qLWp_13dkrt_svc_rows7builderNtB2_4Gate11is_open_for",
    "value": 0
@@ -4107,24 +4112,6 @@
    "global": false,
    "name": "_RNvMs_NtCs8dDqq4rJObH_18dkrt_svc_shortcuts8bindingsNtB4_12BindingTable3add",
    "section": ".text._RNvMs_NtCs8dDqq4rJObH_18dkrt_svc_shortcuts8bindingsNtB4_12BindingTable3add",
-   "value": 0
-  },
-  {
-   "global": false,
-   "name": "_RNvMs_NtCsasIlYZE7vxe_8dkrt_abi8platformNtB4_13DeviceProfile11logical_key",
-   "section": ".text._RNvMs_NtCsasIlYZE7vxe_8dkrt_abi8platformNtB4_13DeviceProfile11logical_key",
-   "value": 0
-  },
-  {
-   "global": false,
-   "name": "_RNvMs_NtCsasIlYZE7vxe_8dkrt_abi8platformNtB4_13DeviceProfile5by_id",
-   "section": ".text._RNvMs_NtCsasIlYZE7vxe_8dkrt_abi8platformNtB4_13DeviceProfile5by_id",
-   "value": 0
-  },
-  {
-   "global": false,
-   "name": "_RNvMs_NtCsasIlYZE7vxe_8dkrt_abi8platformNtB4_13DeviceProfile8key_code",
-   "section": ".text._RNvMs_NtCsasIlYZE7vxe_8dkrt_abi8platformNtB4_13DeviceProfile8key_code",
    "value": 0
   },
   {
@@ -4359,7 +4346,7 @@
  "toolchain": {
   "exports": "DK_SVC_OWNER dk_module dk_shortcut_add dk_shortcuts_key dk_svc_abi shortcuts_key_hook",
   "instructions_redecoded": "4204",
-  "isa_check": "642f24df295c3543cad472b2edae1bc522763fb8e1bdf8371e0ce6e9b4291774",
+  "isa_check": "b09c19ed7f4ed643b3e4579e57f715617579a4f18d62ba9b3e1b28504df1a3ef",
   "libgccjit_gcc": "37ea7cd851f04ee6a313c5067c9fde9328f876aa",
   "rustc": "rustc 1.101.0-nightly (6f5da406b 2026-10-10)",
   "rustc_codegen_gcc": "a7d8a5227b520187e3d93c1f7fc01dd1ba8659cf",

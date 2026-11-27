@@ -154,11 +154,7 @@ impl Platform for RealPlatform {
                 sample_path_max: read_volatile(addr_of!(dkrt_sample_path_max)),
                 dsp_headroom: read_volatile(addr_of!(dkrt_dsp_headroom)),
                 dsp_voices: read_volatile(addr_of!(dkrt_dsp_voices)),
-                dsp: if dev::has_dsp() {
-                    dkrt_abi::platform::DspKind::Sharc
-                } else {
-                    DeviceProfile::by_id(read_volatile(addr_of!(dkrt_device_id))).map_or(dkrt_abi::platform::DspKind::None, |p| p.dsp)
-                },
+                has_dsp: dev::has_dsp(),
                 has_store: dev::has_store(),
                 has_sdhc: dev::has_sdhc(),
                 safe_key: dev::safe_key(),

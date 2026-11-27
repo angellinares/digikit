@@ -3471,7 +3471,7 @@
   },
   {
    "align": 2,
-   "hex": "8a0105a6",
+   "hex": "e561fde9",
    "kind": "data",
    "name": ".rodata.dk_svc_abi",
    "size": 4
@@ -4065,7 +4065,7 @@
    "size": 24
   }
  ],
- "source_sha256": "d169a42c3278c0ed7b8173f90f1e50d7033bbf06eae7ad7376914eb57318a026",
+ "source_sha256": "b41c868b859aecba957593ff288ca2f2d2f0382252f5996c62b0a31c0baface5",
  "symbols": [
   {
    "global": false,
@@ -5283,7 +5283,7 @@
  "toolchain": {
   "exports": "DKRT_LFO_FW DK_SVC_OWNER dk_lfo_eval dk_lfo_graph dk_lfo_name dk_module dk_svc_abi lfo_read_call_a lfo_read_call_b lfo_read_slew_a lfo_read_slew_b lfo_read_start_a lfo_read_start_b lfo_tick_call_a lfo_tick_call_b lfo_tick_slew_a lfo_tick_slew_b lfo_tick_start_a lfo_tick_start_b lfo_ui_graph lfo_ui_name3 lfo_ui_name4",
   "instructions_redecoded": "4444",
-  "isa_check": "6eab97fc59e4d5c34dc017be65ec6f10e733cd3dd331d3b3d9c8ec38de63891f",
+  "isa_check": "dc4227596898245001b5b3255280e2615ff9576124cf417c5c62137f81ab3b1b",
   "libgccjit_gcc": "37ea7cd851f04ee6a313c5067c9fde9328f876aa",
   "rustc": "rustc 1.101.0-nightly (6f5da406b 2026-10-10)",
   "rustc_codegen_gcc": "a7d8a5227b520187e3d93c1f7fc01dd1ba8659cf",

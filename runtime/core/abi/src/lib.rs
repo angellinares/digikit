@@ -27,6 +27,7 @@ pub mod core_api;
 pub mod core_imports;
 pub mod dev_addr;
 pub mod dsp;
+pub mod dsp_kind;
 pub mod fw;
 pub mod fw_id;
 pub mod gen_svc_abi;

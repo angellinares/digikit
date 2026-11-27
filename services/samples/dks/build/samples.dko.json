@@ -1459,24 +1459,17 @@
    "type": "cf.32"
   },
   {
-   "addend": 6,
-   "offset": 186,
+   "addend": 0,
+   "offset": 190,
    "section": ".text._RINvMs1_NtCs1rn8dOcwRXB_16dkrt_svc_samples7samplesNtB6_7Samples13start_backingNtNtCs1H2YknomaMO_11dkrt_svc_rt11import_core10ImportCoreECscV2BNreiBRn_20dkrt_svc_samples_dks",
-   "symbol": ".sec..rodata.global.14",
-   "type": "cf.32"
-  },
-  {
-   "addend": 420,
-   "offset": 198,
-   "section": ".text._RINvMs1_NtCs1rn8dOcwRXB_16dkrt_svc_samples7samplesNtB6_7Samples13start_backingNtNtCs1H2YknomaMO_11dkrt_svc_rt11import_core10ImportCoreECscV2BNreiBRn_20dkrt_svc_samples_dks",
-   "symbol": ".sec..rodata.global.14",
+   "symbol": "_RNvXs_NtCs1H2YknomaMO_11dkrt_svc_rt11import_coreNtB4_10ImportCoreNtNtCsaMgU3lEIvKO_8dkrt_abi8core_api7CoreApi9device_id",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 216,
+   "offset": 198,
    "section": ".text._RINvMs1_NtCs1rn8dOcwRXB_16dkrt_svc_samples7samplesNtB6_7Samples13start_backingNtNtCs1H2YknomaMO_11dkrt_svc_rt11import_core10ImportCoreECscV2BNreiBRn_20dkrt_svc_samples_dks",
-   "symbol": "_RNvXs_NtCs1H2YknomaMO_11dkrt_svc_rt11import_coreNtB4_10ImportCoreNtNtCsaMgU3lEIvKO_8dkrt_abi8core_api7CoreApi9device_id",
+   "symbol": "_RNvMNtCsaMgU3lEIvKO_8dkrt_abi8dsp_kindNtB2_7DspKind2of",
    "type": "cf.32"
   },
   {
@@ -1497,7 +1490,7 @@
    "addend": 0,
    "offset": 16,
    "section": ".text._RINvNtCs1rn8dOcwRXB_16dkrt_svc_samples4pool9from_infoNtNtCs1H2YknomaMO_11dkrt_svc_rt11import_core10ImportCoreECscV2BNreiBRn_20dkrt_svc_samples_dks",
-   "symbol": ".sec..rodata.global.1m",
+   "symbol": ".sec..rodata.global.1l",
    "type": "cf.32"
   },
   {
@@ -1532,14 +1525,14 @@
    "addend": 134,
    "offset": 12,
    "section": ".text._RINvNtCs1rn8dOcwRXB_16dkrt_svc_samples5files14files_in_storeNtNtCs1H2YknomaMO_11dkrt_svc_rt11import_core10ImportCoreECscV2BNreiBRn_20dkrt_svc_samples_dks",
-   "symbol": ".sec..rodata.global.14",
+   "symbol": ".sec..rodata.global.1m",
    "type": "cf.32"
   },
   {
    "addend": 548,
    "offset": 18,
    "section": ".text._RINvNtCs1rn8dOcwRXB_16dkrt_svc_samples5files14files_in_storeNtNtCs1H2YknomaMO_11dkrt_svc_rt11import_core10ImportCoreECscV2BNreiBRn_20dkrt_svc_samples_dks",
-   "symbol": ".sec..rodata.global.14",
+   "symbol": ".sec..rodata.global.1m",
    "type": "cf.32"
   },
   {
@@ -3996,7 +3989,7 @@
    "addend": 0,
    "offset": 910,
    "section": ".text._RINvMs_NtCscYw7BUUnwGb_8dkrt_sdk13sample_tracksINtB5_4CoreKj2_Kj10_E9step_bindINtNtCs1rn8dOcwRXB_16dkrt_svc_samples6tracks6DeviceNtNtCs1H2YknomaMO_11dkrt_svc_rt11import_core10ImportCoreEECscV2BNreiBRn_20dkrt_svc_samples_dks",
-   "symbol": ".sec..rodata.global.1l",
+   "symbol": ".sec..rodata.global.1k",
    "type": "cf.32"
   },
   {
@@ -4647,7 +4640,7 @@
    "addend": 0,
    "offset": 250,
    "section": ".text._RINvMs_NtCscYw7BUUnwGb_8dkrt_sdk13sample_tracksINtB5_4CoreKj2_Kj10_E8teardownINtNtCs1rn8dOcwRXB_16dkrt_svc_samples6tracks6DeviceNtNtCs1H2YknomaMO_11dkrt_svc_rt11import_core10ImportCoreEECscV2BNreiBRn_20dkrt_svc_samples_dks",
-   "symbol": ".sec..rodata.global.1k",
+   "symbol": ".sec..rodata.global.1j",
    "type": "cf.32"
   },
   {
@@ -6234,6 +6227,20 @@
   },
   {
    "addend": 0,
+   "offset": 6,
+   "section": ".text._RNvMNtCsaMgU3lEIvKO_8dkrt_abi8dsp_kindNtB2_7DspKind2of",
+   "symbol": ".sec..rodata.global.15",
+   "type": "cf.32"
+  },
+  {
+   "addend": 18,
+   "offset": 12,
+   "section": ".text._RNvMNtCsaMgU3lEIvKO_8dkrt_abi8dsp_kindNtB2_7DspKind2of",
+   "symbol": ".sec..rodata.global.15",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
    "offset": 30,
    "section": ".text._RNvMs1_NtCsaMgU3lEIvKO_8dkrt_abi10peer_audioNtB5_9PeerAudio12clear_sample",
    "symbol": ".sec..text._RNvMs1_NtCsaMgU3lEIvKO_8dkrt_abi10peer_audioNtB5_9PeerAudio4send",
@@ -7167,10 +7174,10 @@
   },
   {
    "align": 2,
-   "hex": "4feff54c2f0e2f0a2c48246f0ac0200f06800000001b72f0c2802f4100082f2f0ac420414eb900000000588f71aa0a9b7202b280664a48780aa02f2f000c2f0a4eb9000000004fef000c71aa0a9b7202b280673a487800012f2f0ac82f2a0d6c4eb9000000004fef000c428042413c812d400002200e245f2c5f4fef0ab44e75486a0a3c4eb900000000588f60a8486a0aa04eb9000000001f40000c71802f002f2f0acc2f2a0d6c4eb9000000004fef00104a2f000866b245f900000000600445ea008a203c00000000b5c0679c2f5200082f2f0ac44eb900000000588fb0af000866dc71aa00837202b28066d270d072016000ff7a",
+   "hex": "4feff54c2f0e2f0a2c48246f0ac0200f06800000001b72f0c2802f4100082f2f0ac420414eb900000000588f71aa0a9b7202b280664a48780aa02f2f000c2f0a4eb9000000004fef000c71aa0a9b7202b280673a487800012f2f0ac82f2a0d6c4eb9000000004fef000c428042413c812d400002200e245f2c5f4fef0ab44e75486a0a3c4eb900000000588f60a8486a0aa04eb9000000001f40000c71802f002f2f0acc2f2a0d6c4eb9000000004fef00104a2f000866b22f2f0ac44eb9000000002f004eb900000000508f71807202b280670642804241609470d07201608e",
    "kind": "text",
    "name": ".text._RINvMs1_NtCs1rn8dOcwRXB_16dkrt_svc_samples7samplesNtB6_7Samples13start_backingNtNtCs1H2YknomaMO_11dkrt_svc_rt11import_core10ImportCoreECscV2BNreiBRn_20dkrt_svc_samples_dks",
-   "size": 246
+   "size": 224
   },
   {
    "align": 2,
@@ -8083,24 +8090,31 @@
    "size": 1
   },
   {
+   "align": 2,
+   "hex": "00010000001300000002646e32000000009700016a7c00000010400000000800000047fe000000001000fc0cc000000a2c2b00000010000000080000000500000010000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031000000000000000000000000000000010304010101010001000000130000000164743200000000fe0002f6c400000010400000000800000047fe000000001000fc0cc000000a2c2b00000010000000080000000700000010000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031000000000000000000000000000000010304000101010001000000270000000373740000000000970000000000000000400000000800000047bf000000001000fc0cc0000000000000000000000000000000000000000000000000000000000000000c000d0000110000000000000000000000000000000000000000000000000000000000000000003000000000000000000000000000000001030401000101",
+   "kind": "data",
+   "name": ".rodata.global.1m",
+   "size": 414
+  },
+  {
    "align": 1,
    "hex": "73616d706c655f706f6f6c5f696e666f",
    "kind": "data",
-   "name": ".rodata.global.1m",
+   "name": ".rodata.global.1l",
    "size": 16
   },
   {
    "align": 2,
    "hex": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
    "kind": "data",
-   "name": ".rodata.global.1l",
+   "name": ".rodata.global.1k",
    "size": 100
   },
   {
    "align": 2,
    "hex": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
    "kind": "data",
-   "name": ".rodata.global.1k",
+   "name": ".rodata.global.1j",
    "size": 424
   },
   {
@@ -8133,13 +8147,6 @@
   },
   {
    "align": 16,
-   "hex": "00010000001300000002646e32000000009700016a7c00000010400000000800000047fe000000001000fc0cc000000a2c2b00000010000000080000000500000010000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031000000000000000000000000000000010304010101010001000000130000000164743200000000fe0002f6c400000010400000000800000047fe000000001000fc0cc000000a2c2b00000010000000080000000700000010000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031000000000000000000000000000000010304000101010001000000270000000373740000000000970000000000000000400000000800000047bf000000001000fc0cc0000000000000000000000000000000000000000000000000000000000000000c000d0000110000000000000000000000000000000000000000000000000000000000000000003000000000000000000000000000000001030401010102",
-   "kind": "data",
-   "name": ".rodata.global.14",
-   "size": 414
-  },
-  {
-   "align": 16,
    "hex": "000000000000000a0000000000000000000000000000000a0000000000000000000000000000000a0000000000000000000000000000000a0000000000000000000000000000000a0000000000000000",
    "kind": "data",
    "name": ".rodata.global.11",
@@ -8154,7 +8161,7 @@
   },
   {
    "align": 2,
-   "hex": "8a0105a6",
+   "hex": "e561fde9",
    "kind": "data",
    "name": ".rodata.dk_svc_abi",
    "size": 4
@@ -8756,6 +8763,13 @@
   },
   {
    "align": 2,
+   "hex": "226f000441f900000000223c00000000b288670c20085c80b3d06708204060f042006004102800044e75",
+   "kind": "text",
+   "name": ".text._RNvMNtCsaMgU3lEIvKO_8dkrt_abi8dsp_kindNtB2_7DspKind2of",
+   "size": 42
+  },
+  {
+   "align": 2,
    "hex": "2f0a2448206f00082f2f0010487800012f2f001448680010206800044e904fef00104a8056c148814481348125400002200a245f4e75",
    "kind": "text",
    "name": ".text._RNvMs0_NtCsaMgU3lEIvKO_8dkrt_abi12store_readerNtB5_5Lease4read",
@@ -8864,6 +8878,13 @@
    "hex": "206f00042f28000c206800084e90588f4e75",
    "kind": "text",
    "name": ".text._RNvXs1_NtCsaMgU3lEIvKO_8dkrt_abi12store_readerNtB5_5LeaseNtNtNtCs6uNbiqmv1Ak_4core3ops4drop4Drop4drop",
+   "size": 18
+  },
+  {
+   "align": 2,
+   "hex": "000000020100000000010100000000030200",
+   "kind": "data",
+   "name": ".rodata.global.15",
    "size": 18
   },
   {
@@ -9210,7 +9231,7 @@
    "size": 24
   }
  ],
- "source_sha256": "fbac839d7276977d3d6bc879ae1ec39946a4a6ff8512f77d169d0f569cbe7da5",
+ "source_sha256": "855da82c48a043ddf28490d9895e7bf134999f535b5fbf02f7e4f7711b8711c9",
  "symbols": [
   {
    "global": false,
@@ -9268,8 +9289,8 @@
   },
   {
    "global": false,
-   "name": ".sec..rodata.global.14",
-   "section": ".rodata.global.14",
+   "name": ".sec..rodata.global.15",
+   "section": ".rodata.global.15",
    "value": 0
   },
   {
@@ -9330,6 +9351,12 @@
    "global": false,
    "name": ".sec..rodata.global.1f",
    "section": ".rodata.global.1f",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..rodata.global.1j",
+   "section": ".rodata.global.1j",
    "value": 0
   },
   {
@@ -10786,6 +10813,12 @@
   },
   {
    "global": false,
+   "name": "_RNvMNtCsaMgU3lEIvKO_8dkrt_abi8dsp_kindNtB2_7DspKind2of",
+   "section": ".text._RNvMNtCsaMgU3lEIvKO_8dkrt_abi8dsp_kindNtB2_7DspKind2of",
+   "value": 0
+  },
+  {
+   "global": false,
    "name": "_RNvMNtCscYw7BUUnwGb_8dkrt_sdk13sample_tracksNtB2_6FileId4same",
    "section": ".text._RNvMNtCscYw7BUUnwGb_8dkrt_sdk13sample_tracksNtB2_6FileId4same",
    "value": 0
@@ -11423,8 +11456,8 @@
  ],
  "toolchain": {
   "exports": "DK_SVC_OWNER dk_module dk_sample_pool_add dk_sample_pool_clear dk_sample_pool_info dk_sample_pool_open dk_sample_pool_path dk_sample_pool_peaks dk_sample_pool_peaks_window dk_sample_pool_set dk_sample_pool_status dk_svc_abi pool_done_fill pool_lost_fill",
-  "instructions_redecoded": "12063",
-  "isa_check": "d7f6f5e1ba899d8fbaf47657d664921c9a75a1fdc6e1e16211928dc32fcf5bf3",
+  "instructions_redecoded": "12074",
+  "isa_check": "7dc36763013254aea8d6b478b1d2bde6555cd191b9f47f6dea1cf360c7589169",
   "libgccjit_gcc": "37ea7cd851f04ee6a313c5067c9fde9328f876aa",
   "rustc": "rustc 1.101.0-nightly (6f5da406b 2026-10-10)",
   "rustc_codegen_gcc": "a7d8a5227b520187e3d93c1f7fc01dd1ba8659cf",
