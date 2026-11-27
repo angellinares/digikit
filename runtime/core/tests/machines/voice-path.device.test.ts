@@ -1,0 +1,179 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { MS, stepWithProgress, type Device, type Session } from '@digi/test-support';
+import type { RuntimeEvents } from '@digi/dk-session';
+import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
+import { selectDevices, skipEmptyHalf } from '@digi/regression/runtime/devices.ts';
+import { word } from '@digi/regression/runtime/guest-access.ts';
+import { installWithDebug, moduleArtifact, moduleStorePath } from '@digi/regression/runtime/install.ts';
+import { liveOptions } from '@digi/regression/runtime/live-options.ts';
+import { pickSine } from '@digi/regression/runtime/panel-waits.ts';
+import { machineHash } from '@digi/regression/runtime/project-kit.ts';
+import { pollEmulated } from '@digi/regression/runtime/waits.ts';
+import { expectRuntimeBoot, withPatchedSession } from '@digi/regression/support.ts';
+import { measure, parseFloatWav } from '../../../../packages/sharc-rig-kit/src/pcmpin.ts';
+
+// The voice path of the one fixture machine `test/sine`, end to end on every device: the same three facts on the SHARC devices (the SHARC voice) and on the
+// Syntakt (the peer voice, mono). The machine is installed on a running card and chosen with FUNC+SRC (SYN on the Syntakt) on track 1; the audio is the PCM tap
+// of the emulator. The DSP mode follows the capability `dsp` of the device: `sharc` is the coupled SHARC core, `peer` the patched image with the peer CPU running.
+
+const fixture = 'test/sine';
+const devices: readonly Device[] = ['dt2', 'dn2', 'st'];
+const selected = selectDevices(devices);
+skipEmptyHalf(selected, 'the voice path of test/sine');
+
+/** The list position of the first run-time machine: after the stock rows (finding 33; `pickSine` has the same defaults). Only the SHARC devices have a list of rows to count. */
+const DYNAMIC_ROW: Partial<Record<Device, number>> = { dt2: 7, dn2: 5 };
+/** The MAIN mailbox words of the peer that the Syntakt picker leaves for the voice host (PeerAudioWire). */
+const PEER = { lane: 0x1f4, notes: 0x1f8, renderer: 0x1fc } as const;
+/** The note a trig key plays is the middle C of the machine contract's pitch word. */
+const MIDI = 60;
+const NOTE_MS = 280;
+
+interface Note {
+  hz: number;
+  midi: number;
+  peakDb: number;
+  harmonicsDb: number[];
+  wav: string;
+}
+
+for (const device of selected) {
+  const profile = deviceProfile(device);
+  const peer = profile.capabilities.dsp === 'peer';
+  describe(`Voice path of ${fixture} on ${device}`, () => {
+    const handle = withPatchedSession(
+      { ...liveOptions(device, { fresh: true }), dsp: peer ? 'cold' : 'sharc' },
+      `voice path ${device}`,
+    );
+    const file = { name: moduleStorePath(device, fixture), artifact: moduleArtifact(device, fixture) };
+    let events: RuntimeEvents;
+    let stock: Note;
+    let type: number | undefined;
+    let stockTrack = 2;
+
+    const mailbox = () => {
+      const base = profile.adapter?.peer_audio?.main_mailbox;
+      if (base === undefined) throw new Error('the peer capability has no MAIN mailbox');
+      return base;
+    };
+
+    /** The instruction count of MAIN: a run that does not move it is a stall, whatever the test was waiting for. */
+    async function expectProgress(session: Session, what: string, run: () => Promise<void>) {
+      const before = (await session.status()).cf.icount;
+      await run();
+      const after = (await session.status()).cf.icount;
+      expect(after, `the emulator stalled during ${what}: MAIN icount stayed at ${before}`).toBeGreaterThan(before);
+    }
+
+    /** Select `track` (the SHARC devices play the selected track from every trig key; the Syntakt has a key per track) and play one note into a PCM capture. */
+    async function playNote(name: string, track: number): Promise<Note> {
+      const { session, ui } = handle.runtime;
+      const { client } = session;
+      if (!peer) await ui.tap(`TRIG ${track}`, { until: { drained: true }, held: 'TRK' });
+      const wav = path.join(session.runDir, `${name}.wav`);
+      await client.call('run.mode', { mode: 'paused' });
+      try {
+        await client.call('pcm.tap', { action: 'capture', path: wav });
+        try {
+          await expectProgress(session, `the note ${name}`, async () => {
+            await client.inputTap(session.key(peer ? `TRIG ${track}` : 'TRIG 1'), 60 * MS);
+            await stepWithProgress(client, NOTE_MS * MS);
+          });
+        } finally {
+          await client.call('pcm.tap', { action: 'capture_stop' });
+        }
+      } finally {
+        await client.call('run.mode', { mode: 'free' });
+      }
+      const { samples, rate, channels } = parseFloatWav(fs.readFileSync(wav));
+      const { fp } = measure(samples, { rate, channels, windowFrames: 8192 });
+      return {
+        hz: fp.periodic?.pitch.hz ?? 0,
+        midi: fp.periodic?.pitch.midi ?? 0,
+        peakDb: fp.peak_db,
+        harmonicsDb: fp.periodic?.harmonics_db ?? [],
+        wav,
+      };
+    }
+
+    /** Open the machine list on the selected track (FUNC+SRC, SYN on the Syntakt) and choose the fixture's row. */
+    async function chooseMachine() {
+      const { session, ui } = handle.runtime;
+      if (peer) {
+        await ui.tap('TRIG 1', { holdMs: 40, until: { drained: true } });
+        await ui.tap('SRC', { holdMs: 40, until: { drained: true } });
+        await ui.tap('SRC', { holdMs: 40, until: { drained: true } });
+        for (let i = 0; i < 50; ++i) await ui.tap('DOWN', { holdMs: 40, until: { drained: true } });
+        await ui.tap('YES', { holdMs: 40, until: { drained: true } });
+        await pollEmulated(session, () => word(session, mailbox() + PEER.lane), (n) => n === 1, {
+          emulatedMs: 5000,
+          message: 'the native picker binds the fixture to digital track 1',
+        });
+        return;
+      }
+      await pickSine(handle.runtime, DYNAMIC_ROW[device], 16);
+      if (type === undefined) throw new Error('no type was assigned to the fixture machine');
+      const wanted = type;
+      await events.until('MACHINE_CHANGE', (e) => e.args[0] === 1 && e.args[2] === wanted, {
+        withinMs: 3000,
+      });
+    }
+
+    beforeAll(async () => {
+      const rt = handle.runtime;
+      await expectRuntimeBoot(rt);
+      // The stock sound of another track, before anything is installed: what the stock machine plays on this image.
+      stockTrack = 2;
+      stock = await playNote('stock-before', stockTrack);
+      await installWithDebug(rt, fixture);
+      events = await rt.listen({ fromBoot: true });
+    }, 600_000);
+
+    afterAll(() => {
+      handle.runtime.session.keepDiagnostics();
+    });
+
+    test('after install and restart the machine is offered in the machine list and takes track 1', async () => {
+      const { session } = handle.runtime;
+      if (peer) {
+        await pollEmulated(session, () => word(session, mailbox() + PEER.renderer), (n) => n !== 0, {
+          emulatedMs: 20_000,
+          message: 'the peer activates the fixture voice',
+        });
+      } else {
+        const assigned = await events.until(
+          'MACHINE_TYPE_ASSIGNED',
+          (e) => (e.args[0]! >>> 0 & 0xffffff) === machineHash(fixture, 'sine') || e.args[0] === machineHash(fixture, 'sine'),
+          { withinMs: 20_000 },
+        );
+        type = assigned.args[1];
+      }
+      await chooseMachine();
+      await session.expectNoFault('machine choice');
+    });
+
+    test('a trig on the fixture machine plays a sine at the note pitch and the fixed level', async () => {
+      const note = await playNote('fixture', 1);
+      const text = JSON.stringify(note);
+      expect(note.hz, `a periodic signal is captured ${text}`).toBeGreaterThan(20);
+      const cents = 1200 * Math.log2(note.hz / (440 * 2 ** ((MIDI - 69) / 12)));
+      expect(Math.abs(cents), `pitch within 5 cents of midi ${MIDI}; ${text}`).toBeLessThan(5);
+      expect(note.peakDb, `level; ${text}`).toBeGreaterThan(-40);
+      expect(note.peakDb, `level; ${text}`).toBeLessThan(0);
+      // a sine: every harmonic far below the fundamental
+      expect(Math.max(...note.harmonicsDb), `harmonics; ${text}`).toBeLessThan(-30);
+    });
+
+    test('a stock machine on another track plays as before with the fixture loaded and after it is unloaded', async () => {
+      const { session, dk } = handle.runtime;
+      const loaded = await playNote('stock-loaded', stockTrack);
+      expect(Math.abs(loaded.peakDb - stock.peakDb), `loaded ${JSON.stringify(loaded)} stock ${JSON.stringify(stock)}`).toBeLessThan(4);
+      expect(await dk.unloadAndWait(file.name)).toEqual({ result: 0, unloaded: true });
+      const after = await playNote('stock-unloaded', stockTrack);
+      expect(Math.abs(after.peakDb - stock.peakDb), `after ${JSON.stringify(after)} stock ${JSON.stringify(stock)}`).toBeLessThan(4);
+      await session.expectNoFault('stock after unload');
+    });
+  });
+}
