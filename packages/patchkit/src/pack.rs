@@ -479,6 +479,53 @@ mod tests {
         assert!(refused(&lib, Some("dt2")).contains("2 DSP objects for dt2"));
     }
 
+    /// A dynamic module of one ColdFire object and the DSP-side objects `(arch, place, requires)`, each with its own `requires` line.
+    fn requiring(objects: &[(&str, &str, &str)]) -> Library {
+        let mut text = format!("{HEAD}dynamic = true\n");
+        text.push_str("[[object]]\npath = \"cf.dko.json\"\nplace = \"cf.expansion\"\n");
+        for (i, (_, place, requires)) in objects.iter().enumerate() {
+            text.push_str(&format!(
+                "[[object]]\npath = \"d{i}.dko.json\"\nplace = \"{place}\"\nrequires = {requires}\n"
+            ));
+        }
+        let arch_of = |path: &str| match path {
+            "cf.dko.json" => "cf",
+            p => objects[p[1..p.find('.').unwrap()].parse::<usize>().unwrap()].0,
+        };
+        let m = Module::from_parts(&text, &|p| Ok(dko(arch_of(p)))).unwrap();
+        Library { modules: vec![m] }
+    }
+
+    #[test]
+    fn an_object_that_requires_a_dsp_is_packed_only_for_the_devices_that_have_it() {
+        let having = |dsp: &str| {
+            crate::devdata::all()
+                .iter()
+                .find(|d| d.identity.capabilities.dsp == dsp)
+                .map(|d| d.short.clone())
+                .unwrap()
+        };
+        let (sharc, peer) = (having("sharc"), having("peer"));
+        // both objects require the SHARC: a SHARC device has two DSP objects
+        let both = requiring(&[
+            ("sharc", "dsp.l2", "{ dsp = \"sharc\" }"),
+            ("sharc", "dsp.l2", "{ dsp = \"sharc\" }"),
+        ]);
+        assert!(refused(&both, Some(&sharc)).contains(&format!("2 DSP objects for {sharc}")));
+        // a SHARC object and a peer voice: each device selects one of them (its pack fails later, on the empty object, not on the selection)
+        let split = requiring(&[
+            ("sharc", "dsp.l2", "{ dsp = \"sharc\" }"),
+            ("cf", "peer.voice", "{ dsp = \"peer\" }"),
+        ]);
+        for device in [sharc, peer] {
+            let e = refused(&split, Some(&device));
+            assert!(
+                !e.contains("DSP objects") && !e.contains("renderer backend"),
+                "{device}: {e}"
+            );
+        }
+    }
+
     #[test]
     fn an_unknown_module_id_is_an_error_of_pack_module_and_an_error_entry_of_pack_all() {
         let e = match pack_module(&Library::default(), "test/nope", &PackOptions::default()) {

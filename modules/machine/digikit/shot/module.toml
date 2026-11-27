@@ -6,7 +6,7 @@ category = "machines"
 type = "machine"
 author = "digikit"
 status = "experimental"
-summary = "Plays the stereo sample bound to the track once per note, with start, end, reverse and pitch."
+summary = "Plays a sample of the pool once per note, with start, end, reverse, loop and pitch: stereo where the device has a SHARC DSP, mono where the peer CPU plays."
 dynamic = true
 ports = ["dt2-1.17", "dn2-1.12", "st-1.42"]
 requires = []
@@ -17,8 +17,10 @@ conflicts = []
 "dn2-1.12" = "experimental"
 "st-1.42" = "experimental"
 
-# A stereo sample-playback machine (machine contract 1.2, per-module sample pool). `patchkit pack digikit/shot --device dt2|dn2 -o shot.dkm` makes
-# the .dkm. The machine, its parameters and pages are declared by builder calls in init (src/module.c); the DSP in src/dsp/shot.s.
+# A sample-playback machine (machine contract 1.2, per-module sample pool), on every device. `patchkit pack digikit/shot --device DEVICE -o shot.dkm` makes
+# the .dkm. The machine, its parameters and pages are declared by builder calls in init (src/module.c), the same on every device. The voice is chosen by the
+# capability of the device (`requires`): the SHARC voice (src/voice/sharc/shot.s, stereo) where a DSP plays the audio, the peer voice (src/voice/peer/shot.c, mono)
+# where the secondary ColdFire does. src/voice/shot_voice.h holds what both share; tests/rig/shot.toml is the one case table of both.
 [[machine]]
 id = "shot"
 
@@ -26,25 +28,18 @@ id = "shot"
 path = "build/shot-cf.dko.json"
 sources = ["src/module.c", "src/pages.c", "src/sample_view.c"]
 place = "cf.expansion"
-devices = ["dt2", "dn2"]
 
 [[object]]
-path = "build/shot-peer-cf.dko.json"
-sources = ["src/peer/module.c"]
-place = "cf.expansion"
-devices = ["st"]
-
-[[object]]
-path = "build/shot-dsp.dko.json"
-sources = ["src/dsp/shot.s"]
+path = "build/shot-sharc.dko.json"
+sources = ["src/voice/sharc/shot.s"]
 place = "dsp.l2"
-devices = ["dt2", "dn2"]
+requires = { dsp = "sharc" }
 
 [[object]]
-path = "build/shot-peer-pcm.dko.json"
-sources = ["src/peer/pcm.c"]
-place = "peer.renderer"
-devices = ["st"]
+path = "build/shot-peer.dko.json"
+sources = ["src/voice/peer/shot.c"]
+place = "peer.voice"
+requires = { dsp = "peer" }
 
 [conformance]
 fixtures = ["sample-pool"]

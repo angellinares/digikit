@@ -217,6 +217,46 @@ impl Manifest {
 
     /// Turn each reservation (`[[entry]] ... count = EXPR`) into its entries: `<id>0 ..= <id>(n-1)` for each device the entry names, in
     /// place, with n from the device file's `[limits]`. The count is device data; the manifest holds one line for a block of rows.
+    /// `[[object]] requires`: sets `devices` of each such object to the devices whose `[capabilities]` match (`devices/*.toml`), so the pack,
+    /// the apply and the checks that read `devices` need no second rule. An object with both `devices` and `requires` is refused, and so is a
+    /// requirement that no device has (an empty `devices` would mean every device).
+    pub fn resolve_object_requires(&mut self) -> Result<()> {
+        for o in &mut self.object {
+            let Some(req) = o.requires.clone() else {
+                continue;
+            };
+            if !o.devices.is_empty() {
+                return Err(err!(
+                    "{}: object {} has both `devices` and `requires`: use one",
+                    self.module.id,
+                    o.path
+                ));
+            }
+            if let Some(dsp) = &req.dsp
+                && !["sharc", "peer", "none"].contains(&dsp.as_str())
+            {
+                return Err(err!(
+                    "{}: object {}: requires dsp = {dsp:?} is not one of sharc, peer, none",
+                    self.module.id,
+                    o.path
+                ));
+            }
+            o.devices = crate::devdata::all()
+                .iter()
+                .filter(|d| req.matches(&d.identity.capabilities))
+                .map(|d| d.short.clone())
+                .collect();
+            if o.devices.is_empty() {
+                return Err(err!(
+                    "{}: object {}: no device matches its `requires`",
+                    self.module.id,
+                    o.path
+                ));
+            }
+        }
+        Ok(())
+    }
+
     fn expand_reservations(&mut self) -> Result<()> {
         struct Limits<'a>(&'a crate::devdata::DeviceInfo);
         impl crate::expr::Env for Limits<'_> {
@@ -973,14 +1013,33 @@ pub struct SystemPackageRef {
     pub path: String,
 }
 
+/// `[[object]] requires`: a capability of `devices/*.toml` `[capabilities]` the device must have.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct ObjectRequires {
+    /// `sharc`, `peer` or `none`: the `dsp` capability.
+    #[serde(default)]
+    pub dsp: Option<String>,
+}
+
+impl ObjectRequires {
+    fn matches(&self, caps: &crate::devdata::Capabilities) -> bool {
+        self.dsp.as_ref().is_none_or(|d| *d == caps.dsp)
+    }
+}
+
 #[derive(Clone, Debug, Deserialize)]
 pub struct ObjectRef {
     pub path: String,
     /// Port region (`dsp.l2`, `cf.expansion`, `cf.flash_cave`) or the `peer.renderer` / `peer.voice` package payload.
     pub place: String,
-    /// Restrict to these devices (`dt2`, `dn2`); empty = all.
+    /// Restrict to these devices (`dt2`, `dn2`); empty = all. An exception: prefer `requires`.
     #[serde(default)]
     pub devices: Vec<String>,
+    /// Restrict to the devices whose `[capabilities]` match, as `requires = { dsp = "sharc" }`. `Manifest::resolve_object_requires` turns it into
+    /// `devices` when the module is loaded, so everything after the load sees the devices. An object has `requires` or `devices`, not both.
+    #[serde(default)]
+    pub requires: Option<ObjectRequires>,
     /// Undefined symbol -> anchor name (an undefined symbol named like an anchor needs no entry).
     #[serde(default)]
     pub externs: BTreeMap<String, String>,
@@ -1151,6 +1210,7 @@ impl Module {
     ) -> Result<Module> {
         let mut manifest: Manifest = toml::from_str(manifest_text)?;
         manifest.validate_header()?;
+        manifest.resolve_object_requires()?;
         manifest.expand_reservations()?;
         let mut objects = vec![];
         let mut all = manifest_text.to_string();
@@ -1724,6 +1784,78 @@ mod manifest_tests {
         let m: Manifest = toml::from_str(&format!("{HEAD}{extra}"))?;
         m.validate_header()?;
         Ok(m)
+    }
+
+    fn resolved(objects: &str) -> Result<Vec<(String, Vec<String>)>> {
+        let mut m = load(objects)?;
+        m.resolve_object_requires()?;
+        Ok(m.object.into_iter().map(|o| (o.path, o.devices)).collect())
+    }
+
+    /// The short names of the devices whose `[capabilities] dsp` is `dsp`, sorted.
+    fn with_dsp(dsp: &str) -> Vec<String> {
+        let mut v: Vec<String> = crate::devdata::all()
+            .iter()
+            .filter(|d| d.identity.capabilities.dsp == dsp)
+            .map(|d| d.short.clone())
+            .collect();
+        v.sort();
+        v
+    }
+
+    #[test]
+    fn an_object_requires_a_capability_instead_of_naming_devices() {
+        let object = |path: &str, line: &str| {
+            format!("[[object]]\npath = \"{path}\"\nplace = \"dsp.l2\"\n{line}\n")
+        };
+        let sharc = with_dsp("sharc");
+        let named = &sharc[0];
+        let got = resolved(&format!(
+            "{}{}{}{}",
+            object("all", ""),
+            object("sharc", "requires = { dsp = \"sharc\" }"),
+            object("peer", "requires = { dsp = \"peer\" }"),
+            object("named", &format!("devices = [\"{named}\"]")),
+        ))
+        .unwrap();
+        let devices = |path: &str| {
+            let mut v = got.iter().find(|(p, _)| p == path).unwrap().1.clone();
+            v.sort();
+            v
+        };
+        assert_eq!(devices("sharc"), sharc);
+        assert_eq!(devices("peer"), with_dsp("peer"));
+        assert!(!sharc.is_empty() && !with_dsp("peer").is_empty());
+        assert!(devices("all").is_empty(), "no requirement: every device");
+        assert_eq!(devices("named"), [named.clone()]);
+    }
+
+    #[test]
+    fn requires_and_devices_together_an_unknown_word_and_an_unmet_requirement_are_refused() {
+        let named = &with_dsp("sharc")[0];
+        let both = format!(
+            "[[object]]\npath = \"a\"\nplace = \"dsp.l2\"\ndevices = [\"{named}\"]\nrequires = {{ dsp = \"sharc\" }}\n"
+        );
+        assert!(
+            resolved(&both)
+                .unwrap_err()
+                .0
+                .contains("both `devices` and `requires`")
+        );
+        let word = "[[object]]\npath = \"a\"\nplace = \"dsp.l2\"\nrequires = { dsp = \"fpga\" }\n";
+        assert!(
+            resolved(word)
+                .unwrap_err()
+                .0
+                .contains("is not one of sharc, peer, none")
+        );
+        // `none` is a valid word; when no patchable device has it the object would be for no device, and an empty list means every device
+        let none = "[[object]]\npath = \"a\"\nplace = \"dsp.l2\"\nrequires = { dsp = \"none\" }\n";
+        if with_dsp("none").is_empty() {
+            assert!(resolved(none).unwrap_err().0.contains("no device matches"));
+        }
+        let key = "[[object]]\npath = \"a\"\nplace = \"dsp.l2\"\nrequires = { cpu = \"x\" }\n";
+        assert!(load(key).is_err(), "an unknown requirement key is refused");
     }
 
     const SERVICE_HEAD: &str = "role = \"service\"\nservice = \"ledger\"\n";

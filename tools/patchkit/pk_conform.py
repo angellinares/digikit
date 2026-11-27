@@ -184,8 +184,10 @@ def _dsp_sources(man: dict, moddir: Path, device: str) -> tuple[Path, ...]:
     for o in man.get("object", []):
         if device not in o.get("devices", DEVICES):
             continue
+        if o.get("requires", {}).get("dsp", "sharc") != "sharc":
+            continue
         for s in o.get("sources", []):
-            if s.endswith(".s") and "dsp" in Path(s).parts:
+            if s.endswith(".s") and ({"dsp", "sharc"} & set(Path(s).parts)):
                 out.append((moddir / s).resolve())
     return tuple(out)
 
