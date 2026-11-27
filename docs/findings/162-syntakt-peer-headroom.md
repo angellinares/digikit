@@ -4,10 +4,11 @@ Marks: **[D]** measured once, **[O]** open. Context: [finding 136](136-syntakt-p
 
 ## Result
 
-- **[D]** The stock frame handler already runs about 86,200 peer instructions per frame with nothing playing, against the 88,000 budget of the plan: about 98 % of it. The core runs about 126,600 instructions between two frames (2,085 frames in 2 emulated seconds, 264,000,000 instructions).
-- **[D]** The rest, about 40,400 instructions per frame (32 %), is a single-PC wait loop at 0x4000106e (84,235,241 of the 264,000,289 instructions). Nothing else runs outside the handler.
-- **[D]** Four note-ons on MIDI channels 1 to 4 (key down, held) moved the handler to 87,120 per frame (+900, 99 % of the budget); the largest single handler run since the core started rose from 86,225 to 89,884 (over 88,000).
-- **[O]** Whether the four notes started digital voices was not checked (no audio capture in this run), so the +900 is a lower bound for the cost of voices. The handler's cost is nearly all fixed work (the 0x1b0-byte window copy and the rest of the stock per-frame engine); a voice host that adds work per frame has about 1,800 instructions of headroom, not 40,000, unless the stock work shrinks. The wait loop is time the core is free, but not time inside the frame budget.
+- **[D]** The stock frame handler runs 86,217 peer instructions per frame with nothing playing. The core runs about 126,600 instructions between two frames (2,085 frames in 2 emulated seconds, 264,000,000 instructions). In this model the handler is about 68 % of the frame.
+- **[D]** The rest, about 40,400 instructions per frame (about 32 %), is a single-PC wait loop at 0x4000106e (84,235,241 of the 264,000,289 instructions). In this model it is free time. Nothing else runs outside the handler.
+- **[D]** Four note-ons on MIDI channels 1 to 4 (key down, held) moved the handler to 87,123 per frame (+900, about 69 % of the frame). The largest single handler run since the core started rose from 86,225 (idle) to 89,884 (after the notes).
+- **[O]** Whether the four notes started digital voices was not checked (no audio capture in this run), so the +900 is a lower bound for the cost of voices. The handler's cost is nearly all fixed work (the 0x1b0-byte window copy and the rest of the stock per-frame engine).
+- **[O]** The device budget depends on the real clock of the peer, which is not known. The emulator in this run uses 189,928,000 instructions per second (264 MHz at CPI 1.39), which gives 126,600 instructions per frame. Under the old model of finding 136 (one instruction per tick at 132 MHz) the budget would be 88,000 and the handler would use 98 %. The measured maximum of 89,884 would overrun that budget, which suggests that the old model is too low (inference). The open item on the peer clock in finding 136 decides it.
 - **[O]** What the "instructions" mean: the core counts what an accelerated loop replaces (finding 136 notes the clear loop). The profile turns the native kernels off, so every instruction is stepped and counted once. The ratio of an instruction to a real peer cycle is not measured here.
 
 ## Method
