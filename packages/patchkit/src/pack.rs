@@ -572,6 +572,20 @@ mod tests {
             e.contains("protected window") && e.contains("0xfc05c034"),
             "{e}"
         );
+        // MAIN-side code holding the FlexBus window address is refused too (a peer voice may hold it: see peer_voice tests)
+        let flexbus = [0x20u8, 0x7c, 0x10, 0x00, 0x00, 0x00];
+        let mut o2: Dko = serde_json::from_str(&json).unwrap();
+        o2.sections[0].hex = crate::error::hex(&flexbus);
+        let json2 = serde_json::to_string(&o2).unwrap();
+        let text2 = format!("{HEAD}[[object]]\npath = \"a.dko.json\"\nplace = \"cf.expansion\"\n");
+        let lib2 = Library {
+            modules: vec![Module::from_parts(&text2, &|_| Ok(json2.clone())).unwrap()],
+        };
+        let e = refused(&lib2, Some("st"));
+        assert!(
+            e.contains("protected window") && e.contains("0x10000000"),
+            "{e}"
+        );
         // category "core": not checked here, so the next refusal is the ISA record
         let core = format!(
             "{}role = \"runtime\"\n",

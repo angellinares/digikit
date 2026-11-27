@@ -316,3 +316,24 @@ fn a_compiled_fixture_packs_with_its_machine_key_and_target() {
     assert_ne!(header.note_on, header.render);
     assert!(packed.dkm.peer_renderer().unwrap().is_none());
 }
+
+#[test]
+fn a_peer_voice_may_hold_a_word_that_is_a_protected_window_of_main() {
+    // the peer CPU has its own address map: 0x10000000 is a fixed-point constant here, not MAIN's FlexBus window
+    let mut voice = object(MACHINE);
+    voice.sections[1].hex.push_str("10000000");
+    voice.sections[1].size += 4;
+    let text = "[module]\nid = \"test/voice\"\nversion = \"0.1.0\"\nname = \"V\"\ncategory = \"test\"\ntype = \"machine\"\n\
+                author = \"digikit\"\nstatus = \"experimental\"\nsummary = \"s\"\ndynamic = true\n[[machine]]\nid = \"v\"\n";
+    let module = Module::from_parts(text, &|_| Ok(String::new())).unwrap();
+    let peer = crate::devdata::all()
+        .iter()
+        .find(|d| d.identity.capabilities.dsp == "peer")
+        .map(|d| d.short.clone())
+        .unwrap();
+    let packed = sections(&module, "test/voice", &peer, &voice);
+    assert!(
+        packed.is_ok_and(|s| !s.dsp.is_empty()),
+        "a peer voice with the word packs"
+    );
+}

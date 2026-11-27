@@ -23,9 +23,7 @@ pub fn sections(module: &Module, name: &str, device: &str, object: &Dko) -> Resu
         return Err(err!("{id}: a peer machine cannot carry effects"));
     }
     let code = code(id, object)?;
-    if manifest.module.category != "core" {
-        crate::protect::check(id, object, &crate::protect::windows_of([dev]))?;
-    }
+    // no protect::check: the protected windows are MAIN's address map; the device data defines none for the peer CPU
     let key = register::machine_key(name, &machine.id);
     let keys = crate::major3::header_table(manifest, device, vec![key], vec![])?;
     let mut dsp = wire::Header::encode(register::device_id(device)? as u32, key).to_vec();

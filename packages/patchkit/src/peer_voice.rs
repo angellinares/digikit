@@ -166,9 +166,7 @@ pub fn sections(module: &Module, name: &str, device: &str, object: &Dko) -> Resu
             header.pool_entries
         ));
     }
-    if manifest.module.category != "core" {
-        crate::protect::check(id, object, &crate::protect::windows_of([dev]))?;
-    }
+    // no protect::check: the protected windows are MAIN's address map; the device data defines none for the peer CPU
     let key = register::machine_key(name, &machine.id);
     header.device = register::device_id(device)?;
     header.machine_key = key;
