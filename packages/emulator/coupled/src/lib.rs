@@ -170,7 +170,7 @@ impl CoupledRuntime {
     /// ColdFire side boots cold from the patched MAIN.
     pub fn new_patched(syx: &[u8], card: Option<Card>, base_sha256: &str) -> Result<Self, String> {
         let mut runtime = Self::with_emulator(Emulator::new_patched(syx, card, base_sha256)?);
-        runtime.attach_peer(false);
+        runtime.attach_peer(true);
         runtime.input_base = runtime.emulator.icount();
         Ok(runtime)
     }
@@ -186,7 +186,7 @@ impl CoupledRuntime {
         options: &AudioOptions,
     ) -> Result<Self, String> {
         let mut runtime = Self::with_emulator(Emulator::new_patched(syx, card, base_sha256)?);
-        runtime.attach_peer(false);
+        runtime.attach_peer(true);
         runtime.attach(Some(options))?;
         runtime.input_base = runtime.emulator.icount();
         Ok(runtime)
@@ -287,7 +287,9 @@ impl CoupledRuntime {
     }
     /// The companion of a device whose second processor is a ColdFire (`[emulator] peer`): the peer CPU, or the mailbox
     /// responder when the device profile names it. Other devices keep the companion they have.
-    /// `audio` false (patched builds): the peer runs without audio output.
+    /// `audio` false: the peer runs without audio output. Stock and patched builds both pass true: a patched image keeps the
+    /// peer's stock voices (and core/peer-audio adds digikit voices), so its output must play; live playback still needs
+    /// `DIGI_EMU_PEER_AUDIO` (the desktop launcher sets it, daemons and tests do not).
     fn attach_peer(&mut self, audio: bool) {
         if let Some((companion, out)) = peer_companion::for_emulator(&self.emulator, audio) {
             self.companion = companion;

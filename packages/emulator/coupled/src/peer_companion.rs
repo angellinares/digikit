@@ -75,7 +75,7 @@ impl Companion for PeerCompanion {
 
 /// The companion of `emulator`'s second ColdFire and the output it needs, or `None` when the device has none.
 /// With `audio`, a peer CPU that mixes the device's voices gets the player (`DIGI_EMU_PEER_AUDIO`); without it
-/// (patched builds) the peer runs without audio and the output is silent.
+/// the peer runs without audio and the output is silent.
 pub(crate) fn for_emulator(
     emulator: &Emulator,
     audio: bool,
