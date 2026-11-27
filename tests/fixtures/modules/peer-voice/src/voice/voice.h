@@ -17,7 +17,8 @@
  *
  * The sample pool (SampleStore, `voice_pool`): the state ends with VOICE_POOL_ENTRIES pool records that the host writes (they are not cleared by note_on). params[3] selects one by
  * number (1 .. VOICE_POOL_ENTRIES; 0: no sample). note_on notes the token and frames of the selected record when it is ready (`seen_token`, `seen_frames`, else 0), and a voice
- * that selected a record plays only when it was ready at note_on: a test sees that a published sample reaches the voice from the next block. */
+ * that selected a record plays only when it was ready at note_on: a test sees that a published sample reaches the voice from the next block.
+ * The voice follows the pool rule of <dk/sample/pool.h>: render reads `ready` and `token` of the record again in every block and ends the voice (silence, DK_DONE) when the record is not ready or its token is not the one note_on saw. */
 /* The packer takes one text section: -ffunction-sections would give each function its own. */
 #ifdef __m68k__
 #define VOICE_TEXT __attribute__((section(".text.voice")))

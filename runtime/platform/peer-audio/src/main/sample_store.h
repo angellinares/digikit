@@ -22,13 +22,14 @@ typedef struct SampleStoreEntry {
     uint32_t frames;  /* reserved */
     uint32_t written; /* frames submitted so far */
     uint8_t channels; /* of the PCM the write calls pass: 1 or 2; 0 when the entry holds nothing */
+    /* The call of this entry that waits for the peer's answer (reserve, publish, clear): its identity and its ticket. The entry owns it: the transport keeps the answer for the ticket
+     * when another client submits, so a caller that stops repeating blocks no other entry. A write does not wait: its ticket is abandoned at once. */
+    uint8_t op, have_ticket;
+    uint32_t ticket, arg;
 } SampleStoreEntry;
 
 typedef struct SampleStoreState {
     SampleStoreEntry entry[PEER_AUDIO_VOICE_TYPES][PEER_AUDIO_POOL_ENTRIES];
-    /* The one call that waits for the peer's answer (reserve, publish, clear): its identity and its ticket. A write does not wait: its ticket is abandoned at once. */
-    uint8_t op, have_ticket;
-    uint32_t ticket, type, index, arg;
     uint8_t staging[2 * PEER_AUDIO_CHUNK_FRAMES]; /* the folded mono words of a write, big-endian */
 } SampleStoreState;
 
@@ -42,5 +43,8 @@ int32_t sample_store_write(void *ctx, uint32_t type, uint32_t index, uint32_t to
                            uint32_t frame_offset, const int16_t *pcm, uint32_t frames);
 int32_t sample_store_publish(void *ctx, uint32_t type, uint32_t index, uint32_t token);
 int32_t sample_store_clear(void *ctx, uint32_t type, uint32_t index);
+
+/* A voice type is installed or retired on the peer, which empties its pool: every entry of the type holds nothing here either, and a call of it that waited is given up. */
+void sample_store_forget_type(SampleStoreState *state, uint32_t type);
 
 #endif

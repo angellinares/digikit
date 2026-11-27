@@ -6,11 +6,52 @@ extern volatile PeerAudioWire *const peer_audio_mailbox;
 
 static uint32_t outstanding;
 
+/* The answers of commands whose owner did not poll them. A command stays `outstanding` until its owner polls it, and the mailbox is reused only after that, so an owner that never
+ * comes back would block every other client. Instead, the next submit settles an answered command: its status and reply token wait here under its ticket for the owner's poll. The
+ * table holds the answers of the owners that may be away at once (the sample store's entries, the voice host); when it is full the oldest answer is dropped, and its owner's poll then
+ * finds no such ticket (DK_E_NOT_FOUND). */
+enum { DONE_SLOTS = 8 };
+typedef struct Done {
+    uint32_t ticket; /* 0: empty */
+    int32_t status;
+    uint32_t token;
+} Done;
+static Done done[DONE_SLOTS];
+static uint32_t done_next;
+static uint32_t reply_token;
+
 static int32_t check_version(volatile PeerAudioWire *wire)
 {
     uint32_t version = wire->version;
     /* No frames yet is not an incompatible peer. Leave the request queued. */
     return version == PEER_AUDIO_V5 ? 0 : version == 0 ? DK_E_BUSY : DK_E_CONTRACT;
+}
+
+/* The status a poll gives for the result word the peer answered. */
+static int32_t status_of(int32_t result)
+{
+    switch (result) {
+    case PEER_AUDIO_OK:
+        return 0;
+    case PEER_AUDIO_IN_USE:
+        return DK_E_BUSY;
+    case PEER_AUDIO_NO_SPACE:
+        return DK_E_NOMEM;
+    default:
+        return DK_E_FORMAT;
+    }
+}
+
+/* The outstanding command was answered but its owner has not polled: keep the answer for it and free the mailbox. */
+static void settle(volatile PeerAudioWire *wire)
+{
+    if (!outstanding || wire->version != PEER_AUDIO_V5 || wire->response != outstanding)
+        return;
+    Done *slot = &done[done_next++ % DONE_SLOTS];
+    slot->ticket = outstanding;
+    slot->status = status_of(wire->result);
+    slot->token = wire->generation;
+    outstanding = 0;
 }
 
 static int32_t submit(const PeerAudioRequest *request, const uint8_t *data, uint32_t bytes,
@@ -20,6 +61,7 @@ static int32_t submit(const PeerAudioRequest *request, const uint8_t *data, uint
     int32_t ready = check_version(wire);
     if (ready != 0)
         return ready;
+    settle(wire);
     if (outstanding || wire->request != wire->response)
         return DK_E_BUSY;
     if (request->command < PEER_AUDIO_WRITE || request->command > PEER_AUDIO_POOL_CLEAR)
@@ -67,6 +109,13 @@ static int32_t submit(const PeerAudioRequest *request, const uint8_t *data, uint
 static int32_t poll(uint32_t ticket)
 {
     volatile PeerAudioWire *wire = peer_audio_mailbox;
+    for (uint32_t i = 0; i < DONE_SLOTS; ++i) {
+        if (ticket && done[i].ticket == ticket) {
+            done[i].ticket = 0;
+            reply_token = done[i].token;
+            return done[i].status;
+        }
+    }
     if (!outstanding || outstanding != ticket)
         return DK_E_NOT_FOUND;
     if (wire->version != PEER_AUDIO_V5) {
@@ -75,27 +124,21 @@ static int32_t poll(uint32_t ticket)
     }
     if (wire->response != ticket)
         return PEER_AUDIO_PENDING;
-    int32_t result = wire->result;
+    reply_token = wire->generation;
     outstanding = 0;
-    switch (result) {
-    case PEER_AUDIO_OK:
-        return 0;
-    case PEER_AUDIO_IN_USE:
-        return DK_E_BUSY;
-    case PEER_AUDIO_NO_SPACE:
-        return DK_E_NOMEM;
-    default:
-        return DK_E_FORMAT;
-    }
+    return status_of(wire->result);
 }
 
 uint32_t peer_audio_reply_token(void)
 {
-    return peer_audio_mailbox->generation;
+    return reply_token;
 }
 
 static void abandon(uint32_t ticket)
 {
+    for (uint32_t i = 0; i < DONE_SLOTS; ++i)
+        if (ticket && done[i].ticket == ticket)
+            done[i].ticket = 0;
     if (outstanding == ticket)
         outstanding = 0;
 }

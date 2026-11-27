@@ -1,4 +1,5 @@
 #include "../src/main/voice_host.h"
+#include "../src/main/sample_store.h"
 #include <dk/core/status.h>
 #include <assert.h>
 #include <stdbool.h>
@@ -85,6 +86,11 @@ const PeerAudioInfo peer_audio_info = {
     .abandon = fake_abandon,
 };
 
+uint32_t peer_audio_reply_token(void)
+{
+    return 0;
+}
+
 static PeerAudioStats window;
 volatile const PeerAudioStats *const peer_audio_stats = &window;
 
@@ -93,6 +99,7 @@ static VoiceHostState *const host = &voice_host_state;
 static void reset(void)
 {
     memset(&voice_host_state, 0, sizeof(voice_host_state));
+    memset(&sample_store_state, 0, sizeof(sample_store_state));
     memset(log_, 0, sizeof(log_));
     memset(&window, 0, sizeof(window));
     logged = abandons = polled_foreign = 0;
@@ -626,6 +633,72 @@ static void test_requested_type_is_exact_or_refused_and_zero_is_returned_on_load
     assert(install_first(&v.req, &type) == DK_VH_LOADING && type == 1);
 }
 
+/* An entry of the MAIN sample store that holds a sample. */
+static void fill_entry(uint32_t type, uint32_t index)
+{
+    SampleStoreEntry *e = &sample_store_state.entry[type - 1][index];
+    e->token = 9;
+    e->frames = 100;
+    e->written = 100;
+    e->channels = 1;
+}
+
+static int entry_empty(uint32_t type, uint32_t index)
+{
+    const SampleStoreEntry *e = &sample_store_state.entry[type - 1][index];
+    return !e->token && !e->frames && !e->written && !e->channels && !e->have_ticket;
+}
+
+static int32_t retire_done(uint32_t type)
+{
+    for (unsigned i = 0; i < 50; ++i) {
+        peer_acks = false;
+        int32_t status = voice_host_retire(host, type);
+        if (status != DK_VH_LOADING)
+            return status;
+        peer_acks = true;
+        status = voice_host_retire(host, type);
+        if (status != DK_VH_LOADING)
+            return status;
+    }
+    assert(!"retire never finished");
+    return 0;
+}
+
+static void test_install_and_retire_empty_the_sample_entries_of_the_type(void)
+{
+    reset();
+    static Voice v;
+    make_voice(&v, 16, 2, 16);
+    fill_entry(1, 0);
+    fill_entry(1, 5);
+    fill_entry(2, 0);
+    /* a request that MAIN refuses before the mailbox changes nothing */
+    uint32_t type = 1;
+    dk_voice_install bad = v.req;
+    bad.payload_bytes = 3;
+    assert(install_first(&bad, &type) == DK_E_FORMAT);
+    assert(!entry_empty(1, 0) && !entry_empty(2, 0));
+    /* the install of type 1 empties its entries (the peer empties its pool) and no other type's */
+    assert(install_ok(&v, 1) == 1);
+    assert(entry_empty(1, 0) && entry_empty(1, 5) && !entry_empty(2, 0));
+    fill_entry(1, 3);
+    assert(retire_done(1) == DK_OK);
+    assert(entry_empty(1, 3) && !entry_empty(2, 0));
+    /* a refusal of the peer frees the type: its entries are empty too */
+    fill_entry(1, 1);
+    reply = DK_E_FORMAT;
+    type = 1;
+    int32_t status = install_first(&v.req, &type);
+    if (status == DK_VH_LOADING) {
+        unsigned calls;
+        v.req.payload = 0;
+        status = install_until_done(&v.req, &type, &calls);
+        v.req.payload = v.bytes;
+    }
+    assert(status != DK_OK && entry_empty(1, 1));
+}
+
 int main(void)
 {
     test_install_streams_the_payload_and_copies_it_on_the_first_call();
@@ -642,5 +715,6 @@ int main(void)
     test_identical_calls_of_two_clients_do_not_share_an_install();
     test_retire_cancels_an_install_and_frees_the_staging();
     test_requested_type_is_exact_or_refused_and_zero_is_returned_on_loading();
+    test_install_and_retire_empty_the_sample_entries_of_the_type();
     return 0;
 }

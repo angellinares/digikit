@@ -16,10 +16,12 @@
  *   FREE       no space, ready 0.
  *   LOADING    reserved: space held, token = `epoch` handed out, frames written in order; not visible.
  *   PUBLISHED  visible to the voices (ready 1, token, frames, rate, channels 1, fmt PCM16, base_l = base_r = the address of the PCM in the peer's address space).
- *   CLEARING   ready 0 written, space still held.
- * reserve of an entry that is not FREE (a replacement) and clear both write ready 0 at once and take the entry to CLEARING. The space of a CLEARING entry is released only when
- * no voice of the type is running: a running voice may be reading any entry of its type (the host does not know which one), so the command answers PEER_AUDIO_IN_USE and MAIN
- * repeats it; the repeat frees the entry as soon as the last voice of the type has ended. A voice that starts while the entry is CLEARING sees ready 0.
+ *   CLEARING   hidden (ready 0, token = the next epoch), space still held until the end of the frame.
+ * Clear rule. clear of an entry, and reserve of an entry that is not FREE (a replacement), hide it at once: ready 0 and the token of the next epoch go into every voice's table, so
+ * the entry is silent in the very frame of the command (the commands run before the voices). clear releases the space at the end of that frame (peer_pool_commit): the command never
+ * waits for a voice, however long a voice of the type plays. A replacement reuses the space of the old sample for the new one at once. What makes this safe is the rule the voices follow
+ * (<dk/sample/pool.h>): a voice reads `ready` and `token` of its record before every read of the PCM and never reads from a base it latched in an earlier block. The frame runs the
+ * commands, then the voices, then the commit in one thread, so no voice reads the old PCM after the hide.
  * `epoch` is the token of the entry's current load: a counter of the entry that reserve increments (skipping 0). It is kept when the entry is freed or its type is retired, so a token never repeats.
  */
 
@@ -47,6 +49,8 @@ typedef struct PeerPool {
     uint32_t used; /* entries in `order` */
     uint32_t
         pending; /* the id + 1 of an entry whose publish waits for the end of the frame, else 0 */
+    uint32_t
+        releasing; /* the id + 1 of the hidden entry whose space is released at the end of the frame, else 0 */
     uint16_t order[PEER_POOL_IDS];
     PeerPoolEntry entry[PEER_POOL_IDS];
 } PeerPool;

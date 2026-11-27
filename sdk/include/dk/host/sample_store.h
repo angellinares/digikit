@@ -9,15 +9,20 @@
    - Every call runs in the UI task and does not block. A call returns DK_OK, DK_SS_LOADING (not finished or the host is busy: call again with the same arguments) or a negative DK_E_* code.
    - The host has one command in flight, shared with the voice host and other traffic of the same transport. A call made while another client's command is in flight answers DK_SS_LOADING and changes nothing.
    - `reserve` claims heap space for the sample (type, index) and answers its token: the `dk_sample_pool_entry.token` the entry will carry (an epoch of the entry: non-zero, changes on every
-     reserve, never repeats). DK_E_NOMEM when the heap has no room, DK_E_FORMAT for a type that is not installed, has no pool or an index at or past its pool, or frames or rate 0.
-     An entry that is published or loading is replaced: it is silent from the next block and its space is released as `clear` says; `reserve` answers DK_SS_LOADING until then.
+     reserve, never repeats). DK_E_NOMEM when the heap has no room, DK_E_TYPE_RANGE for a type outside 1 .. the host's types, DK_E_FORMAT for a type that is not installed, has no pool or an index at
+     or past its pool, or frames or rate 0. The heap is placed first-fit with no compaction: a reserve can answer DK_E_NOMEM although the free space in total is enough (it is split into holes that are each too small).
+     An entry that is published or loading is replaced: it is hidden at once (see the read rule below) and the new sample takes its space; `reserve` answers DK_SS_LOADING only until the host answered.
      `channels` is 1 or 2, the layout of the PCM the later `write` calls pass.
    - `write` copies `frames` frames (at most `chunk_frames`) of PCM16 at `frame_offset` into the reserved space. Frames go in order: `frame_offset` is the number of frames written so far.
      `pcm` is `frames * channels` int16 values, interleaved when stereo. A host without DK_SS_STEREO folds stereo to mono ((l + r) / 2) as it copies. The host copies the data before the call returns
      DK_OK; on DK_SS_LOADING it may have copied it already, and the caller repeats the same call (a repeat that matches the call in flight only waits for its answer). No pointer is kept after any call returns.
-   - `publish` makes the complete sample visible to the voices of the type, from the next block; DK_SS_LOADING until the host confirms. DK_E_FORMAT when the token is stale or fewer than the reserved frames were written.
-   - `clear` empties the entry and gives its space back. The entry is silent from the next block; the space is released only when no voice of the type is playing, so `clear` answers
-     DK_SS_LOADING until then. Clearing an entry that holds nothing answers DK_OK.
+   - `publish` makes the complete sample visible to the voices of the type, from the next block; DK_SS_LOADING until the host confirms. DK_E_FORMAT when the token is stale or fewer than the reserved frames were written. A write the host refused (a lost chunk) is heard here
+     as DK_E_FORMAT: the host takes a chunk only at the offset it has written so far, and the host publishes only when it has all the frames, so no sample with a hole can be published.
+   - `clear` empties the entry and gives its space back. The entry is hidden at once and its space is released at the end of the frame, however long a voice of the type plays (a looping voice does not hold it);
+     `clear` answers DK_SS_LOADING only until the host answered. Clearing an entry that holds nothing answers DK_OK.
+   - The read rule for voices: A voice that reads sample PCM from its pool table reads `ready` and `token` of its record again before every read of the PCM (once per block at least) and never reads from a base it latched in an earlier block without that check; a record that is not ready, or whose token is not the one the voice started with, ends the voice without a read. The host relies on it: it hides a cleared or replaced entry at once (ready 0, the next epoch's token) and releases or reuses the space without waiting for any voice.
+   - A call that waits (reserve, publish, clear) is finished by the repeat with the same arguments, but a caller that stops repeating does not block anything: the host settles its command when the peer answered,
+     the mailbox is free for every other call at once, and the call that comes back later (or a clear of the entry) sees the stored answer.
    - A voice reads its pool from a table in its own data, as on SHARC (`_shot_sample_rec`): the payload header of the voice host names the table (docs: runtime/platform/peer-audio/src/peer/payload.h)
      and the host writes `dk_sample_pool_entry` records there (<dk/sample/pool.h>); `ready` is written last. The peer plays mono for now.
    - New fields go only at the end of dk_sample_store_v1; `size` says how many bytes the host wrote. A consumer needs the same major and at least the minor it knows.

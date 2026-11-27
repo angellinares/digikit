@@ -23,6 +23,7 @@ test("the MAIN voice host streams, refuses, binds, retires and shares the mailbo
         join(directory, "../../../../ports/bindings/include"),
         join(directory, "voice-host.c"),
         join(directory, "../src/main/voice_host.c"),
+        join(directory, "../src/main/sample_store.c"),
         "-o",
         binary,
       ],

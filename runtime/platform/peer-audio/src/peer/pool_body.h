@@ -49,12 +49,15 @@ static PEER_TEXT uint32_t pool_place(PeerPool *pool, uint32_t id, uint32_t bytes
     return 1;
 }
 
-/* ready 0 in the table of every voice of the type. */
+/* ready 0 and the advanced token in the table of every voice of the type. */
 static PEER_TEXT void pool_hide(uint8_t *arena, uint32_t type, const PeerVoiceType *t,
-                                uint32_t index)
+                                uint32_t index, uint32_t token)
 {
-    for (uint32_t track = 0; track < t->voices; ++track)
-        pool_table(arena, type, t, track)[index].ready = 0;
+    for (uint32_t track = 0; track < t->voices; ++track) {
+        volatile dk_sample_pool_entry *p = &pool_table(arena, type, t, track)[index];
+        p->ready = 0;
+        p->token = token;
+    }
 }
 
 /* Every table of a type that has a pool is empty. */
@@ -67,53 +70,45 @@ static PEER_TEXT void pool_clear_tables(uint8_t *arena, uint32_t type, const Pee
     }
 }
 
-/* A type is installed or retired: nothing of it is in the heap any more. The epochs stay. */
-static PEER_TEXT void pool_reset_type(PeerPool *pool, uint32_t type)
+/* The extent of the entry is free and the entry holds nothing. The epoch stays. */
+static PEER_TEXT void pool_free(PeerPool *pool, uint32_t id)
 {
-    for (uint32_t index = 0; index < PEER_AUDIO_POOL_ENTRIES; ++index) {
-        uint32_t id = (type - 1) * PEER_AUDIO_POOL_ENTRIES + index;
-        PeerPoolEntry *e = &pool->entry[id];
-        if (e->state != PEER_POOL_FREE)
-            pool_drop(pool, id);
-        e->state = PEER_POOL_FREE;
-        e->written = 0;
-        e->frames = 0;
-        if (pool->pending == id + 1)
-            pool->pending = PEER_POOL_NOT_PENDING;
-    }
-}
-
-/* A running voice of the type may be reading any of its entries. */
-static PEER_TEXT uint32_t pool_read_by_voice(const PeerVoiceHost *host, uint32_t type)
-{
-    for (uint32_t track = 0; track < PEER_AUDIO_TRACKS; ++track)
-        if (host->bound[track] == type && host->voice[track].running)
-            return 1;
-    return 0;
-}
-
-/* Empties the entry (silent at once) and releases its space when no voice of the type runs, else PEER_AUDIO_IN_USE. */
-static PEER_TEXT int32_t pool_release(const PeerVoiceHost *host, PeerPool *pool, uint8_t *arena,
-                                      uint32_t type, uint32_t index)
-{
-    const PeerVoiceType *t = &host->type[type - 1];
-    uint32_t id = (type - 1) * PEER_AUDIO_POOL_ENTRIES + index;
     PeerPoolEntry *e = &pool->entry[id];
-    if (e->state == PEER_POOL_FREE)
-        return PEER_AUDIO_OK;
-    if (e->state == PEER_POOL_PUBLISHED) {
-        pool_hide(arena, type, t, index);
-        e->state = PEER_POOL_CLEARING;
-    }
-    if (e->state == PEER_POOL_CLEARING && pool_read_by_voice(host, type))
-        return PEER_AUDIO_IN_USE;
+    if (e->state != PEER_POOL_FREE)
+        pool_drop(pool, id);
     if (pool->pending == id + 1)
         pool->pending = PEER_POOL_NOT_PENDING;
-    pool_drop(pool, id);
+    if (pool->releasing == id + 1)
+        pool->releasing = PEER_POOL_NOT_PENDING;
     e->state = PEER_POOL_FREE;
     e->written = 0;
     e->frames = 0;
-    return PEER_AUDIO_OK;
+}
+
+/* A type is installed or retired: nothing of it is in the heap any more. The epochs stay. Only for a type that no voice runs (inactive, or being installed). */
+static PEER_TEXT void pool_reset_type(PeerPool *pool, uint32_t type)
+{
+    for (uint32_t index = 0; index < PEER_AUDIO_POOL_ENTRIES; ++index)
+        pool_free(pool, (type - 1) * PEER_AUDIO_POOL_ENTRIES + index);
+}
+
+/* The entry holds nothing from now on. A published entry is hidden at once (ready 0, the token of the next epoch: the voices of the type read ready and token before every read, so
+ * none reads its PCM from this command on) and its extent is released at the end of this frame (peer_pool_commit); a loading entry was never visible and is freed now. */
+static PEER_TEXT void pool_release(PeerPool *pool, uint8_t *arena, const PeerVoiceType *t,
+                                   uint32_t type, uint32_t index)
+{
+    uint32_t id = (type - 1) * PEER_AUDIO_POOL_ENTRIES + index;
+    PeerPoolEntry *e = &pool->entry[id];
+    if (e->state == PEER_POOL_FREE)
+        return;
+    e->epoch = e->epoch + 1 ? e->epoch + 1 : 1;
+    if (e->state == PEER_POOL_PUBLISHED) {
+        pool_hide(arena, type, t, index, e->epoch);
+        e->state = PEER_POOL_CLEARING;
+        pool->releasing = id + 1;
+        return;
+    }
+    pool_free(pool, id);
 }
 
 /* One pool command of the mailbox (PEER_AUDIO_POOL_*, wire.h). `heap` is the start of the PCM memory; `banks_busy` is set while the old sample commands hold it. */
@@ -134,16 +129,19 @@ peer_pool_command(const PeerVoiceHost *host, PeerPool *pool, volatile PeerAudioW
     uint32_t generation = wire->generation;
     uint32_t offset = wire->offset;
     uint32_t count = wire->count;
-    if (op == PEER_AUDIO_POOL_CLEAR)
-        return pool_release(host, pool, arena, type, index);
+    if (op == PEER_AUDIO_POOL_CLEAR) {
+        pool_release(pool, arena, t, type, index);
+        return PEER_AUDIO_OK;
+    }
     if (op == PEER_AUDIO_POOL_RESERVE) {
         if (generation == 0 || count == 0)
             return PEER_AUDIO_INVALID;
         if (banks_busy || count > PEER_AUDIO_HEAP_BYTES / 2)
             return PEER_AUDIO_NO_SPACE;
-        int32_t released = pool_release(host, pool, arena, type, index);
-        if (released != PEER_AUDIO_OK)
-            return released;
+        /* A replacement hides the old sample, and its space is used for the new one at once: the commands run before the voices of the frame, and a voice that reads only
+         * what it has checked as ready cannot be reading it. */
+        pool_release(pool, arena, t, type, index);
+        pool_free(pool, id);
         e->frames = count;
         uint32_t start;
         if (!pool_place(pool, id, (count * 2 + 3) & ~3u, &start)) {
@@ -183,6 +181,11 @@ peer_pool_command(const PeerVoiceHost *host, PeerPool *pool, volatile PeerAudioW
 static inline __attribute__((always_inline)) void
 peer_pool_commit(const PeerVoiceHost *host, PeerPool *pool, uint8_t *arena, const uint8_t *heap)
 {
+    if (pool->releasing) {
+        pool_free(pool,
+                  pool->releasing - 1); /* hidden by this frame's command: no voice reads it */
+        pool->releasing = PEER_POOL_NOT_PENDING;
+    }
     uint32_t id1 = pool->pending;
     if (!id1)
         return;

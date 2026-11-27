@@ -21,17 +21,26 @@ static int32_t reply =
 static uint32_t reply_token = 41;
 static uint32_t foreign_ticket; /* another client's command in flight */
 
+/* The answers the real transport keeps for owners that did not poll (transport.c). */
+typedef struct Done {
+    uint32_t ticket;
+    int32_t status;
+    uint32_t token;
+} Done;
+static Done done[8];
+static unsigned done_count;
+
 static int32_t fake_submit(const PeerAudioRequest *r, const uint8_t *data, uint32_t bytes,
                            uint32_t *ticket)
 {
     if (foreign_ticket)
         return DK_E_BUSY;
     if (outstanding) {
-        if (abandoned_ticket == outstanding && peer_acks) {
-            outstanding = abandoned_ticket = 0; /* the peer took the abandoned command */
-        } else {
+        if (!peer_acks)
             return DK_E_BUSY;
-        }
+        if (abandoned_ticket != outstanding) /* the peer answered, the owner is away: keep it */
+            done[done_count++] = (Done){outstanding, reply, reply_token};
+        outstanding = abandoned_ticket = 0;
     }
     Logged *l = &log_[logged++];
     l->command = r->command;
@@ -47,19 +56,33 @@ static int32_t fake_submit(const PeerAudioRequest *r, const uint8_t *data, uint3
     return DK_OK;
 }
 
+static uint32_t polled_token;
+
 static int32_t fake_poll(uint32_t ticket)
 {
+    for (unsigned i = 0; i < done_count; ++i) {
+        if (done[i].ticket == ticket) {
+            int32_t status = done[i].status;
+            polled_token = done[i].token;
+            done[i] = done[--done_count];
+            return status;
+        }
+    }
     if (!outstanding || ticket != outstanding)
         return DK_E_NOT_FOUND;
     if (!peer_acks)
         return PEER_AUDIO_PENDING;
     outstanding = 0;
+    polled_token = reply_token;
     return reply;
 }
 
 static void fake_abandon(uint32_t ticket)
 {
     ++abandons;
+    for (unsigned i = 0; i < done_count; ++i)
+        if (done[i].ticket == ticket)
+            done[i] = done[--done_count];
     if (ticket == outstanding)
         abandoned_ticket = ticket;
 }
@@ -83,14 +106,15 @@ const PeerAudioInfo peer_audio_info = {
 
 uint32_t peer_audio_reply_token(void)
 {
-    return reply_token;
+    return polled_token;
 }
 
 static void reset(void)
 {
     memset(&sample_store_state, 0, sizeof(sample_store_state));
     memset(log_, 0, sizeof(log_));
-    logged = abandons = 0;
+    logged = abandons = done_count = 0;
+    polled_token = 0;
     outstanding = abandoned_ticket = foreign_ticket = 0;
     peer_acks = false;
     reply = DK_OK;
@@ -173,18 +197,6 @@ static void test_the_peers_refusals_come_back(void)
     peer_acks = false;
     reply = DK_OK;
     assert(reserve(1, 0, 10, 1, &token) == DK_SS_LOADING && logged == 2);
-
-    /* the peer still holds the entry (IN_USE): the same call goes again until it is free */
-    reset();
-    assert(reserve(1, 0, 10, 1, &token) == DK_SS_LOADING);
-    peer_acks = true;
-    reply = DK_E_BUSY;
-    assert(reserve(1, 0, 10, 1, &token) == DK_SS_LOADING && logged == 1);
-    peer_acks = false;
-    reply = DK_OK;
-    assert(reserve(1, 0, 10, 1, &token) == DK_SS_LOADING && logged == 2);
-    peer_acks = true;
-    assert(reserve(1, 0, 10, 1, &token) == DK_OK);
 }
 
 static void put16be(const uint8_t *p, int16_t *out)
@@ -284,17 +296,12 @@ static void test_publish_and_clear_wait_for_the_peer(void)
     peer_acks = true;
     assert(store->publish(ctx, 2, 1, token) == DK_OK);
 
-    /* clear: LOADING while a voice reads (the peer's IN_USE), OK when the peer freed it */
+    /* clear: LOADING until the peer answered, then OK (no voice holds it) */
     assert(store->clear(ctx, 2, 1) == DK_SS_LOADING);
     assert(log_[logged - 1].command == PEER_AUDIO_POOL_CLEAR &&
            log_[logged - 1].bank == (2u << 16 | 1));
-    peer_acks = true;
-    reply = DK_E_BUSY;
-    unsigned submitted = logged;
-    assert(store->clear(ctx, 2, 1) == DK_SS_LOADING && logged == submitted);
-    reply = DK_OK;
     peer_acks = false;
-    assert(store->clear(ctx, 2, 1) == DK_SS_LOADING && logged == submitted + 1);
+    assert(store->clear(ctx, 2, 1) == DK_SS_LOADING);
     peer_acks = true;
     assert(store->clear(ctx, 2, 1) == DK_OK);
     assert(sample_store_state.entry[1][1].channels == 0);
@@ -307,22 +314,66 @@ static void test_publish_and_clear_wait_for_the_peer(void)
     assert(store->clear(ctx, 1, PEER_AUDIO_POOL_ENTRIES) == DK_E_FORMAT);
 }
 
-static void test_a_call_in_flight_blocks_others_and_clear_gives_it_up(void)
+static void test_a_call_in_flight_holds_the_mailbox_until_the_peer_answers(void)
 {
     reset();
     uint32_t token = 0;
     assert(reserve(1, 0, 10, 1, &token) == DK_SS_LOADING);
-    /* a call for another entry finds the mailbox taken */
+    /* the peer has not answered: a call for another entry finds the mailbox taken */
     assert(store->clear(ctx, 1, 1) == DK_SS_LOADING && logged == 1);
     assert(store->publish(ctx, 1, 0, 5) == DK_E_FORMAT);
-    /* the caller stopped repeating the reserve: a clear of the same entry gives it up and goes on */
+}
+
+static void test_an_abandoned_call_blocks_no_other_entry_and_its_owner_sees_the_answer(void)
+{
+    reset();
+    uint32_t token = 0;
+    assert(reserve(1, 0, 10, 1, &token) == DK_SS_LOADING); /* the caller never repeats it */
+    peer_acks = true;
+    reply_token = 55;
+    /* the peer answered: another entry and the other call kinds go on at once */
+    assert(reserve(1, 1, 20, 1, &token) == DK_SS_LOADING && logged == 2);
+    assert(log_[1].bank == (1u << 16 | 1));
+    reply_token = 66;
+    assert(reserve(1, 1, 20, 1, &token) == DK_OK && token == 66);
+    assert(store->clear(ctx, 2, 0) == DK_SS_LOADING && logged == 3);
+    assert(store->clear(ctx, 2, 0) == DK_OK);
+    /* the owner comes back later and gets its own answer and token, not the later ones */
+    assert(reserve(1, 0, 10, 1, &token) == DK_OK && token == 55);
+    assert(sample_store_state.entry[0][0].token == 55 &&
+           sample_store_state.entry[0][0].frames == 10);
+    assert(logged == 3);
+
+    /* a refusal is kept too */
+    peer_acks = false;
+    reply = DK_E_NOMEM;
+    assert(reserve(1, 2, 5, 1, &token) == DK_SS_LOADING);
+    peer_acks = true;
+    assert(store->clear(ctx, 2, 1) == DK_SS_LOADING); /* settles the reserve of entry 2 (NOMEM) */
+    reply = DK_OK;
+    assert(reserve(1, 2, 5, 1, &token) == DK_E_NOMEM);
+    assert(sample_store_state.entry[0][2].channels == 0);
+}
+
+static void test_another_call_of_the_entry_replaces_the_one_in_flight(void)
+{
+    reset();
+    uint32_t token = 0;
+    assert(reserve(1, 0, 10, 1, &token) == DK_SS_LOADING);
+    assert(abandons == 0);
+    /* a clear of the same entry gives the reserve up (its caller stopped repeating it) and goes on */
     assert(store->clear(ctx, 1, 0) == DK_SS_LOADING);
     assert(abandons == 1);
     peer_acks = true;
     assert(store->clear(ctx, 1, 0) ==
-           DK_SS_LOADING); /* the abandoned command is taken, then the clear is submitted */
+           DK_SS_LOADING); /* the abandoned command is taken, then the clear goes */
     assert(logged == 2 && log_[1].command == PEER_AUDIO_POOL_CLEAR);
     assert(store->clear(ctx, 1, 0) == DK_OK);
+    /* a reserve with other frames is another call too */
+    peer_acks = false;
+    assert(reserve(1, 3, 10, 1, &token) == DK_SS_LOADING);
+    assert(reserve(1, 3, 12, 1, &token) == DK_SS_LOADING);
+    assert(abandons == 2);
 }
 
 int main(void)
@@ -333,6 +384,8 @@ int main(void)
     test_write_copies_chunks_and_never_keeps_the_pointer();
     test_stereo_folds_to_mono_as_it_is_copied();
     test_publish_and_clear_wait_for_the_peer();
-    test_a_call_in_flight_blocks_others_and_clear_gives_it_up();
+    test_a_call_in_flight_holds_the_mailbox_until_the_peer_answers();
+    test_an_abandoned_call_blocks_no_other_entry_and_its_owner_sees_the_answer();
+    test_another_call_of_the_entry_replaces_the_one_in_flight();
     return 0;
 }

@@ -50,17 +50,17 @@ enum {
  * out of range or a call that does not match the entry's state.
  *   POOL_RESERVE   generation = rate in Hz (non-zero), count = frames (non-zero): claim heap space for a
  *                  mono PCM16 sample of that length. An entry that is not free is replaced (see
- *                  peer/pool.h): the command answers PEER_AUDIO_IN_USE until the space of the old
- *                  sample is released, and MAIN repeats it. PEER_AUDIO_NO_SPACE when the heap has no
+ *                  peer/pool.h): the old sample is hidden at once and the new one takes its space.
+ *                  PEER_AUDIO_NO_SPACE when the heap has no
  *                  room or the old sample commands hold it. The peer answers the token of the load in
  *                  `generation` (non-zero, a new one on every reserve).
  *   POOL_WRITE     generation = token, offset = frames written so far, count (1 .. chunk): store mono
  *                  PCM16 frames from pcm[], in order, inside the reserved frames.
  *   POOL_PUBLISH   generation = token: every reserved frame must be written. The entry becomes visible to
  *                  the voices of the type from the next frame, and the command is answered after that.
- *   POOL_CLEAR     the entry is empty and silent at once; its space is released when no voice of the
- *                  type runs (PEER_AUDIO_IN_USE until then, MAIN repeats it). An entry with nothing
- *                  in it answers PEER_AUDIO_OK.
+ *   POOL_CLEAR     the entry is empty and silent at once; its space is released at the end of
+ *                  the frame, whatever voices run. An entry with nothing in it answers
+ *                  PEER_AUDIO_OK.
  * The old sample commands WRITE, PUBLISH and CLEAR_SAMPLE use the same memory: they answer
  * PEER_AUDIO_INVALID while any pool entry holds space. They go when the samples service uses the pool. */
 enum PeerAudioCommand {

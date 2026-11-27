@@ -2,7 +2,7 @@
 #include <dk/core/status.h>
 
 /* SampleStore 1.0 of the peer (see sample_store.h). reserve, publish and clear are small state machines like the voice host's: the first call submits one mailbox command, a repeat of the
- * same call polls its ticket, and the call answers DK_SS_LOADING until the peer answered. A write copies its frames into the mailbox, answers DK_OK and abandons its ticket, so the
+ * same call polls its ticket, and the call answers DK_SS_LOADING until the peer answered. The ticket belongs to the entry: a caller that stops repeating does not block another entry (the transport keeps the answer, transport.c). A write copies its frames into the mailbox, answers DK_OK and abandons its ticket, so the
  * next call of any client finds the mailbox busy (DK_SS_LOADING) until the peer has taken the chunk. A peer that refused a chunk is only heard at publish: the peer holds the number of frames it
  * took, so the publish of an entry with a lost chunk is refused. */
 
@@ -35,40 +35,32 @@ static int32_t check_slot(uint32_t type, uint32_t index)
     return DK_OK;
 }
 
-static int same_call(const SampleStoreState *h, uint32_t op, uint32_t type, uint32_t index,
-                     uint32_t arg)
+/* The command of a call that waits: submit it, then poll its ticket on the repeats. DK_OK: the peer answered. DK_SS_LOADING: not yet, or the mailbox is another client's. Anything else
+ * is the peer's refusal (or DK_E_NOT_FOUND: the transport lost the answer). A call of the entry that differs from the one in flight replaces it: its ticket is abandoned. */
+static int32_t wait_for(SampleStoreEntry *e, uint32_t op, uint32_t arg,
+                        const PeerAudioRequest *request)
 {
-    return h->op == op && h->type == type && h->index == index && h->arg == arg;
-}
-
-/* The command of a call that waits: submit it, then poll its ticket on the repeats. DK_OK: the peer
- * answered. DK_SS_LOADING: not yet, or the mailbox is another client's, or the peer holds the entry still
- * (its in-use answer: the repeat submits the command again). Anything else is the peer's refusal. */
-static int32_t wait_for(SampleStoreState *h, uint32_t op, uint32_t type, uint32_t index,
-                        uint32_t arg, const PeerAudioRequest *request)
-{
-    if (h->have_ticket) {
-        if (!same_call(h, op, type, index, arg))
-            return DK_SS_LOADING; /* another call is in flight */
-        int32_t status = peer_audio_info.poll(h->ticket);
-        if (status == PEER_AUDIO_PENDING)
-            return DK_SS_LOADING;
-        h->have_ticket = 0;
-        h->op = SS_OP_NONE;
-        if (status == DK_E_BUSY)
-            return DK_SS_LOADING; /* IN_USE: a voice of the type still plays; ask again */
-        return status;
+    if (e->have_ticket) {
+        if (e->op == op && e->arg == arg) {
+            int32_t status = peer_audio_info.poll(e->ticket);
+            if (status == PEER_AUDIO_PENDING)
+                return DK_SS_LOADING;
+            e->have_ticket = 0;
+            e->op = SS_OP_NONE;
+            return status;
+        }
+        peer_audio_info.abandon(e->ticket);
+        e->have_ticket = 0;
+        e->op = SS_OP_NONE;
     }
-    int32_t status = peer_audio_info.submit(request, 0, 0, &h->ticket);
+    int32_t status = peer_audio_info.submit(request, 0, 0, &e->ticket);
     if (status == DK_E_BUSY)
         return DK_SS_LOADING;
     if (status != DK_OK)
         return status;
-    h->have_ticket = 1;
-    h->op = (uint8_t)op;
-    h->type = type;
-    h->index = index;
-    h->arg = arg;
+    e->have_ticket = 1;
+    e->op = (uint8_t)op;
+    e->arg = arg;
     return DK_SS_LOADING;
 }
 
@@ -86,10 +78,10 @@ int32_t sample_store_reserve(void *ctx, uint32_t type, uint32_t index, uint32_t 
     if (frames > PEER_AUDIO_HEAP_BYTES / 2)
         return DK_E_NOMEM;
     PeerAudioRequest request = {PEER_AUDIO_POOL_RESERVE, type << 16 | index, rate, 0, frames};
-    status = wait_for(h, SS_OP_RESERVE, type, index, frames, &request);
+    SampleStoreEntry *e = &h->entry[type - 1][index];
+    status = wait_for(e, SS_OP_RESERVE, frames, &request);
     if (status != DK_OK)
         return status;
-    SampleStoreEntry *e = &h->entry[type - 1][index];
     e->token = peer_audio_reply_token();
     e->frames = frames;
     e->written = 0;
@@ -146,7 +138,7 @@ int32_t sample_store_publish(void *ctx, uint32_t type, uint32_t index, uint32_t 
     if (e->channels == 0 || token == 0 || token != e->token || e->written != e->frames)
         return DK_E_FORMAT;
     PeerAudioRequest request = {PEER_AUDIO_POOL_PUBLISH, type << 16 | index, token, 0, 0};
-    return wait_for(h, SS_OP_PUBLISH, type, index, token, &request);
+    return wait_for(e, SS_OP_PUBLISH, token, &request);
 }
 
 int32_t sample_store_clear(void *ctx, uint32_t type, uint32_t index)
@@ -157,19 +149,28 @@ int32_t sample_store_clear(void *ctx, uint32_t type, uint32_t index)
     int32_t status = check_slot(type, index);
     if (status != DK_OK)
         return status;
-    if (h->have_ticket && h->op != SS_OP_CLEAR && h->type == type && h->index == index) {
-        /* A clear gives up a reserve or publish of the same entry that is still in flight (its caller stopped repeating it). */
-        peer_audio_info.abandon(h->ticket);
-        h->have_ticket = 0;
-        h->op = SS_OP_NONE;
-    }
+    SampleStoreEntry *e = &h->entry[type - 1][index];
     PeerAudioRequest request = {PEER_AUDIO_POOL_CLEAR, type << 16 | index, 0, 0, 0};
-    status = wait_for(h, SS_OP_CLEAR, type, index, 0, &request);
+    status = wait_for(e, SS_OP_CLEAR, 0, &request);
     if (status == DK_OK) {
         /* field by field: a struct copy of zeros would call memset, which the image does not link */
-        SampleStoreEntry *e = &h->entry[type - 1][index];
         e->token = e->frames = e->written = 0;
         e->channels = 0;
     }
     return status;
+}
+
+void sample_store_forget_type(SampleStoreState *state, uint32_t type)
+{
+    if (!state || type == 0 || type > PEER_AUDIO_VOICE_TYPES)
+        return;
+    for (uint32_t index = 0; index < PEER_AUDIO_POOL_ENTRIES; ++index) {
+        SampleStoreEntry *e = &state->entry[type - 1][index];
+        if (e->have_ticket)
+            peer_audio_info.abandon(e->ticket);
+        e->have_ticket = 0;
+        e->op = SS_OP_NONE;
+        e->token = e->frames = e->written = 0;
+        e->channels = 0;
+    }
 }

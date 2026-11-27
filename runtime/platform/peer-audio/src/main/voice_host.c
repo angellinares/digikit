@@ -1,4 +1,5 @@
 #include "voice_host.h"
+#include "sample_store.h"
 #include <dk/core/status.h>
 #include <dk/sample/pool.h>
 
@@ -93,6 +94,8 @@ static int32_t command(VoiceHostState *h, uint32_t cmd, uint32_t type, uint32_t 
 
 static void forget_type(VoiceHostState *h, uint32_t type)
 {
+    sample_store_forget_type(&sample_store_state,
+                             type); /* the peer empties the pool of a type it retires */
     h->type_state[type - 1] = VH_FREE;
     h->type_voices[type - 1] = 0;
     for (uint32_t track = 0; track < PEER_AUDIO_TRACKS; ++track)
@@ -116,6 +119,7 @@ static int32_t install_steps(VoiceHostState *h)
             if (status != DK_OK)
                 return status;
             h->replace = 0;
+            sample_store_forget_type(&sample_store_state, type);
             h->phase = h->words ? PH_WRITE : PH_INSTALL;
             break;
         case PH_WRITE: {
@@ -139,6 +143,8 @@ static int32_t install_steps(VoiceHostState *h)
                              sizeof(ranges));
             if (status != DK_OK)
                 return status;
+            sample_store_forget_type(&sample_store_state,
+                                     type); /* the install empties the pool on the peer */
             h->type_state[type - 1] = h->target_state;
             h->type_voices[type - 1] = h->target_voices;
             h->rebind_next = 0;

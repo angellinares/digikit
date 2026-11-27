@@ -141,7 +141,7 @@ impl SampleStore {
         Step::from_status(status, || ())
     }
 
-    /// Empties the entry and gives its space back, once no voice of the type plays. `Loading` until then.
+    /// Empties the entry and gives its space back: it is hidden at once and the space is released at the end of the frame, whatever voices play. `Loading` only until the host answered.
     pub fn clear(&self, ty: u32, index: u32) -> Result<Step<()>, i32> {
         // SAFETY: as in `reserve`.
         let status = unsafe { (self.clear)(self.ctx, ty, index) };

@@ -50,8 +50,8 @@ static PEER_TEXT int32_t install(PeerVoiceHost *host, PeerPool *pool, volatile P
     PeerVoiceType *t = &host->type[type - 1];
     const uint16_t *words = (const uint16_t *)slot_base(arena, type);
     uint32_t count = wire->count;
-    pool_reset_type(pool, type);
     if (count == 0) {
+        pool_reset_type(pool, type);
         /* The silent type: no code and no states. The host never calls it; its tracks play silence.
          * The type stays reserved until it is retired; a later install with code takes it over. */
         t->silent = 1;
@@ -127,6 +127,7 @@ static PEER_TEXT int32_t install(PeerVoiceHost *host, PeerPool *pool, volatile P
     t->window_faults = 0;
     t->staged_generation = 0;
     t->staged_words = 0;
+    pool_reset_type(pool, type); /* only now: a refused install leaves the pool as it was */
     pool_clear_tables(arena, type, t);
     flush_code((const uint8_t *)words, PEER_VOICE_HEADER_BYTES + code_bytes);
     stats->type[type - 1].faults = 0;
@@ -137,11 +138,12 @@ static PEER_TEXT int32_t install(PeerVoiceHost *host, PeerPool *pool, volatile P
 }
 
 static PEER_TEXT int32_t retire(PeerVoiceHost *host, PeerPool *pool, volatile PeerAudioWire *wire,
-                                volatile PeerAudioStats *stats, uint32_t type)
+                                uint8_t *arena, volatile PeerAudioStats *stats, uint32_t type)
 {
     PeerVoiceType *t = &host->type[type - 1];
     end_voices(host, type);
     pool_reset_type(pool, type);
+    pool_clear_tables(arena, type, t);
     t->pool_offset = t->pool_entries = 0;
     t->active = 0;
     t->silent = 0;
@@ -193,7 +195,7 @@ peer_voice_command(PeerVoiceHost *host, PeerPool *pool, volatile PeerAudioWire *
     if (type == 0)
         return PEER_AUDIO_INVALID;
     if (op == PEER_AUDIO_VOICE_RETIRE)
-        return retire(host, pool, wire, stats, type);
+        return retire(host, pool, wire, arena, stats, type);
     PeerVoiceType *t = &host->type[type - 1];
     if (t->active)
         return PEER_AUDIO_IN_USE;

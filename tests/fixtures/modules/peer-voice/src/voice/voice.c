@@ -49,8 +49,18 @@ VOICE_TEXT int32_t voice_render(void *state, const dk_voice_in *in, const int32_
     voice_state *s = state;
     uint32_t *out = (uint32_t *)in->out;
     uint32_t shift = ((uint32_t)params[0] >> 12) & 7;
-    int selected_missing = params[3] >= 1 && params[3] <= VOICE_POOL_ENTRIES && !s->seen_token;
-    uint32_t magnitude = s->level && !selected_missing ? float_bits(s->level, 8 + shift) : 0;
+    int selected = params[3] >= 1 && params[3] <= VOICE_POOL_ENTRIES;
+    /* The pool rule (<dk/sample/pool.h>): ready and token are read again before every read of the sample, here once per block. A sample that was cleared or replaced since note_on
+     * (ready 0, or another token) ends the voice without a read. */
+    if (selected) {
+        const volatile dk_sample_pool_entry *e = &s->pool[params[3] - 1];
+        if (!s->seen_token || !e->ready || e->token != s->seen_token) {
+            for (uint32_t i = 0; i < DK_BLOCK; ++i)
+                out[i] = 0;
+            return DK_DONE;
+        }
+    }
+    uint32_t magnitude = s->level ? float_bits(s->level, 8 + shift) : 0;
     for (uint32_t i = 0; i < DK_BLOCK; ++i) {
         out[i] = in->gate ? magnitude | (s->negative << 31) : 0;
         if (++s->phase >= s->half_period) {

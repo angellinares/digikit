@@ -19,7 +19,9 @@ typedef struct PeerAudioSnapshot {
 
 /* Call from the MAIN UI task. A successful submit copies the data and gives the caller a
  * ticket. The owner consumes the reply with poll or releases its claim with abandon. An abandoned
- * command still runs, and the mailbox waits for the peer to acknowledge it before reuse.
+ * command still runs, and the mailbox waits for the peer to acknowledge it before reuse. An owner that
+ * does not poll does not block the mailbox: once the peer answered, the next submit keeps the answer
+ * for the owner's later poll (a few answers are kept; the oldest is dropped when they overflow).
  * All counts and offsets of writes are in 16-bit words. Data buffers hold big-endian words. */
 typedef struct PeerAudioInfo {
     uint32_t magic, version, bank_frames, chunk_words, renderer_bytes, tracks;
@@ -32,8 +34,8 @@ typedef struct PeerAudioInfo {
 
 extern const PeerAudioInfo peer_audio_info;
 
-/* The token that the peer answered to the POOL_RESERVE whose ticket `poll` just completed (it comes back in `generation`, wire.h). Read before the next submit. For the
- * sample store of this module (sample_store.c); not part of PeerAudioInfo. */
+/* The token that the peer answered to the POOL_RESERVE whose ticket the last `poll` completed (it comes back in `generation`, wire.h; a poll of a command that submit settled
+ * gives the token it saved). For the sample store of this module (sample_store.c); not part of PeerAudioInfo. */
 uint32_t peer_audio_reply_token(void);
 
 #endif

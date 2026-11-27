@@ -39,7 +39,9 @@
 
 /* One record per pool entry in the module's DSP data, eight normal words, the runtime
    writes and the module reads. `ready` is published last. `token` is nonzero,
-   changes on every load and never wraps or repeats. */
+   changes on every load and never wraps or repeats.
+
+   The read rule (a peer voice host, <dk/host/sample_store.h>): A voice that reads sample PCM from its pool table reads `ready` and `token` of its record again before every read of the PCM (once per block at least) and never reads from a base it latched in an earlier block without that check; a record that is not ready, or whose token is not the one the voice started with, ends the voice without a read. The host relies on it: it hides a cleared or replaced entry at once (ready 0, the next epoch's token) and releases or reuses the space without waiting for any voice. (shot.s on SHARC reads the record at every block.) */
 typedef struct dk_sample_pool_entry {
     uint32_t ready; /* 0 or 1 */
     uint32_t token;
