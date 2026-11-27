@@ -65,6 +65,8 @@ fn a_voice_object_gives_its_code_entries_and_descriptor() {
             state_bytes: 64,
             state_clear_bytes: 16,
             code_bytes: 4,
+            pool_offset: 0,
+            pool_entries: 0,
         }
     );
     let mut gated = MACHINE;
@@ -141,9 +143,11 @@ fn a_packed_voice_reads_back_and_a_damaged_one_is_refused() {
         contract: sdk::DK_MACHINE_V1,
         n_params: 8,
         voices: 1,
-        state_bytes: 32,
+        state_bytes: 32 + 4 * POOL_ENTRY_BYTES,
         state_clear_bytes: 32,
         code_bytes: 6,
+        pool_offset: 32,
+        pool_entries: 4,
     };
     let mut section = header.encode();
     assert_eq!(section.len(), HEADER_BYTES);
@@ -158,11 +162,49 @@ fn a_packed_voice_reads_back_and_a_damaged_one_is_refused() {
         Header::parse(&bytes).is_err()
     };
     assert!(damaged(&|b| b[0] ^= 1));
-    assert!(damaged(&|b| b[7] = 2));
+    assert!(damaged(&|b| b[7] = ABI as u8 + 1));
     assert!(damaged(&|b| b.truncate(HEADER_BYTES - 1)));
     assert!(damaged(&|b| b.push(0)));
     assert!(damaged(&|b| b[19] = 5)); // an odd entry
     assert!(damaged(&|b| b[19] = 6)); // an entry at the end of the code
+    assert!(damaged(&|b| b[51] = 36)); // a pool table that starts after the cleared bytes but ends outside the state
+    assert!(damaged(&|b| b[51] = 16)); // a pool table inside the cleared bytes
+    assert!(damaged(&|b| b[55] = 5)); // one entry more than the state holds
+}
+
+/// `<prefix>_pool`: the two words of a `dk_voice_pool` next to the descriptor, packed into the header and checked against the state.
+#[test]
+fn a_voice_pool_table_is_packed_and_refused_when_it_does_not_fit() {
+    let with_pool = |offset: u32, entries: u32| {
+        let mut o = object(MACHINE);
+        o.sections[1]
+            .hex
+            .push_str(&format!("{offset:08x}{entries:08x}"));
+        o.sections[1].size += 8;
+        o.symbols.push(symbol("v_pool", ".rodata", 32));
+        o
+    };
+    // MACHINE: 64 bytes of state, 16 of them cleared
+    let (_, header) = parts("test/voice", &with_pool(16, 1), "v").unwrap();
+    assert_eq!((header.pool_offset, header.pool_entries), (16, 1));
+    let (_, header) = parts("test/voice", &with_pool(32, 1), "v").unwrap();
+    assert_eq!((header.pool_offset, header.pool_entries), (32, 1));
+    let (_, header) = parts("test/voice", &object(MACHINE), "v").unwrap();
+    assert_eq!((header.pool_offset, header.pool_entries), (0, 0));
+    assert!(parts("test/voice", &with_pool(0, 0), "v").is_ok());
+    for (offset, entries) in [(8, 1), (60, 1), (18, 1), (16, 3), (16, 0)] {
+        refused(&with_pool(offset, entries), "v_pool");
+    }
+    let mut elsewhere = with_pool(16, 1);
+    elsewhere.sections.push(DkoSection {
+        name: ".data".into(),
+        kind: "data".into(),
+        align: 4,
+        size: 0,
+        hex: String::new(),
+    });
+    elsewhere.symbols.last_mut().unwrap().section = Some(".text".into());
+    refused(&elsewhere, "data section");
 }
 
 /// `runtime/platform/peer-audio/src/peer/payload.h` is the peer's copy of the format: the numbers
@@ -207,6 +249,8 @@ fn the_peer_header_describes_the_format_that_is_packed() {
         "W_STATE_BYTES",
         "W_STATE_CLEAR_BYTES",
         "W_CODE_BYTES",
+        "W_POOL_OFFSET",
+        "W_POOL_ENTRIES",
     ];
     for (i, word) in words.iter().enumerate() {
         assert_eq!(value(&format!("PEER_VOICE_{word}")), i as u32, "{word}");

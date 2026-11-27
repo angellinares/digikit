@@ -233,8 +233,11 @@ gap = 1
 mirror_base = 18
 
 # Private peer DDR and the uncached FlexBus mailbox. Keep the receiver and
-# renderer slots immediately below the voice arena and the PCM banks. The stock stack starts below
-# the reservation. Two 750,000-frame PCM16 banks hold 15.6 seconds each at 48 kHz.
+# renderer slots immediately below the voice arena and the PCM space. The stock stack starts below
+# the reservation. The receiver slot holds the receiver (6 KB at most), the state slot its state: the voice host's tables and the sample pool bookkeeping of
+# every voice type (`voice_types` times `pool_entries` entries). The PCM space (`heap_bytes`) is the SampleStore heap that all voice types share
+# (docs: sdk/README.md "SampleStore v1"); the two 750,000-frame PCM16 banks of the old sample commands (15.6 seconds each at 48 kHz) are the same memory, so `heap_bytes` covers them.
+# `pool_entries` is the number of sample pool entries of each voice type, as a SHARC module has 16.
 # `voice_budget` is the DSP cost (instructions per block, as `core.dsp_cost`) that one install may take, `cost * voices`; PROVISIONAL: set low from finding 162 (the stock
 # frame handler leaves between 0 and about 36,000 of 126,600 instructions per frame, depending on the CPI) and raised only after the voice counters have been read on hardware.
 # The voice arena holds `voice_types` slots of `voice_stride` bytes: the packed voice (a 48-byte header and at most `voice_code_bytes` of
@@ -248,13 +251,15 @@ mirror_base = 18
 [adapter.peer_audio]
 renderer_base = 0x47d10800
 receiver_base = 0x47d11000
-state_base = 0x47d12000
-voice_base = 0x47d12400
+state_base = 0x47d12800
+voice_base = 0x47d13800
 voice_types = 4
 voice_stride = 0x4000
 voice_code_bytes = 0x2000
 voice_budget = 8000
-pcm_base = 0x47d22400
+pcm_base = 0x47d23800
+heap_bytes = 3000000
+pool_entries = 16
 ddr_end = 0x48000000
 peer_mailbox = 0x600
 main_mailbox = 0x10000600

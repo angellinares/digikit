@@ -10,7 +10,7 @@ static int32_t check_version(volatile PeerAudioWire *wire)
 {
     uint32_t version = wire->version;
     /* No frames yet is not an incompatible peer. Leave the request queued. */
-    return version == PEER_AUDIO_V4 ? 0 : version == 0 ? DK_E_BUSY : DK_E_CONTRACT;
+    return version == PEER_AUDIO_V5 ? 0 : version == 0 ? DK_E_BUSY : DK_E_CONTRACT;
 }
 
 static int32_t submit(const PeerAudioRequest *request, const uint8_t *data, uint32_t bytes,
@@ -22,16 +22,17 @@ static int32_t submit(const PeerAudioRequest *request, const uint8_t *data, uint
         return ready;
     if (outstanding || wire->request != wire->response)
         return DK_E_BUSY;
-    if (request->command < PEER_AUDIO_WRITE || request->command > PEER_AUDIO_VOICE_COUNT)
+    if (request->command < PEER_AUDIO_WRITE || request->command > PEER_AUDIO_POOL_CLEAR)
         return DK_E_FORMAT;
 
-    /* The data words go into pcm[]: a sample or renderer chunk and a voice chunk as many as
+    /* The data words go into pcm[]: a sample, renderer, voice or pool chunk as many as
      * `count`, the install of a voice the 16 range words (`count` is then the words of the voice). */
     uint32_t words = 0;
     switch (request->command) {
     case PEER_AUDIO_WRITE:
     case PEER_AUDIO_WRITE_RENDERER:
     case PEER_AUDIO_VOICE_WRITE:
+    case PEER_AUDIO_POOL_WRITE:
         words = request->count;
         if (!data || !words || words > PEER_AUDIO_CHUNK_FRAMES || bytes != words * 2)
             return DK_E_FORMAT;
@@ -68,7 +69,7 @@ static int32_t poll(uint32_t ticket)
     volatile PeerAudioWire *wire = peer_audio_mailbox;
     if (!outstanding || outstanding != ticket)
         return DK_E_NOT_FOUND;
-    if (wire->version != PEER_AUDIO_V4) {
+    if (wire->version != PEER_AUDIO_V5) {
         outstanding = 0;
         return DK_E_LOST;
     }
@@ -81,9 +82,16 @@ static int32_t poll(uint32_t ticket)
         return 0;
     case PEER_AUDIO_IN_USE:
         return DK_E_BUSY;
+    case PEER_AUDIO_NO_SPACE:
+        return DK_E_NOMEM;
     default:
         return DK_E_FORMAT;
     }
+}
+
+uint32_t peer_audio_reply_token(void)
+{
+    return peer_audio_mailbox->generation;
 }
 
 static void abandon(uint32_t ticket)

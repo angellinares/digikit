@@ -4,6 +4,7 @@
 #include <dk/core/status.h>
 #include <assert.h>
 #include <stdbool.h>
+#include <stddef.h>
 #include <string.h>
 
 /* The host tests of the peer: the mailbox, the voice host and the transport that MAIN calls.
@@ -115,7 +116,7 @@ static void publish(unsigned bank, unsigned generation, unsigned count, int16_t 
 static void test_publication(void)
 {
     reset();
-    assert(wire.version == PEER_AUDIO_V4);
+    assert(wire.version == PEER_AUDIO_V5);
     assert(send(PEER_AUDIO_WRITE, 0, 1, 0, PEER_AUDIO_CHUNK_FRAMES + 1) == PEER_AUDIO_INVALID);
     assert(send(PEER_AUDIO_WRITE, 0, 1, PEER_AUDIO_BANK_FRAMES - 1, 2) == PEER_AUDIO_INVALID);
     assert(send(PEER_AUDIO_WRITE, 0, 1, 1, 5) == PEER_AUDIO_INVALID);
@@ -191,6 +192,7 @@ static void test_renderer_slots(void)
 
 typedef struct VoiceSpec {
     uint32_t contract, n_params, voices, state_bytes, clear_bytes, note_on, render, code_bytes;
+    uint32_t pool_offset, pool_entries;
     uint16_t range_min[PEER_AUDIO_VOICE_RANGES], range_max[PEER_AUDIO_VOICE_RANGES];
 } VoiceSpec;
 
@@ -200,10 +202,12 @@ static VoiceSpec good_spec(void)
                    .n_params = 4,
                    .voices = PEER_AUDIO_TRACKS,
                    .state_bytes = sizeof(voice_state),
-                   .clear_bytes = sizeof(voice_state),
+                   .clear_bytes = offsetof(voice_state, pool),
                    .note_on = NOTE_ON_AT,
                    .render = RENDER_AT,
-                   .code_bytes = 4};
+                   .code_bytes = 4,
+                   .pool_offset = offsetof(voice_state, pool),
+                   .pool_entries = VOICE_POOL_ENTRIES};
     for (unsigned i = 0; i < PEER_AUDIO_VOICE_RANGES; ++i)
         s.range_max[i] = 0x7f00;
     return s;
@@ -225,6 +229,8 @@ static unsigned payload(uint16_t *out, const VoiceSpec *s)
         [PEER_VOICE_W_STATE_BYTES] = s->state_bytes,
         [PEER_VOICE_W_STATE_CLEAR_BYTES] = s->clear_bytes,
         [PEER_VOICE_W_CODE_BYTES] = s->code_bytes,
+        [PEER_VOICE_W_POOL_OFFSET] = s->pool_offset,
+        [PEER_VOICE_W_POOL_ENTRIES] = s->pool_entries,
     };
     for (unsigned i = 0; i < PEER_VOICE_WORDS; ++i) {
         out[2 * i] = (uint16_t)(header[i] >> 16);
@@ -339,7 +345,7 @@ static void test_install_and_refusals(void)
 
     /* the header is checked: each broken variant leaves the type free */
     static uint16_t words[(PEER_VOICE_HEADER_BYTES + PA_VOICE_CODE_BYTES) / 2 + 8];
-    for (unsigned variant = 0; variant < 18; ++variant) {
+    for (unsigned variant = 0; variant < 22; ++variant) {
         VoiceSpec s = good_spec();
         switch (variant) {
         case 0:
@@ -398,6 +404,18 @@ static void test_install_and_refusals(void)
         case 16:
             s.code_bytes = PA_VOICE_CODE_BYTES + 2;
             break;
+        case 18: /* the pool table inside the bytes that note_on clears */
+            s.pool_offset = s.clear_bytes - 4;
+            break;
+        case 19: /* an unaligned table */
+            s.pool_offset += 2;
+            break;
+        case 20: /* more entries than the host keeps, and than the state holds */
+            s.pool_entries = PEER_AUDIO_POOL_ENTRIES + 1;
+            break;
+        case 21: /* an offset without entries */
+            s.pool_entries = 0;
+            break;
         default:
             break;
         }
@@ -417,7 +435,7 @@ static void test_install_and_refusals(void)
     {
         VoiceSpec s = good_spec();
         unsigned count = payload(words, &s);
-        words[3] = 2;
+        words[3] = PEER_VOICE_ABI + 1;
         reset();
         assert(install_words(1, &s, words, count) == PEER_AUDIO_INVALID);
     }
@@ -865,7 +883,7 @@ static void test_transport(void)
     memset(&state, 0, sizeof(state));
     assert(peer->snapshot(&snapshot) == DK_E_BUSY);
     assert(peer->submit(&write, bytes, sizeof(bytes), &ticket) == DK_E_BUSY);
-    wire.version = PEER_AUDIO_V4 - 1;
+    wire.version = PEER_AUDIO_V5 - 1;
     assert(peer->snapshot(&snapshot) == DK_E_CONTRACT);
     assert(peer->submit(&write, bytes, sizeof(bytes), &ticket) == DK_E_CONTRACT);
     frame();
@@ -915,6 +933,254 @@ static void test_abandoned_reply_does_not_wedge_the_mailbox(void)
     assert(peer->poll(next) == 0);
 }
 
+/* The sample pool (peer/pool.h). */
+_Static_assert(sizeof(pcm) == PEER_AUDIO_HEAP_BYTES, "the heap is the PCM memory of the test");
+
+static int32_t pool_send(unsigned op, unsigned type, unsigned index, unsigned generation,
+                         unsigned offset, unsigned count)
+{
+    return send(op, type << 16 | index, generation, offset, count);
+}
+
+/* The token of a reserve that the peer accepted. */
+static uint32_t pool_reserve(unsigned type, unsigned index, unsigned frames)
+{
+    assert(pool_send(PEER_AUDIO_POOL_RESERVE, type, index, 44100, 0, frames) == PEER_AUDIO_OK);
+    assert(wire.generation != 0);
+    return wire.generation;
+}
+
+static int32_t pool_write(unsigned type, unsigned index, uint32_t token, unsigned offset,
+                          unsigned count, int16_t first)
+{
+    for (unsigned i = 0; i < count; ++i)
+        wire.pcm[i] = (int16_t)(first + (int)i);
+    return pool_send(PEER_AUDIO_POOL_WRITE, type, index, token, offset, count);
+}
+
+/* The pool record of `index` in the state of voice `track` of `type`. */
+static volatile dk_sample_pool_entry *pool_record(unsigned type, unsigned track, unsigned index)
+{
+    const PeerVoiceType *t = &state.voices.type[type - 1];
+    return (volatile dk_sample_pool_entry *)(arena + (type - 1) * PA_VOICE_STRIDE +
+                                             PEER_VOICE_STATE_OFFSET + track * t->state_bytes +
+                                             t->pool_offset) +
+           index;
+}
+
+static voice_state *voice_of(unsigned type, unsigned track)
+{
+    return (voice_state *)(arena + (type - 1) * PA_VOICE_STRIDE + PEER_VOICE_STATE_OFFSET +
+                           track * state.voices.type[type - 1].state_bytes);
+}
+
+static void pool_install(unsigned type)
+{
+    VoiceSpec spec = good_spec();
+    assert(install(type, &spec) == PEER_AUDIO_OK);
+}
+
+static void test_pool_lifecycle(void)
+{
+    reset();
+    /* nothing is installed: no pool */
+    assert(pool_send(PEER_AUDIO_POOL_RESERVE, 1, 0, 44100, 0, 10) == PEER_AUDIO_INVALID);
+    pool_install(1);
+    assert(pool_send(PEER_AUDIO_POOL_RESERVE, 0, 0, 44100, 0, 10) == PEER_AUDIO_INVALID);
+    assert(pool_send(PEER_AUDIO_POOL_RESERVE, 2, 0, 44100, 0, 10) == PEER_AUDIO_INVALID);
+    assert(pool_send(PEER_AUDIO_POOL_RESERVE, 1, VOICE_POOL_ENTRIES, 44100, 0, 10) ==
+           PEER_AUDIO_INVALID); /* the voice declares 4 entries, the host keeps 16 */
+    assert(pool_send(PEER_AUDIO_POOL_RESERVE, 1, 0, 0, 0, 10) == PEER_AUDIO_INVALID);
+    assert(pool_send(PEER_AUDIO_POOL_RESERVE, 1, 0, 44100, 0, 0) == PEER_AUDIO_INVALID);
+    assert(state.pool.used == 0);
+
+    uint32_t token = pool_reserve(1, 0, 500);
+    assert(token != 0 && state.pool.used == 1);
+    assert(pool_record(1, 0, 0)->ready == 0);
+    /* frames go in order, inside the reservation, with the token of the load */
+    assert(pool_write(1, 0, token, 10, 100, 0) == PEER_AUDIO_INVALID);
+    assert(pool_write(1, 0, token + 1, 0, 100, 0) == PEER_AUDIO_INVALID);
+    assert(pool_write(1, 0, token, 0, 0, 0) == PEER_AUDIO_INVALID);
+    assert(pool_write(1, 0, token, 0, PEER_AUDIO_CHUNK_FRAMES, 1000) == PEER_AUDIO_OK);
+    assert(pool_send(PEER_AUDIO_POOL_PUBLISH, 1, 0, token, 0, 0) == PEER_AUDIO_INVALID);
+    assert(pool_write(1, 0, token, PEER_AUDIO_CHUNK_FRAMES, PEER_AUDIO_CHUNK_FRAMES, 2000) ==
+           PEER_AUDIO_OK);
+    assert(pool_write(1, 0, token, 448, 53, 0) == PEER_AUDIO_INVALID); /* past the 500 frames */
+    assert(pool_write(1, 0, token, 448, 52, 3000) == PEER_AUDIO_OK);
+    assert(pool_send(PEER_AUDIO_POOL_PUBLISH, 1, 0, token + 1, 0, 0) == PEER_AUDIO_INVALID);
+    assert(pool_record(1, 0, 0)->ready == 0);
+    assert(pool_send(PEER_AUDIO_POOL_PUBLISH, 1, 0, token, 0, 0) == PEER_AUDIO_OK);
+
+    /* every voice of the type holds the record, ready last */
+    const int16_t *heap = &pcm[0][0];
+    for (unsigned track = 0; track < PEER_AUDIO_TRACKS; ++track) {
+        volatile dk_sample_pool_entry *r = pool_record(1, track, 0);
+        assert(r->ready == 1 && r->token == token && r->frames == 500 && r->rate == 44100);
+        assert(r->channels == 1 && r->fmt == DK_SAMPLE_POOL_FMT_PCM16);
+        assert(r->base_l == (uint32_t)(uintptr_t)heap && r->base_r == r->base_l);
+        assert(pool_record(1, track, 1)->ready == 0);
+    }
+    assert(heap[0] == 1000 && heap[223] == 1223 && heap[224] == 2000 && heap[447] == 2223);
+    assert(heap[448] == 3000 && heap[499] == 3051);
+    /* a published entry takes no more frames */
+    assert(pool_write(1, 0, token, 500, 1, 0) == PEER_AUDIO_INVALID);
+
+    /* a second entry follows the first in the heap */
+    uint32_t other = pool_reserve(1, 1, 7);
+    assert(other != 0 && state.pool.entry[1].start == 1000);
+
+    /* a replacement: silent at once, a new token, the space found again */
+    uint32_t again = pool_reserve(1, 0, 600);
+    assert(again == token + 1 && pool_record(1, 3, 0)->ready == 0);
+    assert(state.pool.entry[0].start == 1000 + 16 && state.pool.used == 2);
+    assert(pool_write(1, 0, token, 0, 1, 0) == PEER_AUDIO_INVALID); /* the old token is stale */
+    assert(pool_write(1, 0, again, 0, 1, 7) == PEER_AUDIO_OK);
+
+    /* clear empties the entry and frees its space; clearing an empty entry is fine */
+    assert(pool_send(PEER_AUDIO_POOL_CLEAR, 1, 0, 0, 0, 0) == PEER_AUDIO_OK);
+    assert(state.pool.used == 1 && state.pool.entry[0].state == PEER_POOL_FREE);
+    assert(pool_send(PEER_AUDIO_POOL_CLEAR, 1, 0, 0, 0, 0) == PEER_AUDIO_OK);
+    assert(pool_send(PEER_AUDIO_POOL_CLEAR, 1, 2, 0, 0, 0) == PEER_AUDIO_OK);
+    assert(pool_send(PEER_AUDIO_POOL_CLEAR, 1, VOICE_POOL_ENTRIES, 0, 0, 0) == PEER_AUDIO_INVALID);
+
+    /* the token is an epoch of the entry: it never repeats, also after the type was installed again */
+    uint32_t third = pool_reserve(1, 0, 4);
+    assert(third == again + 1);
+    assert(send(PEER_AUDIO_VOICE_RETIRE, 1, 0, 0, 0) == PEER_AUDIO_OK);
+    assert(state.pool.used == 0);
+    pool_install(1);
+    assert(pool_record(1, 0, 0)->ready == 0 && pool_record(1, 0, 0)->token == 0);
+    assert(pool_reserve(1, 0, 4) == third + 1);
+}
+
+static void test_pool_heap(void)
+{
+    reset();
+    pool_install(1);
+    assert(PEER_AUDIO_HEAP_BYTES % 4 == 0);
+    unsigned half = PEER_AUDIO_HEAP_BYTES / 2; /* frames */
+    assert(pool_send(PEER_AUDIO_POOL_RESERVE, 1, 0, 44100, 0, half + 1) == PEER_AUDIO_NO_SPACE);
+    pool_reserve(1, 0, 1000000);
+    assert(pool_send(PEER_AUDIO_POOL_RESERVE, 1, 1, 44100, 0, 600000) == PEER_AUDIO_NO_SPACE);
+    assert(state.pool.used == 1 && state.pool.entry[1].state == PEER_POOL_FREE);
+    pool_reserve(1, 1, half - 1000000);
+    /* the heap is full */
+    assert(pool_send(PEER_AUDIO_POOL_RESERVE, 1, 2, 44100, 0, 1) == PEER_AUDIO_NO_SPACE);
+    /* a freed hole is used first-fit, and what does not fit stays refused */
+    assert(pool_send(PEER_AUDIO_POOL_CLEAR, 1, 0, 0, 0, 0) == PEER_AUDIO_OK);
+    assert(pool_send(PEER_AUDIO_POOL_RESERVE, 1, 2, 44100, 0, 1000001) == PEER_AUDIO_NO_SPACE);
+    pool_reserve(1, 2, 400000);
+    assert(state.pool.entry[2].start == 0);
+    pool_reserve(1, 3, 600000);
+    assert(state.pool.entry[3].start == 800000 && state.pool.used == 3);
+
+    /* the old sample commands hold the same memory, so the two do not mix */
+    reset();
+    pool_install(1);
+    wire.pcm[0] = 5;
+    assert(send(PEER_AUDIO_WRITE, 0, 1, 0, 1) == PEER_AUDIO_OK);
+    assert(pool_send(PEER_AUDIO_POOL_RESERVE, 1, 0, 44100, 0, 10) == PEER_AUDIO_NO_SPACE);
+    reset();
+    pool_install(1);
+    pool_reserve(1, 0, 10);
+    assert(send(PEER_AUDIO_WRITE, 0, 1, 0, 1) == PEER_AUDIO_INVALID);
+    assert(send(PEER_AUDIO_PUBLISH, 0, 1, 0, 1) == PEER_AUDIO_INVALID);
+    assert(send(PEER_AUDIO_CLEAR_SAMPLE, 0, 1, 0, 0) == PEER_AUDIO_INVALID);
+}
+
+static void test_pool_publish_reaches_the_voice_from_the_next_frame(void)
+{
+    reset();
+    pool_install(1);
+    bind(0, 1);
+    stock.voice[0].word[1] = PA_TUNE_CENTER;
+    stock.voice[0].word[5] =
+        0x7f00 - 1; /* parameter 3, which MAIN sends inverted: the voice selects pool entry 1 */
+    stock.note[0] = 60 << 16;
+    stock.velocity[0] = 100 << 8;
+
+    uint32_t token = pool_reserve(1, 0, 40);
+    assert(pool_write(1, 0, token, 0, 40, 100) == PEER_AUDIO_OK);
+
+    /* a note starts in the very frame that carries the publish: the voices run first, so it finds the record not ready */
+    stock.start = 1;
+    assert(pool_send(PEER_AUDIO_POOL_PUBLISH, 1, 0, token, 0, 0) == PEER_AUDIO_OK);
+    stock.start = 0;
+    assert(voice_of(1, 0)->seen_token == 0);
+    expect_lane(0, 0);
+    assert(pool_record(1, 0, 0)->ready == 1); /* visible now: the next frame sees it */
+
+    /* a note that starts in the next frame plays the sample */
+    stock.kill = 1;
+    stock_frame();
+    stock.kill = 0;
+    start_frame(0);
+    assert(voice_of(1, 0)->seen_token == token && voice_of(1, 0)->seen_frames == 40);
+    assert(lane(0)[0] != 0);
+    /* note_on clears the voice state but not the pool records */
+    assert(pool_record(1, 0, 0)->ready == 1);
+}
+
+static void test_pool_clear_waits_for_the_voices_of_the_type(void)
+{
+    reset();
+    pool_install(1);
+    bind(0, 1);
+    stock.voice[0].word[1] = PA_TUNE_CENTER;
+    stock.voice[0].word[5] = 0x7f00 - 1;
+    stock.note[0] = 60 << 16;
+    stock.velocity[0] = 100 << 8;
+    uint32_t token = pool_reserve(1, 0, 8);
+    assert(pool_write(1, 0, token, 0, 8, 0) == PEER_AUDIO_OK);
+    assert(pool_send(PEER_AUDIO_POOL_PUBLISH, 1, 0, token, 0, 0) == PEER_AUDIO_OK);
+    start_frame(0);
+    assert(state.voices.voice[0].running && voice_of(1, 0)->seen_token == token);
+
+    /* the voice runs: the entry is silent at once and keeps its space */
+    assert(pool_send(PEER_AUDIO_POOL_CLEAR, 1, 0, 0, 0, 0) == PEER_AUDIO_IN_USE);
+    assert(pool_record(1, 0, 0)->ready == 0 && state.pool.used == 1);
+    assert(state.pool.entry[0].state == PEER_POOL_CLEARING);
+    assert(pool_send(PEER_AUDIO_POOL_CLEAR, 1, 0, 0, 0, 0) == PEER_AUDIO_IN_USE);
+    /* a replacement waits the same way and gives no token */
+    assert(pool_send(PEER_AUDIO_POOL_RESERVE, 1, 0, 44100, 0, 4) == PEER_AUDIO_IN_USE);
+    assert(state.pool.entry[0].start == 0 && state.pool.used == 1);
+    /* another type's voices do not hold it: a voice of the type runs, this one is the only type */
+
+    stock.kill = 1;
+    stock_frame();
+    stock.kill = 0;
+    assert(!state.voices.voice[0].running);
+    assert(pool_send(PEER_AUDIO_POOL_CLEAR, 1, 0, 0, 0, 0) == PEER_AUDIO_OK);
+    assert(state.pool.used == 0);
+
+    /* a voice that ends by itself (the gate went low) releases it too */
+    token = pool_reserve(1, 0, 8);
+    assert(pool_write(1, 0, token, 0, 8, 0) == PEER_AUDIO_OK);
+    assert(pool_send(PEER_AUDIO_POOL_PUBLISH, 1, 0, token, 0, 0) == PEER_AUDIO_OK);
+    start_frame(0);
+    assert(state.voices.voice[0].running);
+    assert(pool_send(PEER_AUDIO_POOL_RESERVE, 1, 0, 44100, 0, 4) == PEER_AUDIO_IN_USE);
+    stock.release = 1;
+    stock_frame();
+    stock.release = 0;
+    assert(!state.voices.voice[0].running);
+    assert(pool_send(PEER_AUDIO_POOL_RESERVE, 1, 0, 44100, 0, 4) == PEER_AUDIO_OK);
+}
+
+/* A type without a pool has no pool commands. */
+static void test_pool_needs_a_voice_with_a_pool(void)
+{
+    reset();
+    VoiceSpec spec = good_spec();
+    spec.pool_offset = spec.pool_entries = 0;
+    assert(install(1, &spec) == PEER_AUDIO_OK);
+    assert(pool_send(PEER_AUDIO_POOL_RESERVE, 1, 0, 44100, 0, 10) == PEER_AUDIO_INVALID);
+    assert(pool_send(PEER_AUDIO_POOL_CLEAR, 1, 0, 0, 0, 0) == PEER_AUDIO_INVALID);
+    /* the silent type has none either */
+    assert(send(PEER_AUDIO_VOICE_INSTALL, 2, 0, 0, 0) == PEER_AUDIO_OK);
+    assert(pool_send(PEER_AUDIO_POOL_RESERVE, 2, 0, 44100, 0, 10) == PEER_AUDIO_INVALID);
+}
+
 int main(void)
 {
     test_publication();
@@ -931,5 +1197,10 @@ int main(void)
     test_retire_returns_tracks_to_the_stock_machine();
     test_transport();
     test_abandoned_reply_does_not_wedge_the_mailbox();
+    test_pool_lifecycle();
+    test_pool_heap();
+    test_pool_publish_reaches_the_voice_from_the_next_frame();
+    test_pool_clear_waits_for_the_voices_of_the_type();
+    test_pool_needs_a_voice_with_a_pool();
     return 0;
 }

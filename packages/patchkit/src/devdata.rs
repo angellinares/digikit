@@ -50,6 +50,8 @@ pub struct DeviceInfo {
     pub dsp_blocks_per_second: Option<u64>,
     /// `[adapter.machine] voices`: voices of the machine adapter.
     pub machine_voices: Option<u64>,
+    /// `[adapter.peer_audio] pool_entries`: sample pool entries of each voice type of a peer device.
+    pub peer_pool_entries: Option<u64>,
     /// `[protect] windows`: address windows `[lo, hi)` that only the firmware and `core/*` drive (flash, FPGA and peer buses, flash controller
     /// registers). The packer refuses a content module that holds an address in one of them (`crate::protect`).
     pub protect: Vec<[u64; 2]>,
@@ -233,6 +235,11 @@ struct CardDoc {
 struct AdapterDoc {
     machine: Option<MachineDoc>,
     sample_pool: Option<SamplePoolDoc>,
+    peer_audio: Option<PeerAudioDoc>,
+}
+#[derive(Deserialize)]
+struct PeerAudioDoc {
+    pool_entries: Option<u64>,
 }
 #[derive(Deserialize)]
 struct MachineDoc {
@@ -530,7 +537,16 @@ fn parse_all(files: &[(&str, &str)]) -> Result<(Vec<Identity>, Vec<DeviceInfo>)>
             patch_sets: f.patch_sets,
             dsp_clock_hz: f.board.as_ref().and_then(|b| b.dsp_clock_hz),
             dsp_blocks_per_second: f.board.as_ref().and_then(|b| b.dsp_blocks_per_second),
-            machine_voices: f.adapter.and_then(|a| a.machine).and_then(|m| m.voices),
+            machine_voices: f
+                .adapter
+                .as_ref()
+                .and_then(|a| a.machine.as_ref())
+                .and_then(|m| m.voices),
+            peer_pool_entries: f
+                .adapter
+                .as_ref()
+                .and_then(|a| a.peer_audio.as_ref())
+                .and_then(|p| p.pool_entries),
             protect: f.protect.map(|p| p.windows).unwrap_or_default(),
             switches: bool_switches(&raw),
         });

@@ -189,6 +189,10 @@ struct AdapterPeerAudio {
     /// voice counters have been read on hardware.
     voice_budget: u32,
     pcm_base: u32,
+    /// The SampleStore heap at `pcm_base`, shared by all voice types (it covers the two banks of the old sample commands, `bank_frames`).
+    heap_bytes: u32,
+    /// Sample pool entries of each voice type.
+    pool_entries: u32,
     ddr_end: u32,
     peer_mailbox: u32,
     main_mailbox: u32,
@@ -217,7 +221,7 @@ struct AdapterPeerAudio {
 }
 
 /// The payload header of a peer voice (`dkneeds::peer_voice::HEADER_BYTES`) that precedes the code in a voice slot.
-const PEER_VOICE_HEADER_BYTES: u64 = 48;
+const PEER_VOICE_HEADER_BYTES: u64 = 56;
 
 impl AdapterPeerAudio {
     fn constants(&self, device: &str, device_id: u64) -> Result<Vec<C>> {
@@ -232,7 +236,8 @@ impl AdapterPeerAudio {
         let renderer_end = u64::from(self.renderer_base) + 2 * u64::from(self.renderer_slot_bytes);
         let voice_end =
             u64::from(self.voice_base) + u64::from(self.voice_types) * u64::from(self.voice_stride);
-        let pcm_end = u64::from(self.pcm_base) + 4 * u64::from(self.bank_frames);
+        let pcm_end = u64::from(self.pcm_base)
+            + u64::from(self.heap_bytes).max(4 * u64::from(self.bank_frames));
         let slot_used = PEER_VOICE_HEADER_BYTES + u64::from(self.voice_code_bytes);
         if addresses.iter().any(|a| a % 16 != 0)
             || addresses.windows(2).any(|r| r[0] >= r[1])
@@ -240,6 +245,9 @@ impl AdapterPeerAudio {
             || self.renderer_slot_bytes % 16 != 0
             || renderer_end > u64::from(self.receiver_base)
             || self.bank_frames == 0
+            || self.heap_bytes == 0
+            || self.heap_bytes % 16 != 0
+            || !(1..=32).contains(&self.pool_entries)
             || pcm_end > u64::from(self.ddr_end)
             || voice_end > u64::from(self.pcm_base)
             || !(1..=16).contains(&self.voice_types)
@@ -312,6 +320,8 @@ impl AdapterPeerAudio {
             ("PA_STOCK_FRAME", self.stock_frame.into()),
             ("PA_TIMER", self.timer.into()),
             ("PA_BANK_FRAMES", self.bank_frames.into()),
+            ("PA_HEAP_BYTES", self.heap_bytes.into()),
+            ("PA_POOL_ENTRIES", self.pool_entries.into()),
             ("PA_RENDERER_SLOT_BYTES", self.renderer_slot_bytes.into()),
             ("PA_DIGITAL_TRACKS", self.digital_tracks.into()),
             ("PA_KNOB_BASE", frame.base),

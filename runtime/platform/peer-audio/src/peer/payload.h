@@ -5,13 +5,21 @@
 
 /* The packed voice of the peer voice host (kind "peer.voice", written by `patchkit pack`,
  * packages/patchkit/src/peer_voice.rs; a patchkit test reads the numbers below from this file).
- * Big-endian words: a 48-byte header and the position-independent ColdFire code, which starts at
+ * Big-endian words: a 56-byte header and the position-independent ColdFire code, which starts at
  * the first byte after it. Both entry offsets are even bytes inside the code. The desc words are
- * those of the module's dk_machine_desc (<dk/gen/machine.h>). */
+ * those of the module's dk_machine_desc (<dk/gen/machine.h>).
+ *
+ * Version 2 adds the sample pool of the voice (SampleStore, peer/pool.h): `pool_entries` records of
+ * dk_sample_pool_entry (<dk/sample/pool.h>, 32 bytes each) at byte `pool_offset` inside the state of
+ * each voice. The table lies outside the bytes that note_on clears (`pool_offset` is at least
+ * state_clear_bytes) and inside the state (`pool_offset + 32 * pool_entries` is at most state_bytes);
+ * the offset is a multiple of 4. No pool: both words 0. The voice exports the two words as the
+ * global const `<prefix>_pool` (`dk_voice_pool`, <dk/host/sample_store.h>) next to its `<prefix>_desc`;
+ * patchkit packs them. */
 enum {
     PEER_VOICE_MAGIC = 0x444b5056, /* DKPV */
-    PEER_VOICE_ABI = 1,
-    PEER_VOICE_HEADER_BYTES = 48,
+    PEER_VOICE_ABI = 2,
+    PEER_VOICE_HEADER_BYTES = 56,
     PEER_VOICE_W_MAGIC = 0,
     PEER_VOICE_W_ABI = 1,
     PEER_VOICE_W_DEVICE = 2,
@@ -24,7 +32,9 @@ enum {
     PEER_VOICE_W_STATE_BYTES = 9,
     PEER_VOICE_W_STATE_CLEAR_BYTES = 10,
     PEER_VOICE_W_CODE_BYTES = 11,
-    PEER_VOICE_WORDS = 12,
+    PEER_VOICE_W_POOL_OFFSET = 12,
+    PEER_VOICE_W_POOL_ENTRIES = 13,
+    PEER_VOICE_WORDS = 14,
 };
 
 /* Word `index` of a staged header. The staging memory holds the 16-bit words as MAIN sent them, so

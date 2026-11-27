@@ -212,7 +212,7 @@ static void test_install_streams_the_payload_and_copies_it_on_the_first_call(voi
 {
     reset();
     static Voice v;
-    make_voice(&v, 1000, 4, 64); /* 1048 bytes: 524 words, three chunks */
+    make_voice(&v, 1000, 4, 64); /* 1056 bytes: 528 words, three chunks */
     uint8_t expected[sizeof(v.bytes)];
     memcpy(expected, v.bytes, v.req.payload_bytes);
     uint32_t type = 0;
@@ -229,7 +229,7 @@ static void test_install_streams_the_payload_and_copies_it_on_the_first_call(voi
     assert(logged == 4);
     uint32_t offset = 0;
     for (unsigned i = 0; i < 3; ++i) {
-        uint32_t chunk = i < 2 ? 224 : 524 - 448;
+        uint32_t chunk = i < 2 ? 224 : 528 - 448;
         assert(log_[i].command == PEER_AUDIO_VOICE_WRITE && log_[i].bank == 1);
         assert(log_[i].generation != 0 && log_[i].generation == log_[0].generation);
         assert(log_[i].offset == offset && log_[i].count == chunk && log_[i].bytes == 2 * chunk);
@@ -238,7 +238,7 @@ static void test_install_streams_the_payload_and_copies_it_on_the_first_call(voi
     }
     Logged *install = &log_[3];
     assert(install->command == PEER_AUDIO_VOICE_INSTALL && install->bank == 1);
-    assert(install->generation == log_[0].generation && install->count == 524);
+    assert(install->generation == log_[0].generation && install->count == 528);
     assert(install->bytes == 32);
     for (unsigned i = 0; i < 8; ++i) {
         assert((uint32_t)(install->data[2 * i] << 8 | install->data[2 * i + 1]) == i);
@@ -343,16 +343,18 @@ static void test_refusals_send_nothing(void)
         unsigned offset;
         uint8_t value;
     } damage[] = {
-        {0, 0x00},  /* magic */
-        {7, 0x02},  /* abi */
-        {11, 0x09}, /* device */
-        {19, 0x01}, /* render at 1: odd */
-        {23, 0x03}, /* contract: another major */
-        {27, 0x03}, /* n_params differs from the description */
-        {31, 0x01}, /* voices differ */
-        {35, 0x24}, /* state bytes differ */
-        {39, 0x01}, /* clear bytes differ */
-        {47, 0x20}, /* code length differs from the payload */
+        {0, 0x00},               /* magic */
+        {7, PEER_VOICE_ABI + 1}, /* abi */
+        {11, 0x09},              /* device */
+        {19, 0x01},              /* render at 1: odd */
+        {23, 0x03},              /* contract: another major */
+        {27, 0x03},              /* n_params differs from the description */
+        {31, 0x01},              /* voices differ */
+        {35, 0x24},              /* state bytes differ */
+        {39, 0x01},              /* clear bytes differ */
+        {47, 0x20},              /* code length differs from the payload */
+        {51, 0x04},              /* a pool offset without entries */
+        {55, 0x11},              /* more pool entries than the host keeps */
     };
     for (unsigned i = 0; i < sizeof(damage) / sizeof(damage[0]); ++i) {
         memcpy(v.bytes, good, sizeof(good));
@@ -361,6 +363,16 @@ static void test_refusals_send_nothing(void)
         assert(install_first(&v.req, &type) == DK_E_FORMAT);
         assert(logged == 0 && host->op == VH_OP_NONE);
     }
+    /* The pool table must lie in the state after the cleared bytes (state 16, cleared 8). */
+    memcpy(v.bytes, good, sizeof(good));
+    v.bytes[51] = 4;
+    v.bytes[55] = 1; /* inside the cleared bytes */
+    assert(install_first(&v.req, &type) == DK_E_FORMAT);
+    v.bytes[51] = 8; /* 32 bytes from 8 do not fit 16 */
+    assert(install_first(&v.req, &type) == DK_E_FORMAT);
+    v.bytes[51] = 10; /* unaligned */
+    assert(install_first(&v.req, &type) == DK_E_FORMAT);
+    assert(logged == 0 && host->op == VH_OP_NONE);
     memcpy(v.bytes, good, sizeof(good));
     v.req.payload_bytes -= 2; /* shorter than the header says */
     assert(install_first(&v.req, &type) == DK_E_FORMAT);
@@ -374,7 +386,17 @@ static void test_refusals_send_nothing(void)
     assert(install_first(&v.req, &type) == DK_E_FORMAT);
     assert(logged == 0 && host->op == VH_OP_NONE);
 
+    /* A table that fits: the voice has 64 bytes of state, 32 of them cleared, and one entry after them. */
+    reset();
+    make_voice(&v, 16, 2, 64);
+    v.bytes[51] = 32;
+    v.bytes[55] = 1;
+    type = 0;
+    assert(install_first(&v.req, &type) == DK_VH_LOADING && type == 1);
+    assert(voice_host_retire(host, 1) == DK_VH_LOADING);
+
     /* More than the host holds. */
+    reset();
     make_voice(&v, 16, 2, 16);
     static uint8_t big[PEER_VOICE_HEADER_BYTES + PA_VOICE_CODE_BYTES + 2];
     memcpy(big, v.bytes, PEER_VOICE_HEADER_BYTES);

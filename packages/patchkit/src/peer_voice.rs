@@ -5,7 +5,9 @@
 //! relocation, the global text symbols `<c>_note_on` and `<c>_render` (`c` is the `dsp` of the
 //! `[[machine]]` entry, else its id with `-` as `_`, as for the SHARC symbols without the leading
 //! underscore) and a global `<c>_desc`, the `dk_machine_desc`, in one data section that is not
-//! copied. The payload is the 48-byte header of `payload.h` (all words big-endian) and the code.
+//! copied. A voice that plays samples also exports a global `<c>_pool`, a `dk_voice_pool` (`<dk/host/sample_store.h>`: two words, the byte offset of
+//! its sample pool table in the state of each voice and the number of entries), next to `<c>_desc`. The payload is the 56-byte header of
+//! `payload.h` (all words big-endian) and the code.
 
 use crate::dko::Dko;
 use crate::{error::*, major3::Sections, module::Module, register};
@@ -13,8 +15,10 @@ use dkneeds::machine as sdk;
 
 pub const PLACE: &str = "peer.voice";
 pub const MAGIC: u32 = u32::from_be_bytes(*b"DKPV");
-pub const ABI: u32 = 1;
-pub const HEADER_BYTES: usize = 48;
+pub const ABI: u32 = 2;
+pub const HEADER_BYTES: usize = 56;
+/// The size of a `dk_sample_pool_entry` (`<dk/sample/pool.h>`): the table of a voice holds `pool_entries` of them.
+pub const POOL_ENTRY_BYTES: u32 = 32;
 /// The code a voice slot holds (`voice_code_bytes` of `[adapter.peer_audio]`).
 pub const MAX_CODE_BYTES: usize = 0x2000;
 
@@ -31,6 +35,9 @@ pub struct Header {
     pub state_bytes: u32,
     pub state_clear_bytes: u32,
     pub code_bytes: u32,
+    /// The sample pool table inside the state of each voice: its byte offset and entries. 0 and 0: no pool.
+    pub pool_offset: u32,
+    pub pool_entries: u32,
 }
 
 impl Header {
@@ -48,6 +55,8 @@ impl Header {
             self.state_bytes,
             self.state_clear_bytes,
             self.code_bytes,
+            self.pool_offset,
+            self.pool_entries,
         ]
     }
 
@@ -78,6 +87,8 @@ impl Header {
             state_bytes: word(9)?,
             state_clear_bytes: word(10)?,
             code_bytes: word(11)?,
+            pool_offset: word(12)?,
+            pool_entries: word(13)?,
         };
         let code = &section[HEADER_BYTES..];
         if code.len() != header.code_bytes as usize || !valid_code_len(code.len()) {
@@ -91,8 +102,41 @@ impl Header {
         {
             return Err(err!("peer voice: an entry is outside the code or odd"));
         }
+        pool_fits(
+            header.pool_offset,
+            header.pool_entries,
+            header.state_bytes,
+            header.state_clear_bytes,
+        )
+        .map_err(|why| err!("peer voice: {why}"))?;
         Ok((header, code))
     }
+}
+
+/// The sample pool table of a voice (`payload.h`): no pool is 0 and 0; else whole words, outside the bytes that note_on clears and inside the state.
+fn pool_fits(
+    offset: u32,
+    entries: u32,
+    state_bytes: u32,
+    clear_bytes: u32,
+) -> std::result::Result<(), String> {
+    if entries == 0 {
+        return if offset == 0 {
+            Ok(())
+        } else {
+            Err("a pool offset without entries".into())
+        };
+    }
+    let table = entries.checked_mul(POOL_ENTRY_BYTES);
+    if offset % 4 != 0
+        || offset < clear_bytes
+        || table.is_none_or(|t| offset > state_bytes || t > state_bytes - offset)
+    {
+        return Err(format!(
+            "the pool table ({entries} entries at +{offset}) must lie in the state after its {clear_bytes} cleared bytes and inside its {state_bytes} bytes"
+        ));
+    }
+    Ok(())
 }
 
 pub fn valid_code_len(len: usize) -> bool {
@@ -115,6 +159,13 @@ pub fn sections(module: &Module, name: &str, device: &str, object: &Dko) -> Resu
     }
     let (prefix, _) = machine.dsp_prefix();
     let (code, mut header) = parts(id, object, &prefix)?;
+    let device_entries = dev.peer_pool_entries.unwrap_or(0);
+    if u64::from(header.pool_entries) > device_entries {
+        return Err(err!(
+            "{id}: the pool of {} entries does not fit {device}, which gives each voice type {device_entries}",
+            header.pool_entries
+        ));
+    }
     if manifest.module.category != "core" {
         crate::protect::check(id, object, &crate::protect::windows_of([dev]))?;
     }
@@ -177,6 +228,29 @@ fn parts(id: &str, object: &Dko, prefix: &str) -> Result<(Vec<u8>, Header)> {
         }
     }
     let desc_bytes = unhex(&data.hex)?;
+    // The optional `<prefix>_pool`: a `dk_voice_pool`, two words next to the descriptor.
+    let pool = match object
+        .symbols
+        .iter()
+        .find(|s| s.name == format!("{prefix}_pool") && s.global)
+    {
+        None => [0, 0],
+        Some(sym) if sym.section.as_deref() == Some(&data.name) => {
+            let at = sym.value as usize;
+            let words: Vec<u32> = desc_bytes
+                .get(at..at + 8)
+                .ok_or_else(|| err!("{id}: {prefix}_pool is shorter than a dk_voice_pool"))?
+                .chunks_exact(4)
+                .map(|b| u32::from_be_bytes(b.try_into().unwrap()))
+                .collect();
+            [words[0], words[1]]
+        }
+        Some(_) => {
+            return Err(err!(
+                "{id}: {prefix}_pool must be in the data section of {prefix}_desc"
+            ));
+        }
+    };
     let desc: Vec<u32> = desc_bytes
         .get(desc_at..desc_at + 4 * sdk::DK_DESC_WORDS as usize)
         .ok_or_else(|| err!("{id}: {prefix}_desc is shorter than a machine descriptor"))?
@@ -215,6 +289,8 @@ fn parts(id: &str, object: &Dko, prefix: &str) -> Result<(Vec<u8>, Header)> {
             "{id}: {prefix}_desc has parameters, voices or state sizes this host cannot play"
         ));
     }
+    pool_fits(pool[0], pool[1], state_bytes, state_clear_bytes)
+        .map_err(|why| err!("{id}: {prefix}_pool: {why}"))?;
     Ok((
         bytes.clone(),
         Header {
@@ -228,6 +304,8 @@ fn parts(id: &str, object: &Dko, prefix: &str) -> Result<(Vec<u8>, Header)> {
             state_bytes,
             state_clear_bytes,
             code_bytes: bytes.len() as u32,
+            pool_offset: pool[0],
+            pool_entries: pool[1],
         },
     ))
 }

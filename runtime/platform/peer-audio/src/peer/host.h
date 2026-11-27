@@ -12,6 +12,7 @@
 #include <dk_fw_peer.h>
 #include "../wire.h"
 #include "payload.h"
+#include "pool.h"
 
 #ifdef __m68k__
 #define PEER_TEXT                                                                                  \
@@ -60,6 +61,8 @@ typedef struct PeerVoiceType {
     uint32_t state_bytes;
     uint32_t state_clear_bytes;
     uint32_t n_params;
+    uint32_t pool_offset;  /* byte offset of the pool table in each voice state (payload.h) */
+    uint32_t pool_entries; /* its entries: 0 for a type without a pool */
     uint32_t window_start; /* the guard window: the frame of its first fault and the faults in it */
     uint32_t window_faults;
     uint16_t range_min[PEER_AUDIO_VOICE_RANGES];
@@ -87,9 +90,11 @@ typedef struct PeerVoiceHost {
  * section that is copied to peer DDR, and a call between two translation units would be an absolute
  * jsr. It defines two functions, both inlined into peer_audio_frame:
  *
- *   peer_voice_command(host, wire, arena, stats)  one voice command of the mailbox
+ *   peer_voice_command(host, pool, wire, arena, stats)  one voice command of the mailbox
  *                                                 (PEER_AUDIO_VOICE_*): a PeerAudioReply;
- *                                                 `arena` is the voice arena (PA_VOICE_BASE)
+ *                                                 `arena` is the voice arena (PA_VOICE_BASE); an
+ *                                                 install or retire also resets the type's `pool`
+ *                                                 entries (pool_body.h)
  *   peer_voice_frame(host, wire, stock, output, arena, stats, timer)
  *                                                 one frame, after the stock render: `output` is
  *                                                 the stock lanes (PEER_AUDIO_TRACKS lanes of

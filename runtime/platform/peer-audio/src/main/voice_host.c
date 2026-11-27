@@ -1,5 +1,6 @@
 #include "voice_host.h"
 #include <dk/core/status.h>
+#include <dk/sample/pool.h>
 
 /* VoiceHost 1.0 of the peer (see voice_host.h). Every operation is a small state machine: a step
  * submits one mailbox command, and a later call polls its ticket. A call returns DK_VH_LOADING until
@@ -182,15 +183,24 @@ static int32_t check_payload(const dk_voice_install *req)
     uint32_t contract = header_word(p, PEER_VOICE_W_CONTRACT);
     uint32_t voices = header_word(p, PEER_VOICE_W_VOICES);
     uint32_t state_bytes = header_word(p, PEER_VOICE_W_STATE_BYTES);
+    uint32_t clear_bytes = header_word(p, PEER_VOICE_W_STATE_CLEAR_BYTES);
+    uint32_t pool_offset = header_word(p, PEER_VOICE_W_POOL_OFFSET);
+    uint32_t pool_entries = header_word(p, PEER_VOICE_W_POOL_ENTRIES);
     const dk_machine_desc *d = req->desc;
+    /* The pool table lies in the state, after the bytes that note_on clears, in whole words. */
+    if (pool_entries > PEER_AUDIO_POOL_ENTRIES || (pool_offset & 3) ||
+        (pool_entries == 0 && pool_offset != 0) ||
+        (pool_entries != 0 &&
+         (pool_offset < clear_bytes || pool_offset > state_bytes ||
+          pool_entries * sizeof(dk_sample_pool_entry) > state_bytes - pool_offset)))
+        return DK_E_FORMAT;
     if (code_bytes < 2 || (code_bytes & 1) || bytes != PEER_VOICE_HEADER_BYTES + code_bytes ||
         note_on >= code_bytes || render >= code_bytes || ((note_on | render) & 1) ||
         (contract & 0xff) != DK_MACHINE_V1 || (contract & DK_MACHINE_STEREO) ||
         (contract & ~(0xffu | DK_MACHINE_GATE)) ||
         header_word(p, PEER_VOICE_W_N_PARAMS) != d->n_params || d->n_params > DK_MAX_PARAMS ||
         voices != d->voices || state_bytes != d->state_bytes || (state_bytes & 3) ||
-        header_word(p, PEER_VOICE_W_STATE_CLEAR_BYTES) != d->state_clear_bytes ||
-        d->state_clear_bytes > state_bytes || voices < 1)
+        clear_bytes != d->state_clear_bytes || d->state_clear_bytes > state_bytes || voices < 1)
         return DK_E_FORMAT;
     for (uint32_t i = 0; i < DK_VH_RANGES; ++i)
         if (req->range_min[i] < 0 || req->range_max[i] > 0xffff ||

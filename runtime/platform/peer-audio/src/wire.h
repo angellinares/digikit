@@ -5,7 +5,7 @@
 #include "../build/gen/layout.h"
 
 enum {
-    PEER_AUDIO_V4 = 0x44504104,
+    PEER_AUDIO_V5 = 0x44504105,
     PEER_AUDIO_BANKS = 2,
     PEER_AUDIO_BANK_FRAMES = PA_BANK_FRAMES,
     PEER_AUDIO_CHUNK_FRAMES = 224,
@@ -15,6 +15,8 @@ enum {
     PEER_AUDIO_RENDERER_WORDS = PA_RENDERER_SLOT_BYTES / 2,
     PEER_AUDIO_VOICE_TYPES = PA_VOICE_TYPES,
     PEER_AUDIO_VOICE_RANGES = 8,
+    PEER_AUDIO_POOL_ENTRIES = PA_POOL_ENTRIES,
+    PEER_AUDIO_HEAP_BYTES = PA_HEAP_BYTES,
 };
 
 /* Numbers 3 to 7 belonged to the selected-track player (TRIGGER, SELECT_TRACK and the renderer
@@ -40,7 +42,27 @@ enum {
  *                  end, the slot is free. Completes in one frame.
  *   VOICE_COUNT    count = 1 or 0: the voice counters run (and are cleared) or stop; offset is
  *                  the overrun threshold in timer ticks for the voices of one type in one frame,
- *                  0 for none. The counters are in the statistics block (PeerAudioStats). */
+ *                  0 for none. The counters are in the statistics block (PeerAudioStats).
+ *
+ * The pool commands (version 5, the peer side of SampleStore, peer/pool.h) name a sample by `bank` =
+ * type << 16 | index (a voice type 1 .. PEER_AUDIO_VOICE_TYPES with a pool, an index below its
+ * pool_entries). They answer PEER_AUDIO_INVALID for a type that is not installed or has no pool, an index
+ * out of range or a call that does not match the entry's state.
+ *   POOL_RESERVE   generation = rate in Hz (non-zero), count = frames (non-zero): claim heap space for a
+ *                  mono PCM16 sample of that length. An entry that is not free is replaced (see
+ *                  peer/pool.h): the command answers PEER_AUDIO_IN_USE until the space of the old
+ *                  sample is released, and MAIN repeats it. PEER_AUDIO_NO_SPACE when the heap has no
+ *                  room or the old sample commands hold it. The peer answers the token of the load in
+ *                  `generation` (non-zero, a new one on every reserve).
+ *   POOL_WRITE     generation = token, offset = frames written so far, count (1 .. chunk): store mono
+ *                  PCM16 frames from pcm[], in order, inside the reserved frames.
+ *   POOL_PUBLISH   generation = token: every reserved frame must be written. The entry becomes visible to
+ *                  the voices of the type from the next frame, and the command is answered after that.
+ *   POOL_CLEAR     the entry is empty and silent at once; its space is released when no voice of the
+ *                  type runs (PEER_AUDIO_IN_USE until then, MAIN repeats it). An entry with nothing
+ *                  in it answers PEER_AUDIO_OK.
+ * The old sample commands WRITE, PUBLISH and CLEAR_SAMPLE use the same memory: they answer
+ * PEER_AUDIO_INVALID while any pool entry holds space. They go when the samples service uses the pool. */
 enum PeerAudioCommand {
     PEER_AUDIO_WRITE = 1,
     PEER_AUDIO_PUBLISH = 2,
@@ -54,12 +76,17 @@ enum PeerAudioCommand {
     PEER_AUDIO_VOICE_BIND = 12,
     PEER_AUDIO_VOICE_RETIRE = 13,
     PEER_AUDIO_VOICE_COUNT = 14,
+    PEER_AUDIO_POOL_RESERVE = 15,
+    PEER_AUDIO_POOL_WRITE = 16,
+    PEER_AUDIO_POOL_PUBLISH = 17,
+    PEER_AUDIO_POOL_CLEAR = 18,
 };
 
 enum PeerAudioReply {
     PEER_AUDIO_OK = 0,
     PEER_AUDIO_INVALID = -1,
     PEER_AUDIO_IN_USE = -2,
+    PEER_AUDIO_NO_SPACE = -3,
 };
 
 /* MAIN writes request last. The peer writes response last. MAIN leaves the command and PCM alone

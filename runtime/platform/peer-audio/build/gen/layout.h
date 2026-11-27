@@ -5,11 +5,11 @@
 // [adapter.peer_audio]
 #define PA_RECEIVER 1204883456
 // [adapter.peer_audio]
-#define PA_STATE 1204887552
+#define PA_STATE 1204889600
 // [adapter.peer_audio]
-#define PA_STATE_BYTES 1024
+#define PA_STATE_BYTES 4096
 // [adapter.peer_audio]
-#define PA_VOICE_BASE 1204888576
+#define PA_VOICE_BASE 1204893696
 // [adapter.peer_audio]
 #define PA_VOICE_TYPES 4
 // [adapter.peer_audio]
@@ -21,7 +21,7 @@
 // [adapter.peer_audio]
 #define PA_DEVICE_ID 3
 // [adapter.peer_audio]
-#define PA_PCM 1204954112
+#define PA_PCM 1204959232
 // [adapter.peer_audio]
 #define PA_PEER_MAILBOX 1536
 // [adapter.peer_audio]
@@ -36,6 +36,10 @@
 #define PA_TIMER 4228317196
 // [adapter.peer_audio]
 #define PA_BANK_FRAMES 750000
+// [adapter.peer_audio]
+#define PA_HEAP_BYTES 3000000
+// [adapter.peer_audio]
+#define PA_POOL_ENTRIES 16
 // [adapter.peer_audio]
 #define PA_RENDERER_SLOT_BYTES 1024
 // [adapter.peer_audio]

@@ -32,4 +32,8 @@ typedef struct PeerAudioInfo {
 
 extern const PeerAudioInfo peer_audio_info;
 
+/* The token that the peer answered to the POOL_RESERVE whose ticket `poll` just completed (it comes back in `generation`, wire.h). Read before the next submit. For the
+ * sample store of this module (sample_store.c); not part of PeerAudioInfo. */
+uint32_t peer_audio_reply_token(void);
+
 #endif

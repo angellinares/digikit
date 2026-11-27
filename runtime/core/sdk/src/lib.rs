@@ -52,9 +52,9 @@ pub mod sample_tracks;
 /// VoiceHost v1: the table of a platform host that plays a machine voice (`sdk/include/dk/host/voice_host.h`).
 pub mod voice_host;
 
+mod info_name;
 /// SampleStore v1: the table of a platform host that keeps sample PCM for the voices it plays (`sdk/include/dk/host/sample_store.h`).
 pub mod sample_store;
-mod info_name;
 
 pub mod files;
 /// Internal fixed-memory listing work/notification lifecycle model.

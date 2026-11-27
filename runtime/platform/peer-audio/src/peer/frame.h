@@ -16,6 +16,7 @@ typedef struct PeerAudioState {
     uint32_t ready;
     PeerRenderer renderer;
     PeerVoiceHost voices;
+    PeerPool pool;
 } PeerAudioState;
 
 _Static_assert(sizeof(PeerAudioState) <= PA_STATE_BYTES,
@@ -24,7 +25,8 @@ _Static_assert(sizeof(PeerAudioState) <= PA_STATE_BYTES,
 /* The peer's frame hook, called after the stock render. It takes the mailbox command, if any, and
  * lets the voice host play the bound tracks. The pointers are the layout constants (build/gen/layout.h):
  * `stock` the peer's copy of the MAIN-to-peer frame, `stats` the statistics block, `timer` the
- * counter, `arena` the voice arena. */
+ * counter, `arena` the voice arena. `pcm` is the PCM memory: the two banks of the old sample commands
+ * and the sample pool's heap (pool.h) are the same bytes. */
 void peer_audio_frame(volatile PeerAudioWire *wire, PeerAudioState *state, int32_t *output,
                       int16_t pcm[PEER_AUDIO_BANKS][PEER_AUDIO_BANK_FRAMES],
                       PeerRendererSlots *slots, const PeerFrame *stock,

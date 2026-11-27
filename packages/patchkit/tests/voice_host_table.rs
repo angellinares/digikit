@@ -2,6 +2,7 @@
 //! of the device file, and `dkrt_sdk::voice_host::VoiceHost::from_info` accepts it. The table is 32-bit ColdFire data; the SDK reads the
 //! layout of its own pointer width, so the words of the image are written into that layout (the function pointers stand in as non-zero
 //! words: nothing is called here).
+use dkrt_sdk::sample_store::{self, SampleStore};
 use dkrt_sdk::voice_host::{self, VoiceHost};
 use dkrt_sdk::{E_CONTRACT, E_FORMAT, E_MISSING};
 use patchkit::{apply, module::Library, port::Registry};
@@ -105,7 +106,7 @@ fn the_voice_host_table_of_the_peer_image_is_a_version_1_table_of_the_device_fac
     );
     assert_eq!(words[3] >> 16, fact("digital_tracks"));
     assert_eq!(words[3] & 0xffff, fact("voice_types"));
-    assert_eq!(words[4], 48 + fact("voice_code_bytes"));
+    assert_eq!(words[4], 56 + fact("voice_code_bytes"));
     assert!(words[5] > 0 && words[5] < fact("voice_stride"));
     assert_eq!(words[6], fact("voice_budget"));
     assert_eq!(words[7], 0, "the peer plays mono voices");
@@ -136,6 +137,57 @@ fn the_voice_host_table_of_the_peer_image_is_a_version_1_table_of_the_device_fac
         Some(E_MISSING)
     );
 
+    // the sample_store table: SampleStore 1.0, the pool facts of the device file (the ColdFire table is 24 + 5 * 4 bytes)
+    let store = image
+        .plan
+        .info
+        .iter()
+        .find(|entry| entry.name == "sample_store")
+        .expect("the emulator image publishes sample_store");
+    let w = &store.words;
+    assert_eq!(w[0], sample_store::MAGIC);
+    assert_eq!(
+        w[1],
+        u32::from(sample_store::MAJOR) << 16 | u32::from(sample_store::MINOR)
+    );
+    assert_eq!(w[2], 44);
+    assert_eq!(w[3] >> 16, fact("pool_entries"));
+    assert_eq!(w[3] & 0xffff, 0, "the peer keeps mono: no stereo flag");
+    assert_eq!(w[4], fact("heap_bytes"));
+    assert_eq!(w[5], 224);
+    assert!(w[6..11].iter().all(|x| *x != 0), "ctx and four calls");
+    #[repr(C)]
+    struct NativeStore {
+        magic: u32,
+        major: u16,
+        minor: u16,
+        size: u32,
+        entries: u16,
+        flags: u16,
+        heap_bytes: u32,
+        chunk_frames: u32,
+        ctx: *mut c_void,
+        calls: [usize; 4],
+    }
+    let native = NativeStore {
+        magic: w[0],
+        major: (w[1] >> 16) as u16,
+        minor: w[1] as u16,
+        size: std::mem::size_of::<NativeStore>() as u32,
+        entries: (w[3] >> 16) as u16,
+        flags: w[3] as u16,
+        heap_bytes: w[4],
+        chunk_frames: w[5],
+        ctx: w[6] as usize as *mut c_void,
+        calls: [7, 8, 9, 10].map(|i| w[i] as usize),
+    };
+    // SAFETY: a live repr(C) value of the size its `size` field says.
+    let pool = unsafe { SampleStore::from_info((&native as *const NativeStore).cast()) }.unwrap();
+    assert_eq!(u32::from(pool.entries()), fact("pool_entries"));
+    assert_eq!(pool.heap_bytes(), fact("heap_bytes"));
+    assert_eq!(pool.chunk_frames(), 224);
+    assert!(!pool.stereo());
+
     // the device publishes the table only with the peer host in the set
     let (modules, _) = lib.with_requires(&target.patch_sets["device"]).unwrap();
     let image = apply::apply(&raw, &registry, &lib, &modules).unwrap();
@@ -144,6 +196,6 @@ fn the_voice_host_table_of_the_peer_image_is_a_version_1_table_of_the_device_fac
             .plan
             .info
             .iter()
-            .all(|entry| entry.name != "voice_host")
+            .all(|entry| entry.name != "voice_host" && entry.name != "sample_store")
     );
 }

@@ -1,7 +1,7 @@
 #include "frame.h"
 #include "host_body.h"
 
-/* The mailbox commands that stage sample banks and renderer code, then the voice host. Bank
+/* The mailbox commands that stage sample banks and renderer code, then the voice host and the sample pool. Bank
  * references are one-based. Zero means that no bank is published. */
 static inline __attribute__((always_inline)) int32_t
 command(volatile PeerAudioWire *wire, PeerAudioState *state,
@@ -10,7 +10,11 @@ command(volatile PeerAudioWire *wire, PeerAudioState *state,
 {
     uint32_t op = wire->command;
     if (op >= PEER_AUDIO_VOICE_WRITE && op <= PEER_AUDIO_VOICE_COUNT)
-        return peer_voice_command(&state->voices, wire, arena, stats);
+        return peer_voice_command(&state->voices, &state->pool, wire, arena, stats);
+    if (op >= PEER_AUDIO_POOL_RESERVE && op <= PEER_AUDIO_POOL_CLEAR)
+        return peer_pool_command(&state->voices, &state->pool, wire, arena, (uint8_t *)pcm,
+                                 state->banks[0].generation | state->banks[1].generation |
+                                     state->published);
     if (op == PEER_AUDIO_WRITE_RENDERER)
         return renderer_write(&state->renderer, slots, wire);
     if (op == PEER_AUDIO_ACTIVATE_RENDERER)
@@ -27,6 +31,10 @@ command(volatile PeerAudioWire *wire, PeerAudioState *state,
         state->voices.notes_suspended = 1;
         return PEER_AUDIO_OK;
     }
+    /* The old sample commands share their memory with the pool heap. */
+    if (state->pool.used &&
+        (op == PEER_AUDIO_WRITE || op == PEER_AUDIO_PUBLISH || op == PEER_AUDIO_CLEAR_SAMPLE))
+        return PEER_AUDIO_INVALID;
     if (op == PEER_AUDIO_CLEAR_SAMPLE) {
         if (!state->published || wire->generation != wire->published_generation)
             return PEER_AUDIO_INVALID;
@@ -86,7 +94,7 @@ void PEER_TEXT peer_audio_frame(volatile PeerAudioWire *wire, PeerAudioState *st
         wire->voice_types = 0;
         wire->voice_starts = 0;
         wire->renderer_generation = 0;
-        wire->version = PEER_AUDIO_V4;
+        wire->version = PEER_AUDIO_V5;
         state->ready = 1;
     }
     uint32_t request = wire->request;
@@ -95,6 +103,7 @@ void PEER_TEXT peer_audio_frame(volatile PeerAudioWire *wire, PeerAudioState *st
         wire->result = command(wire, state, pcm, slots, arena, stats);
 
     peer_voice_frame(&state->voices, wire, stock, output, arena, stats, timer);
+    peer_pool_commit(&state->voices, &state->pool, arena, (const uint8_t *)pcm);
 
     if (request != response) {
         wire->published = state->published;

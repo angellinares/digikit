@@ -22,7 +22,7 @@ path = "build/gen/layout.h"
 
 [[object]]
 path = "build/peer-audio.dko.json"
-sources = ["src/peer/entry.s", "src/peer/frame.c", "src/peer/end.s", "src/main/image.c", "src/main/transport.c", "src/main/voice_host.c", "src/main/store_reader.c", "src/main/picker.c", "src/main/picker.s"]
+sources = ["src/peer/entry.s", "src/peer/frame.c", "src/peer/end.s", "src/main/image.c", "src/main/transport.c", "src/main/voice_host.c", "src/main/sample_store.c", "src/main/store_reader.c", "src/main/picker.c", "src/main/picker.s"]
 place = "cf.expansion"
 
 [object.externs]
@@ -52,6 +52,10 @@ symbol = "peer_audio_info"
 [[info]]
 name = "voice_host"
 symbol = "voice_host_info"
+
+[[info]]
+name = "sample_store"
+symbol = "sample_store_info"
 
 [[info]]
 name = "store_reader_info"
