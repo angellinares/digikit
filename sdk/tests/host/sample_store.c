@@ -19,6 +19,9 @@ _Static_assert(offsetof(dk_sample_store_v1, publish) == 24 + 3 * P, "publish");
 _Static_assert(offsetof(dk_sample_store_v1, clear) == 24 + 4 * P, "clear");
 _Static_assert(sizeof(dk_sample_store_v1) == 24 + 5 * P, "table size");
 
+_Static_assert(sizeof(dk_voice_pool) == 8, "voice pool size");
+_Static_assert(offsetof(dk_voice_pool, entries) == 4, "voice pool entries");
+
 int main(void)
 {
     return 0;
