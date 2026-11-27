@@ -46,7 +46,8 @@ export default function LivePanel(props: LivePanelProps): JSX.Element {
   // stays down across the other key's press and release (docs/findings/03-ui-and-panel.md). A click
   // on FUNC latches it; the next key's release (or a second click on FUNC) releases it.
   // From the device's LED key table (devices/<device>-leds.toml); no FUNC key means nothing latches.
-  const FUNC = props.panel.func ?? -1;
+  // Read on every use: the panel prop changes when the device changes (the first panel is the default faceplate).
+  const FUNC = () => props.panel.func ?? -1;
   let funcLatched = false;
   let suppressedKnob: SVGGElement | undefined;
   let clearSuppression: number | undefined;
@@ -127,7 +128,7 @@ export default function LivePanel(props: LivePanelProps): JSX.Element {
     if (state.pushed) emit(state.pushed, false);
     if (funcLatched && (state.code || state.pushed)) {
       funcLatched = false;
-      emit(FUNC, false);
+      emit(FUNC(), false);
     }
     pointers.delete(id);
     if (![...pointers.values()].some((p) => p.encoder)) detachDrag();
@@ -211,9 +212,9 @@ export default function LivePanel(props: LivePanelProps): JSX.Element {
         props.runtime()?.turn(knob.encoder, detents);
       }}
       onKeyPointerDown={(key, e) => {
-        if (key.code === FUNC) {
+        if (key.code === FUNC()) {
           funcLatched = !funcLatched;
-          emit(FUNC, funcLatched);
+          emit(FUNC(), funcLatched);
           return;
         }
         e.currentTarget.setPointerCapture(e.pointerId);
