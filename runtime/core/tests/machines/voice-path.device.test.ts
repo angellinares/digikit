@@ -126,6 +126,13 @@ for (const device of selected) {
       await expectRuntimeBoot(rt);
       // The stock sound of another track, before anything is installed: what the stock machine plays on this image.
       stockTrack = 2;
+      if (peer) {
+        // The peer audio path starts with the first transport run (as the peer picker test does): PLAY, STOP.
+        const tap = { holdMs: 40, until: { drained: true } } as const;
+        await rt.ui.tap('TRIG 1', tap);
+        await rt.ui.tap('PLAY', tap);
+        await rt.ui.tap('STOP', tap);
+      }
       stock = await playNote('stock-before', stockTrack);
       await installWithDebug(rt, fixture);
       events = await rt.listen({ fromBoot: true });
