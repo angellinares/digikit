@@ -1,5 +1,5 @@
 #include "frame.h"
-#include "host.c"
+#include "host_body.h"
 
 /* The mailbox commands that stage sample banks and renderer code, then the voice host. Bank
  * references are one-based. Zero means that no bank is published. */

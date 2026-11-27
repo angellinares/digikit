@@ -968,19 +968,20 @@ summary = "t."
                 .iter()
                 .map(|q| (q.slot, q.mirror))
                 .collect::<Vec<_>>(),
-            [(0, 18), (1, 19), (2, 20), (3, 21), (4, 22), (5, 23)].map(|(s, m)| (s, Some(m)))
+            [(1, 19), (2, 20), (3, 21), (4, 22), (5, 23), (6, 25)].map(|(s, m)| (s, Some(m)))
         );
-        // all eight: knob position -> table index and frame word (word 0 is the machine type, word 7 the gate)
+        // all seven: knob position -> table index and frame word (word 0 is the machine type, word 1 TUNE, word 7 the gate)
         let m = &ms.by_device["st"];
-        let at = |w: usize| m.param_slots[w];
-        let mirror: Vec<i64> = (0..8)
-            .map(|w| m.frame.as_ref().unwrap().mirror_base + m.frame_offset(at(w)).unwrap())
+        assert_eq!(m.param_slots, [1, 2, 3, 4, 5, 6, 7]);
+        let at = |n: usize| m.param_slots[n];
+        let mirror: Vec<i64> = (0..7)
+            .map(|n| m.frame.as_ref().unwrap().mirror_base + m.frame_offset(at(n)).unwrap())
             .collect();
-        assert_eq!(mirror, [18, 19, 20, 21, 22, 23, 25, 26]);
-        let words: Vec<i64> = (0..8).map(|w| 1 + m.frame_offset(at(w)).unwrap()).collect();
-        assert_eq!(words, [1, 2, 3, 4, 5, 6, 8, 9]);
-        // the old slot_base 25 gave the first five parameters 25 .. 29: DEC, OVER, then the filter
-        assert!(mirror.iter().all(|i| !matches!(*i, 17 | 24 | 27..)));
+        assert_eq!(mirror, [19, 20, 21, 22, 23, 25, 26]);
+        let words: Vec<i64> = (0..7).map(|n| 1 + m.frame_offset(at(n)).unwrap()).collect();
+        assert_eq!(words, [2, 3, 4, 5, 6, 8, 9]);
+        // TUNE (index 18, word 1, `tune_slot` of [adapter.peer_audio]): no parameter lands on it, nor on the type (17), the gate (24) or the filter (27..)
+        assert!(mirror.iter().all(|i| !matches!(*i, 17 | 18 | 24 | 27..)));
     }
 
     #[test]

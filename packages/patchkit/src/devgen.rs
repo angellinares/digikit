@@ -203,8 +203,14 @@ struct AdapterPeerAudio {
     knob_invert_word: u32,
     knob_invert_top: u32,
     knob_invert_skip: Vec<u32>,
+    /// Knob position of the stock TUNE: its frame word is folded into the pitch and is no parameter. `tune_center` is that word at rest.
+    tune_slot: u32,
+    tune_center: u32,
     #[serde(skip)]
     frame: Option<FrameDoc>,
+    /// `[modules.knobs] param_slots`: the knob position of each digikit parameter (consecutive positions).
+    #[serde(skip)]
+    param_slots: Vec<u64>,
 }
 
 /// The payload header of a peer voice (`dkneeds::peer_voice::HEADER_BYTES`) that precedes the code in a voice slot.
@@ -259,6 +265,21 @@ impl AdapterPeerAudio {
             .frame
             .as_ref()
             .ok_or_else(|| err!("{device}: [adapter.peer_audio] needs [modules.frame]"))?;
+        let first = self.param_slots.first().copied().unwrap_or(0);
+        if self.param_slots.is_empty()
+            || self.param_slots.len() > 8
+            || self
+                .param_slots
+                .iter()
+                .enumerate()
+                .any(|(n, p)| *p != first + n as u64)
+            || (first..first + self.param_slots.len() as u64).contains(&u64::from(self.tune_slot))
+            || self.tune_center > 0xffff
+        {
+            return Err(err!(
+                "{device}: [adapter.peer_audio] needs consecutive [modules.knobs] param_slots (at most 8) that leave out tune_slot"
+            ));
+        }
         let skip = |low: bool| {
             self.knob_invert_skip
                 .iter()
@@ -291,6 +312,10 @@ impl AdapterPeerAudio {
             ("PA_KNOB_STRIDE", frame.stride),
             ("PA_KNOB_GROUP", frame.group.unwrap_or(0)),
             ("PA_KNOB_GAP", frame.gap.unwrap_or(0)),
+            ("PA_TUNE_SLOT", self.tune_slot.into()),
+            ("PA_TUNE_CENTER", self.tune_center.into()),
+            ("PA_PARAM_FIRST", first),
+            ("PA_PARAM_COUNT", self.param_slots.len() as u64),
             ("PA_KNOB_INVERT_WORD", self.knob_invert_word.into()),
             ("PA_KNOB_INVERT_TOP", self.knob_invert_top.into()),
             ("PA_KNOB_SKIP_LO", skip(true)),
@@ -336,6 +361,12 @@ struct AdapterMachine {
 #[derive(Deserialize)]
 struct ModulesDoc {
     frame: Option<FrameDoc>,
+    knobs: Option<KnobsDoc>,
+}
+#[derive(Deserialize)]
+struct KnobsDoc {
+    #[serde(default)]
+    param_slots: Vec<u64>,
 }
 #[derive(Clone, Debug, Deserialize)]
 struct FrameDoc {
@@ -871,9 +902,16 @@ impl Facts {
                 None => (None, None, None),
             };
             let sample_pool = sample_pool_facts(&short, sample_pool)?;
+            let param_slots = d
+                .modules
+                .as_ref()
+                .and_then(|m| m.knobs.as_ref())
+                .map(|k| k.param_slots.clone())
+                .unwrap_or_default();
             let frame = d.modules.and_then(|m| m.frame);
             let peer_layout = peer_layout.map(|mut p| {
                 p.frame = frame.clone();
+                p.param_slots = param_slots;
                 p
             });
             let adapter = adapter_facts(&short, adapter_machine, frame, &b)?;

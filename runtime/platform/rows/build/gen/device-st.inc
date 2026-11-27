@@ -42,15 +42,15 @@
     .equ PROFILE_MIRROR_BASE, 0x12    /* [modules.frame] mirror_base (parameter table index of knob position 0) */
     .equ PROFILE_MIRROR_GROUP, 0x6    /* [modules.frame] group (knob positions per group; 0: no gap) */
     .equ PROFILE_MIRROR_GAP, 0x1    /* [modules.frame] gap (parameter table indices skipped after each group) */
-    .equ PROFILE_SLOT_COUNT, 0x8    /* [adapter.machine] param_slots, the count */
-    .equ PROFILE_SLOT_0, 0x0    /* [adapter.machine] param_slots (knob position of the machine's word i) */
-    .equ PROFILE_SLOT_1, 0x1    /* [adapter.machine] param_slots (knob position of the machine's word i) */
-    .equ PROFILE_SLOT_2, 0x2    /* [adapter.machine] param_slots (knob position of the machine's word i) */
-    .equ PROFILE_SLOT_3, 0x3    /* [adapter.machine] param_slots (knob position of the machine's word i) */
-    .equ PROFILE_SLOT_4, 0x4    /* [adapter.machine] param_slots (knob position of the machine's word i) */
-    .equ PROFILE_SLOT_5, 0x5    /* [adapter.machine] param_slots (knob position of the machine's word i) */
-    .equ PROFILE_SLOT_6, 0x6    /* [adapter.machine] param_slots (knob position of the machine's word i) */
-    .equ PROFILE_SLOT_7, 0x7    /* [adapter.machine] param_slots (knob position of the machine's word i) */
+    .equ PROFILE_SLOT_COUNT, 0x7    /* [adapter.machine] param_slots, the count */
+    .equ PROFILE_SLOT_0, 0x1    /* [adapter.machine] param_slots (knob position of the machine's word i) */
+    .equ PROFILE_SLOT_1, 0x2    /* [adapter.machine] param_slots (knob position of the machine's word i) */
+    .equ PROFILE_SLOT_2, 0x3    /* [adapter.machine] param_slots (knob position of the machine's word i) */
+    .equ PROFILE_SLOT_3, 0x4    /* [adapter.machine] param_slots (knob position of the machine's word i) */
+    .equ PROFILE_SLOT_4, 0x5    /* [adapter.machine] param_slots (knob position of the machine's word i) */
+    .equ PROFILE_SLOT_5, 0x6    /* [adapter.machine] param_slots (knob position of the machine's word i) */
+    .equ PROFILE_SLOT_6, 0x7    /* [adapter.machine] param_slots (knob position of the machine's word i) */
+    .equ PROFILE_SLOT_7, 0x0    /* [adapter.machine] param_slots (knob position of the machine's word i) */
     .equ PROFILE_TPL_ENCODER, 0xd5    /* [modules.templates] (stock parameter row of a glyph) */
     .equ PROFILE_TPL_FADER, 0xd5    /* [modules.templates] (stock parameter row of a glyph) */
     .equ PROFILE_TPL_PAN, 0xd5    /* [modules.templates] (stock parameter row of a glyph) */

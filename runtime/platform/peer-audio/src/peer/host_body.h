@@ -1,6 +1,9 @@
+#ifndef DK_PEER_AUDIO_HOST_BODY_H
+#define DK_PEER_AUDIO_HOST_BODY_H
+
 #include "host.h"
 
-/* The voice host (host.h). Nothing here may need the loader: constants come from the generated
+/* The body of the voice host (host.h): header-only, included by frame.c alone, never compiled by itself. Nothing here may need the loader: constants come from the generated
  * layout (build/gen/layout.h), no function has a table or an absolute reference, and the
  * conversions of the voice's floats use integer arithmetic only, so the host does not depend on the
  * state of the peer's FPU. */
@@ -136,6 +139,9 @@ peer_voice_command(PeerVoiceHost *host, volatile PeerAudioWire *wire, uint8_t *a
     if (op == PEER_AUDIO_VOICE_BIND) {
         if (count >= PEER_AUDIO_TRACKS || (type && !host->type[type - 1].active))
             return PEER_AUDIO_INVALID;
+        /* The voice of a track is its index: a type holds `voices` states, none beyond. */
+        if (type && count >= host->type[type - 1].voices)
+            return PEER_AUDIO_INVALID;
         host->bound[count] = (uint8_t)type;
         host->voice[count].running = 0;
         if (type)
@@ -201,8 +207,16 @@ static PEER_TEXT void fault(PeerVoiceHost *host, volatile PeerAudioStats *stats,
     }
 }
 
-/* The eight knob words of a voice as the machine's parameters: the frame halfword of knob n
- * (PA_KNOB_*, from [modules.frame]), the one that MAIN inverts turned back, then the declared range. */
+/* The frame halfword of knob position j ([modules.frame]: PA_KNOB_*). */
+#if PA_KNOB_GROUP
+#define PEER_KNOB_WORD(j) (PA_KNOB_BASE + (j) + ((j) / PA_KNOB_GROUP) * PA_KNOB_GAP)
+#else
+#define PEER_KNOB_WORD(j) (PA_KNOB_BASE + (j))
+#endif
+
+/* The machine's parameters: parameter n is the frame halfword of knob position PA_PARAM_FIRST + n
+ * ([adapter.peer_audio], [modules.knobs] param_slots; the TUNE knob is no parameter), the one that
+ * MAIN inverts turned back, then the declared range. Parameters past PA_PARAM_COUNT are 0. */
 static PEER_TEXT void read_params(const PeerVoiceType *t, const PeerVoiceWords *words,
                                   int32_t *params)
 {
@@ -210,26 +224,21 @@ static PEER_TEXT void read_params(const PeerVoiceType *t, const PeerVoiceWords *
     uint32_t skip = machine < 32   ? (PA_KNOB_SKIP_LO >> machine) & 1u
                     : machine < 64 ? (PA_KNOB_SKIP_HI >> (machine - 32)) & 1u
                                    : 0u;
-    uint32_t index = PA_KNOB_BASE;
-    uint32_t in_group = 0;
     for (uint32_t n = 0; n < DK_MAX_PARAMS; ++n) {
-        int32_t value = words->word[index];
-        if (index == PA_KNOB_INVERT_WORD && !skip)
-            value = PA_KNOB_INVERT_TOP - value;
+        int32_t value = 0;
+        if (n < PA_PARAM_COUNT) {
+            uint32_t j = PA_PARAM_FIRST + n;
+            uint32_t index = PEER_KNOB_WORD(j);
+            value = words->word[index];
+            if (index == PA_KNOB_INVERT_WORD && !skip)
+                value = PA_KNOB_INVERT_TOP - value;
+        }
         if (value < t->range_min[n])
             value = t->range_min[n];
         if (value > t->range_max[n])
             value = t->range_max[n];
         params[n] = value;
-        ++index;
-#if PA_KNOB_GROUP
-        if (++in_group == PA_KNOB_GROUP) {
-            in_group = 0;
-            index += PA_KNOB_GAP;
-        }
-#endif
     }
-    (void)in_group;
 }
 
 typedef union VoiceBlock {
@@ -276,8 +285,9 @@ run_track(PeerVoiceHost *host, volatile PeerAudioWire *wire, const PeerFrame *st
     for (uint32_t i = 0; i < PEER_AUDIO_BLOCK_FRAMES; ++i)
         block.u[i] = 0;
     dk_voice_in in;
-    /* Semitones << 8: the note is semitones << 16, the TUNE word is 1/256 semitone around its rest value. */
-    in.pitch = (int32_t)(note >> 8) + ((int32_t)words->word[1] - PEER_VOICE_TUNE_REST);
+    /* Semitones << 8: the note is semitones << 16, the TUNE knob's word (PA_TUNE_SLOT) is 1/256 semitone around PA_TUNE_CENTER. */
+    in.pitch = (int32_t)(note >> 8) +
+               ((int32_t)words->word[PEER_KNOB_WORD(PA_TUNE_SLOT)] - PA_TUNE_CENTER);
     in.velocity = velocity;
     in.block = v->block;
     in.out = block.f;
@@ -383,3 +393,5 @@ peer_voice_frame(PeerVoiceHost *host, volatile PeerAudioWire *wire, const PeerFr
     else
         run_frame(host, wire, stock, output, arena, stats, timer, 0);
 }
+
+#endif

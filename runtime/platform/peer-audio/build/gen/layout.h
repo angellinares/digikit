@@ -45,6 +45,14 @@
 // [adapter.peer_audio]
 #define PA_KNOB_GAP 1
 // [adapter.peer_audio]
+#define PA_TUNE_SLOT 0
+// [adapter.peer_audio]
+#define PA_TUNE_CENTER 16384
+// [adapter.peer_audio]
+#define PA_PARAM_FIRST 1
+// [adapter.peer_audio]
+#define PA_PARAM_COUNT 7
+// [adapter.peer_audio]
 #define PA_KNOB_INVERT_WORD 5
 // [adapter.peer_audio]
 #define PA_KNOB_INVERT_TOP 32512

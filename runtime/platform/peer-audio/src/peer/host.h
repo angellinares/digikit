@@ -23,7 +23,8 @@
 
 enum {
     /* The guard of core/dsp-voice: a type that faults this often within this many frames is silent
-     * until it is installed again. */
+     * until it is installed again. dsp-voice disables a machine "until the next start";
+     * a machine is installed again at every load, so the two match. */
     PEER_VOICE_FAULT_LIMIT = 8,
     PEER_VOICE_FAULT_WINDOW = 1500,
     /* The voice states of a type follow its packed voice in its slot. */
@@ -32,10 +33,12 @@ enum {
     /* Frames, the stock frame's own note scale: note 127 << 16. */
     PEER_VOICE_NOTE_MAX = 127 << 16,
     PEER_VOICE_VELOCITY_MAX = 127 << 8,
-    PEER_VOICE_TUNE_REST = 0x4000,
 };
 
 _Static_assert(PEER_VOICE_STATE_CAPACITY > 0, "a voice slot holds the packed voice and a state");
+_Static_assert(PA_PARAM_COUNT <= DK_MAX_PARAMS,
+               "the machine contract takes DK_MAX_PARAMS parameters");
+_Static_assert(PA_PARAM_FIRST + PA_PARAM_COUNT <= 8, "a track has eight knob positions");
 _Static_assert(PA_KNOB_STRIDE * 2 == sizeof(PeerVoiceWords),
                "[modules.frame] stride is the size of a PeerVoiceWords");
 _Static_assert(PA_DIGITAL_TRACKS <= 8, "the frame masks are bytes");
@@ -79,7 +82,7 @@ typedef struct PeerVoiceHost {
     PeerVoiceType type[PEER_AUDIO_VOICE_TYPES];
 } PeerVoiceHost;
 
-/* host.c is part of frame.c's translation unit (frame.c includes it): the receiver is one
+/* host_body.h is part of frame.c's translation unit (frame.c includes it; it is header-only, no unit of its own): the receiver is one
  * section that is copied to peer DDR, and a call between two translation units would be an absolute
  * jsr. It defines two functions, both inlined into peer_audio_frame:
  *

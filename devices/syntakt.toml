@@ -200,7 +200,8 @@ template = 0x75
 
 # The stock source row has eight knobs and track level. The preview uses five
 # distinct sound words and the existing generic knob for PLAY's four values.
-# Slot = knob position 0..7 (SYN knob 1..8). The parameter table index (mirror) of
+# Slot = knob position 0..7 (SYN knob 1..8); position 0 is the TUNE knob (`tune_slot` of [adapter.peer_audio], as on the DT2), folded into
+# the pitch, so the seven parameters sit on positions 1..7. The parameter table index (mirror) of
 # position j comes from [modules.frame] below; [rows] recipe code 0x109 writes it.
 [modules.knobs]
 count = 8
@@ -210,7 +211,7 @@ clone_of = 0
 knob_field = "f"
 level_field = "f8"
 level_default = 10
-param_slots = [0, 1, 2, 3, 4, 5, 6, 7]
+param_slots = [1, 2, 3, 4, 5, 6, 7]
 
 # One stock row (213 Decay, a plain 0 .. 127 word) serves every glyph until the Syntakt has rows of its own.
 [modules.templates]
@@ -240,7 +241,8 @@ mirror_base = 18
 # ports/fw/peer.toml, finding 164). `timer` is the peer's DTIM0 counter DTCN (finding 136: the stock peer runs DTIM0); that it free-runs
 # and counts at the core clock is [O] until a hardware run reads it. MAIN sends the frame halfword `knob_invert_word` as
 # `knob_invert_top - value` for every machine type except those in `knob_invert_skip` (finding 164: word 5; types 0x25 and 0x2c). The knob
-# halfword of parameter n comes from [modules.frame].
+# halfword of parameter n is the one of knob position `param_slots[n]` ([modules.frame]); `tune_slot` is the knob position of TUNE, whose word is folded
+# into the pitch (`tune_center` is its value at rest) and is no parameter, as on the DT2 (`[adapter.machine] tune_slot`).
 [adapter.peer_audio]
 renderer_base = 0x47d10800
 receiver_base = 0x47d11000
@@ -258,6 +260,8 @@ main_stats = 0x10001000
 stock_frame = 0x80008000
 timer = 0xfc07000c
 bank_frames = 750000
+tune_slot = 0
+tune_center = 0x4000
 renderer_slot_bytes = 1024
 digital_tracks = 8
 knob_invert_word = 5

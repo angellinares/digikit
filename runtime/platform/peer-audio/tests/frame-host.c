@@ -198,7 +198,7 @@ static VoiceSpec good_spec(void)
 {
     VoiceSpec s = {.contract = DK_MACHINE_V1 | DK_MACHINE_GATE,
                    .n_params = 4,
-                   .voices = 1,
+                   .voices = PEER_AUDIO_TRACKS,
                    .state_bytes = sizeof(voice_state),
                    .clear_bytes = sizeof(voice_state),
                    .note_on = NOTE_ON_AT,
@@ -294,14 +294,15 @@ static void expect_lane(unsigned track, int32_t value)
         assert(lane(track)[i] == value);
 }
 
-/* One track with the fixture voice at default knobs: TUNE at rest, so shift 4. */
+/* One track with the fixture voice at default knobs: TUNE at rest, parameter 0 at 0x4000 (shift 4). */
 static void one_voice(unsigned track)
 {
     reset();
     VoiceSpec spec = good_spec();
     assert(install(1, &spec) == PEER_AUDIO_OK);
     bind(track, 1);
-    stock.voice[track].word[1] = PEER_VOICE_TUNE_REST;
+    stock.voice[track].word[1] = PA_TUNE_CENTER;
+    stock.voice[track].word[2] = 0x4000; /* parameter 0 */
     stock.note[track] = 60 << 16;
     stock.velocity[track] = 100 << 8;
 }
@@ -320,7 +321,7 @@ static void test_install_and_refusals(void)
     assert(wire.voice_types == 0);
     assert(install(1, &spec) == PEER_AUDIO_OK);
     assert(wire.voice_types == 1);
-    assert(state.voices.type[0].active && state.voices.type[0].voices == 1);
+    assert(state.voices.type[0].active && state.voices.type[0].voices == PEER_AUDIO_TRACKS);
     assert(state.voices.type[0].range_max[7] == 0x7f00 && state.voices.type[0].range_min[0] == 0);
     wire.pcm[0] = 1;
     assert(send(PEER_AUDIO_VOICE_INSTALL, 1, 1, 0, 26) == PEER_AUDIO_IN_USE);
@@ -562,11 +563,12 @@ static void test_params(void)
     stock.note[track] = 60 << 16;
     stock.velocity[track] = 100 << 8;
 
-    /* Parameter n is the knob word that [modules.frame] gives: 1, 2, 3, 4, 5, 6, 8, 9; word 5
-     * comes back as 0x7f00 minus the word. */
+    /* TUNE (word 1) is the tune slot, no parameter. Parameter n is the knob word that
+     * [modules.frame] gives knob position 1 + n: words 2, 3, 4, 5, 6, 8, 9 (table indices 19 ..
+     * 23, 25, 26); word 5 comes back as 0x7f00 minus the word. The eighth parameter has no knob. */
     start_with_words(track);
-    static const int32_t plain[DK_MAX_PARAMS] = {0x1111,          0x2222, 0x3333, 0x4444,
-                                                 0x7f00 - 0x5555, 0x6666, 0x0888, 0x0999};
+    static const int32_t plain[DK_MAX_PARAMS] = {0x2222, 0x3333, 0x4444, 0x7f00 - 0x5555,
+                                                 0x6666, 0x0888, 0x0999, 0x100};
     assert(memcmp(seen_params, plain, sizeof(plain)) == 0);
 
     /* The machine types for which MAIN sends word 5 as it is. */
@@ -574,29 +576,58 @@ static void test_params(void)
         w->word[0] = (uint16_t)(type << 8);
         start_with_words(track);
         bool as_is = type == 0x25 || type == 0x2c;
-        assert(seen_params[4] == (as_is ? 0x5555 : 0x7f00 - 0x5555));
-        assert(seen_params[0] == 0x1111 && seen_params[7] == 0x0999);
+        assert(seen_params[3] == (as_is ? 0x5555 : 0x7f00 - 0x5555));
+        assert(seen_params[0] == 0x2222 && seen_params[6] == 0x0999);
     }
     w->word[0] = 0xff00; /* above the types the mask covers: inverted */
     start_with_words(track);
-    assert(seen_params[4] == 0x7f00 - 0x5555);
+    assert(seen_params[3] == 0x7f00 - 0x5555);
 
     /* The declared range clamps, after the inversion. */
     w->word[0] = 0x20 << 8;
     w->word[6] = 0xffff;
     w->word[8] = 0;
     w->word[5] = 0xffff; /* 0x7f00 - 0xffff is below zero */
-    w->word[1] = 0x0010;
+    w->word[2] = 0x0010;
     start_with_words(track);
-    assert(seen_params[5] == 0x7000 && seen_params[6] == 0x100 && seen_params[4] == 0x100 &&
+    assert(seen_params[4] == 0x7000 && seen_params[5] == 0x100 && seen_params[3] == 0x100 &&
            seen_params[0] == 0x100);
     w->word[5] = 0;
     start_with_words(track);
-    assert(seen_params[4] == 0x7000);
+    assert(seen_params[3] == 0x7000);
     /* The render call sees the same words. */
     memset(seen_params, 0, sizeof(seen_params));
     stock_frame();
-    assert(seen_params[5] == 0x7000 && seen_params[6] == 0x100);
+    assert(seen_params[4] == 0x7000 && seen_params[5] == 0x100);
+
+    /* The TUNE word reaches the pitch and no parameter. */
+    w->word[1] = PA_TUNE_CENTER + 0x80;
+    start_with_words(track);
+    assert(seen_pitch == 0x3c00 + 0x80 && seen_params[0] == 0x100);
+}
+
+static void test_bind_is_bounded_by_the_voices_of_the_type(void)
+{
+    reset();
+    VoiceSpec spec = good_spec();
+    spec.voices = 2;
+    assert(install(1, &spec) == PEER_AUDIO_OK);
+    uint8_t before[sizeof(arena)];
+    memcpy(before, arena, sizeof(arena));
+    bind(0, 1);
+    bind(1, 1);
+    for (unsigned track = 2; track < PEER_AUDIO_TRACKS; ++track)
+        assert(send(PEER_AUDIO_VOICE_BIND, 1, 0, 0, track) == PEER_AUDIO_INVALID);
+    assert(state.voices.bound_mask == 3 && state.voices.bound[2] == 0);
+    /* Running the two voices writes nothing outside the slot of the type. */
+    stock.note[1] = 60 << 16;
+    stock.velocity[1] = 100 << 8;
+    start_frame(1);
+    assert(state.voices.voice[1].running);
+    const size_t slot_end = PA_VOICE_STRIDE;
+    assert(memcmp(before + slot_end, arena + slot_end, sizeof(arena) - slot_end) == 0);
+    /* A track can still return to the stock machine. */
+    bind(2, 0);
 }
 
 static void test_pitch_and_velocity(void)
@@ -604,14 +635,14 @@ static void test_pitch_and_velocity(void)
     const unsigned track = 5;
     one_voice(track);
     stock.note[track] = (64 << 16) | 0x8000;
-    stock.voice[track].word[1] = PEER_VOICE_TUNE_REST + 0x80;
+    stock.voice[track].word[1] = PA_TUNE_CENTER + 0x80;
     start_frame(track);
     /* semitones << 8: 64.5 and TUNE of 128/256 semitone */
     assert(seen_pitch == 0x4080 + 0x80 && seen_velocity == 100 << 8);
-    stock.voice[track].word[1] = PEER_VOICE_TUNE_REST - 0x100;
+    stock.voice[track].word[1] = PA_TUNE_CENTER - 0x100;
     start_frame(track);
     assert(seen_pitch == 0x4080 - 0x100);
-    stock.voice[track].word[1] = PEER_VOICE_TUNE_REST;
+    stock.voice[track].word[1] = PA_TUNE_CENTER;
     stock.note[track] =
         0xffff0000u; /* above note 127: the frame clamps it as the stock peer does */
     stock.velocity[track] = 0xffff;
@@ -631,7 +662,7 @@ static void test_guard(void)
 {
     const unsigned track = 0;
     one_voice(track);
-    stock.voice[track].word[2] = VOICE_FAULT_RENDER + 0x100; /* parameter 1 */
+    stock.voice[track].word[3] = VOICE_FAULT_RENDER + 0x100; /* parameter 1 (word 3) */
 
     /* A block above the level bound is zeroed and ends the voice; the eighth fault in the
      * window silences the type. */
@@ -652,7 +683,8 @@ static void test_guard(void)
     VoiceSpec spec = good_spec();
     assert(install(2, &spec) == PEER_AUDIO_OK);
     bind(1, 2);
-    stock.voice[1].word[1] = PEER_VOICE_TUNE_REST;
+    stock.voice[1].word[1] = PA_TUNE_CENTER;
+    stock.voice[1].word[2] = 0x4000;
     stock.note[1] = 60 << 16;
     stock.velocity[1] = 100 << 8;
     start_frame(1);
@@ -661,13 +693,13 @@ static void test_guard(void)
     assert(stats.disabled == 0 && stats.type[0].faults == 0);
     assert(install(1, &spec) == PEER_AUDIO_OK);
     bind(track, 1);
-    stock.voice[track].word[2] = 0x1000;
+    stock.voice[track].word[3] = 0x1000;
     start_frame(track);
     assert(lane(track)[0] == 100 * (1 << 19) && !state.voices.type[0].disabled);
 
     /* A failed note_on counts as a fault and starts no render. */
     bind(1, 0);
-    stock.voice[track].word[3] = VOICE_FAULT_NOTE_ON + 0x100; /* parameter 2 */
+    stock.voice[track].word[4] = VOICE_FAULT_NOTE_ON + 0x100; /* parameter 2 (word 4) */
     uint32_t renders = calls_render;
     start_frame(track);
     assert(calls_render == renders && state.voices.voice[track].running == 0);
@@ -679,8 +711,8 @@ static void test_guard(void)
     spec = good_spec();
     assert(install(1, &spec) == PEER_AUDIO_OK);
     bind(track, 1);
-    stock.voice[track].word[1] = PEER_VOICE_TUNE_REST;
-    stock.voice[track].word[2] = VOICE_FAULT_RENDER + 0x100;
+    stock.voice[track].word[1] = PA_TUNE_CENTER;
+    stock.voice[track].word[3] = VOICE_FAULT_RENDER + 0x100;
     for (unsigned i = 0; i < PEER_VOICE_FAULT_LIMIT - 1; ++i)
         start_frame(track);
     assert(stats.type[0].faults == PEER_VOICE_FAULT_LIMIT - 1 && !state.voices.type[0].disabled);
@@ -752,7 +784,7 @@ static void test_counters(void)
 
     /* Faults count with the counters off, and retire clears them. */
     assert(send(PEER_AUDIO_VOICE_COUNT, 0, 0, 0, 0) == PEER_AUDIO_OK);
-    stock.voice[track].word[2] = VOICE_FAULT_RENDER + 0x100;
+    stock.voice[track].word[3] = VOICE_FAULT_RENDER + 0x100;
     timer_in_use = 0;
     start_frame(track);
     assert(stats.type[0].faults == 1);
@@ -856,6 +888,7 @@ int main(void)
     test_install_and_refusals();
     test_start_release_and_kill();
     test_params();
+    test_bind_is_bounded_by_the_voices_of_the_type();
     test_pitch_and_velocity();
     test_guard();
     test_counters();
