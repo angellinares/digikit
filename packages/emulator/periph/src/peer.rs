@@ -306,6 +306,11 @@ impl MailboxPeer {
         }
     }
 
+    /// The converter interrupt is asserted until MAIN takes it, even after moving the next deadline.
+    pub fn pending_frame_vector(&self) -> Option<u16> {
+        self.frame_pending.then_some(self.frame_vector)
+    }
+
     /// Whether any interrupt is waiting (due or not).
     pub fn pending(&self) -> bool {
         !self.queue.is_empty() || self.frame_pending

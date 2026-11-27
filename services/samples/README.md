@@ -21,7 +21,7 @@ tests/           host tests over `FakeCore`: `dsp.rs` (admit, claim, loaded, rel
                  `file.rs` (the service file's own code over the cell), `stubs/` (the `dkc_*` imports as host functions). Unit tests sit beside the code in `src/*/tests.rs`.
 ```
 
-The `emulator-peer` image set gives a peer-backed emulator the same sample-pool API with one entry. The service reads the file through a store lease, uploads bounded mono chunks, and reports `READY` only after the peer acknowledges publication. The publication owns the file lease and at most one mailbox ticket. Dropping it releases both claims without overwriting a command the peer has not acknowledged. This does not change the DT2/DN2 SHARC path or enable the peer transport in default images. Assigning the published sample to a machine and triggering it are separate from loading it.
+The default `emulator` image set for a peer-backed device gives it the same sample-pool API with one entry. The service reads the file through a store lease, uploads bounded mono chunks, and reports `READY` only after the peer acknowledges publication. The publication owns the file lease and at most one mailbox ticket. Dropping it releases both claims without overwriting a command the peer has not acknowledged. This does not change the DT2/DN2 SHARC path or enable the peer transport in hardware images. Assigning the published sample to a machine and triggering it are separate from loading it.
 
 What goes where:
 

@@ -231,18 +231,18 @@ digital_tracks = 8
 
 # core/card-guard is in both sets that hold the runtime: [card.guard] turns the guard on for this device (patchkit refuses a set with the runtime and without it).
 # Module sets patched in by name (the Digitone II file explains them; docs/PATCHING.md "Flashing a Syntakt").
-#   `device`: the default runtime and its core adapters (the same modules as `emulator`), with core/peer-image: it stores the peer
+#   `device`: the default runtime and its hardware-proven core adapters, with core/peer-image: it stores the peer
 #     CPU's section 7 packed and unpacks it in MAIN (without it the image is 32 KB over the container limit). The workbench Firmware page flashes this set.
 #   `device-peer`: core/peer-image alone (core/expansion comes with it), no runtime: an optional first flash that proves the packed section 7 on its
 #     own, with `patchkit flash STOCK.syx --port NAME --set device-peer`.
-# `emulator`: what the emulator patches in itself. The DSP, run-time machine and effect modules have no Syntakt port (no DSP). There is no
-# `device-introblank`: the boot screen module has no Syntakt port.
+#   `emulator`: the same base runtime plus the ColdFire peer transport and native picker rows. No content module is built into the image.
+# There is no `device-introblank`: the boot screen module has no Syntakt port.
 [patch_sets]
 device = ["core/runtime", "core/card-guard", "core/ui", "core/health", "core/input", "core/peer-image"]
 device-peer = ["core/peer-image"]
-emulator = ["core/runtime", "core/card-guard", "core/ui", "core/health", "core/input", "core/peer-image"]
+emulator = ["core/runtime", "core/card-guard", "core/ui", "core/health", "core/input", "core/peer-image", "core/peer-audio", "core/rows"]
 
-# The preview keeps the stock/default sets separate from the peer audio extension.
+# Explicit transport-only diagnostic set and the compatibility name for the former rows preview.
 emulator-peer = ["core/runtime", "core/card-guard", "core/ui", "core/health", "core/input", "core/peer-image", "core/peer-audio"]
 emulator-peer-rows = ["core/runtime", "core/card-guard", "core/ui", "core/health", "core/input", "core/peer-image", "core/peer-audio", "core/rows"]
 

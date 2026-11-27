@@ -272,7 +272,7 @@ before the flash reboot), `container_sha256` (the sealed flash container) and `s
 boot image). An explicit firmware load clears the receipt. Desktop Workbench checks the receipt, the new boot
 epoch and firmware readiness when flashing or restoring the Emulator target. See [Patching](PATCHING.md#flash-the-desktop-emulator).
 
-`pcm.tap` needs an active native audio path. It works with a coupled SHARC session or the opt-in ColdFire peer audio path, including a headless peer session. `capture` and `capture_stop` have no wrapper.
+`pcm.tap` needs an active native audio path. It works with a coupled SHARC session or the ColdFire peer audio path, including a headless peer session. `capture` and `capture_stop` have no wrapper.
 
 ## Profiling capabilities (`profile.capabilities`)
 

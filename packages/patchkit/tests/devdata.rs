@@ -671,11 +671,11 @@ const RT021_MODULES: [&str; 7] = [
 ];
 
 #[test]
-fn a_device_without_a_dsp_patches_the_runtime_menu_and_panel_modules_only() {
+fn a_device_without_sharc_keeps_peer_machine_support_emulator_only() {
     let Some(lib) = Library::scan_repo_or_skip(&root()) else {
         return;
     };
-    // the runtime, what it stands on, core/ui (the DIGIKIT menu is the system package's, not an image module), the panel modules and the peer image (the second CPU's section stored packed); no DSP, machine or effect module
+    // Nothing in these sets installs a content machine or a SHARC module.
     for dev in devdata::all()
         .iter()
         .filter(|d| !d.patch_sets.is_empty() && d.identity.capabilities.dsp == "none")
@@ -701,21 +701,23 @@ fn a_device_without_a_dsp_patches_the_runtime_menu_and_panel_modules_only() {
             if dev.switches.get("card.guard.enabled") == Some(&true) {
                 want.insert(0, "core/card-guard");
             }
-            if set == "emulator-peer" {
-                assert!(
-                    dev.identity.capabilities.peer_audio,
-                    "{} set {set}",
-                    dev.short
-                );
-                let mut base = dev.patch_sets["emulator"].clone();
-                base.push("core/peer-audio".into());
-                assert_eq!(
-                    roots, &base,
-                    "the preview is additive to the default emulator set"
-                );
-                want.push("core/peer-audio");
-                want.sort();
+            match set.as_str() {
+                "emulator-peer" => {
+                    assert!(dev.identity.capabilities.peer_audio);
+                    want.push("core/peer-audio");
+                }
+                "emulator" | "emulator-peer-rows" if dev.identity.capabilities.peer_audio => {
+                    want.extend(["core/peer-audio", "core/rows"]);
+                    if set == "emulator-peer-rows" {
+                        assert_eq!(
+                            roots, &dev.patch_sets["emulator"],
+                            "legacy name for the default image"
+                        );
+                    }
+                }
+                _ => {}
             }
+            want.sort();
             assert_eq!(all, want, "{} set {set}", dev.short);
         }
     }

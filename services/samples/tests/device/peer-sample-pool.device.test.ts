@@ -26,7 +26,7 @@ for (const device of selected) {
     });
     const handle = withPatchedSession(
       {
-        ...liveOptions(device, { patchSet: 'emulator-peer', fresh: true }),
+        ...liveOptions(device, { fresh: true }),
         dsp: 'cold',
         async cardImage() {
           directory = fs.mkdtempSync(path.join(os.tmpdir(), 'peer-pool-card-'));

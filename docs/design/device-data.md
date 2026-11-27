@@ -142,7 +142,7 @@ cannot differ). The sizes of the runtime's static arrays (`ARENA_BYTES`, `STAGE_
 `abi.toml`; `gen` checks that the device files' `[limits]` agree with them, and the runtime checks at start that the device's machine type count fits
 (`dev::valid`). The parameter rows of the image are device data too: the file's `[rows]` and `[[rows.block]]` (below) reserve them from `[limits]` or an explicit image-only override, and `patchkit gen` writes `rows_info` and the cap words from them (`ROWS_*` in `core/rows` `build/gen/device-<dev>.inc`).
 
-`[rows]` describes the native descriptor reservation in images that include `core/rows`. Syntakt supplies a reservation only in the opt-in `emulator-peer-rows` set.
+`[rows]` describes the native descriptor reservation in images that include `core/rows`. The default Syntakt `emulator` set includes this reservation. The hardware `device` set does not.
 
 | Key | Meaning |
 | --- | --- |

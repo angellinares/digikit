@@ -67,7 +67,7 @@ for (const device of selected) {
     const shotPack = pack(shot);
     const debug = pack('digikit/debug');
     const handle = withPatchedSession({
-      ...liveOptions(device, { patchSet: 'emulator-peer-rows', fresh: true }),
+      ...liveOptions(device, { fresh: true }),
       dsp: 'cold',
       async cardImage() {
         dir = fs.mkdtempSync(path.join(os.tmpdir(), 'peer-picker-'));

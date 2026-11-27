@@ -1,6 +1,6 @@
 # Syntakt 1.42 peer machine selection
 
-**[D]** The opt-in image inserts a resident menu item into Syntakt's native machine list when the card-loaded machines service has a registered renderer. Installation, movement and confirmation use the declared stock hooks. The menu item does not become a stock kit value. The selected renderer replaces one digital audio lane after the peer acknowledges the request. A generation check prevents an old menu offer from binding a newer renderer. Retirement waits for any sent lane request, restores stock rendering, and only then releases the module.
+**[D]** The emulator image inserts a resident menu item into Syntakt's native machine list when the card-loaded machines service has a registered renderer. Installation, movement and confirmation use the declared stock hooks. The menu item does not become a stock kit value. The selected renderer replaces one digital audio lane after the peer acknowledges the request. A generation check prevents an old menu offer from binding a newer renderer. Retirement waits for any sent lane request, restores stock rendering, and only then releases the module.
 
 **[D]** The Syntakt picker identifies the renderer's registered row by its module owner. The stock builder's type lookup also checks the current boot index, which is not the selected module's index when the picker runs after boot. Using the builder lookup at that point silently hid the offered row.
 
@@ -22,4 +22,6 @@
 
 **[D]** The same-image module swap reproduced two starts during one `input.tap` while both counter reads were inside the paused capture. A write watch on Syntakt 1.42 MAIN's staged note byte (`0x80002180`, store at `0x400a4e0c`) logged one write with the track-1 bit set in epoch 3, between MAIN instructions 1,675,157,415 and 1,712,117,415. The peer counter advanced by two in that same interval. This separates the duplicate from two MAIN note events or the free-running edges of the capture.
 
-**[O]** Next compare completed DMA publications and the peer's frame interrupts to distinguish repeated delivery from a frame interrupt arriving before fresh data. Do not filter consecutive trigs by time or by the value of the note bit. Two distinct frames can legitimately carry a note for the same lane.
+**[D]** The publication trace saw one completed DMA publication and one peer read for each of 24 extra SHOT presses at staggered frame phases, as well as the original two-renderer flow. The trace did not capture the original failure.
+
+**[D]** A focused native test reproduced a scheduling error: when the modeled converter IRQ was pending, the MAIN fast path ran an instruction that the single-step path did not run before taking the interrupt. Batching now ends at the instruction that lowers the CPU interrupt mask, and idle fast-forward also stops for a deliverable peer frame IRQ. There is no note debounce or change to the firmware packet. With tracing off, the same-image acceptance passed with one start per renderer and stock audio after both unloads. This proves the scheduler defect and the tested flow, but does not establish that the defect explained every earlier duplicate.
