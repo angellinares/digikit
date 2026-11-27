@@ -152,6 +152,10 @@ for (const device of selected) {
         await pollEmulated(session, () => word(session, mailbox() + PEER.renderer), (n) => n !== 0, {
           emulatedMs: 20_000,
           message: 'the peer activates the fixture voice',
+        }).catch(async (e: unknown) => {
+          const loads = JSON.stringify(await handle.runtime.dk.loadStates());
+          const mail = await Promise.all([0x2c, PEER.lane, PEER.notes, PEER.renderer].map((o) => word(session, mailbox() + o)));
+          throw new Error(`loads ${loads}; peer words sample/lane/notes/renderer ${mail}; ${events.seen()}`, { cause: e });
         });
         await handle.runtime.ui.tap('STOP', tap);
       } else {
