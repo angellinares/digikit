@@ -2,6 +2,7 @@
 #define DK_PEER_AUDIO_FRAME_H
 
 #include "../wire.h"
+#include "host.h"
 #include "renderer.h"
 
 typedef struct PeerAudioBank {
@@ -12,20 +13,22 @@ typedef struct PeerAudioBank {
 typedef struct PeerAudioState {
     PeerAudioBank banks[PEER_AUDIO_BANKS];
     uint32_t published;
-    uint32_t playing;
-    uint32_t cursor;
-    uint32_t gain;
-    uint32_t selected_track; /* one-based; zero leaves the stock tracks alone */
     uint32_t ready;
-    uint32_t notes_suspended;
     PeerRenderer renderer;
+    PeerVoiceHost voices;
 } PeerAudioState;
 
 _Static_assert(sizeof(PeerAudioState) <= PA_STATE_BYTES,
                "peer audio state fits its DDR reservation");
 
+/* The peer's frame hook, called after the stock render. It takes the mailbox command, if any, and
+ * lets the voice host play the bound tracks. The pointers are the layout constants (build/gen/layout.h):
+ * `stock` the peer's copy of the MAIN-to-peer frame, `stats` the statistics block, `timer` the
+ * counter, `arena` the voice arena. */
 void peer_audio_frame(volatile PeerAudioWire *wire, PeerAudioState *state, int32_t *output,
-                      int16_t pcm[PEER_AUDIO_BANKS][PEER_AUDIO_BANK_FRAMES], uint32_t notes,
-                      PeerRendererSlots *slots);
+                      int16_t pcm[PEER_AUDIO_BANKS][PEER_AUDIO_BANK_FRAMES],
+                      PeerRendererSlots *slots, const PeerFrame *stock,
+                      volatile PeerAudioStats *stats, volatile const uint32_t *timer,
+                      uint8_t *arena);
 
 #endif

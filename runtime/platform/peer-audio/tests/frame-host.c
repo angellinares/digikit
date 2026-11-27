@@ -1,8 +1,14 @@
 #include "../src/peer/frame.h"
 #include "../src/main/transport.h"
+#include "../../../../tests/fixtures/modules/peer-voice/src/voice/voice.h"
 #include <dk/core/status.h>
 #include <assert.h>
+#include <stdbool.h>
 #include <string.h>
+
+/* The host tests of the peer: the mailbox, the voice host and the transport that MAIN calls.
+ * ColdFire code cannot run here, so the voice host calls the native build of the packed fixture
+ * voice (tests/fixtures/modules/peer-voice) through peer_voice_entry. */
 
 static PeerAudioWire wire;
 volatile PeerAudioWire *const peer_audio_mailbox = &wire;
@@ -10,11 +16,63 @@ static PeerRendererSlots slots;
 static PeerAudioState state;
 static int16_t pcm[PEER_AUDIO_BANKS][PEER_AUDIO_BANK_FRAMES];
 static int32_t audio[PEER_AUDIO_TRACKS * PEER_AUDIO_BLOCK_FRAMES];
+static PeerFrame stock;
+static PeerAudioStats stats;
+static volatile uint32_t timer;
+static uint8_t arena[PA_VOICE_TYPES * PA_VOICE_STRIDE] __attribute__((aligned(16)));
+
+enum { STOCK_MARK = 11, NOTE_ON_AT = 0, RENDER_AT = 2, TIMED_NOTE_ON = 10, TIMED_RENDER = 100 };
+
+/* What the voice saw on its last call. */
+static int32_t seen_params[DK_MAX_PARAMS];
+static int32_t seen_pitch, seen_velocity, seen_track, seen_gate;
+static uint32_t calls_note_on, calls_render;
+
+static int32_t fixture_note_on(void *voice, const dk_voice_in *in, const int32_t *params)
+{
+    ++calls_note_on;
+    timer += TIMED_NOTE_ON;
+    memcpy(seen_params, params, sizeof(seen_params));
+    seen_pitch = in->pitch;
+    seen_velocity = in->velocity;
+    seen_track = (int32_t)in->track;
+    seen_gate = (int32_t)in->gate;
+    return voice_note_on(voice, in, params);
+}
+
+static int32_t fixture_render(void *voice, const dk_voice_in *in, const int32_t *params)
+{
+    ++calls_render;
+    timer += TIMED_RENDER;
+    memcpy(seen_params, params, sizeof(seen_params));
+    seen_pitch = in->pitch;
+    seen_velocity = in->velocity;
+    seen_track = (int32_t)in->track;
+    seen_gate = (int32_t)in->gate;
+    return voice_render(voice, in, params);
+}
+
+void *peer_voice_entry(const uint8_t *code, uint32_t offset)
+{
+    assert(code >= arena && code < arena + sizeof(arena));
+    assert((offset == NOTE_ON_AT || offset == RENDER_AT) && ((uintptr_t)code & 1) == 0);
+    return offset == NOTE_ON_AT ? (void *)fixture_note_on : (void *)fixture_render;
+}
+
+static volatile const uint32_t *timer_in_use = &timer;
 
 static void frame(void)
 {
     memset(audio, 0, sizeof(audio));
-    peer_audio_frame(&wire, &state, audio, pcm, 0, &slots);
+    peer_audio_frame(&wire, &state, audio, pcm, &slots, &stock, &stats, timer_in_use, arena);
+}
+
+/* A frame whose lanes the stock render has filled with STOCK_MARK. */
+static void stock_frame(void)
+{
+    for (unsigned i = 0; i < sizeof(audio) / sizeof(audio[0]); ++i)
+        audio[i] = STOCK_MARK;
+    peer_audio_frame(&wire, &state, audio, pcm, &slots, &stock, &stats, timer_in_use, arena);
 }
 
 static int32_t send(unsigned command, unsigned bank, unsigned generation, unsigned offset,
@@ -31,6 +89,20 @@ static int32_t send(unsigned command, unsigned bank, unsigned generation, unsign
     return wire.result;
 }
 
+static void reset(void)
+{
+    memset(&wire, 0, sizeof(wire));
+    memset(&state, 0, sizeof(state));
+    memset(&stock, 0, sizeof(stock));
+    memset(&stats, 0, sizeof(stats));
+    memset(arena, 0, sizeof(arena));
+    memset(seen_params, 0, sizeof(seen_params));
+    timer = 0;
+    timer_in_use = &timer;
+    calls_note_on = calls_render = 0;
+    frame();
+}
+
 static void publish(unsigned bank, unsigned generation, unsigned count, int16_t value)
 {
     for (unsigned i = 0; i < count; ++i)
@@ -42,39 +114,31 @@ static void publish(unsigned bank, unsigned generation, unsigned count, int16_t 
 
 static void test_publication(void)
 {
-    frame();
-    assert(wire.version == PEER_AUDIO_V3);
+    reset();
+    assert(wire.version == PEER_AUDIO_V4);
     assert(send(PEER_AUDIO_WRITE, 0, 1, 0, PEER_AUDIO_CHUNK_FRAMES + 1) == PEER_AUDIO_INVALID);
     assert(send(PEER_AUDIO_WRITE, 0, 1, PEER_AUDIO_BANK_FRAMES - 1, 2) == PEER_AUDIO_INVALID);
     assert(send(PEER_AUDIO_WRITE, 0, 1, 1, 5) == PEER_AUDIO_INVALID);
     assert(send(PEER_AUDIO_PUBLISH, 0, 1, 0, 5) == PEER_AUDIO_INVALID);
 
     publish(0, 1, 160, 7);
-    assert(send(PEER_AUDIO_TRIGGER, 0, 1, 0, PEER_AUDIO_GAIN_ONE) == PEER_AUDIO_OK);
-    assert(audio[0] == 7 * 65536 && audio[31] == audio[0] && wire.playing == 1);
-    publish(1, 2, 33, -9);
-    assert(audio[0] == 7 * 65536 && wire.playing == 1);
+    assert(pcm[0][0] == 7 && pcm[0][159] == 7);
     assert(send(PEER_AUDIO_WRITE, 0, 3, 0, 1) == PEER_AUDIO_IN_USE);
-    assert(wire.playing == 1);
-    frame();
-    assert(wire.playing == 0 && audio[31] == 7 * 65536);
+    publish(1, 2, 33, -9);
+    assert(wire.published == 2 && pcm[1][0] == -9);
     assert(send(PEER_AUDIO_WRITE, 0, 3, 0, 1) == PEER_AUDIO_OK);
-    assert(send(PEER_AUDIO_TRIGGER, 1, 2, 0, 128) == PEER_AUDIO_OK);
-    assert(audio[0] == -9 * 32768 && audio[31] == audio[0] && wire.playing == 2);
-    frame();
-    assert(audio[0] == -9 * 32768 && audio[1] == 0 && wire.playing == 0);
-    assert(send(PEER_AUDIO_SELECT_TRACK, 0, 0, 0, 2) == PEER_AUDIO_OK);
+    /* The selected-track player is gone: its commands are unknown. */
+    for (unsigned command = 3; command <= 4; ++command)
+        assert(send(command, 0, 1, 0, 1) == PEER_AUDIO_INVALID);
     assert(send(PEER_AUDIO_CLEAR_SAMPLE, 0, 1, 0, 0) == PEER_AUDIO_INVALID);
-    assert(wire.published_generation == 2 && wire.selected_track == 2);
+    assert(wire.published_generation == 2);
     assert(send(PEER_AUDIO_CLEAR_SAMPLE, 0, 2, 0, 0) == PEER_AUDIO_OK);
-    assert(wire.published == 0 && wire.playing == 0 && wire.selected_track == 2);
+    assert(wire.published == 0 && wire.published_generation == 0 && wire.frames == 0);
 }
 
-static void test_full_spare_bank_plays_its_last_frame(void)
+static void test_full_spare_bank(void)
 {
-    memset(&wire, 0, sizeof(wire));
-    memset(&state, 0, sizeof(state));
-    frame();
+    reset();
     publish(0, 1, 1, 7);
 
     memset(wire.pcm, 0, sizeof(wire.pcm));
@@ -91,85 +155,12 @@ static void test_full_spare_bank_plays_its_last_frame(void)
     assert(send(PEER_AUDIO_WRITE, 1, 2, PEER_AUDIO_BANK_FRAMES, 1) == PEER_AUDIO_INVALID);
     assert(pcm[0][0] == 7);
     assert(send(PEER_AUDIO_PUBLISH, 1, 2, 0, PEER_AUDIO_BANK_FRAMES) == PEER_AUDIO_OK);
-    assert(send(PEER_AUDIO_TRIGGER, 1, 2, 0, PEER_AUDIO_GAIN_ONE) == PEER_AUDIO_OK);
-    for (unsigned cursor = PEER_AUDIO_BLOCK_FRAMES; cursor < PEER_AUDIO_BANK_FRAMES;
-         cursor += PEER_AUDIO_BLOCK_FRAMES) {
-        assert(wire.playing == 2);
-        frame();
-    }
-    assert(audio[(PEER_AUDIO_BANK_FRAMES - 1) % PEER_AUDIO_BLOCK_FRAMES] == -19 * 65536);
-    assert(wire.playing == 0);
-}
-
-static void note(uint32_t notes)
-{
-    for (unsigned i = 0; i < sizeof(audio) / sizeof(audio[0]); ++i)
-        audio[i] = 11;
-    peer_audio_frame(&wire, &state, audio, pcm, notes, &slots);
-    assert(audio[0] == 11 && audio[2 * PEER_AUDIO_BLOCK_FRAMES] == 11);
-}
-
-static void test_selected_track(void)
-{
-    static const unsigned track = 2;
-    int32_t *lane = audio + PEER_AUDIO_BLOCK_FRAMES;
-    memset(&wire, 0, sizeof(wire));
-    memset(&state, 0, sizeof(state));
-    frame();
-    assert(send(PEER_AUDIO_SELECT_TRACK, 0, 0, 0, PEER_AUDIO_TRACKS + 1) == PEER_AUDIO_INVALID);
-    assert(send(PEER_AUDIO_SELECT_TRACK, 0, 0, 0, track) == PEER_AUDIO_OK);
-    assert(wire.selected_track == track);
-    note(1u << (track - 1));
-    assert(wire.note_starts == 0 && lane[0] == 0);
-
-    for (unsigned i = 0; i < 80; ++i)
-        wire.pcm[i] = (int16_t)(1 + i);
-    assert(send(PEER_AUDIO_WRITE, 0, 1, 0, 80) == PEER_AUDIO_OK);
-    assert(send(PEER_AUDIO_PUBLISH, 0, 1, 0, 80) == PEER_AUDIO_OK);
-    assert(send(PEER_AUDIO_TRIGGER, 0, 1, 0, PEER_AUDIO_GAIN_ONE) == PEER_AUDIO_IN_USE);
-    note(1u);
-    assert(wire.note_starts == 0 && lane[0] == 0);
-    note(1u << (track - 1));
-    assert(wire.note_starts == 1 && wire.playing == 1 && lane[0] == 65536);
-    note(0);
-    assert(wire.note_starts == 1 && lane[0] == 33 * 65536);
-    note(1u << (track - 1));
-    assert(wire.note_starts == 2 && lane[0] == 65536);
-    assert(send(PEER_AUDIO_SELECT_TRACK, 0, 0, 0, 0) == PEER_AUDIO_OK);
-    note(1u << (track - 1));
-    assert(wire.note_starts == 2 && wire.playing == 0 && lane[0] == 11);
-}
-
-static void test_replacing_a_sample_blocks_new_notes_until_commit(void)
-{
-    memset(&wire, 0, sizeof(wire));
-    memset(&state, 0, sizeof(state));
-    frame();
-    publish(0, 1, 160, 7);
-    assert(send(PEER_AUDIO_SELECT_TRACK, 0, 0, 0, 2) == PEER_AUDIO_OK);
-    note(2);
-    assert(wire.note_starts == 1 && wire.playing == 1);
-
-    assert(send(PEER_AUDIO_SUSPEND_NOTES, 0, 0, 0, 0) == PEER_AUDIO_OK);
-    note(2);
-    assert(wire.note_starts == 1 && wire.playing == 1);
-    assert(audio[PEER_AUDIO_BLOCK_FRAMES] == 7 * 65536);
-    for (int i = 0; i < 4; ++i)
-        note(2);
-    assert(wire.note_starts == 1 && wire.playing == 0);
-    assert(audio[PEER_AUDIO_BLOCK_FRAMES] == 0);
-
-    publish(1, 2, 160, -9);
-    note(2);
-    assert(wire.note_starts == 2 && wire.playing == 2);
-    assert(audio[PEER_AUDIO_BLOCK_FRAMES] == -9 * 65536);
+    assert(wire.published == 2 && pcm[1][PEER_AUDIO_BANK_FRAMES - 1] == -19);
 }
 
 static void test_renderer_slots(void)
 {
-    memset(&wire, 0, sizeof(wire));
-    memset(&state, 0, sizeof(state));
-    frame();
+    reset();
     wire.pcm[0] = 0x1234;
     assert(send(PEER_AUDIO_WRITE_RENDERER, 0, 4, PEER_AUDIO_RENDERER_WORDS, 1) ==
            PEER_AUDIO_INVALID);
@@ -190,17 +181,609 @@ static void test_renderer_slots(void)
     assert(send(PEER_AUDIO_ACTIVATE_RENDERER, 0, 6, DK_PCM_RENDER_ABI, 1) == PEER_AUDIO_INVALID);
     assert(send(PEER_AUDIO_ACTIVATE_RENDERER, 0, 5, DK_PCM_RENDER_ABI, 1) == PEER_AUDIO_OK);
     assert(state.renderer.active == 2 && wire.renderer_generation == 5);
-    assert(send(PEER_AUDIO_SELECT_TRACK, 0, 4, 0, 2) == PEER_AUDIO_INVALID);
-    assert(wire.selected_track == 0);
-    assert(send(PEER_AUDIO_SELECT_TRACK, 0, 5, 0, 2) == PEER_AUDIO_OK);
     assert(send(PEER_AUDIO_RETIRE_RENDERER, 0, 4, 0, 0) == PEER_AUDIO_INVALID);
-    assert(wire.renderer_generation == 5 && wire.selected_track == 2);
+    assert(wire.renderer_generation == 5);
     assert(send(PEER_AUDIO_RETIRE_RENDERER, 0, 5, 0, 0) == PEER_AUDIO_OK);
-    assert(wire.renderer_generation == 0 && wire.selected_track == 0);
-    assert(send(PEER_AUDIO_SELECT_TRACK, 0, 5, 0, 2) == PEER_AUDIO_INVALID);
-    assert(wire.selected_track == 0);
+    assert(wire.renderer_generation == 0);
     assert(send(PEER_AUDIO_WRITE_RENDERER, 0, 4, 0, 1) == PEER_AUDIO_INVALID);
     assert(send(PEER_AUDIO_WRITE_RENDERER, 0, 6, 0, 1) == PEER_AUDIO_OK);
+}
+
+typedef struct VoiceSpec {
+    uint32_t contract, n_params, voices, state_bytes, clear_bytes, note_on, render, code_bytes;
+    uint16_t range_min[PEER_AUDIO_VOICE_RANGES], range_max[PEER_AUDIO_VOICE_RANGES];
+} VoiceSpec;
+
+static VoiceSpec good_spec(void)
+{
+    VoiceSpec s = {.contract = DK_MACHINE_V1 | DK_MACHINE_GATE,
+                   .n_params = 4,
+                   .voices = 1,
+                   .state_bytes = sizeof(voice_state),
+                   .clear_bytes = sizeof(voice_state),
+                   .note_on = NOTE_ON_AT,
+                   .render = RENDER_AT,
+                   .code_bytes = 4};
+    for (unsigned i = 0; i < PEER_AUDIO_VOICE_RANGES; ++i)
+        s.range_max[i] = 0x7f00;
+    return s;
+}
+
+/* The packed voice as halfwords (payload.h): header, then `code_bytes` of filler. */
+static unsigned payload(uint16_t *out, const VoiceSpec *s)
+{
+    uint32_t header[PEER_VOICE_WORDS] = {
+        [PEER_VOICE_W_MAGIC] = PEER_VOICE_MAGIC,
+        [PEER_VOICE_W_ABI] = PEER_VOICE_ABI,
+        [PEER_VOICE_W_DEVICE] = 3,
+        [PEER_VOICE_W_MACHINE_KEY] = 0x1200,
+        [PEER_VOICE_W_NOTE_ON] = s->note_on,
+        [PEER_VOICE_W_RENDER] = s->render,
+        [PEER_VOICE_W_CONTRACT] = s->contract,
+        [PEER_VOICE_W_N_PARAMS] = s->n_params,
+        [PEER_VOICE_W_VOICES] = s->voices,
+        [PEER_VOICE_W_STATE_BYTES] = s->state_bytes,
+        [PEER_VOICE_W_STATE_CLEAR_BYTES] = s->clear_bytes,
+        [PEER_VOICE_W_CODE_BYTES] = s->code_bytes,
+    };
+    for (unsigned i = 0; i < PEER_VOICE_WORDS; ++i) {
+        out[2 * i] = (uint16_t)(header[i] >> 16);
+        out[2 * i + 1] = (uint16_t)header[i];
+    }
+    unsigned words = PEER_VOICE_HEADER_BYTES / 2;
+    for (unsigned i = 0; i < s->code_bytes / 2; ++i)
+        out[words + i] = 0x4e71;
+    return words + s->code_bytes / 2;
+}
+
+static unsigned generation_counter;
+
+static int32_t stage(unsigned type, unsigned generation, const uint16_t *words, unsigned count)
+{
+    for (unsigned offset = 0; offset < count;) {
+        unsigned n = count - offset;
+        if (n > PEER_AUDIO_CHUNK_FRAMES)
+            n = PEER_AUDIO_CHUNK_FRAMES;
+        for (unsigned i = 0; i < n; ++i)
+            wire.pcm[i] = (int16_t)words[offset + i];
+        int32_t result = send(PEER_AUDIO_VOICE_WRITE, type, generation, offset, n);
+        if (result != PEER_AUDIO_OK)
+            return result;
+        offset += n;
+    }
+    return PEER_AUDIO_OK;
+}
+
+static void ranges_in_pcm(const VoiceSpec *s)
+{
+    for (unsigned i = 0; i < PEER_AUDIO_VOICE_RANGES; ++i) {
+        wire.pcm[i] = (int16_t)s->range_min[i];
+        wire.pcm[PEER_AUDIO_VOICE_RANGES + i] = (int16_t)s->range_max[i];
+    }
+}
+
+static int32_t install_words(unsigned type, const VoiceSpec *s, const uint16_t *words,
+                             unsigned count)
+{
+    unsigned generation = ++generation_counter;
+    assert(stage(type, generation, words, count) == PEER_AUDIO_OK);
+    ranges_in_pcm(s);
+    return send(PEER_AUDIO_VOICE_INSTALL, type, generation, 0, count);
+}
+
+static int32_t install(unsigned type, const VoiceSpec *s)
+{
+    static uint16_t words[(PEER_VOICE_HEADER_BYTES + PA_VOICE_CODE_BYTES) / 2 + 8];
+    unsigned count = payload(words, s);
+    return install_words(type, s, words, count);
+}
+
+static void bind(unsigned track, unsigned type)
+{
+    assert(send(PEER_AUDIO_VOICE_BIND, type, 0, 0, track) == PEER_AUDIO_OK);
+}
+
+static int32_t *lane(unsigned track)
+{
+    return audio + track * PEER_AUDIO_BLOCK_FRAMES;
+}
+
+static void expect_lane(unsigned track, int32_t value)
+{
+    for (unsigned i = 0; i < PEER_AUDIO_BLOCK_FRAMES; ++i)
+        assert(lane(track)[i] == value);
+}
+
+/* One track with the fixture voice at default knobs: TUNE at rest, so shift 4. */
+static void one_voice(unsigned track)
+{
+    reset();
+    VoiceSpec spec = good_spec();
+    assert(install(1, &spec) == PEER_AUDIO_OK);
+    bind(track, 1);
+    stock.voice[track].word[1] = PEER_VOICE_TUNE_REST;
+    stock.note[track] = 60 << 16;
+    stock.velocity[track] = 100 << 8;
+}
+
+static void start_frame(unsigned track)
+{
+    stock.start = (uint8_t)(1u << track);
+    stock_frame();
+    stock.start = 0;
+}
+
+static void test_install_and_refusals(void)
+{
+    reset();
+    VoiceSpec spec = good_spec();
+    assert(wire.voice_types == 0);
+    assert(install(1, &spec) == PEER_AUDIO_OK);
+    assert(wire.voice_types == 1);
+    assert(state.voices.type[0].active && state.voices.type[0].voices == 1);
+    assert(state.voices.type[0].range_max[7] == 0x7f00 && state.voices.type[0].range_min[0] == 0);
+    wire.pcm[0] = 1;
+    assert(send(PEER_AUDIO_VOICE_INSTALL, 1, 1, 0, 26) == PEER_AUDIO_IN_USE);
+    assert(send(PEER_AUDIO_VOICE_WRITE, 1, 99, 0, 1) == PEER_AUDIO_IN_USE);
+
+    /* binding */
+    assert(send(PEER_AUDIO_VOICE_BIND, 2, 0, 0, 0) == PEER_AUDIO_INVALID);
+    assert(send(PEER_AUDIO_VOICE_BIND, PEER_AUDIO_VOICE_TYPES + 1, 0, 0, 0) == PEER_AUDIO_INVALID);
+    assert(send(PEER_AUDIO_VOICE_BIND, 1, 0, 0, PEER_AUDIO_TRACKS) == PEER_AUDIO_INVALID);
+    bind(PEER_AUDIO_TRACKS - 1, 1);
+    assert(state.voices.bound[PEER_AUDIO_TRACKS - 1] == 1 &&
+           state.voices.bound_mask == 1u << (PEER_AUDIO_TRACKS - 1));
+    bind(PEER_AUDIO_TRACKS - 1, 0);
+    assert(state.voices.bound_mask == 0);
+
+    /* the header is checked: each broken variant leaves the type free */
+    static uint16_t words[(PEER_VOICE_HEADER_BYTES + PA_VOICE_CODE_BYTES) / 2 + 8];
+    for (unsigned variant = 0; variant < 18; ++variant) {
+        VoiceSpec s = good_spec();
+        switch (variant) {
+        case 0:
+            s.note_on = s.code_bytes;
+            break;
+        case 1:
+            s.render = 3;
+            break;
+        case 2:
+            s.note_on = 1;
+            break;
+        case 3:
+            s.contract |= DK_MACHINE_STEREO;
+            break;
+        case 4:
+            s.contract |= 0x4000;
+            break;
+        case 5:
+            s.contract = 2;
+            break;
+        case 6:
+            s.n_params = DK_MAX_PARAMS + 1;
+            break;
+        case 7:
+            s.voices = 0;
+            break;
+        case 8:
+            s.voices = PEER_AUDIO_TRACKS + 1;
+            break;
+        case 9:
+            s.state_bytes = 30;
+            s.clear_bytes = 4;
+            break;
+        case 10:
+            s.state_bytes = PEER_VOICE_STATE_CAPACITY + 4;
+            s.clear_bytes = 4;
+            break;
+        case 11:
+            s.voices = 8;
+            s.state_bytes = PEER_VOICE_STATE_CAPACITY / 8 + 4;
+            s.clear_bytes = 4;
+            break;
+        case 12:
+            s.clear_bytes = s.state_bytes + 4;
+            break;
+        case 13:
+            s.range_min[3] = 5;
+            s.range_max[3] = 4;
+            break;
+        case 14:
+            s.code_bytes = 0;
+            break;
+        case 15:
+            s.code_bytes = 5;
+            break;
+        case 16:
+            s.code_bytes = PA_VOICE_CODE_BYTES + 2;
+            break;
+        default:
+            break;
+        }
+        unsigned count = payload(words, &s);
+        if (variant == 16)
+            count = (PEER_VOICE_HEADER_BYTES + 6) / 2; /* the staged words say 4 bytes of code */
+        if (variant == 17) {
+            words[0] ^= 1; /* magic */
+        }
+        if (variant == 14)
+            count = PEER_VOICE_HEADER_BYTES / 2;
+        reset();
+        assert(install_words(2, &s, words, count) == PEER_AUDIO_INVALID);
+        assert(wire.voice_types == 0 && !state.voices.type[1].active);
+    }
+    /* The ABI word. */
+    {
+        VoiceSpec s = good_spec();
+        unsigned count = payload(words, &s);
+        words[3] = 2;
+        reset();
+        assert(install_words(1, &s, words, count) == PEER_AUDIO_INVALID);
+    }
+    /* A mismatch between the staged payload and the install request. */
+    {
+        VoiceSpec s = good_spec();
+        unsigned count = payload(words, &s);
+        reset();
+        assert(stage(1, 7, words, count) == PEER_AUDIO_OK);
+        ranges_in_pcm(&s);
+        assert(send(PEER_AUDIO_VOICE_INSTALL, 1, 8, 0, count) == PEER_AUDIO_INVALID);
+        assert(send(PEER_AUDIO_VOICE_INSTALL, 1, 7, 0, count - 1) == PEER_AUDIO_INVALID);
+        assert(send(PEER_AUDIO_VOICE_INSTALL, 1, 7, 0, count) == PEER_AUDIO_OK);
+    }
+
+    /* Chunks of a payload follow each other; a type's arena holds what was sent. */
+    reset();
+    spec = good_spec();
+    spec.code_bytes = 1000;
+    unsigned count = payload(words, &spec);
+    assert(count > PEER_AUDIO_CHUNK_FRAMES * 2);
+    assert(stage(2, 5, words, count) == PEER_AUDIO_OK);
+    assert(memcmp(arena + PA_VOICE_STRIDE, words, count * 2) == 0);
+    assert(send(PEER_AUDIO_VOICE_WRITE, 2, 5, count + 1, 1) == PEER_AUDIO_INVALID);
+    assert(send(PEER_AUDIO_VOICE_WRITE, 2, 5, 3, 1) == PEER_AUDIO_INVALID);
+    assert(send(PEER_AUDIO_VOICE_WRITE, 2, 6, count, 1) == PEER_AUDIO_INVALID);
+    assert(send(PEER_AUDIO_VOICE_WRITE, 2, 0, 0, 1) == PEER_AUDIO_INVALID);
+    assert(send(PEER_AUDIO_VOICE_WRITE, 2, 5, 0, PEER_AUDIO_CHUNK_FRAMES + 1) ==
+           PEER_AUDIO_INVALID);
+    assert(send(PEER_AUDIO_VOICE_WRITE, 2, 5, (PEER_VOICE_HEADER_BYTES + PA_VOICE_CODE_BYTES) / 2,
+                1) == PEER_AUDIO_INVALID);
+    ranges_in_pcm(&spec);
+    assert(send(PEER_AUDIO_VOICE_INSTALL, 2, 5, 0, count) == PEER_AUDIO_OK);
+    assert(wire.voice_types == 2);
+
+    /* Retire frees the type, also when it was never installed. */
+    assert(send(PEER_AUDIO_VOICE_RETIRE, 0, 0, 0, 0) == PEER_AUDIO_INVALID);
+    assert(send(PEER_AUDIO_VOICE_RETIRE, PEER_AUDIO_VOICE_TYPES + 1, 0, 0, 0) ==
+           PEER_AUDIO_INVALID);
+    assert(send(PEER_AUDIO_VOICE_RETIRE, 3, 0, 0, 0) == PEER_AUDIO_OK);
+    assert(send(PEER_AUDIO_VOICE_RETIRE, 2, 0, 0, 0) == PEER_AUDIO_OK);
+    assert(wire.voice_types == 0);
+    assert(send(PEER_AUDIO_VOICE_RETIRE, 2, 0, 0, 0) == PEER_AUDIO_OK);
+    assert(send(PEER_AUDIO_VOICE_WRITE + 100, 1, 1, 0, 1) == PEER_AUDIO_INVALID);
+}
+
+static void test_start_release_and_kill(void)
+{
+    const unsigned track = 2;
+    const int32_t level = 100 * (1 << 19); /* 100 / 2^(8 + 4), as Q31 */
+    one_voice(track);
+
+    /* Without a start nothing plays, and the bound lane is the voice's alone. */
+    stock_frame();
+    expect_lane(track, 0);
+    assert(lane(track - 1)[0] == STOCK_MARK && lane(track + 1)[31] == STOCK_MARK);
+    assert(calls_note_on == 0 && calls_render == 0 && wire.voice_starts == 0);
+
+    start_frame(track);
+    assert(calls_note_on == 1 && calls_render == 1 && wire.voice_starts == 1);
+    assert(seen_track == (int32_t)track && seen_gate == 1);
+    assert(lane(track)[0] == level && lane(track)[13] == level);
+    assert(lane(track)[14] == -level && lane(track)[27] == -level && lane(track)[28] == level);
+    assert(lane(0)[0] == STOCK_MARK && lane(7)[0] == STOCK_MARK);
+    assert(state.voices.voice[track].running);
+
+    /* The state continues from block to block: 4 samples of the third half period were written. */
+    stock_frame();
+    assert(calls_note_on == 1 && calls_render == 2 && wire.voice_starts == 1);
+    assert(lane(track)[9] == level && lane(track)[10] == -level);
+
+    /* A release lowers the gate: the voice writes silence and ends. */
+    stock.release = 1u << track;
+    stock_frame();
+    stock.release = 0;
+    assert(seen_gate == 0 && state.voices.voice[track].running == 0);
+    expect_lane(track, 0);
+    stock_frame();
+    assert(calls_render == 3);
+    expect_lane(track, 0);
+
+    /* A start and a release of one frame play the new note. */
+    stock.release = 1u << track;
+    start_frame(track);
+    stock.release = 0;
+    assert(seen_gate == 1 && lane(track)[0] == level && state.voices.voice[track].running);
+    assert(wire.voice_starts == 2);
+
+    /* A kill ends the voice at once, with no gate and no further render. */
+    uint32_t renders = calls_render;
+    stock.kill = 1u << track;
+    stock_frame();
+    stock.kill = 0;
+    assert(calls_render == renders && state.voices.voice[track].running == 0);
+    expect_lane(track, 0);
+    stock_frame();
+    assert(calls_render == renders);
+
+    /* A voice that returns DK_DONE with its gate up is not needed: only the release ends it here. */
+    /* A suspended host ignores new notes until a sample is published. */
+    assert(send(PEER_AUDIO_SUSPEND_NOTES, 0, 0, 0, 0) == PEER_AUDIO_OK);
+    start_frame(track);
+    assert(wire.voice_starts == 2 && state.voices.voice[track].running == 0);
+    publish(0, 1, 4, 3);
+    start_frame(track);
+    assert(wire.voice_starts == 3 && state.voices.voice[track].running);
+
+    /* Another track bound to the stock machine keeps the stock lane. */
+    bind(track, 0);
+    stock_frame();
+    expect_lane(track, STOCK_MARK);
+    assert(state.voices.voice[track].running == 0);
+}
+
+static void start_with_words(unsigned track)
+{
+    start_frame(track);
+    assert(calls_note_on > 0);
+}
+
+static void test_params(void)
+{
+    const unsigned track = 1;
+    reset();
+    VoiceSpec spec = good_spec();
+    for (unsigned i = 0; i < PEER_AUDIO_VOICE_RANGES; ++i) {
+        spec.range_min[i] = 0x100;
+        spec.range_max[i] = 0x7000;
+    }
+    assert(install(1, &spec) == PEER_AUDIO_OK);
+    bind(track, 1);
+    PeerVoiceWords *w = &stock.voice[track];
+    w->word[0] = 0x20 << 8;
+    w->word[1] = 0x1111;
+    w->word[2] = 0x2222;
+    w->word[3] = 0x3333;
+    w->word[4] = 0x4444;
+    w->word[5] = 0x5555;
+    w->word[6] = 0x6666;
+    w->word[7] = 1; /* the gate is no knob */
+    w->word[8] = 0x0888;
+    w->word[9] = 0x0999;
+    stock.note[track] = 60 << 16;
+    stock.velocity[track] = 100 << 8;
+
+    /* Parameter n is the knob word that [modules.frame] gives: 1, 2, 3, 4, 5, 6, 8, 9; word 5
+     * comes back as 0x7f00 minus the word. */
+    start_with_words(track);
+    static const int32_t plain[DK_MAX_PARAMS] = {0x1111,          0x2222, 0x3333, 0x4444,
+                                                 0x7f00 - 0x5555, 0x6666, 0x0888, 0x0999};
+    assert(memcmp(seen_params, plain, sizeof(plain)) == 0);
+
+    /* The machine types for which MAIN sends word 5 as it is. */
+    for (unsigned type = 0; type < 64; ++type) {
+        w->word[0] = (uint16_t)(type << 8);
+        start_with_words(track);
+        bool as_is = type == 0x25 || type == 0x2c;
+        assert(seen_params[4] == (as_is ? 0x5555 : 0x7f00 - 0x5555));
+        assert(seen_params[0] == 0x1111 && seen_params[7] == 0x0999);
+    }
+    w->word[0] = 0xff00; /* above the types the mask covers: inverted */
+    start_with_words(track);
+    assert(seen_params[4] == 0x7f00 - 0x5555);
+
+    /* The declared range clamps, after the inversion. */
+    w->word[0] = 0x20 << 8;
+    w->word[6] = 0xffff;
+    w->word[8] = 0;
+    w->word[5] = 0xffff; /* 0x7f00 - 0xffff is below zero */
+    w->word[1] = 0x0010;
+    start_with_words(track);
+    assert(seen_params[5] == 0x7000 && seen_params[6] == 0x100 && seen_params[4] == 0x100 &&
+           seen_params[0] == 0x100);
+    w->word[5] = 0;
+    start_with_words(track);
+    assert(seen_params[4] == 0x7000);
+    /* The render call sees the same words. */
+    memset(seen_params, 0, sizeof(seen_params));
+    stock_frame();
+    assert(seen_params[5] == 0x7000 && seen_params[6] == 0x100);
+}
+
+static void test_pitch_and_velocity(void)
+{
+    const unsigned track = 5;
+    one_voice(track);
+    stock.note[track] = (64 << 16) | 0x8000;
+    stock.voice[track].word[1] = PEER_VOICE_TUNE_REST + 0x80;
+    start_frame(track);
+    /* semitones << 8: 64.5 and TUNE of 128/256 semitone */
+    assert(seen_pitch == 0x4080 + 0x80 && seen_velocity == 100 << 8);
+    stock.voice[track].word[1] = PEER_VOICE_TUNE_REST - 0x100;
+    start_frame(track);
+    assert(seen_pitch == 0x4080 - 0x100);
+    stock.voice[track].word[1] = PEER_VOICE_TUNE_REST;
+    stock.note[track] =
+        0xffff0000u; /* above note 127: the frame clamps it as the stock peer does */
+    stock.velocity[track] = 0xffff;
+    start_frame(track);
+    assert(seen_pitch == 127 << 8 && seen_velocity == 127 << 8);
+    stock.note[track] = 0;
+    stock.velocity[track] = 0;
+    start_frame(track);
+    assert(seen_pitch == 0 && seen_velocity == 0);
+    /* Each frame carries the smoothed note: render sees a glide. */
+    stock.note[track] = 70 << 16;
+    stock_frame();
+    assert(seen_pitch == 70 << 8);
+}
+
+static void test_guard(void)
+{
+    const unsigned track = 0;
+    one_voice(track);
+    stock.voice[track].word[2] = VOICE_FAULT_RENDER + 0x100; /* parameter 1 */
+
+    /* A block above the level bound is zeroed and ends the voice; the eighth fault in the
+     * window silences the type. */
+    for (unsigned fault = 1; fault <= PEER_VOICE_FAULT_LIMIT; ++fault) {
+        start_frame(track);
+        expect_lane(track, 0);
+        assert(state.voices.voice[track].running == 0);
+        assert(stats.type[0].faults == fault);
+        assert(wire.voice_starts == fault);
+        assert(state.voices.type[0].disabled == (fault == PEER_VOICE_FAULT_LIMIT));
+    }
+    assert(stats.disabled == 1);
+    start_frame(track);
+    assert(wire.voice_starts == PEER_VOICE_FAULT_LIMIT && stats.type[0].faults == 8);
+    expect_lane(track, 0);
+
+    /* Another type is not affected, and a new install brings the type back. */
+    VoiceSpec spec = good_spec();
+    assert(install(2, &spec) == PEER_AUDIO_OK);
+    bind(1, 2);
+    stock.voice[1].word[1] = PEER_VOICE_TUNE_REST;
+    stock.note[1] = 60 << 16;
+    stock.velocity[1] = 100 << 8;
+    start_frame(1);
+    assert(lane(1)[0] == 100 * (1 << 19));
+    assert(send(PEER_AUDIO_VOICE_RETIRE, 1, 0, 0, 0) == PEER_AUDIO_OK);
+    assert(stats.disabled == 0 && stats.type[0].faults == 0);
+    assert(install(1, &spec) == PEER_AUDIO_OK);
+    bind(track, 1);
+    stock.voice[track].word[2] = 0x1000;
+    start_frame(track);
+    assert(lane(track)[0] == 100 * (1 << 19) && !state.voices.type[0].disabled);
+
+    /* A failed note_on counts as a fault and starts no render. */
+    bind(1, 0);
+    stock.voice[track].word[3] = VOICE_FAULT_NOTE_ON + 0x100; /* parameter 2 */
+    uint32_t renders = calls_render;
+    start_frame(track);
+    assert(calls_render == renders && state.voices.voice[track].running == 0);
+    expect_lane(track, 0);
+    assert(stats.type[0].faults == 1);
+
+    /* Faults that are further apart than the window do not add up. */
+    reset();
+    spec = good_spec();
+    assert(install(1, &spec) == PEER_AUDIO_OK);
+    bind(track, 1);
+    stock.voice[track].word[1] = PEER_VOICE_TUNE_REST;
+    stock.voice[track].word[2] = VOICE_FAULT_RENDER + 0x100;
+    for (unsigned i = 0; i < PEER_VOICE_FAULT_LIMIT - 1; ++i)
+        start_frame(track);
+    assert(stats.type[0].faults == PEER_VOICE_FAULT_LIMIT - 1 && !state.voices.type[0].disabled);
+    for (unsigned i = 0; i <= PEER_VOICE_FAULT_WINDOW; ++i)
+        stock_frame();
+    for (unsigned i = 0; i < PEER_VOICE_FAULT_LIMIT - 1; ++i) {
+        start_frame(track);
+        assert(!state.voices.type[0].disabled);
+    }
+    start_frame(track);
+    assert(state.voices.type[0].disabled && stats.type[0].faults == 2 * PEER_VOICE_FAULT_LIMIT - 1);
+}
+
+static void test_counters(void)
+{
+    const unsigned track = 0;
+    one_voice(track);
+    bind(1, 1);
+    stock.voice[1] = stock.voice[0];
+    stock.note[1] = stock.note[0];
+    stock.velocity[1] = stock.velocity[0];
+
+    /* Off: no timer read and no counter changes. A null timer would fault the host. */
+    timer_in_use = 0;
+    start_frame(track);
+    stock_frame();
+    assert(calls_note_on == 1 && calls_render == 2);
+    assert(stats.frames == 0 && stats.type[0].calls == 0 && stats.type[0].sum == 0);
+    stock.kill = 3; /* no voice runs when the counters start */
+    timer_in_use = 0;
+    stock_frame();
+    stock.kill = 0;
+    timer_in_use = &timer;
+
+    assert(send(PEER_AUDIO_VOICE_COUNT, 0, 0, 0, 2) == PEER_AUDIO_INVALID);
+    assert(send(PEER_AUDIO_VOICE_COUNT, 0, 0, 105, 1) == PEER_AUDIO_OK);
+    assert(state.voices.counting && stats.type[0].calls == 0);
+    uint32_t frames = stats.frames;
+    start_frame(track);
+    assert(stats.frames == frames + 1);
+    assert(stats.type[0].calls == 2 && stats.type[0].sum == TIMED_NOTE_ON + TIMED_RENDER);
+    assert(stats.type[0].max_call == TIMED_RENDER);
+    assert(stats.type[0].max_block == TIMED_NOTE_ON + TIMED_RENDER);
+    assert(stats.type[0].overruns == 1 && stats.type[0].faults == 0);
+    stock_frame();
+    assert(stats.type[0].calls == 3 && stats.type[0].sum == TIMED_NOTE_ON + 2 * TIMED_RENDER);
+    assert(stats.type[0].max_block == TIMED_NOTE_ON + TIMED_RENDER && stats.type[0].overruns == 1);
+    assert(stats.type[1].calls == 0);
+
+    /* Two voices of a type in one frame add up to the block. */
+    stock.start = 3;
+    stock_frame();
+    stock.start = 0;
+    assert(stats.type[0].max_block == 2 * (TIMED_NOTE_ON + TIMED_RENDER) &&
+           stats.type[0].overruns == 2);
+
+    /* Stopping freezes the counters; starting again clears them. */
+    assert(send(PEER_AUDIO_VOICE_COUNT, 0, 0, 0, 0) == PEER_AUDIO_OK);
+    uint32_t calls = stats.type[0].calls;
+    timer_in_use = 0;
+    stock_frame();
+    assert(stats.type[0].calls == calls);
+    stock.kill = 3;
+    stock_frame();
+    stock.kill = 0;
+    timer_in_use = &timer;
+    assert(send(PEER_AUDIO_VOICE_COUNT, 0, 0, 0, 1) == PEER_AUDIO_OK);
+    assert(stats.type[0].calls == 0 && stats.type[0].sum == 0 && stats.type[0].max_block == 0);
+
+    /* Faults count with the counters off, and retire clears them. */
+    assert(send(PEER_AUDIO_VOICE_COUNT, 0, 0, 0, 0) == PEER_AUDIO_OK);
+    stock.voice[track].word[2] = VOICE_FAULT_RENDER + 0x100;
+    timer_in_use = 0;
+    start_frame(track);
+    assert(stats.type[0].faults == 1);
+    assert(send(PEER_AUDIO_VOICE_RETIRE, 1, 0, 0, 0) == PEER_AUDIO_OK);
+    assert(stats.type[0].faults == 0);
+}
+
+static void test_retire_returns_tracks_to_the_stock_machine(void)
+{
+    const unsigned track = 5;
+    one_voice(track);
+    bind(6, 1);
+    stock_frame();
+    expect_lane(track, 0);
+    assert(lane(4)[0] == STOCK_MARK);
+    start_frame(track);
+    assert(state.voices.voice[track].running);
+    assert(send(PEER_AUDIO_VOICE_RETIRE, 1, 0, 0, 0) == PEER_AUDIO_OK);
+    assert(wire.voice_types == 0 && state.voices.bound_mask == 0 &&
+           !state.voices.voice[track].running);
+    stock_frame();
+    expect_lane(track, STOCK_MARK);
+    expect_lane(6, STOCK_MARK);
+    assert(send(PEER_AUDIO_VOICE_BIND, 1, 0, 0, track) == PEER_AUDIO_INVALID);
+    /* A stock track is not touched even with a voice running on another. */
+    VoiceSpec spec = good_spec();
+    assert(install(1, &spec) == PEER_AUDIO_OK);
+    bind(track, 1);
+    stock_frame();
+    expect_lane(track, 0);
+    expect_lane(6, STOCK_MARK);
 }
 
 static void test_transport(void)
@@ -215,7 +798,7 @@ static void test_transport(void)
     memset(&state, 0, sizeof(state));
     assert(peer->snapshot(&snapshot) == DK_E_BUSY);
     assert(peer->submit(&write, bytes, sizeof(bytes), &ticket) == DK_E_BUSY);
-    wire.version = PEER_AUDIO_V3 - 1;
+    wire.version = PEER_AUDIO_V4 - 1;
     assert(peer->snapshot(&snapshot) == DK_E_CONTRACT);
     assert(peer->submit(&write, bytes, sizeof(bytes), &ticket) == DK_E_CONTRACT);
     frame();
@@ -258,7 +841,7 @@ static void test_abandoned_reply_does_not_wedge_the_mailbox(void)
     assert(peer->submit(&request, NULL, 0, &next) == DK_E_BUSY);
     assert(wire.request == first && wire.response != first);
     frame();
-    assert(wire.response == first && state.notes_suspended);
+    assert(wire.response == first && state.voices.notes_suspended);
     assert(peer->submit(&request, NULL, 0, &next) == 0 && next != first);
     peer->abandon(first);
     frame();
@@ -268,10 +851,15 @@ static void test_abandoned_reply_does_not_wedge_the_mailbox(void)
 int main(void)
 {
     test_publication();
-    test_full_spare_bank_plays_its_last_frame();
-    test_selected_track();
-    test_replacing_a_sample_blocks_new_notes_until_commit();
+    test_full_spare_bank();
     test_renderer_slots();
+    test_install_and_refusals();
+    test_start_release_and_kill();
+    test_params();
+    test_pitch_and_velocity();
+    test_guard();
+    test_counters();
+    test_retire_returns_tracks_to_the_stock_machine();
     test_transport();
     test_abandoned_reply_does_not_wedge_the_mailbox();
     return 0;

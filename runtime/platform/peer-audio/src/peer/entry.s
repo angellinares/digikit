@@ -43,15 +43,20 @@ peer_audio_render:
     lea     20(%sp),%sp
     lea     -16(%sp),%sp
     movem.l %d0-%d1/%a0-%a1,(%sp)
-    /* The stock render call already has its unmuted note mask as its third argument. */
+    /* peer_audio_frame(wire, state, output, pcm, slots, stock, stats, timer, arena): the stock
+     * render call's first argument is the output lanes. The frame hook reads the notes and knobs
+     * from the stock frame copy. */
+    pea     PA_VOICE_BASE
+    pea     PA_TIMER
+    pea     PA_PEER_STATS
+    pea     PA_STOCK_FRAME
     pea     PA_RENDERERS
-    move.l  32(%sp),-(%sp)
     pea     PA_PCM
-    move.l  32(%sp),-(%sp)
+    move.l  44(%sp),-(%sp)
     pea     PA_STATE
     pea     PA_PEER_MAILBOX
     bsr.w   peer_audio_frame
-    lea     24(%sp),%sp
+    lea     36(%sp),%sp
     movem.l (%sp),%d0-%d1/%a0-%a1
     lea     16(%sp),%sp
     rts

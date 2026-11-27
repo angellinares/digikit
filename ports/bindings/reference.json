@@ -13174,6 +13174,88 @@
       "was": []
     },
     {
+      "bindings": {
+        "c": "PeerFrame",
+        "gas": "PeerFrame_size",
+        "rust": "PeerFrame"
+      },
+      "cpu": "cf",
+      "doc": "The 0x1b0-byte MAIN-to-peer frame of eight digital voices (bit v of a mask is voice v): `voice` the knob words, `note` the smoothed note << 16 (127 is 0x7f0000; transpose and portamento in, TUNE not), `velocity` the event velocity 1..127 << 8, `start` the voices that trig this tick, `release` the voices that release or are stolen this tick, `kill` the choked voices (the low byte of the halfword at 0x182), `kill_mute` the killed or muted voices. Bytes 0xa0..0x14f (filter and amp words), 0x184..0x1a7 and 0x1a9..0x1af are not read by digikit.",
+      "fields": [
+        {
+          "name": "voice",
+          "off": 0,
+          "type": "PeerVoiceWords[8]"
+        },
+        {
+          "name": "note",
+          "off": 336,
+          "type": "u32[8]"
+        },
+        {
+          "name": "velocity",
+          "off": 368,
+          "type": "u16[8]"
+        },
+        {
+          "name": "start",
+          "off": 384,
+          "type": "u8"
+        },
+        {
+          "name": "release",
+          "off": 385,
+          "type": "u8"
+        },
+        {
+          "name": "kill",
+          "off": 387,
+          "type": "u8"
+        },
+        {
+          "name": "kill_mute",
+          "off": 424,
+          "type": "u8"
+        }
+      ],
+      "file": "devices/fw/peer.toml",
+      "kind": "struct",
+      "mark": "D",
+      "name": "cf.peer.struct.PeerFrame",
+      "size": 432,
+      "subsystem": "peer",
+      "users": [
+        "core/peer-audio"
+      ],
+      "was": []
+    },
+    {
+      "bindings": {
+        "c": "PeerVoiceWords",
+        "gas": "PeerVoiceWords_size",
+        "rust": "PeerVoiceWords"
+      },
+      "cpu": "cf",
+      "doc": "The ten halfwords of one digital voice in the frame: word 0 is the machine type << 8 (index 17), word 1 the TUNE (index 18, 1/256 semitone around 0x4000), words 2 to 4, 6, 8 and 9 knobs, word 5 a knob that MAIN sends as 0x7f00 minus the value (except for the machine types 0x25 and 0x2c), word 7 the gate. Word k holds table index 17 + k (finding 164 'Knob mapping').",
+      "fields": [
+        {
+          "name": "word",
+          "off": 0,
+          "type": "u16[10]"
+        }
+      ],
+      "file": "devices/fw/peer.toml",
+      "kind": "struct",
+      "mark": "D",
+      "name": "cf.peer.struct.PeerVoiceWords",
+      "size": 20,
+      "subsystem": "peer",
+      "users": [
+        "core/peer-audio"
+      ],
+      "was": []
+    },
+    {
       "at": {
         "dn2-1.11": [
           {
@@ -27030,7 +27112,7 @@
       "name": "param"
     },
     {
-      "count": 5,
+      "count": 7,
       "cpu": "cf",
       "file": "devices/fw/peer.toml",
       "meaning": "the second ColdFire CPU of a device that has one: the thread that reads its image from the NOR flash and streams it, and the container section depacker",

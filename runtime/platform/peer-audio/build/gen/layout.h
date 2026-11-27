@@ -5,18 +5,50 @@
 // [adapter.peer_audio]
 #define PA_RECEIVER 1204883456
 // [adapter.peer_audio]
-#define PA_STATE 1204886528
+#define PA_STATE 1204887552
 // [adapter.peer_audio]
 #define PA_STATE_BYTES 1024
 // [adapter.peer_audio]
-#define PA_PCM 1204887552
+#define PA_VOICE_BASE 1204888576
+// [adapter.peer_audio]
+#define PA_VOICE_TYPES 4
+// [adapter.peer_audio]
+#define PA_VOICE_STRIDE 16384
+// [adapter.peer_audio]
+#define PA_VOICE_CODE_BYTES 8192
+// [adapter.peer_audio]
+#define PA_PCM 1204954112
 // [adapter.peer_audio]
 #define PA_PEER_MAILBOX 1536
 // [adapter.peer_audio]
 #define PA_MAIN_MAILBOX 268436992
 // [adapter.peer_audio]
-#define PA_BANK_FRAMES 768000
+#define PA_PEER_STATS 4096
+// [adapter.peer_audio]
+#define PA_MAIN_STATS 268439552
+// [adapter.peer_audio]
+#define PA_STOCK_FRAME 2147516416
+// [adapter.peer_audio]
+#define PA_TIMER 4228317196
+// [adapter.peer_audio]
+#define PA_BANK_FRAMES 750000
 // [adapter.peer_audio]
 #define PA_RENDERER_SLOT_BYTES 1024
 // [adapter.peer_audio]
 #define PA_DIGITAL_TRACKS 8
+// [adapter.peer_audio]
+#define PA_KNOB_BASE 1
+// [adapter.peer_audio]
+#define PA_KNOB_STRIDE 10
+// [adapter.peer_audio]
+#define PA_KNOB_GROUP 6
+// [adapter.peer_audio]
+#define PA_KNOB_GAP 1
+// [adapter.peer_audio]
+#define PA_KNOB_INVERT_WORD 5
+// [adapter.peer_audio]
+#define PA_KNOB_INVERT_TOP 32512
+// [adapter.peer_audio]
+#define PA_KNOB_SKIP_LO 0
+// [adapter.peer_audio]
+#define PA_KNOB_SKIP_HI 4128

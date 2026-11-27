@@ -172,21 +172,43 @@ struct AdapterDoc {
     sample_pool: Option<AdapterSamplePool>,
     peer_audio: Option<AdapterPeerAudio>,
 }
-/// `[adapter.peer_audio]`: the peer memory ranges and mailbox window.
+/// `[adapter.peer_audio]`: the peer memory ranges, the mailbox window and the facts of the voice host (the stock frame address, the voice arena, the
+/// statistics block, the knob words that MAIN inverts). The knob position of a parameter comes from `[modules.frame]` of the same device.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct AdapterPeerAudio {
     renderer_base: u32,
     receiver_base: u32,
     state_base: u32,
+    /// The voice arena: `voice_types` slots of `voice_stride` bytes. A slot holds the packed voice (header and at most `voice_code_bytes` of code) and its voice states.
+    voice_base: u32,
+    voice_types: u32,
+    voice_stride: u32,
+    voice_code_bytes: u32,
     pcm_base: u32,
     ddr_end: u32,
     peer_mailbox: u32,
     main_mailbox: u32,
+    /// The statistics block in the link window (the peer's address and MAIN's address of the same bytes).
+    stats_base: u32,
+    main_stats: u32,
+    /// Where the peer holds its copy of the MAIN-to-peer frame (the layout is `PeerFrame` of ports/fw/peer.toml).
+    stock_frame: u32,
+    /// The peer's free-running counter that the voice counters read.
+    timer: u32,
     bank_frames: u32,
     renderer_slot_bytes: u32,
     digital_tracks: u32,
+    /// The frame halfword that MAIN sends as `knob_invert_top - value`, and the machine types (below 64) for which it sends the value itself.
+    knob_invert_word: u32,
+    knob_invert_top: u32,
+    knob_invert_skip: Vec<u32>,
+    #[serde(skip)]
+    frame: Option<FrameDoc>,
 }
+
+/// The payload header of a peer voice (`dkneeds::peer_voice::HEADER_BYTES`) that precedes the code in a voice slot.
+const PEER_VOICE_HEADER_BYTES: u64 = 48;
 
 impl AdapterPeerAudio {
     fn constants(&self, device: &str) -> Result<Vec<C>> {
@@ -194,11 +216,15 @@ impl AdapterPeerAudio {
             self.renderer_base,
             self.receiver_base,
             self.state_base,
+            self.voice_base,
             self.pcm_base,
             self.ddr_end,
         ];
         let renderer_end = u64::from(self.renderer_base) + 2 * u64::from(self.renderer_slot_bytes);
+        let voice_end =
+            u64::from(self.voice_base) + u64::from(self.voice_types) * u64::from(self.voice_stride);
         let pcm_end = u64::from(self.pcm_base) + 4 * u64::from(self.bank_frames);
+        let slot_used = PEER_VOICE_HEADER_BYTES + u64::from(self.voice_code_bytes);
         if addresses.iter().any(|a| a % 16 != 0)
             || addresses.windows(2).any(|r| r[0] >= r[1])
             || self.renderer_slot_bytes == 0
@@ -206,29 +232,74 @@ impl AdapterPeerAudio {
             || renderer_end > u64::from(self.receiver_base)
             || self.bank_frames == 0
             || pcm_end > u64::from(self.ddr_end)
+            || voice_end > u64::from(self.pcm_base)
+            || !(1..=16).contains(&self.voice_types)
+            || self.voice_stride % 16 != 0
+            || self.voice_code_bytes == 0
+            || self.voice_code_bytes % 16 != 0
+            || slot_used >= u64::from(self.voice_stride)
             || self.peer_mailbox % 512 != 0
             || self.main_mailbox % 512 != 0
+            || self.stats_base % 16 != 0
+            || u64::from(self.main_stats).wrapping_sub(u64::from(self.stats_base))
+                != u64::from(self.main_mailbox).wrapping_sub(u64::from(self.peer_mailbox))
             || !(1..=32).contains(&self.digital_tracks)
+            || self.stock_frame % 16 != 0
         {
             return Err(err!(
                 "{device}: [adapter.peer_audio] has overlapping or unaligned reservations"
             ));
         }
-        Ok([
-            ("PA_RENDERERS", self.renderer_base),
-            ("PA_RECEIVER", self.receiver_base),
-            ("PA_STATE", self.state_base),
-            ("PA_STATE_BYTES", self.pcm_base - self.state_base),
-            ("PA_PCM", self.pcm_base),
-            ("PA_PEER_MAILBOX", self.peer_mailbox),
-            ("PA_MAIN_MAILBOX", self.main_mailbox),
-            ("PA_BANK_FRAMES", self.bank_frames),
-            ("PA_RENDERER_SLOT_BYTES", self.renderer_slot_bytes),
-            ("PA_DIGITAL_TRACKS", self.digital_tracks),
-        ]
-        .into_iter()
-        .map(|(name, value)| c(name, u64::from(value), "[adapter.peer_audio]"))
-        .collect())
+        if self.knob_invert_skip.iter().any(|t| *t >= 64) {
+            return Err(err!(
+                "{device}: [adapter.peer_audio] knob_invert_skip lists machine types below 64"
+            ));
+        }
+        let frame = self
+            .frame
+            .as_ref()
+            .ok_or_else(|| err!("{device}: [adapter.peer_audio] needs [modules.frame]"))?;
+        let skip = |low: bool| {
+            self.knob_invert_skip
+                .iter()
+                .filter(|t| (**t < 32) == low)
+                .fold(0u64, |mask, t| mask | 1 << (t % 32))
+        };
+        let words = [
+            ("PA_RENDERERS", u64::from(self.renderer_base)),
+            ("PA_RECEIVER", self.receiver_base.into()),
+            ("PA_STATE", self.state_base.into()),
+            (
+                "PA_STATE_BYTES",
+                u64::from(self.voice_base - self.state_base),
+            ),
+            ("PA_VOICE_BASE", self.voice_base.into()),
+            ("PA_VOICE_TYPES", self.voice_types.into()),
+            ("PA_VOICE_STRIDE", self.voice_stride.into()),
+            ("PA_VOICE_CODE_BYTES", self.voice_code_bytes.into()),
+            ("PA_PCM", self.pcm_base.into()),
+            ("PA_PEER_MAILBOX", self.peer_mailbox.into()),
+            ("PA_MAIN_MAILBOX", self.main_mailbox.into()),
+            ("PA_PEER_STATS", self.stats_base.into()),
+            ("PA_MAIN_STATS", self.main_stats.into()),
+            ("PA_STOCK_FRAME", self.stock_frame.into()),
+            ("PA_TIMER", self.timer.into()),
+            ("PA_BANK_FRAMES", self.bank_frames.into()),
+            ("PA_RENDERER_SLOT_BYTES", self.renderer_slot_bytes.into()),
+            ("PA_DIGITAL_TRACKS", self.digital_tracks.into()),
+            ("PA_KNOB_BASE", frame.base),
+            ("PA_KNOB_STRIDE", frame.stride),
+            ("PA_KNOB_GROUP", frame.group.unwrap_or(0)),
+            ("PA_KNOB_GAP", frame.gap.unwrap_or(0)),
+            ("PA_KNOB_INVERT_WORD", self.knob_invert_word.into()),
+            ("PA_KNOB_INVERT_TOP", self.knob_invert_top.into()),
+            ("PA_KNOB_SKIP_LO", skip(true)),
+            ("PA_KNOB_SKIP_HI", skip(false)),
+        ];
+        Ok(words
+            .into_iter()
+            .map(|(name, value)| c(name, value, "[adapter.peer_audio]"))
+            .collect())
     }
 }
 /// `[adapter.sample_pool]`: where the sample pool adapter puts samples. A device borrows the stock pool (a slot floor) or owns a DDR range
@@ -266,7 +337,7 @@ struct AdapterMachine {
 struct ModulesDoc {
     frame: Option<FrameDoc>,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 struct FrameDoc {
     base: u64,
     stride: u64,
@@ -800,8 +871,12 @@ impl Facts {
                 None => (None, None, None),
             };
             let sample_pool = sample_pool_facts(&short, sample_pool)?;
-            let adapter =
-                adapter_facts(&short, adapter_machine, d.modules.and_then(|m| m.frame), &b)?;
+            let frame = d.modules.and_then(|m| m.frame);
+            let peer_layout = peer_layout.map(|mut p| {
+                p.frame = frame.clone();
+                p
+            });
+            let adapter = adapter_facts(&short, adapter_machine, frame, &b)?;
             let dsp_headroom = dsp_headroom(&short, &b, adapter.as_ref().map_or(0, |a| a.voices));
             if docs
                 .insert(

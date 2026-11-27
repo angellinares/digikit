@@ -630,6 +630,44 @@ pub mod param {
 }
 
 pub mod peer {
+    /// The ten halfwords of one digital voice in the frame: word 0 is the machine type << 8 (index 17), word 1 the TUNE (index 18, 1/256 semitone around 0x4000), words 2 to 4, 6, 8 and 9 knobs, word 5 a knob that MAIN sends as 0x7f00 minus the value (except for the machine types 0x25 and 0x2c), word 7 the gate. Word k holds table index 17 + k (finding 164 'Knob mapping').
+    #[repr(C)]
+    pub struct PeerVoiceWords {
+        pub word: [u16; 10],
+    }
+    #[cfg(target_arch = "m68k")]
+    const _: () = {
+        assert!(core::mem::size_of::<PeerVoiceWords>() == 0x14);
+        assert!(core::mem::offset_of!(PeerVoiceWords, word) == 0x0);
+    };
+
+    /// The 0x1b0-byte MAIN-to-peer frame of eight digital voices (bit v of a mask is voice v): `voice` the knob words, `note` the smoothed note << 16 (127 is 0x7f0000; transpose and portamento in, TUNE not), `velocity` the event velocity 1..127 << 8, `start` the voices that trig this tick, `release` the voices that release or are stolen this tick, `kill` the choked voices (the low byte of the halfword at 0x182), `kill_mute` the killed or muted voices. Bytes 0xa0..0x14f (filter and amp words), 0x184..0x1a7 and 0x1a9..0x1af are not read by digikit.
+    #[repr(C)]
+    pub struct PeerFrame {
+        pub voice: [crate::peer::PeerVoiceWords; 8],
+        pub _pad0: [u8; 176],
+        pub note: [u32; 8],
+        pub velocity: [u16; 8],
+        pub start: u8,
+        pub release: u8,
+        pub _pad1: [u8; 1],
+        pub kill: u8,
+        pub _pad2: [u8; 36],
+        pub kill_mute: u8,
+        pub _pad3: [u8; 7],
+    }
+    #[cfg(target_arch = "m68k")]
+    const _: () = {
+        assert!(core::mem::size_of::<PeerFrame>() == 0x1b0);
+        assert!(core::mem::offset_of!(PeerFrame, voice) == 0x0);
+        assert!(core::mem::offset_of!(PeerFrame, note) == 0x150);
+        assert!(core::mem::offset_of!(PeerFrame, velocity) == 0x170);
+        assert!(core::mem::offset_of!(PeerFrame, start) == 0x180);
+        assert!(core::mem::offset_of!(PeerFrame, release) == 0x181);
+        assert!(core::mem::offset_of!(PeerFrame, kill) == 0x183);
+        assert!(core::mem::offset_of!(PeerFrame, kill_mute) == 0x1a8);
+    };
+
     unsafe extern "C" {
         /// st-1.42 0x401181ec: the container section depacker. It skips the 8-byte stream header, has no output bound and returns the output length in D0.
         #[link_name = "cf.peer.fn.depack"]

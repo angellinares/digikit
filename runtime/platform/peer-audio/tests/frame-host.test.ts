@@ -6,7 +6,7 @@ import { expect, test } from "vitest";
 
 const directory = import.meta.dirname;
 
-test("peer frames validate the bank, retain the voice, and acknowledge the submitting ticket", () => {
+test("the peer plays voices from the stock frame, guards them, and acknowledges the submitting ticket", () => {
   const build = mkdtempSync(join(tmpdir(), "peer-audio-host-"));
   try {
     const binary = join(build, "frame-host");
@@ -17,11 +17,16 @@ test("peer frames validate the bank, retain the voice, and acknowledge the submi
         "-Wall",
         "-Wextra",
         "-Werror",
+        "-DPEER_AUDIO_HOST_TEST",
         "-I",
         join(directory, "../../../../sdk/include"),
+        "-I",
+        join(directory, "../../../../ports/bindings/include"),
         join(directory, "frame-host.c"),
         join(directory, "../src/peer/frame.c"),
         join(directory, "../src/main/transport.c"),
+        // the native build of the fixture voice that tests/fixtures/modules/peer-voice packs
+        join(directory, "../../../../tests/fixtures/modules/peer-voice/src/voice/voice.c"),
         "-o",
         binary,
       ],
@@ -47,4 +52,12 @@ test("the copied receiver refers only to symbols relative to itself", () => {
     expect(type).toMatch(/^cf\.pc/);
     expect(local.has(symbol)).toBe(true);
   }
+});
+
+test("the copied receiver, voice host included, fits the DDR between its address and the state", () => {
+  const object = JSON.parse(readFileSync(join(directory, "../build/peer-audio.dko.json"), "utf8"));
+  const section = object.sections.find((s: { name: string }) => s.name === ".text.peer_audio");
+  const layout = readFileSync(join(directory, "../build/gen/layout.h"), "utf8");
+  const value = (name: string) => Number(new RegExp(`#define ${name} (\\d+)`).exec(layout)?.[1]);
+  expect(section.size).toBeLessThanOrEqual(value("PA_STATE") - value("PA_RECEIVER"));
 });

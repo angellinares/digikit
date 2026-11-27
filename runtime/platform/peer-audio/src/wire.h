@@ -5,7 +5,7 @@
 #include "../build/gen/layout.h"
 
 enum {
-    PEER_AUDIO_V3 = 0x44504103,
+    PEER_AUDIO_V4 = 0x44504104,
     PEER_AUDIO_BANKS = 2,
     PEER_AUDIO_BANK_FRAMES = PA_BANK_FRAMES,
     PEER_AUDIO_CHUNK_FRAMES = 224,
@@ -13,18 +13,44 @@ enum {
     PEER_AUDIO_TRACKS = PA_DIGITAL_TRACKS,
     PEER_AUDIO_GAIN_ONE = 256,
     PEER_AUDIO_RENDERER_WORDS = PA_RENDERER_SLOT_BYTES / 2,
+    PEER_AUDIO_VOICE_TYPES = PA_VOICE_TYPES,
+    PEER_AUDIO_VOICE_RANGES = 8,
 };
 
+/* Numbers 3 to 7 belonged to the selected-track player (TRIGGER, SELECT_TRACK and the renderer
+ * activation of version 3). The peer answers PEER_AUDIO_INVALID to a number it does not know.
+ * The renderer slot commands only stage code now: no frame calls a staged renderer.
+ *
+ * The voice commands (version 4) carry a voice type in `bank`: 1 .. PEER_AUDIO_VOICE_TYPES, the
+ * slot of the voice arena; BIND also accepts 0, the stock machine. Words are 16 bit, offsets and
+ * counts of VOICE_WRITE are in words.
+ *   VOICE_WRITE    type, generation (non-zero), offset, count (1 .. chunk): stage a chunk of the
+ *                  packed voice (peer/payload.h) of an inactive type.
+ *   VOICE_INSTALL  type, generation of the staged payload, count = its words: check the header,
+ *                  take the 16 range words from pcm[0 .. 16) (eight minimum, then eight maximum)
+ *                  as the machine's [[param]] ranges, make the voice playable. An installed
+ *                  type answers IN_USE: retire it first.
+ *   VOICE_BIND     type, offset = 0, count = track (0 .. tracks): the track plays the type's
+ *                  voice instead of the stock machine, or the stock machine for type 0. Any voice
+ *                  of the track ends.
+ *   VOICE_RETIRE   type: every track of the type goes back to the stock machine, its voices
+ *                  end, the slot is free. Completes in one frame.
+ *   VOICE_COUNT    count = 1 or 0: the voice counters run (and are cleared) or stop; offset is
+ *                  the overrun threshold in timer ticks for the voices of one type in one frame,
+ *                  0 for none. The counters are in the statistics block (PeerAudioStats). */
 enum PeerAudioCommand {
     PEER_AUDIO_WRITE = 1,
-    PEER_AUDIO_PUBLISH,
-    PEER_AUDIO_TRIGGER,
-    PEER_AUDIO_SELECT_TRACK,
-    PEER_AUDIO_WRITE_RENDERER,
-    PEER_AUDIO_ACTIVATE_RENDERER,
-    PEER_AUDIO_RETIRE_RENDERER,
-    PEER_AUDIO_CLEAR_SAMPLE,
-    PEER_AUDIO_SUSPEND_NOTES,
+    PEER_AUDIO_PUBLISH = 2,
+    PEER_AUDIO_WRITE_RENDERER = 5,
+    PEER_AUDIO_ACTIVATE_RENDERER = 6,
+    PEER_AUDIO_RETIRE_RENDERER = 7,
+    PEER_AUDIO_CLEAR_SAMPLE = 8,
+    PEER_AUDIO_SUSPEND_NOTES = 9,
+    PEER_AUDIO_VOICE_WRITE = 10,
+    PEER_AUDIO_VOICE_INSTALL = 11,
+    PEER_AUDIO_VOICE_BIND = 12,
+    PEER_AUDIO_VOICE_RETIRE = 13,
+    PEER_AUDIO_VOICE_COUNT = 14,
 };
 
 enum PeerAudioReply {
@@ -50,11 +76,27 @@ typedef struct PeerAudioWire {
     uint32_t published_generation;
     uint32_t frames;
     int16_t pcm[PEER_AUDIO_CHUNK_FRAMES];
-    uint32_t selected_track;
-    uint32_t note_starts;
+    uint32_t voice_types;  /* bit n - 1 is set while voice type n is installed */
+    uint32_t voice_starts; /* voices the host has started, counted always */
     uint32_t renderer_generation;
 } PeerAudioWire;
 
 _Static_assert(sizeof(PeerAudioWire) == 512, "peer audio mailbox fits in window 0x600..0x7ff");
+
+/* The counters of one voice type, in the statistics block that MAIN reads (the feed of
+ * dk_voice_stats). Times are ticks of the peer timer (PA_TIMER). `calls` counts every note_on and
+ * render call; `max_block` is the most one frame spent on the type; `overruns` counts frames above
+ * the VOICE_COUNT threshold. `faults` counts always, the others only while the counters run. */
+typedef struct PeerVoiceCounters {
+    uint32_t calls, sum, max_call, max_block, overruns, faults;
+} PeerVoiceCounters;
+
+typedef struct PeerAudioStats {
+    uint32_t frames;   /* frames seen while the counters run */
+    uint32_t disabled; /* bit n - 1 is set while the guard has disabled type n */
+    PeerVoiceCounters type[PEER_AUDIO_VOICE_TYPES];
+} PeerAudioStats;
+
+_Static_assert(sizeof(PeerAudioStats) <= 0x100, "peer audio statistics fit window 0x1000..0x10ff");
 
 #endif

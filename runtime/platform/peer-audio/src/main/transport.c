@@ -10,7 +10,7 @@ static int32_t check_version(volatile PeerAudioWire *wire)
 {
     uint32_t version = wire->version;
     /* No frames yet is not an incompatible peer. Leave the request queued. */
-    return version == PEER_AUDIO_V3 ? 0 : version == 0 ? DK_E_BUSY : DK_E_CONTRACT;
+    return version == PEER_AUDIO_V4 ? 0 : version == 0 ? DK_E_BUSY : DK_E_CONTRACT;
 }
 
 static int32_t submit(const PeerAudioRequest *request, const uint8_t *data, uint32_t bytes,
@@ -56,7 +56,7 @@ static int32_t poll(uint32_t ticket)
     volatile PeerAudioWire *wire = peer_audio_mailbox;
     if (!outstanding || outstanding != ticket)
         return DK_E_NOT_FOUND;
-    if (wire->version != PEER_AUDIO_V3) {
+    if (wire->version != PEER_AUDIO_V4) {
         outstanding = 0;
         return DK_E_LOST;
     }
@@ -92,7 +92,7 @@ static int32_t snapshot(PeerAudioSnapshot *out)
         .published = wire->published,
         .playing = wire->playing,
         .sample_generation = wire->published_generation,
-        .selected_track = wire->selected_track,
+        .selected_track = 0, /* no track is selected: voices bind through VOICE_BIND */
         .renderer_generation = wire->renderer_generation,
         .sequence = wire->request,
     };

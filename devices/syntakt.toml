@@ -232,19 +232,37 @@ gap = 1
 mirror_base = 18
 
 # Private peer DDR and the uncached FlexBus mailbox. Keep the receiver and
-# renderer slots immediately below the PCM banks. The stock stack starts below
-# the reservation. Two 768,000-frame PCM16 banks hold 16 seconds each at 48 kHz.
+# renderer slots immediately below the voice arena and the PCM banks. The stock stack starts below
+# the reservation. Two 750,000-frame PCM16 banks hold 15.6 seconds each at 48 kHz.
+# The voice arena holds `voice_types` slots of `voice_stride` bytes: the packed voice (a 48-byte header and at most `voice_code_bytes` of
+# code) and the states of its voices. `stats_base` is the voice counter block in the link window (finding 163: 0x1000..0x10ff is free;
+# `main_stats` is the same bytes on MAIN). `stock_frame` is where the peer holds its copy of the MAIN-to-peer frame (layout: `PeerFrame` in
+# ports/fw/peer.toml, finding 164). `timer` is the peer's DTIM0 counter DTCN (finding 136: the stock peer runs DTIM0); that it free-runs
+# and counts at the core clock is [O] until a hardware run reads it. MAIN sends the frame halfword `knob_invert_word` as
+# `knob_invert_top - value` for every machine type except those in `knob_invert_skip` (finding 164: word 5; types 0x25 and 0x2c). The knob
+# halfword of parameter n comes from [modules.frame].
 [adapter.peer_audio]
 renderer_base = 0x47d10800
 receiver_base = 0x47d11000
-state_base = 0x47d11c00
-pcm_base = 0x47d12000
+state_base = 0x47d12000
+voice_base = 0x47d12400
+voice_types = 4
+voice_stride = 0x4000
+voice_code_bytes = 0x2000
+pcm_base = 0x47d22400
 ddr_end = 0x48000000
 peer_mailbox = 0x600
 main_mailbox = 0x10000600
-bank_frames = 768000
+stats_base = 0x1000
+main_stats = 0x10001000
+stock_frame = 0x80008000
+timer = 0xfc07000c
+bank_frames = 750000
 renderer_slot_bytes = 1024
 digital_tracks = 8
+knob_invert_word = 5
+knob_invert_top = 0x7f00
+knob_invert_skip = [0x25, 0x2c]
 
 # core/card-guard is in both sets that hold the runtime: [card.guard] turns the guard on for this device (patchkit refuses a set with the runtime and without it).
 # Module sets patched in by name (the Digitone II file explains them; docs/PATCHING.md "Flashing a Syntakt").
