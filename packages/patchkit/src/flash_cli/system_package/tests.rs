@@ -120,6 +120,7 @@ fn prepared() -> Prepared {
         sha_stock: String::new(),
         sha_image: String::new(),
         restore: false,
+        recipe: None,
         ship_map: None,
     }
 }

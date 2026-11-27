@@ -42,6 +42,7 @@ import {
   installModules,
   installServices,
   serviceRefusalText,
+  serviceRefusalRecovery,
   installOutcome,
   localTags,
   tickedFit,
@@ -56,8 +57,12 @@ import {
 import './target-select.css';
 import { deviceNameOf, deviceNamesText } from '../../src/data/device-profiles';
 
-/** `onFlash`: starts the one-click Flash flow (the host page gives it; without it the refusal box has no Flash button). */
-export default function ModulesMode(props: { ctx: PageCtx; onFlash?: () => void }): JSX.Element {
+/** Recovery callbacks open the host's Firmware or Emulator page. */
+export default function ModulesMode(props: {
+  ctx: PageCtx;
+  onFlash?: () => void;
+  onEmulator?: () => void;
+}): JSX.Element {
   const { busy, run, setError } = props.ctx;
   const app = useTransferApp();
   const { env } = app;
@@ -227,7 +232,15 @@ export default function ModulesMode(props: { ctx: PageCtx; onFlash?: () => void 
     const v = lastView();
     return v ? visibleRefusals(v, showTests()) : [];
   });
-  const refusalMessages = createMemo(() => refusals().map(serviceRefusalText));
+  const recovery = createMemo(() => serviceRefusalRecovery(refusals(), app.target.target().kind));
+  const recoveryAction = () => {
+    const action = recovery()?.action;
+    return action === 'emulator' ? props.onEmulator : action === 'flash' ? props.onFlash : undefined;
+  };
+  const refusalMessages = createMemo(() => [
+    ...refusals().map(serviceRefusalText),
+    ...(recovery() ? [recovery()!.hint] : []),
+  ]);
   const deviceRows = createMemo(() => {
     const v = lastView();
     return v ? onDeviceWithPending(v, progress(), busy() === 'Installing') : [];
@@ -380,25 +393,9 @@ export default function ModulesMode(props: { ctx: PageCtx; onFlash?: () => void 
                     <For each={refusalMessages()}>{(message) => <div>{message}</div>}</For>
                   </div>
                   <CopyErrorButton text={refusalMessages().join('\n')} />
-                  <Show
-                    when={
-                      props.onFlash &&
-                      refusals().some(
-                        (r) =>
-                          r.kind === 'fingerprint' ||
-                          r.kind === 'no-port' ||
-                          (r.kind === 'version' && r.service === 'runtime'),
-                      )
-                    }
-                  >
-                    <button
-                      type="button"
-                      class="act small"
-                      disabled={!!busy()}
-                      title="Flash a runtime that matches these services (Firmware page)"
-                      onClick={() => props.onFlash?.()}
-                    >
-                      Flash
+                  <Show when={recoveryAction()}>
+                    <button type="button" class="act small" disabled={!!busy()} onClick={() => recoveryAction()?.()}>
+                      {recovery()?.label}
                     </button>
                   </Show>
                 </div>

@@ -34,6 +34,7 @@ async function fixture() {
   const p: PreparedFlash = {
     ok: true,
     restore: false,
+    recipe: 'device',
     device,
     os: '1.17',
     shaStock: base,
@@ -159,8 +160,12 @@ test('waits for a fresh matching boot receipt and ready runtime even when the co
   f.setStatus(booted);
   await vi.advanceTimersByTimeAsync(250);
   const result = await run;
-  expect(result.state.phase).toBe('done');
-  expect(f.refreshed).toHaveBeenCalledExactlyOnceWith({ runtime: { patched: true } });
+  expect(result.state).toMatchObject({ phase: 'done', lines: [] });
+  expect(f.refreshed).toHaveBeenCalledExactlyOnceWith({
+    runtime: { patched: false, has_runtime: true },
+    flashedRecipe: 'device',
+    imageSha256: syx,
+  });
   expect(f.rpc.call.mock.calls.map(([method]) => method)).toContain('midi.usb.out');
 
   const waitForRestart = await result.beforePackageRestart!();
@@ -168,6 +173,30 @@ test('waits for a fresh matching boot receipt and ready runtime even when the co
   f.setStatus({ ...booted, epoch: 13 });
   await vi.advanceTimersByTimeAsync(250);
   await waiting;
+});
+
+test.each([
+  { recipe: undefined, restore: false, has_runtime: true },
+  { recipe: 'device', restore: false, has_runtime: false },
+  { recipe: undefined, restore: true, has_runtime: false },
+])('reports only the prepared recipe and actual runtime presence after a verified flash (%j)', async (c) => {
+  const f = await fixture();
+  f.p.recipe = c.recipe;
+  f.p.restore = c.restore;
+  if (!c.has_runtime) {
+    f.p.imageId = null;
+    f.p.runtime = null;
+  }
+  f.send.mockImplementation(async (msg) => {
+    if (msg === 2) f.setStatus(booted);
+  });
+
+  expect((await f.flash()).state.phase).toBe('done');
+  expect(f.refreshed).toHaveBeenCalledExactlyOnceWith({
+    runtime: c.restore ? null : { patched: false, has_runtime: c.has_runtime },
+    ...(!c.restore && c.recipe ? { flashedRecipe: c.recipe } : {}),
+    imageSha256: syx,
+  });
 });
 
 test('rejects a reboot into a different container despite a guest acknowledgement', async () => {

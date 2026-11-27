@@ -61,6 +61,8 @@ export interface PreparedFlash {
   /** Every check passed and there is something to send. */
   ok: boolean;
   restore: boolean;
+  /** The recipe used during preparation, absent for stock or unknown provenance. */
+  recipe?: string;
   /** The device id. */
   device: string;
   /** The OS version of the stock image (`1.17`). */
@@ -83,6 +85,7 @@ export interface PreparedFlash {
 export interface FlashSummary {
   ok: boolean;
   restore: boolean;
+  recipe?: string | null;
   device: string;
   os: string;
   sha_stock: string;
@@ -99,6 +102,7 @@ export function preparedFromSummary(j: FlashSummary, image: Uint8Array): Prepare
   return {
     ok: j.ok,
     restore: j.restore,
+    ...(j.recipe ? { recipe: j.recipe } : {}),
     device: j.device,
     os: j.os,
     shaStock: j.sha_stock,

@@ -1,6 +1,6 @@
 import { poll, wallClock } from '@digi/dk-session';
 import type { EmulatorFlash, FirmwareEnv } from '@digi/workbench-core/firmware/env.ts';
-import { isDeviceId } from '@digi/workbench-core/firmware/firmware-core.ts';
+import { isDeviceId, leavesRuntime } from '@digi/workbench-core/firmware/firmware-core.ts';
 import { driveRpcFlash } from '@digi/workbench-core/firmware/firmware-flow.ts';
 import { EmuUsbTransport } from '@digi/workbench-core/host/emu-transport.ts';
 import type { EmuRpc } from '@digi/workbench-core/host/host.ts';
@@ -200,7 +200,9 @@ export function createEmulatorFlash(
       if (!flashed) return { state };
 
       ui.refreshAfterFlash({
-        runtime: flashed.firmware?.runtime ?? null,
+        runtime: p.restore ? null : { ...flashed.firmware?.runtime, patched: false, has_runtime: leavesRuntime(p) },
+        ...(p.restore || !p.recipe ? {} : { flashedRecipe: p.recipe }),
+        imageSha256: flashed.firmware!.syx_sha256,
         ...(flashed.dsp_enabled === undefined
           ? {}
           : { dsp: { enabled: flashed.dsp_enabled, flag: flashed.dsp_flag ?? null } }),

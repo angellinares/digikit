@@ -460,7 +460,7 @@ test('services: refusal texts, the service mismatch tag, the needed-by tag', () 
       runtimeAbi: '5dbf8e20',
       serviceAbi: '16be0e73',
     }),
-    'pluck not installed. It needs the machines service, and this workbench has no machines service for the runtime on your device (runtime 0.5.2, ABI 5dbf8e20; service built for 0.5.0, ABI 16be0e73). Nothing was uploaded for pluck. Update the workbench, or flash a matching runtime from the Firmware page.',
+    'pluck not installed. It needs the machines service, and this workbench has no machines service for the running firmware (runtime 0.5.2, ABI 5dbf8e20; service built for 0.5.0, ABI 16be0e73). Nothing was uploaded for pluck.',
   );
   assert.equal(
     serviceRefusalText({ module: 'pluck', service: 'fx', kind: 'missing' }),

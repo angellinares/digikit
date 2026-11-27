@@ -20,8 +20,8 @@ import { cancellable, cancelJob, runTransfer } from '../../src/transfer/run-tran
 import { writing, type PageCtx } from './TransferParts';
 import './transfer-page.css';
 
-/** `onFlash`: starts the one-click Flash flow from a service refusal (the host gives it: the desktop opens its Firmware page, the site links to its own). */
-export default function TransferPage(props: { onFlash?: () => void }): JSX.Element {
+/** The host supplies navigation for service refusal recovery. */
+export default function TransferPage(props: { onFlash?: () => void; onEmulator?: () => void }): JSX.Element {
   const app = useTransferApp();
   const { env } = app;
   const { target, rescanTargets, switching } = app.target;
@@ -185,7 +185,7 @@ export default function TransferPage(props: { onFlash?: () => void }): JSX.Eleme
 
       <Switch>
         <Match when={activeMode() === 'modules'}>
-          <ModulesMode ctx={ctx} onFlash={props.onFlash} />
+          <ModulesMode ctx={ctx} onFlash={props.onFlash} onEmulator={props.onEmulator} />
         </Match>
         <Match when={activeMode() === 'samples' && samples()}>
           {(slot) => <Dynamic component={slot().Mode} ctx={ctx} />}

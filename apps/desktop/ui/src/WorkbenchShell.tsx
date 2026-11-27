@@ -693,6 +693,7 @@ export default function WorkbenchShell(
           </Show>
           <Show when={page() === 'transfer'}>
             <TransferPage
+              onEmulator={() => setPage('run')}
               onFlash={() => {
                 setFirmwareTab('flash');
                 setPage('firmware');

@@ -527,7 +527,6 @@ struct FlashBoot {
     from_epoch: u64,
     container_sha256: String,
     syx_sha256: String,
-    runtime_info: Option<Value>,
 }
 
 impl FlashBoot {
@@ -543,7 +542,6 @@ impl FlashBoot {
             from_epoch,
             container_sha256: firmware::sha256_hex(&container),
             syx_sha256: firmware::sha256_hex(&image),
-            runtime_info: patch_runtime_info(&image),
         };
         Ok((image, boot))
     }
@@ -557,10 +555,31 @@ impl FlashBoot {
     }
 }
 
+fn includes_runtime(modules: &[String]) -> bool {
+    modules
+        .iter()
+        .any(|module| patchkit::live::owner_id(module) == "core/runtime")
+}
+
 fn patch_runtime_info(image: &[u8]) -> Option<Value> {
-    patchkit::verify::patch_record(image).ok().flatten().map(|record| {
-        json!({"patched": true, "modules": record.modules, "base_sha256": record.base_sha256})
-    })
+    patchkit::verify::patch_record(image)
+        .ok()
+        .flatten()
+        .map(|record| {
+            json!({
+                "patched": false, "reason": "the image has a patch record",
+                "has_runtime": includes_runtime(&record.modules),
+                "modules": record.modules, "base_sha256": record.base_sha256,
+            })
+        })
+}
+
+fn installed_runtime_info(image: &[u8], report: &Value) -> Option<Value> {
+    report
+        .get("runtime")
+        .filter(|r| r["patched"] == true && r["set"].is_string())
+        .cloned()
+        .or_else(|| patch_runtime_info(image))
 }
 
 struct Loaded {
@@ -570,6 +589,8 @@ struct Loaded {
     base_sha: String,
     /// The firmware as running now (the base plus injected changes).
     current: Vec<u8>,
+    /// The patch report belongs to these installed bytes, never to a load still in progress.
+    runtime_info: Option<Value>,
     card: Option<PathBuf>,
     base_analysis: Option<Analysis>,
     current_analysis: Option<Analysis>,
@@ -580,6 +601,7 @@ impl Loaded {
         Self {
             base_sha: firmware::sha256_hex(&bytes),
             base: Some(bytes.clone()),
+            runtime_info: patch_runtime_info(&bytes),
             current: bytes,
             card,
             base_analysis: None,
@@ -806,8 +828,6 @@ struct Actor {
     /// Taken by the first load that mounts a card image.
     startup_card_folder: Option<CardSource>,
     repo_root: Option<PathBuf>,
-    /// The patch report for the image now running (`status.firmware.runtime`), or null.
-    runtime_info: Option<Value>,
     /// The last guest flash that installed the current image. Explicit loads drop the receipt.
     flash_boot: Option<FlashBoot>,
     /// The ready state `dev.reload` restores before it writes module code (see `rpc_dev_reload`).
@@ -942,7 +962,6 @@ impl Actor {
             pace_anchor: None,
             startup_card_folder: config.card_folder,
             repo_root: config.repo_root,
-            runtime_info: None,
             flash_boot: None,
             reload: None,
             maps_cache: None,
@@ -1049,6 +1068,8 @@ impl Actor {
             }
         };
         let loaded = self.loaded.as_ref().expect("checked above");
+        let same_image = flashed_image.is_none();
+        let runtime_info = same_image.then(|| loaded.runtime_info.clone()).flatten();
         let (bytes, card, base_sha, base_bytes) = (
             flashed_image.unwrap_or_else(|| loaded.current.clone()),
             loaded.card.clone(),
@@ -1066,6 +1087,12 @@ impl Actor {
         let mut report = boot
             .as_ref()
             .map_or_else(|| json!({}), |job| job.partial.clone());
+        if let Some(fields) = report.as_object_mut() {
+            fields.remove("runtime");
+        }
+        if let Some(runtime) = runtime_info {
+            report["runtime"] = runtime;
+        }
         match self.load_patched(
             bytes,
             card,
@@ -1115,7 +1142,6 @@ impl Actor {
         if let (Some(boot), Some(loaded)) = (boot, &self.loaded)
             && boot.syx_sha256 == firmware::sha256_hex(&loaded.current)
         {
-            self.runtime_info = boot.runtime_info.clone();
             self.flash_boot = Some(boot);
         }
     }
@@ -1794,11 +1820,11 @@ impl Actor {
         let image_changed = loaded.current != bytes;
         let synced = self.card_synced(image.as_deref());
         let (runtime, error) = runtime_from(&bytes, image, self.audio.as_ref(), synced)?;
-        if image_changed {
-            self.runtime_info = patch_runtime_info(&bytes);
-        }
         self.session = next_session;
         self.loaded = self.loaded.take().map(|mut l| {
+            if image_changed {
+                l.runtime_info = patch_runtime_info(&bytes);
+            }
             l.current = bytes;
             l.current_analysis = None;
             l
@@ -2329,7 +2355,7 @@ impl Actor {
                 "syx_sha256": firmware::sha256_hex(&l.current),
                 "card": l.card,
                 "injected": l.base.as_ref() != Some(&l.current),
-                "runtime": self.runtime_info,
+                "runtime": l.runtime_info,
             })
         });
         // One job: a cold boot, else a card load, else a stepping job.
@@ -3367,6 +3393,7 @@ impl Actor {
         let write_ms = write_started.elapsed().as_secs_f64() * 1e3;
         let analysis = Analysis::of(&new_syx).map_err(&rejected)?;
         if let Some(l) = self.loaded.as_mut() {
+            l.runtime_info = patch_runtime_info(&new_syx);
             l.current = new_syx.clone();
             l.current_analysis = Some(analysis);
         }
@@ -3929,6 +3956,7 @@ impl Actor {
         // `replace`: load as the first firmware (nothing of the running one is reused, and a different device is fine): the webview's
         // Open and Reload. Without it the image is a variant of the running one (injection).
         let replace = p.opt_bool("replace")?.unwrap_or(false);
+        let restart = p.opt_bool("restart")?.unwrap_or(false);
         // The image's device decides which of the caller's preferences apply (the UI sends its own unconditionally).
         let offers = LoadOffers::of(&bytes);
         let mut dsp_note = None;
@@ -3972,6 +4000,8 @@ impl Actor {
                 runtime_patch::Outcome::Patched(patched) => {
                     runtime_report = Some(json!({
                         "patched": true, "set": patched.set, "cache_hit": patched.cache_hit,
+                        "has_runtime": patched.image_id.is_some(),
+                        "image_id": patched.image_id.map(|id| patchkit::error::hex(&id)),
                         "modules": patched.modules, "base_sha256": patched.base_sha256,
                         "cache_file": patched.cache_file.display().to_string(),
                         "seconds": started.elapsed().as_secs_f64(),
@@ -4013,9 +4043,6 @@ impl Actor {
             "main_changed": false, "sections_changed": [],
             "dsp": null, "audio": false, "cache_hit": false, "snapshot_ok": false,
         });
-        if let Some(r) = runtime_report {
-            report["runtime"] = r;
-        }
         if let Some(note) = dsp_note {
             report["dsp_choice"] = note;
         }
@@ -4025,8 +4052,21 @@ impl Actor {
         // Fields a caller that loads on behalf of another method (`dev.reload`) adds to the report, the cold boot's included.
         if let Some(extra) = p.get("report_extra").and_then(Value::as_object) {
             for (key, value) in extra {
-                report[key.as_str()] = value.clone();
+                if key != "runtime" {
+                    report[key.as_str()] = value.clone();
+                }
             }
+        }
+        if let Some(r) = runtime_report.or_else(|| {
+            if !restart {
+                return None;
+            }
+            self.loaded
+                .as_ref()
+                .filter(|l| l.current == bytes)
+                .and_then(|l| l.runtime_info.clone())
+        }) {
+            report["runtime"] = r;
         }
 
         // Running firmware to compare with.
@@ -4086,10 +4126,6 @@ impl Actor {
             self.read_error = None;
             self.runtime = None;
             self.loaded = None;
-        }
-        // Not an injection: the status keeps what the running image got, a restart keeps it.
-        if !p.opt_bool("restart")?.unwrap_or(false) {
-            self.runtime_info = report.get("runtime").cloned();
         }
         let have_runtime = self.runtime.is_some() && self.loaded.is_some();
         if let (Some(base), Some(loaded)) = (&base_param, &self.loaded)
@@ -4247,6 +4283,12 @@ impl Actor {
         .into();
         self.adopt_card_folder(card.as_ref());
         let mut loaded = Loaded::stock(bytes, card);
+        if let Some(set) = report
+            .get("runtime")
+            .filter(|r| r["patched"] == true && r["set"].is_string())
+        {
+            loaded.runtime_info = Some(set.clone());
+        }
         loaded.base_analysis = Some(new.clone());
         loaded.current_analysis = Some(new);
         self.loaded = Some(loaded);
@@ -4294,6 +4336,7 @@ impl Actor {
         self.loaded = Some(Loaded {
             base: Some(base_bytes),
             base_sha,
+            runtime_info: installed_runtime_info(&bytes, report),
             current: bytes.clone(),
             card,
             base_analysis: base_analysis.clone(),
@@ -4352,6 +4395,7 @@ impl Actor {
             if loaded.current != bytes {
                 self.flash_boot = None;
             }
+            loaded.runtime_info = installed_runtime_info(&bytes, report);
             loaded.current = bytes;
             loaded.current_analysis = Some(new);
         }
@@ -4521,6 +4565,7 @@ impl Actor {
         self.loaded = Some(Loaded {
             base: base_bytes,
             base_sha,
+            runtime_info: installed_runtime_info(&bytes, report),
             current: bytes,
             card,
             base_analysis: None,
@@ -5106,6 +5151,7 @@ impl Actor {
         self.loaded = Some(Loaded {
             base: base_bytes,
             base_sha,
+            runtime_info: installed_runtime_info(&bytes, &report),
             current: bytes,
             card,
             base_analysis: base_analysis.clone(),
@@ -6221,10 +6267,6 @@ mod reset_tests {
             let (image, boot) = FlashBoot::read(&flash, &stock, 13).unwrap();
             assert_eq!(image, stock);
             assert_eq!(
-                boot.runtime_info, None,
-                "stock restores clear the patch report"
-            );
-            assert_eq!(
                 boot.receipt(),
                 json!({
                     "from_epoch": 13,
@@ -6238,10 +6280,28 @@ mod reset_tests {
     }
 
     #[test]
+    fn a_patch_record_without_a_build_report_does_not_name_a_recipe() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        let Ok(stock) = std::fs::read(root.join("firmware/Digitakt_II_OS1.17.syx")) else {
+            eprintln!("SKIP: firmware/Digitakt_II_OS1.17.syx is absent");
+            return;
+        };
+        let flash = patchkit::flash::prepare_in_repo(&root, &stock, false, "device").unwrap();
+        assert!(flash.ok(), "{:?}", flash.failed());
+        assert_eq!(flash.summary_json()["recipe"], "device");
+
+        let bypassed = json!({"runtime": {"patched": false, "set": "emulator"}});
+        let patched = installed_runtime_info(&flash.image, &bypassed).unwrap();
+        assert_eq!(patched["patched"], false);
+        assert_eq!(patched["has_runtime"], true);
+        assert!(patched.get("set").is_none());
+        assert!(installed_runtime_info(&stock, &bypassed).is_none());
+    }
+
+    #[test]
     fn cold_fire_publishes_a_guest_flash_receipt_only_after_a_successful_boot() {
         let (_commands, rx) = mpsc::channel();
         let mut controller = Actor::new(rx, Config::new(None));
-        controller.runtime_info = Some(json!({"patched": true}));
         let (reply, _result) = mpsc::channel();
         let flashed = b"flashed image";
         for (image, result, publishes) in [
@@ -6270,12 +6330,10 @@ mod reset_tests {
                 from_epoch: 7,
                 container_sha256: "a".repeat(64),
                 syx_sha256: firmware::sha256_hex(flashed),
-                runtime_info: None,
             });
             assert!(controller.flash_boot.is_none());
             controller.finish_job(result);
             assert_eq!(controller.flash_boot.is_some(), publishes);
-            assert_eq!(controller.runtime_info.is_none(), publishes);
         }
     }
 

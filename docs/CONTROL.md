@@ -123,9 +123,11 @@ cached in `out/runtime-cache/<stock sha256>-<set>-<key>.syx`; the key hashes the
 and port files and the patchkit sources, so any change to them patches again. The module library and the device files come from the
 repository root (`Config.repo_root`, else `$DIGI_REPO_ROOT`, else the repository of the working directory); a build outside a checkout
 answers `FIRMWARE_REJECTED` with that reason until a shipped bundle exists. The reply gets `runtime`:
-`{patched, set, modules, cache_hit, base_sha256, cache_file, seconds}` (`cache_hit` is the patched image; the snapshot cache keeps
+`{patched, has_runtime, image_id, set, modules, cache_hit, base_sha256, cache_file, seconds}` (`cache_hit` is the patched image; the snapshot cache keeps
 its own `cache_hit` at the top level), or `{patched: false, reason}` for an input with a record. `patch_set` without `runtime` is refused.
-`status.firmware.runtime` keeps that report for the running image (null when no runtime was requested; a `restart` keeps it).
+`status.firmware.runtime` reports the installed image. For an image built by this load it keeps the report with the named set.
+An image with a patch record that was loaded as-is or installed by the guest updater has `patched: false`, its recorded modules and
+`has_runtime`, but no set. Stock is null. Restarting the same image keeps its report.
 
 `firmware.load {replace: true}` loads the file as the first firmware of the controller: nothing of the running one is reused, and the file
 may be another device or version (without `replace` an image is a variant of the running one and is injected). The desktop console's Open

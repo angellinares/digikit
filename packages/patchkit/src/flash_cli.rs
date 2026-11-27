@@ -1089,6 +1089,7 @@ mod tests {
             sha_stock: String::new(),
             sha_image: String::new(),
             restore,
+            recipe: None,
             ship_map: None,
         }
     }

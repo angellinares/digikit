@@ -10,7 +10,7 @@ use crate::apply;
 use crate::devdata::{self, DeviceInfo};
 use crate::error::*;
 use crate::firmware::Firmware;
-use crate::imageid;
+use crate::imageid::read_syx as read_id;
 use crate::module::Library;
 use crate::port::Registry;
 use crate::preflight::{self, Known};
@@ -55,6 +55,8 @@ pub struct Prepared {
     pub sha_stock: String,
     pub sha_image: String,
     pub restore: bool,
+    /// The named patch set used to build these bytes, if prepared here.
+    pub recipe: Option<String>,
     /// The ship map of the patch (docs/ADDRMAP.md) as JSON text, and the addresses of the symbols the load table is read from: what a host needs to
     /// name addresses of this image. `None` for a restore.
     pub ship_map: Option<ShipMap>,
@@ -103,6 +105,7 @@ impl Prepared {
         serde_json::json!({
             "ok": self.ok(),
             "restore": self.restore,
+            "recipe": self.recipe,
             "device": self.device,
             "os": self.os,
             "sha_stock": self.sha_stock,
@@ -224,6 +227,7 @@ fn prepare_with_package(
     });
     let mut p = finish(applied.syx, reg, cs, false, Some(&code), Some(stock))?;
     p.os = os;
+    p.recipe = Some(set.to_string());
     p.sha_stock = stock_sha;
     p.image_id = applied.image_id;
     p.ship_map = Some(ShipMap {
@@ -420,6 +424,7 @@ fn finish(
         sha_stock: String::new(),
         sha_image,
         restore,
+        recipe: None,
         ship_map: None,
     })
 }
@@ -433,24 +438,6 @@ fn split(image: &[u8]) -> Result<Vec<Range<usize>>> {
         at += m.len();
     }
     Ok(v)
-}
-
-fn read_id(image: &[u8]) -> Result<Option<([u8; 8], bool)>> {
-    let fw = Firmware::parse(image)?;
-    // the image id mixes the DSP stream in; a device without a DSP has none
-    let Some(main) = fw.main() else {
-        return Ok(None);
-    };
-    let no_dsp = Vec::new();
-    let dsp = match (fw.device.dsp_section(), fw.dsp()) {
-        (Some(_), None) => return Ok(None),
-        (_, d) => d.map_or(&no_dsp, |d| &d.data),
-    };
-    let base = match verify::patch_record(image)? {
-        Some(r) => unhex(&r.base_sha256)?,
-        None => return Ok(None),
-    };
-    imageid::read(&base, &main.data, dsp)
 }
 
 /// The stream id byte of both framing messages is the device's (`[patch] stream_id`): the device refuses a header with another id,

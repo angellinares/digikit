@@ -10,6 +10,7 @@ import { fit, fitsSet, type Needs } from '../modules/fit.ts';
 import type { CardServiceRef, Group, TransferEvent, TransferRow, TransferView } from '../modules/dktransfer.ts';
 import { PROVIDER_MAX } from '../modules/services.ts';
 import type { ServiceRef, ServiceRefusal } from '../modules/services.ts';
+import type { Target } from './target.ts';
 export type { Group, TransferEvent, TransferRow, TransferView };
 export const GROUPS: Group[] = ['Machines', 'Effects', 'LFO shapes', 'Tools'];
 
@@ -122,17 +123,42 @@ export function serviceRefusalText(r: ServiceRefusal): string {
             : ` (runtime ${r.runtime}, service built for ${r.builtFor})`
           : '';
       return (
-        `${r.module} not installed. It needs the ${r.service} service, and this workbench has no ${r.service} service for the runtime on your device${versions}. ` +
-        `Nothing was uploaded for ${r.module}. Update the workbench, or flash a matching runtime from the Firmware page.`
+        `${r.module} not installed. It needs the ${r.service} service, and this workbench has no ${r.service} service for the running firmware${versions}. ` +
+        `Nothing was uploaded for ${r.module}.`
       );
     }
     case 'no-port':
       return r.fw
         ? `${r.module} not installed. It needs the ${r.service} service, which needs the port file for this firmware version (${r.fw}), and this workbench has none for it. Nothing was uploaded for ${r.module}.`
-        : `${r.module} not installed. It needs the ${r.service} service, which needs the port file for the firmware on your device, and the device does not report its firmware: flash a newer digikit firmware from the Firmware page. Nothing was uploaded for ${r.module}.`;
+        : `${r.module} not installed. It needs the ${r.service} service, which needs the port file for the running firmware, which does not report its firmware fingerprint. Nothing was uploaded for ${r.module}.`;
     default:
       return `${r.module} not installed. It needs the ${r.service} service, which this workbench does not have.`;
   }
+}
+
+/** Recovery is a navigation choice, never an automatic reload, settings change or flash. */
+export function serviceRefusalRecovery(
+  refusals: readonly ServiceRefusal[],
+  target: Target['kind'],
+): { action: 'flash' | 'emulator'; label: string; hint: string } | undefined {
+  if (
+    !refusals.some(
+      (r) => r.kind === 'no-port' || r.kind === 'fingerprint' || (r.kind === 'version' && r.service === 'runtime'),
+    )
+  )
+    return undefined;
+  if (target === 'emulator')
+    return {
+      action: 'emulator',
+      label: 'Open Emulator',
+      hint: 'On the Emulator page, turn on Boot with runtime and choose Reload. If a saved session pins the firmware, save and close it first. If the startup file is already patched, open its matching stock firmware with Runtime on instead.',
+    };
+  if (target === 'midi')
+    return {
+      action: 'flash',
+      label: 'Flash',
+      hint: 'Update Workbench or flash matching firmware from the Firmware page.',
+    };
 }
 
 /** The refusal of a delete of a service that a module on the card still needs. */

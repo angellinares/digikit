@@ -64,9 +64,11 @@ export interface FirmwareLoadParams {
 }
 
 export type RuntimeIdentity =
-  | { patched: false; reason: string }
+  | { patched: false; reason: string; has_runtime?: boolean; modules?: string[]; base_sha256?: string }
   | {
       patched: true;
+      has_runtime?: boolean;
+      image_id?: string | null;
       set: string;
       cache_hit: boolean;
       modules: string[];
