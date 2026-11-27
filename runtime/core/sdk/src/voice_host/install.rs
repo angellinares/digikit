@@ -20,12 +20,7 @@ impl<'a> Install<'a> {
     /// `ranges` are the machine's `[[param]]` (min, max) pairs in order; the rest of the eight entries stay zero.
     /// `owner` is the consumer id (module record id) that installs the type; 0 is none (a silent or placeholder type). It is valid only while the type is installed.
     /// Returns `None` for more than eight ranges or a payload over `u32::MAX` bytes.
-    pub fn new(
-        payload: &'a [u8],
-        ranges: &[(i32, i32)],
-        cost: u32,
-        owner: u32,
-    ) -> Option<Self> {
+    pub fn new(payload: &'a [u8], ranges: &[(i32, i32)], cost: u32, owner: u32) -> Option<Self> {
         if ranges.len() > RANGES {
             return None;
         }
