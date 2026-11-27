@@ -69,12 +69,12 @@ The manifest chooses the voice object by the `[capabilities] dsp` of the device 
 
 | Voice | Devices | Source | Output |
 | --- | --- | --- | --- |
-| SHARC | `dsp = "sharc"` | `src/voice/sharc/shot.s` | stereo, every sample read by the SDK kernel `_dk_sample_pcm16_stereo_linear` (a mono sample passes `base_r = base_l`) |
+| SHARC | `dsp = "sharc"` | `src/voice/dsp/shot.s` | stereo, every sample read by the SDK kernel `_dk_sample_pcm16_stereo_linear` (a mono sample passes `base_r = base_l`) |
 | peer | `dsp = "peer"` | `src/voice/peer/shot.c` | mono, the one plane of the pool entry (the store folds stereo to (L + R) / 2) |
 
 - `src/voice/shot_voice.h`: what both voices share: the pool size, the decoding of START, END, PLAY and PITCH, the rate limits and the stock gain and end ramp. `shot.s` writes the same numbers as literals.
 - `src/voice/peer/shot.c`: the machine contract in C for the secondary ColdFire. Position-independent, integer arithmetic only (no FPU, table, library call or 64-bit type); the floats of the block are built from their bits. It exports `shot_desc` and `shot_pool` (the pool table is in the state of each voice, outside the bytes that note_on clears). Every render reads `ready` and `token` of the pool record again and reads the PCM only through the base of that moment; a stale or not ready entry gives a silent block and `DK_DONE`.
-- `src/voice/sharc/shot.s`: `render`, `note_on`, the table storage and the descriptor.
+- `src/voice/dsp/shot.s`: `render`, `note_on`, the table storage and the descriptor.
 
 ## Tests
 

@@ -19,7 +19,7 @@ conflicts = []
 
 # A sample-playback machine (machine contract 1.2, per-module sample pool), on every device. `patchkit pack digikit/shot --device DEVICE -o shot.dkm` makes
 # the .dkm. The machine, its parameters and pages are declared by builder calls in init (src/module.c), the same on every device. The voice is chosen by the
-# capability of the device (`requires`): the SHARC voice (src/voice/sharc/shot.s, stereo) where a DSP plays the audio, the peer voice (src/voice/peer/shot.c, mono)
+# capability of the device (`requires`): the SHARC voice (src/voice/dsp/shot.s, stereo) where a DSP plays the audio, the peer voice (src/voice/peer/shot.c, mono)
 # where the secondary ColdFire does. src/voice/shot_voice.h holds what both share; tests/rig/shot.toml is the one case table of both.
 [[machine]]
 id = "shot"
@@ -31,7 +31,7 @@ place = "cf.expansion"
 
 [[object]]
 path = "build/shot-sharc.dko.json"
-sources = ["src/voice/sharc/shot.s"]
+sources = ["src/voice/dsp/shot.s"]
 place = "dsp.l2"
 requires = { dsp = "sharc" }
 

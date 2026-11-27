@@ -1,5 +1,5 @@
 /* shot_voice.h: what the voices of SHOT share. The peer voice (src/voice/peer/shot.c, C on the ColdFire of a device without a SHARC DSP) and the
-   SHARC voice (src/voice/sharc/shot.s) implement the same playback; one case table (tests/rig/shot.toml) checks both: the SHARC voice on the
+   SHARC voice (src/voice/dsp/shot.s) implement the same playback; one case table (tests/rig/shot.toml) checks both: the SHARC voice on the
    rig, the peer voice on the host (tests/voice.test.ts).
 
    The parameter words are those of src/shot_params.h, in the order SMP, START, END, PLAY, PITCH (unit << 8: 0 .. 0x7f00 is UI 0 .. 127).

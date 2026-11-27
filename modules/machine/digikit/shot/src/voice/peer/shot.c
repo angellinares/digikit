@@ -1,5 +1,5 @@
 /* digikit/shot, the peer voice: the machine contract in C for the ColdFire of a device without a SHARC DSP (the peer voice host,
-   runtime/platform/peer-audio). The same playback as src/voice/sharc/shot.s, mono; the decoding is in src/voice/shot_voice.h.
+   runtime/platform/peer-audio). The same playback as src/voice/dsp/shot.s, mono; the decoding is in src/voice/shot_voice.h.
 
    Position-independent code, integer arithmetic only: no FPU, no table, no library call and no 64-bit type. The floats of the block are built from
    their bits. Every function is `always_inline`, so no call and no absolute relocation is left.

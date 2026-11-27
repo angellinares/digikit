@@ -1,6 +1,6 @@
 /* The machine of digikit/shot, declared by builder calls in init, the same on every device: the machine `shot` plays a sample of its pool, with five
    parameters shown through a knob page and two canvas pages. The voice is chosen by the capability of the device when the module is packed: the
-   SHARC voice (src/voice/sharc/shot.s, stereo) or the peer voice (src/voice/peer/shot.c, mono); src/voice/shot_voice.h is what they share.
+   SHARC voice (src/voice/dsp/shot.s, stereo) or the peer voice (src/voice/peer/shot.c, mono); src/voice/shot_voice.h is what they share.
    The parameter words (src/shot_params.h) are shared with both.
    src/pages.c draws the two canvas pages; src/sample_view.c reads the pool slot they show.
    The pool (16 entries) is the runtime's per-module table (<dk/sample/pool.h>); SMP picks the entry of a note. The module only plays;
