@@ -1,0 +1,27 @@
+# Syntakt 1.42: peer CPU headroom of the stock frame handler
+
+Marks: **[D]** measured once, **[O]** open. Context: [finding 136](136-syntakt-peer-cpu.md) (the peer and its frame handler at 0x40000934).
+
+## Result
+
+- **[D]** The stock frame handler already runs about 86,200 peer instructions per frame with nothing playing, against the 88,000 budget of the plan: about 98 % of it. The core runs about 126,600 instructions between two frames (2,085 frames in 2 emulated seconds, 264,000,000 instructions).
+- **[D]** The rest, about 40,400 instructions per frame (32 %), is a single-PC wait loop at 0x4000106e (84,235,241 of the 264,000,289 instructions). Nothing else runs outside the handler.
+- **[D]** Four note-ons on MIDI channels 1 to 4 (key down, held) moved the handler to 87,120 per frame (+900, 99 % of the budget); the largest single handler run since the core started rose from 86,225 to 89,884 (over 88,000).
+- **[O]** Whether the four notes started digital voices was not checked (no audio capture in this run), so the +900 is a lower bound for the cost of voices. The handler's cost is nearly all fixed work (the 0x1b0-byte window copy and the rest of the stock per-frame engine); a voice host that adds work per frame has about 1,800 instructions of headroom, not 40,000, unless the stock work shrinks. The wait loop is time the core is free, but not time inside the frame budget.
+- **[O]** What the "instructions" mean: the core counts what an accelerated loop replaces (finding 136 notes the clear loop). The profile turns the native kernels off, so every instruction is stepped and counted once. The ratio of an instruction to a real peer cycle is not measured here.
+
+## Method
+
+Emulator only, stock image, MAIN and peer in lock step (1 peer instruction per MAIN instruction). `cf.profile {core: "peer"}` ([CONTROL.md](../CONTROL.md)) samples every peer instruction; `isr_instructions` counts from the interrupt to the RTE that restores the mask. The tool steps until the handler ran 100 times (7 emulated seconds after the cold boot), clears the profile and measures 2 emulated seconds idle, then clears again, queues `90 3c 64 91 40 64 92 44 64 93 48 64` on MIDI DIN and measures 2 more.
+
+```sh
+uv run python -m tools.emulator.native_emu --daemon --build-only   # prints the cf-profile digi-emud
+DIGI_EMUD=dist/native-target/nogen/cfprof/release/digi-emud \
+  node tools/devtools/peer_headroom.mjs --syx firmware/Syntakt_OS1.42.syx --run-dir out/runs/peer-headroom --seconds 2 --notes 4
+```
+
+The profile JSON is in `out/runs/peer-headroom/peer-idle.json` and `peer-notes.json`. The run took about 35 s of wall time.
+
+## Address names
+
+**[O]** No address map names section 7. `cf` maps cover MAIN's image only (the cfdb is MAIN); the peer's addresses (SDRAM 0x40000000..) overlap MAIN's address space and `dk-addrmap` has no peer CPU. `ports/fw/peer.toml` names three MAIN-side sites of the thread that feeds the peer. A section 7 map needs a peer database (a disassembly of section 7, finding 136 lists 132 functions) and a `peer` value of `cpu` in dk-addrmap and dk.profile/1.
