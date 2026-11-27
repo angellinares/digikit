@@ -21,6 +21,8 @@ enum State {
     Draining,
     Retiring,
     Reclaiming,
+    /// The consumer went down with its package; retirement is still pending at the provider; no package manager checks apply.
+    Dropped,
 }
 
 #[derive(Clone, Copy)]
@@ -119,6 +121,9 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         let Some(section) = c.processor else {
             return OK;
         };
+        if self.processor_held(rec) {
+            return E_BUSY;
+        }
         let table = services();
         let row = match provider(table, section.kind, section.provider) {
             Ok(row) => row,
@@ -174,6 +179,10 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
                 if result != LOADING {
                     return Some(ProcessorEvent::Finished(rec, result));
                 }
+            } else if matches!(job.state, State::Dropped) {
+                // OK reclaims the job inside `retire_processor`; otherwise it stays for a later pass
+                self.retire_processor(rec);
+                continue;
             } else if matches!(job.state, State::Retiring) && self.retire_processor(rec) == OK {
                 self.processor_work |= bit;
                 self.processors[rec] = Some(Job {
@@ -202,7 +211,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
 
     pub(super) unsafe fn drain_processor(&mut self, rec: usize) -> bool {
         if let Some(Some(job)) = self.processors.get_mut(rec) {
-            if matches!(job.state, State::Retiring) {
+            if matches!(job.state, State::Retiring | State::Dropped) {
                 return false;
             }
             if !matches!(job.state, State::Reclaiming) {
@@ -234,12 +243,13 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         self.processors.get(rec).is_some_and(|job| job.is_some())
     }
 
-    /// A consumer went down with its package: its processor is retired and the job ends. The provider's acknowledgment may still be pending; the claim is released here
-    /// because the module no longer exists to use it.
+    /// A consumer went down with its package: its processor is retired. If the provider has not acknowledged yet, the job stays held in `Dropped` until it does.
     pub(crate) unsafe fn processor_dropped(&mut self, rec: usize) {
-        if self.processor_held(rec) {
-            let _ = self.retire_processor(rec);
-            self.processor_reclaimed(rec);
+        if self.processor_held(rec) && self.retire_processor(rec) != OK {
+            if let Some(Some(job)) = self.processors.get_mut(rec) {
+                job.state = State::Dropped;
+            }
+            self.processor_work |= 1 << rec;
         }
     }
 

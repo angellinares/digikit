@@ -523,6 +523,8 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
                 let idx = self.loader().sel_index(rec);
                 crate::package::resident::boot::report_dsp(idx as u32, result);
             }
+            // during a reload the job stays in `Reclaiming` and `advance_processor` emits `Retired` again on a later pass
+            Some(ProcessorEvent::Retired(_)) if self.reloading => {}
             Some(ProcessorEvent::Retired(rec)) => {
                 let id = PackageId(rec as u8);
                 if self.session.retained(id) {
@@ -530,8 +532,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
                 }
                 let quiesced = self.loader().reload_quiesce(rec);
                 // a take-down that waits for a task to park (`Down::Busy`) keeps the job in `Reclaiming`: the event comes again on a later pass
-                if !self.reloading
-                    && matches!(quiesced, OK | E_NOT_FOUND)
+                if matches!(quiesced, OK | E_NOT_FOUND)
                     && !crate::package::resident::state::menus_held(rec)
                     && self.loader().package_retire_ready(id)
                     && matches!(self.take_down_dsp(rec), Down::Done(true))

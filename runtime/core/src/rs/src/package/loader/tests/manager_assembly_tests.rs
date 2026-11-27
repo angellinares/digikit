@@ -538,9 +538,9 @@ fn a_service_reload_is_refused_while_a_member_of_the_closure_holds_a_processor()
     }
 }
 
-/// A consumer that goes down with its service (the take-down of the service's failed DSP part) holds no processor job afterwards.
+/// A consumer that goes down with its service (the take-down of the service's failed DSP part) keeps its processor job until the provider acknowledges the retirement.
 #[test]
-fn a_consumer_taken_down_with_its_service_releases_its_processor_job() {
+fn a_consumer_taken_down_with_its_service_keeps_its_processor_job_until_acknowledged() {
     let _g = clean();
     for dev in DEVICES.iter().copied().filter(Dev::has_firmware) {
         let image = Image::read(dev, "emulator");
@@ -554,7 +554,8 @@ fn a_consumer_taken_down_with_its_service_releases_its_processor_job() {
             crate::package::dsp::ds().waiting[0].rec = MAX_MODULES as u32;
             assert!(rt.cancel_dsp(MAX_MODULES, dkrt_sdk::E_DSP_XFER), "{}", dev.name);
             assert!(rt.manager().unwrap().live().is_empty(), "{}", dev.name);
-            assert!(!l.processor_held(0), "{}: the job went with the consumer", dev.name);
+            // the test job has no provider to acknowledge the retirement, so it stays held
+            assert!(l.processor_held(0), "{}: the job stays until the provider acknowledges", dev.name);
         }
         clean_state();
     }

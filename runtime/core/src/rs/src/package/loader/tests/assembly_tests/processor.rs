@@ -112,3 +112,44 @@ fn a_packed_peer_renderer_requires_the_matching_device_and_waits_for_its_provide
         assert!(peer.staged.is_empty());
     }
 }
+
+#[test]
+fn a_dropped_consumer_keeps_its_processor_job_until_the_provider_acknowledges() {
+    let artifact = read(
+        &repo().join("dist/modules/st/peer-machine.dkm"),
+        "pnpm nx:pilot run test/peer-machine:pack",
+    );
+    let _g = clean();
+    let mut peer = Peer::default();
+    unsafe {
+        let _ = services();
+        provider_rows::remove(MAX_MODULES + PROVIDER_MAX - 1);
+        let _restore = MachineRow;
+        let row = Fixture::of::<Peer>("machines").processor::<Peer>().row();
+        let source = RowSource {
+            row,
+            instance: (&mut peer as *mut Peer).cast(),
+            extent: 0..usize::MAX,
+        };
+        assert_eq!(provider_rows::add(MAX_MODULES, source, Some(200)), OK);
+        let mut loader = loader_of(Init::Ok, artifact);
+        loader.p = FakePlatform::new(profiles::ST);
+        let mut checked = Checked::empty();
+        assert_eq!(
+            loader.check_head(PATH.as_ptr(), Slot::Free, &mut checked),
+            OK
+        );
+        assert_eq!(loader.check_body(&mut checked), OK);
+        assert_eq!(loader.stage_processor(0, &checked), OK);
+        // the provider answers LOADING: the job stays held
+        loader.processor_dropped(0);
+        assert!(loader.processor_held(0));
+        assert!(loader.advance_processor(services()).is_none());
+        assert!(loader.processor_held(0));
+        // a new stage for the record refuses while the job is present
+        assert_eq!(loader.stage_processor(0, &checked), E_BUSY);
+        peer.retire = true;
+        assert!(loader.advance_processor(services()).is_none());
+        assert!(!loader.processor_held(0));
+    }
+}
