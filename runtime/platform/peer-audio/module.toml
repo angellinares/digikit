@@ -46,10 +46,6 @@ hook = "cf.machine.hook.peer_picker.confirm"
 to = "peer_picker_confirm_hook"
 
 [[info]]
-name = "peer_audio_info"
-symbol = "peer_audio_info"
-
-[[info]]
 name = "voice_host"
 symbol = "voice_host_info"
 

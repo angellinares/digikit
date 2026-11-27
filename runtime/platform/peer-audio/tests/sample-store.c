@@ -88,12 +88,6 @@ static void fake_abandon(uint32_t ticket)
         abandoned_ticket = ticket;
 }
 
-static int32_t fake_snapshot(PeerAudioSnapshot *out)
-{
-    (void)out;
-    return DK_E_BUSY;
-}
-
 const PeerAudioInfo peer_audio_info = {
     .magic = PEER_AUDIO_INFO_MAGIC,
     .version = PEER_AUDIO_INFO_VERSION,
@@ -101,7 +95,6 @@ const PeerAudioInfo peer_audio_info = {
     .tracks = PEER_AUDIO_TRACKS,
     .submit = fake_submit,
     .poll = fake_poll,
-    .snapshot = fake_snapshot,
     .abandon = fake_abandon,
 };
 

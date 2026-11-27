@@ -76,11 +76,10 @@ typedef struct PeerVoice {
 } PeerVoice;
 
 typedef struct PeerVoiceHost {
-    uint32_t frame;         /* frames since the receiver started, for the guard window */
-    uint32_t counting;      /* VOICE_COUNT */
-    uint32_t overrun_ticks; /* VOICE_COUNT threshold */
-    uint32_t bound_mask;    /* bit t is set while track t plays an installed type */
-    uint32_t notes_suspended;
+    uint32_t frame;                   /* frames since the receiver started, for the guard window */
+    uint32_t counting;                /* VOICE_COUNT */
+    uint32_t overrun_ticks;           /* VOICE_COUNT threshold */
+    uint32_t bound_mask;              /* bit t is set while track t plays an installed type */
     uint8_t bound[PEER_AUDIO_TRACKS]; /* the type of each track: 0 is the stock machine */
     PeerVoice voice[PEER_AUDIO_TRACKS];
     PeerVoiceType type[PEER_AUDIO_VOICE_TYPES];

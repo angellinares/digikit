@@ -104,59 +104,17 @@ static void reset(void)
     frame();
 }
 
-static void publish(unsigned bank, unsigned generation, unsigned count, int16_t value)
-{
-    for (unsigned i = 0; i < count; ++i)
-        wire.pcm[i] = value;
-    assert(send(PEER_AUDIO_WRITE, bank, generation, 0, count) == PEER_AUDIO_OK);
-    assert(send(PEER_AUDIO_PUBLISH, bank, generation, 0, count) == PEER_AUDIO_OK);
-    assert(wire.published == bank + 1 && wire.published_generation == generation);
-}
-
-static void test_publication(void)
+/* The commands of the two PCM banks are gone (wire version 6): the peer answers them as it answers any number it does not know. */
+static void test_removed_commands(void)
 {
     reset();
-    assert(wire.version == PEER_AUDIO_V5);
-    assert(send(PEER_AUDIO_WRITE, 0, 1, 0, PEER_AUDIO_CHUNK_FRAMES + 1) == PEER_AUDIO_INVALID);
-    assert(send(PEER_AUDIO_WRITE, 0, 1, PEER_AUDIO_BANK_FRAMES - 1, 2) == PEER_AUDIO_INVALID);
-    assert(send(PEER_AUDIO_WRITE, 0, 1, 1, 5) == PEER_AUDIO_INVALID);
-    assert(send(PEER_AUDIO_PUBLISH, 0, 1, 0, 5) == PEER_AUDIO_INVALID);
-
-    publish(0, 1, 160, 7);
-    assert(pcm[0][0] == 7 && pcm[0][159] == 7);
-    assert(send(PEER_AUDIO_WRITE, 0, 3, 0, 1) == PEER_AUDIO_IN_USE);
-    publish(1, 2, 33, -9);
-    assert(wire.published == 2 && pcm[1][0] == -9);
-    assert(send(PEER_AUDIO_WRITE, 0, 3, 0, 1) == PEER_AUDIO_OK);
-    /* The selected-track player is gone: its commands are unknown. */
-    for (unsigned command = 3; command <= 4; ++command)
+    assert(wire.version == PEER_AUDIO_V6);
+    wire.pcm[0] = 7;
+    for (unsigned command = 1; command <= 4; ++command)
         assert(send(command, 0, 1, 0, 1) == PEER_AUDIO_INVALID);
-    assert(send(PEER_AUDIO_CLEAR_SAMPLE, 0, 1, 0, 0) == PEER_AUDIO_INVALID);
-    assert(wire.published_generation == 2);
-    assert(send(PEER_AUDIO_CLEAR_SAMPLE, 0, 2, 0, 0) == PEER_AUDIO_OK);
-    assert(wire.published == 0 && wire.published_generation == 0 && wire.frames == 0);
-}
-
-static void test_full_spare_bank(void)
-{
-    reset();
-    publish(0, 1, 1, 7);
-
-    memset(wire.pcm, 0, sizeof(wire.pcm));
-    for (unsigned offset = 0; offset < PEER_AUDIO_BANK_FRAMES;) {
-        unsigned count = PEER_AUDIO_BANK_FRAMES - offset;
-        if (count > PEER_AUDIO_CHUNK_FRAMES)
-            count = PEER_AUDIO_CHUNK_FRAMES;
-        if (offset + count == PEER_AUDIO_BANK_FRAMES)
-            wire.pcm[count - 1] = -19;
-        assert(send(PEER_AUDIO_WRITE, 1, 2, offset, count) == PEER_AUDIO_OK);
-        offset += count;
-    }
-
-    assert(send(PEER_AUDIO_WRITE, 1, 2, PEER_AUDIO_BANK_FRAMES, 1) == PEER_AUDIO_INVALID);
-    assert(pcm[0][0] == 7);
-    assert(send(PEER_AUDIO_PUBLISH, 1, 2, 0, PEER_AUDIO_BANK_FRAMES) == PEER_AUDIO_OK);
-    assert(wire.published == 2 && pcm[1][PEER_AUDIO_BANK_FRAMES - 1] == -19);
+    for (unsigned command = 8; command <= 9; ++command)
+        assert(send(command, 0, 1, 0, 1) == PEER_AUDIO_INVALID);
+    assert(pcm[0][0] == 0);
 }
 
 static void test_renderer_slots(void)
@@ -570,11 +528,6 @@ static void test_start_release_and_kill(void)
     assert(calls_render == renders);
 
     /* A voice that returns DK_DONE with its gate up is not needed: only the release ends it here. */
-    /* A suspended host ignores new notes until a sample is published. */
-    assert(send(PEER_AUDIO_SUSPEND_NOTES, 0, 0, 0, 0) == PEER_AUDIO_OK);
-    start_frame(track);
-    assert(wire.voice_starts == 2 && state.voices.voice[track].running == 0);
-    publish(0, 1, 4, 3);
     start_frame(track);
     assert(wire.voice_starts == 3 && state.voices.voice[track].running);
 
@@ -875,16 +828,13 @@ static void test_transport(void)
 {
     const PeerAudioInfo *peer = &peer_audio_info;
     uint8_t bytes[] = {0x80, 0, 0x7f, 0xff};
-    PeerAudioRequest write = {.command = PEER_AUDIO_WRITE, .generation = 1, .count = 2};
+    PeerAudioRequest write = {.command = PEER_AUDIO_WRITE_RENDERER, .generation = 1, .count = 2};
     uint32_t ticket = 0, second = 0;
-    PeerAudioSnapshot snapshot;
 
     memset(&wire, 0, sizeof(wire));
     memset(&state, 0, sizeof(state));
-    assert(peer->snapshot(&snapshot) == DK_E_BUSY);
     assert(peer->submit(&write, bytes, sizeof(bytes), &ticket) == DK_E_BUSY);
-    wire.version = PEER_AUDIO_V5 - 1;
-    assert(peer->snapshot(&snapshot) == DK_E_CONTRACT);
+    wire.version = PEER_AUDIO_V6 - 1;
     assert(peer->submit(&write, bytes, sizeof(bytes), &ticket) == DK_E_CONTRACT);
     frame();
     assert(peer->submit(&write, bytes, sizeof(bytes) - 1, &ticket) == DK_E_FORMAT);
@@ -892,29 +842,33 @@ static void test_transport(void)
     memset(bytes, 0, sizeof(bytes));
     assert(peer->poll(ticket + 1) == DK_E_NOT_FOUND);
     assert(peer->poll(ticket) == PEER_AUDIO_PENDING);
-    assert(peer->snapshot(&snapshot) == DK_E_BUSY);
     frame();
-    assert(pcm[0][0] == INT16_MIN && pcm[0][1] == INT16_MAX);
+    assert(slots[0][0] == 0x8000 && slots[0][1] == 0x7fff);
     assert(peer->poll(ticket) == PEER_AUDIO_OK);
     assert(peer->poll(ticket) == DK_E_NOT_FOUND);
 
-    PeerAudioRequest publish = {.command = PEER_AUDIO_PUBLISH, .generation = 1, .count = 2};
-    assert(peer->submit(&publish, NULL, 0, &second) == 0 && second != ticket);
+    uint8_t more[] = {0, 1, 0, 2};
+    PeerAudioRequest next = {
+        .command = PEER_AUDIO_WRITE_RENDERER, .generation = 1, .offset = 2, .count = 2};
+    assert(peer->submit(&next, more, sizeof(more), &second) == 0 && second != ticket);
     frame();
     assert(peer->poll(ticket) == DK_E_NOT_FOUND);
     assert(peer->poll(second) == PEER_AUDIO_OK);
-    assert(peer->snapshot(&snapshot) == PEER_AUDIO_OK && snapshot.sample_generation == 1);
-    assert(snapshot.published == 1 && snapshot.playing == 0);
+    assert(slots[0][2] == 1 && slots[0][3] == 2);
 
+    /* the ticket numbers wrap past zero; a refused chunk is heard in the poll */
+    PeerAudioRequest stale = {
+        .command = PEER_AUDIO_WRITE_RENDERER, .generation = 1, .offset = 7, .count = 2};
     wire.request = wire.response = UINT32_MAX;
-    assert(peer->submit(&write, bytes, sizeof(bytes), &ticket) == 0 && ticket == 1);
+    assert(peer->submit(&stale, more, sizeof(more), &ticket) == 0 && ticket == 1);
     frame();
-    assert(peer->poll(ticket) == DK_E_BUSY); /* The published bank cannot be written. */
+    assert(peer->poll(ticket) == DK_E_FORMAT);
 }
+
 static void test_abandoned_reply_does_not_wedge_the_mailbox(void)
 {
     const PeerAudioInfo *peer = &peer_audio_info;
-    PeerAudioRequest request = {.command = PEER_AUDIO_SUSPEND_NOTES};
+    PeerAudioRequest request = {.command = PEER_AUDIO_VOICE_COUNT};
     uint32_t first = 0, next = 0;
 
     memset(&wire, 0, sizeof(wire));
@@ -925,7 +879,7 @@ static void test_abandoned_reply_does_not_wedge_the_mailbox(void)
     assert(peer->submit(&request, NULL, 0, &next) == DK_E_BUSY);
     assert(wire.request == first && wire.response != first);
     frame();
-    assert(wire.response == first && state.voices.notes_suspended);
+    assert(wire.response == first);
     assert(peer->submit(&request, NULL, 0, &next) == 0 && next != first);
     peer->abandon(first);
     frame();
@@ -983,7 +937,7 @@ static void pool_install(unsigned type)
 static void test_an_unpolled_answer_does_not_hold_the_mailbox(void)
 {
     const PeerAudioInfo *peer = &peer_audio_info;
-    PeerAudioRequest request = {.command = PEER_AUDIO_SUSPEND_NOTES};
+    PeerAudioRequest request = {.command = PEER_AUDIO_VOICE_COUNT};
     PeerAudioRequest reserve = {
         .command = PEER_AUDIO_POOL_RESERVE, .bank = 1u << 16, .generation = 44100, .count = 10};
     uint32_t first = 0, second = 0, third = 0;
@@ -1142,19 +1096,6 @@ static void test_pool_heap(void)
     assert(state.pool.entry[2].start == 0);
     pool_reserve(1, 3, 600000);
     assert(state.pool.entry[3].start == 800000 && state.pool.used == 3);
-
-    /* the old sample commands hold the same memory, so the two do not mix */
-    reset();
-    pool_install(1);
-    wire.pcm[0] = 5;
-    assert(send(PEER_AUDIO_WRITE, 0, 1, 0, 1) == PEER_AUDIO_OK);
-    assert(pool_send(PEER_AUDIO_POOL_RESERVE, 1, 0, 44100, 0, 10) == PEER_AUDIO_NO_SPACE);
-    reset();
-    pool_install(1);
-    pool_reserve(1, 0, 10);
-    assert(send(PEER_AUDIO_WRITE, 0, 1, 0, 1) == PEER_AUDIO_INVALID);
-    assert(send(PEER_AUDIO_PUBLISH, 0, 1, 0, 1) == PEER_AUDIO_INVALID);
-    assert(send(PEER_AUDIO_CLEAR_SAMPLE, 0, 1, 0, 0) == PEER_AUDIO_INVALID);
 }
 
 static void test_pool_publish_reaches_the_voice_from_the_next_frame(void)
@@ -1318,8 +1259,7 @@ static void test_pool_needs_a_voice_with_a_pool(void)
 
 int main(void)
 {
-    test_publication();
-    test_full_spare_bank();
+    test_removed_commands();
     test_renderer_slots();
     test_install_and_refusals();
     test_silent_type_reserves_parks_and_is_taken_over();

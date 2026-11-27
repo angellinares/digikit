@@ -111,10 +111,12 @@ static PEER_TEXT void pool_release(PeerPool *pool, uint8_t *arena, const PeerVoi
     pool_free(pool, id);
 }
 
-/* One pool command of the mailbox (PEER_AUDIO_POOL_*, wire.h). `heap` is the start of the PCM memory; `banks_busy` is set while the old sample commands hold it. */
-static inline __attribute__((always_inline)) int32_t
-peer_pool_command(const PeerVoiceHost *host, PeerPool *pool, volatile PeerAudioWire *wire,
-                  uint8_t *arena, uint8_t *heap, uint32_t banks_busy)
+/* One pool command of the mailbox (PEER_AUDIO_POOL_*, wire.h). `heap` is the start of the PCM memory. */
+static inline __attribute__((always_inline)) int32_t peer_pool_command(const PeerVoiceHost *host,
+                                                                       PeerPool *pool,
+                                                                       volatile PeerAudioWire *wire,
+                                                                       uint8_t *arena,
+                                                                       uint8_t *heap)
 {
     uint32_t op = wire->command;
     uint32_t type = wire->bank >> 16;
@@ -136,7 +138,7 @@ peer_pool_command(const PeerVoiceHost *host, PeerPool *pool, volatile PeerAudioW
     if (op == PEER_AUDIO_POOL_RESERVE) {
         if (generation == 0 || count == 0)
             return PEER_AUDIO_INVALID;
-        if (banks_busy || count > PEER_AUDIO_HEAP_BYTES / 2)
+        if (count > PEER_AUDIO_HEAP_BYTES / 2)
             return PEER_AUDIO_NO_SPACE;
         /* A replacement hides the old sample, and its space is used for the new one at once: the commands run before the voices of the frame, and a voice that reads only
          * what it has checked as ready cannot be reading it. */

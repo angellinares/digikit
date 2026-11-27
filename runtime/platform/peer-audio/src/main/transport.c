@@ -24,7 +24,7 @@ static int32_t check_version(volatile PeerAudioWire *wire)
 {
     uint32_t version = wire->version;
     /* No frames yet is not an incompatible peer. Leave the request queued. */
-    return version == PEER_AUDIO_V5 ? 0 : version == 0 ? DK_E_BUSY : DK_E_CONTRACT;
+    return version == PEER_AUDIO_V6 ? 0 : version == 0 ? DK_E_BUSY : DK_E_CONTRACT;
 }
 
 /* The status a poll gives for the result word the peer answered. */
@@ -45,7 +45,7 @@ static int32_t status_of(int32_t result)
 /* The outstanding command was answered but its owner has not polled: keep the answer for it and free the mailbox. */
 static void settle(volatile PeerAudioWire *wire)
 {
-    if (!outstanding || wire->version != PEER_AUDIO_V5 || wire->response != outstanding)
+    if (!outstanding || wire->version != PEER_AUDIO_V6 || wire->response != outstanding)
         return;
     Done *slot = &done[done_next++ % DONE_SLOTS];
     slot->ticket = outstanding;
@@ -64,14 +64,13 @@ static int32_t submit(const PeerAudioRequest *request, const uint8_t *data, uint
     settle(wire);
     if (outstanding || wire->request != wire->response)
         return DK_E_BUSY;
-    if (request->command < PEER_AUDIO_WRITE || request->command > PEER_AUDIO_POOL_CLEAR)
+    if (request->command < PEER_AUDIO_WRITE_RENDERER || request->command > PEER_AUDIO_POOL_CLEAR)
         return DK_E_FORMAT;
 
-    /* The data words go into pcm[]: a sample, renderer, voice or pool chunk as many as
+    /* The data words go into pcm[]: a renderer, voice or pool chunk as many as
      * `count`, the install of a voice the 16 range words (`count` is then the words of the voice). */
     uint32_t words = 0;
     switch (request->command) {
-    case PEER_AUDIO_WRITE:
     case PEER_AUDIO_WRITE_RENDERER:
     case PEER_AUDIO_VOICE_WRITE:
     case PEER_AUDIO_POOL_WRITE:
@@ -118,7 +117,7 @@ static int32_t poll(uint32_t ticket)
     }
     if (!outstanding || outstanding != ticket)
         return DK_E_NOT_FOUND;
-    if (wire->version != PEER_AUDIO_V5) {
+    if (wire->version != PEER_AUDIO_V6) {
         outstanding = 0;
         return DK_E_LOST;
     }
@@ -143,34 +142,13 @@ static void abandon(uint32_t ticket)
         outstanding = 0;
 }
 
-static int32_t snapshot(PeerAudioSnapshot *out)
-{
-    volatile PeerAudioWire *wire = peer_audio_mailbox;
-    int32_t ready = check_version(wire);
-    if (ready != 0)
-        return ready;
-    if (wire->request != wire->response)
-        return DK_E_BUSY;
-    *out = (PeerAudioSnapshot){
-        .published = wire->published,
-        .playing = wire->playing,
-        .sample_generation = wire->published_generation,
-        .selected_track = 0, /* no track is selected: voices bind through VOICE_BIND */
-        .renderer_generation = wire->renderer_generation,
-        .sequence = wire->request,
-    };
-    return 0;
-}
-
 const PeerAudioInfo peer_audio_info = {
     .magic = PEER_AUDIO_INFO_MAGIC,
     .version = PEER_AUDIO_INFO_VERSION,
-    .bank_frames = PEER_AUDIO_BANK_FRAMES,
     .chunk_words = PEER_AUDIO_CHUNK_FRAMES,
     .renderer_bytes = PEER_AUDIO_RENDERER_WORDS * sizeof(uint16_t),
     .tracks = PEER_AUDIO_TRACKS,
     .submit = submit,
     .poll = poll,
-    .snapshot = snapshot,
     .abandon = abandon,
 };

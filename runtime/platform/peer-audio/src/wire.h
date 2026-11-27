@@ -5,8 +5,9 @@
 #include "../build/gen/layout.h"
 
 enum {
-    PEER_AUDIO_V5 = 0x44504105,
-    PEER_AUDIO_BANKS = 2,
+    PEER_AUDIO_V6 = 0x44504106,
+    PEER_AUDIO_BANKS =
+        2, /* the PCM memory is shaped as two banks (layout.h); the pool heap is all of it */
     PEER_AUDIO_BANK_FRAMES = PA_BANK_FRAMES,
     PEER_AUDIO_CHUNK_FRAMES = 224,
     PEER_AUDIO_BLOCK_FRAMES = 32,
@@ -19,8 +20,8 @@ enum {
     PEER_AUDIO_HEAP_BYTES = PA_HEAP_BYTES,
 };
 
-/* Numbers 3 to 7 belonged to the selected-track player (TRIGGER, SELECT_TRACK and the renderer
- * activation of version 3). The peer answers PEER_AUDIO_INVALID to a number it does not know.
+/* Numbers 1 to 4, 8 and 9 are unused (3 and 4 belonged to the selected-track player, 1, 2, 8 and 9 to the PCM banks; see version 6 below; 5 to 7 are the renderer
+ * slot commands that remain). The peer answers PEER_AUDIO_INVALID to a number it does not know.
  * The renderer slot commands only stage code now: no frame calls a staged renderer.
  *
  * The voice commands (version 4) carry a voice type in `bank`: 1 .. PEER_AUDIO_VOICE_TYPES, the
@@ -61,16 +62,13 @@ enum {
  *   POOL_CLEAR     the entry is empty and silent at once; its space is released at the end of
  *                  the frame, whatever voices run. An entry with nothing in it answers
  *                  PEER_AUDIO_OK.
- * The old sample commands WRITE, PUBLISH and CLEAR_SAMPLE use the same memory: they answer
- * PEER_AUDIO_INVALID while any pool entry holds space. They go when the samples service uses the pool. */
+ *
+ * Version 6 removed the commands of the two PCM banks (1 WRITE, 2 PUBLISH, 8 CLEAR_SAMPLE, 9 SUSPEND_NOTES) and the mailbox words that reported the published bank: the samples service
+ * uses the pool. The peer answers PEER_AUDIO_INVALID to those numbers. */
 enum PeerAudioCommand {
-    PEER_AUDIO_WRITE = 1,
-    PEER_AUDIO_PUBLISH = 2,
     PEER_AUDIO_WRITE_RENDERER = 5,
     PEER_AUDIO_ACTIVATE_RENDERER = 6,
     PEER_AUDIO_RETIRE_RENDERER = 7,
-    PEER_AUDIO_CLEAR_SAMPLE = 8,
-    PEER_AUDIO_SUSPEND_NOTES = 9,
     PEER_AUDIO_VOICE_WRITE = 10,
     PEER_AUDIO_VOICE_INSTALL = 11,
     PEER_AUDIO_VOICE_BIND = 12,
@@ -101,10 +99,8 @@ typedef struct PeerAudioWire {
     uint32_t offset;
     uint32_t count;
     int32_t result;
-    uint32_t published;
-    uint32_t playing;
-    uint32_t published_generation;
-    uint32_t frames;
+    uint32_t reserved
+        [4]; /* the published bank, the playing bank, its generation and frames before version 6; zero */
     int16_t pcm[PEER_AUDIO_CHUNK_FRAMES];
     uint32_t voice_types;  /* bit n - 1 is set while voice type n is installed */
     uint32_t voice_starts; /* voices the host has started, counted always */

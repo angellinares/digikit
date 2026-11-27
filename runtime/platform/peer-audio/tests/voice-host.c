@@ -70,12 +70,6 @@ static void fake_abandon(uint32_t ticket)
         abandoned_ticket = ticket;
 }
 
-static int32_t fake_snapshot(PeerAudioSnapshot *out)
-{
-    (void)out;
-    return DK_E_BUSY;
-}
-
 const PeerAudioInfo peer_audio_info = {
     .magic = PEER_AUDIO_INFO_MAGIC,
     .version = PEER_AUDIO_INFO_VERSION,
@@ -83,7 +77,6 @@ const PeerAudioInfo peer_audio_info = {
     .tracks = PEER_AUDIO_TRACKS,
     .submit = fake_submit,
     .poll = fake_poll,
-    .snapshot = fake_snapshot,
     .abandon = fake_abandon,
 };
 
@@ -545,7 +538,7 @@ static void test_the_host_ticket_holds_the_mailbox_against_other_clients(void)
     uint32_t type = 0;
     assert(install_first(&v.req, &type) == DK_VH_LOADING);
     /* The host's command is in flight: another client's submit finds the mailbox busy. */
-    PeerAudioRequest other = {PEER_AUDIO_PUBLISH, 1, 1, 0, 1};
+    PeerAudioRequest other = {PEER_AUDIO_POOL_CLEAR, 1 << 16, 0, 0, 0};
     uint32_t ticket;
     assert(peer_audio_info.submit(&other, 0, 0, &ticket) == DK_E_BUSY);
     assert(host->have_ticket && outstanding == host->ticket);

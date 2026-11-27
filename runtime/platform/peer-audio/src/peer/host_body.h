@@ -310,7 +310,7 @@ run_track(PeerVoiceHost *host, volatile PeerAudioWire *wire, const PeerFrame *st
     }
     if (stock->release & bit)
         v->gate = 0;
-    uint32_t start = (stock->start & bit) && !host->notes_suspended;
+    uint32_t start = (stock->start & bit);
     if (!start && !v->running)
         return 0;
 
