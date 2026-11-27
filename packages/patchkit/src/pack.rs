@@ -2,7 +2,7 @@
 
 use crate::error::*;
 use crate::module::{Library, Module, ModuleKind};
-use crate::peer_renderer;
+use crate::{peer_renderer, peer_voice};
 
 /// What `pack_module` takes besides the library and the module id.
 #[derive(Debug, Default, Clone)]
@@ -165,6 +165,11 @@ fn scope_cf_entries(
     service.patches.retain(|(_, d)| applies(d));
 }
 
+/// An object placed in the peer CPU's processor section: a PCM renderer or a machine voice.
+fn is_peer_place(place: &str) -> bool {
+    place == peer_renderer::PLACE || place == peer_voice::PLACE
+}
+
 /// Packs the objects of module `id` as they are in memory in `lib`.
 pub fn pack_module(lib: &Library, id: &str, o: &PackOptions) -> Result<Packed> {
     let m = lib
@@ -172,8 +177,10 @@ pub fn pack_module(lib: &Library, id: &str, o: &PackOptions) -> Result<Packed> {
         .ok_or_else(|| Error(format!("no module {id}")))?;
     let objects = || m.objects.iter().zip(&m.manifest.object);
     let dynamic = m.manifest.module.dynamic;
-    if !dynamic && objects().any(|(_, r)| r.place == peer_renderer::PLACE) {
-        return Err(err!("{id}: a peer renderer belongs to a run-time machine"));
+    if !dynamic && objects().any(|(_, r)| is_peer_place(&r.place)) {
+        return Err(err!(
+            "{id}: a peer renderer or voice belongs to a run-time machine"
+        ));
     }
     let service = m.manifest.module.service.is_some();
     let has_override = |device: &str| {
@@ -183,7 +190,7 @@ pub fn pack_module(lib: &Library, id: &str, o: &PackOptions) -> Result<Packed> {
     let cf: Vec<_> = objects()
         .filter(|(obj, r)| {
             obj.arch == "cf"
-                && r.place != peer_renderer::PLACE
+                && !is_peer_place(&r.place)
                 && if service {
                     if override_cf {
                         o.device.as_ref().is_some_and(|dev| r.devices.contains(dev))
@@ -240,10 +247,10 @@ pub fn pack_module(lib: &Library, id: &str, o: &PackOptions) -> Result<Packed> {
         let selected =
             || objects().filter(|(_, r)| r.devices.is_empty() || r.devices.contains(&dev));
         let peer: Vec<_> = selected()
-            .filter(|(_, r)| r.place == peer_renderer::PLACE)
+            .filter(|(_, r)| is_peer_place(&r.place))
             .collect();
         let sharc: Vec<_> = selected()
-            .filter(|(o, r)| o.arch == "sharc" && r.place != peer_renderer::PLACE)
+            .filter(|(o, r)| o.arch == "sharc" && !is_peer_place(&r.place))
             .collect();
         if sharc.len() > 1 {
             return Err(Error(format!(
@@ -260,7 +267,11 @@ pub fn pack_module(lib: &Library, id: &str, o: &PackOptions) -> Result<Packed> {
                     "{id}: a peer renderer needs explicit devices and one MAIN ColdFire object"
                 ));
             }
-            peer_renderer::sections(m, &opts.name, &dev, obj)?
+            if r.place == peer_voice::PLACE {
+                peer_voice::sections(m, &opts.name, &dev, obj)?
+            } else {
+                peer_renderer::sections(m, &opts.name, &dev, obj)?
+            }
         } else {
             dsp_obj = sharc.first().map(|(o, _)| (*o).clone());
             crate::major3::sections(m, &opts.name, &dev, sharc.first().map(|(o, _)| *o))?

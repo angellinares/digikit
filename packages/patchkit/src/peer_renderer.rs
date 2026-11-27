@@ -68,9 +68,10 @@ fn code(id: &str, object: &Dko) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
-/// Check the static instruction layout and control transfers of the payload.
-/// The PCM calling convention still relies on the renderer honoring its ABI.
-fn check_code(id: &str, bytes: &[u8]) -> Result<()> {
+/// Check the static instruction layout and control transfers of the payload and return where
+/// instructions start, one flag per word. The calling convention still relies on the renderer
+/// honoring its ABI.
+pub(crate) fn check_code(id: &str, bytes: &[u8]) -> Result<Vec<bool>> {
     use coldfire::decode::Form;
     use coldfire::{Ea, Operand};
 
@@ -136,7 +137,7 @@ fn check_code(id: &str, bytes: &[u8]) -> Result<()> {
             ));
         }
     }
-    Ok(())
+    Ok(starts)
 }
 
 #[cfg(test)]

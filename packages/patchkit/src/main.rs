@@ -1070,10 +1070,33 @@ plan.json {}",
                     renderer.header().machine_key(),
                     renderer.code().len()
                 );
+            } else if d
+                .dsp
+                .starts_with(&patchkit::peer_voice::MAGIC.to_be_bytes())
+            {
+                let (voice, code) = patchkit::peer_voice::Header::parse(&d.dsp)?;
+                println!(
+                    "voice     peer ColdFire, ABI {}, device {}, machine {:#010x}, note_on +{:#x} render +{:#x}, state {}x{} clear {}, {} params, {} bytes",
+                    patchkit::peer_voice::ABI,
+                    voice.device,
+                    voice.machine_key,
+                    voice.note_on,
+                    voice.render,
+                    voice.voices,
+                    voice.state_bytes,
+                    voice.state_clear_bytes,
+                    voice.n_params,
+                    code.len()
+                );
             } else {
                 println!("dsp       {} bytes", d.dsp.len());
             }
-            if !d.dsp.is_empty() && !dkneeds::peer_renderer::has_magic(&d.dsp) {
+            if !d.dsp.is_empty()
+                && !dkneeds::peer_renderer::has_magic(&d.dsp)
+                && !d
+                    .dsp
+                    .starts_with(&patchkit::peer_voice::MAGIC.to_be_bytes())
+            {
                 let x = patchkit::dkmdsp::DspSection::parse(&d.dsp)?;
                 println!(
                     "  device {} image {} bytes, bss {}, align {}, {} relocations, imports {}",

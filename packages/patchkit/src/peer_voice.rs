@@ -1,0 +1,236 @@
+//! Pack the voice of one peer machine (the SDK machine contract, `<dk/gen/machine.h>`) into the
+//! device-bound processor section. The peer voice host (runtime/platform/peer-audio) reads it.
+//!
+//! The object is C compiled for the ColdFire: one text section of position-independent code with no
+//! relocation, the global text symbols `<c>_note_on` and `<c>_render` (`c` is the `dsp` of the
+//! `[[machine]]` entry, else its id with `-` as `_`, as for the SHARC symbols without the leading
+//! underscore) and a global `<c>_desc`, the `dk_machine_desc`, in one data section that is not
+//! copied. The payload is the 48-byte header of `payload.h` (all words big-endian) and the code.
+
+use crate::dko::Dko;
+use crate::{error::*, major3::Sections, module::Module, register};
+use dkneeds::machine as sdk;
+
+pub const PLACE: &str = "peer.voice";
+pub const MAGIC: u32 = u32::from_be_bytes(*b"DKPV");
+pub const ABI: u32 = 1;
+pub const HEADER_BYTES: usize = 48;
+/// The code a voice slot holds (`voice_code_bytes` of `[adapter.peer_audio]`).
+pub const MAX_CODE_BYTES: usize = 0x2000;
+
+/// The header of a packed voice.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Header {
+    pub device: u32,
+    pub machine_key: u32,
+    pub note_on: u32,
+    pub render: u32,
+    pub contract: u32,
+    pub n_params: u32,
+    pub voices: u32,
+    pub state_bytes: u32,
+    pub state_clear_bytes: u32,
+    pub code_bytes: u32,
+}
+
+impl Header {
+    fn words(&self) -> [u32; HEADER_BYTES / 4] {
+        [
+            MAGIC,
+            ABI,
+            self.device,
+            self.machine_key,
+            self.note_on,
+            self.render,
+            self.contract,
+            self.n_params,
+            self.voices,
+            self.state_bytes,
+            self.state_clear_bytes,
+            self.code_bytes,
+        ]
+    }
+
+    pub fn encode(&self) -> Vec<u8> {
+        self.words().iter().flat_map(|w| w.to_be_bytes()).collect()
+    }
+
+    /// Reads and checks a packed voice: the header and a code length that matches the section.
+    /// Returns the header and the code.
+    pub fn parse(section: &[u8]) -> Result<(Header, &[u8])> {
+        let word = |i: usize| {
+            section
+                .get(4 * i..4 * i + 4)
+                .map(|b| u32::from_be_bytes(b.try_into().unwrap()))
+                .ok_or_else(|| err!("peer voice: shorter than its header"))
+        };
+        if word(0)? != MAGIC || word(1)? != ABI {
+            return Err(err!("peer voice: bad magic or unsupported ABI"));
+        }
+        let header = Header {
+            device: word(2)?,
+            machine_key: word(3)?,
+            note_on: word(4)?,
+            render: word(5)?,
+            contract: word(6)?,
+            n_params: word(7)?,
+            voices: word(8)?,
+            state_bytes: word(9)?,
+            state_clear_bytes: word(10)?,
+            code_bytes: word(11)?,
+        };
+        let code = &section[HEADER_BYTES..];
+        if code.len() != header.code_bytes as usize || !valid_code_len(code.len()) {
+            return Err(err!(
+                "peer voice: the code length does not match its header"
+            ));
+        }
+        if [header.note_on, header.render]
+            .iter()
+            .any(|e| *e >= header.code_bytes || e % 2 != 0)
+        {
+            return Err(err!("peer voice: an entry is outside the code or odd"));
+        }
+        Ok((header, code))
+    }
+}
+
+pub fn valid_code_len(len: usize) -> bool {
+    (2..=MAX_CODE_BYTES).contains(&len) && len.is_multiple_of(2)
+}
+
+pub fn sections(module: &Module, name: &str, device: &str, object: &Dko) -> Result<Sections> {
+    let manifest = &module.manifest;
+    let id = &manifest.module.id;
+    let dev = crate::devdata::by_short(device)
+        .ok_or_else(|| err!("{id}: unknown voice target {device}"))?;
+    if dev.identity.capabilities.dsp != "peer" {
+        return Err(err!("{id}: {device} does not play a peer voice"));
+    }
+    let [machine] = manifest.machines.as_slice() else {
+        return Err(err!("{id}: a peer voice requires exactly one machine"));
+    };
+    if !manifest.fxs.is_empty() {
+        return Err(err!("{id}: a peer voice module cannot carry effects"));
+    }
+    let (prefix, _) = machine.dsp_prefix();
+    let (code, mut header) = parts(id, object, &prefix)?;
+    if manifest.module.category != "core" {
+        crate::protect::check(id, object, &crate::protect::windows_of([dev]))?;
+    }
+    let key = register::machine_key(name, &machine.id);
+    header.device = register::device_id(device)?;
+    header.machine_key = key;
+    let gate = header.contract & sdk::DK_MACHINE_GATE != 0;
+    let keys = crate::major3::header_table(manifest, device, vec![key], vec![])?;
+    let mut dsp = header.encode();
+    dsp.extend_from_slice(&code);
+    Ok(Sections {
+        keys,
+        dsp,
+        stereo: false,
+        gate,
+    })
+}
+
+/// The code and the header (without device and machine key) of a voice object.
+fn parts(id: &str, object: &Dko, prefix: &str) -> Result<(Vec<u8>, Header)> {
+    if object.arch != "cf" || !object.relocs.is_empty() {
+        return Err(err!(
+            "{id}: a peer voice must be ColdFire code without relocations"
+        ));
+    }
+    let mut nonempty = object.sections.iter().filter(|s| s.size != 0);
+    let text = nonempty
+        .next()
+        .filter(|s| s.kind == "text")
+        .ok_or_else(|| err!("{id}: a peer voice starts with one text section"))?;
+    let data = nonempty
+        .next()
+        .filter(|s| s.kind == "data" && nonempty.next().is_none())
+        .ok_or_else(|| {
+            err!("{id}: a peer voice has one text section and one data section, its {prefix}_desc, and no bss")
+        })?;
+    let symbol = |name: &str, section: &str| {
+        object
+            .symbols
+            .iter()
+            .find(|s| s.name == name && s.global && s.section.as_deref() == Some(section))
+            .map(|s| s.value as usize)
+            .ok_or_else(|| err!("{id}: a peer voice needs the global symbol {name} in {section}"))
+    };
+    let note_on = symbol(&format!("{prefix}_note_on"), &text.name)?;
+    let render = symbol(&format!("{prefix}_render"), &text.name)?;
+    let desc_at = symbol(&format!("{prefix}_desc"), &data.name)?;
+    let bytes = unhex(&text.hex)?;
+    if !valid_code_len(bytes.len()) || bytes.len() != text.size as usize {
+        return Err(err!(
+            "{id}: peer voice code must fit {MAX_CODE_BYTES} bytes and be word-aligned"
+        ));
+    }
+    let starts = crate::peer_renderer::check_code(id, &bytes)?;
+    for (what, entry) in [("note_on", note_on), ("render", render)] {
+        if !entry.is_multiple_of(2) || !starts.get(entry / 2).copied().unwrap_or(false) {
+            return Err(err!(
+                "{id}: peer voice {what} is not at the start of an instruction"
+            ));
+        }
+    }
+    let desc_bytes = unhex(&data.hex)?;
+    let desc: Vec<u32> = desc_bytes
+        .get(desc_at..desc_at + 4 * sdk::DK_DESC_WORDS as usize)
+        .ok_or_else(|| err!("{id}: {prefix}_desc is shorter than a machine descriptor"))?
+        .chunks_exact(4)
+        .map(|b| u32::from_be_bytes(b.try_into().unwrap()))
+        .collect();
+    let [
+        magic,
+        contract,
+        n_params,
+        voices,
+        state_bytes,
+        state_clear_bytes,
+        _depth,
+        _stack,
+    ] = desc[..]
+    else {
+        unreachable!("a descriptor has {} words", sdk::DK_DESC_WORDS)
+    };
+    if magic != sdk::DK_MAGIC {
+        return Err(err!("{id}: {prefix}_desc does not start with DK_MAGIC"));
+    }
+    if contract & !(sdk::DK_MACHINE_GATE) != sdk::DK_MACHINE_V1 {
+        return Err(err!(
+            "{id}: peer voice contract {contract:#x}: this host plays a mono machine of contract {} (optionally with {:#x}, gate)",
+            sdk::DK_MACHINE_V1,
+            sdk::DK_MACHINE_GATE
+        ));
+    }
+    if n_params > sdk::DK_MAX_PARAMS
+        || !(1..=8).contains(&voices)
+        || state_bytes % 4 != 0
+        || state_clear_bytes > state_bytes
+    {
+        return Err(err!(
+            "{id}: {prefix}_desc has parameters, voices or state sizes this host cannot play"
+        ));
+    }
+    Ok((
+        bytes.clone(),
+        Header {
+            device: 0,
+            machine_key: 0,
+            note_on: note_on as u32,
+            render: render as u32,
+            contract,
+            n_params,
+            voices,
+            state_bytes,
+            state_clear_bytes,
+            code_bytes: bytes.len() as u32,
+        },
+    ))
+}
+
+#[cfg(test)]
+mod tests;
