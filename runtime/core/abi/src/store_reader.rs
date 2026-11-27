@@ -53,11 +53,18 @@ impl StoreReader {
     /// A present image info entry must point to the table described by its
     /// magic and version. Use the reader from the task that owns card reads.
     pub unsafe fn from_info<C: CoreApi>(core: &C) -> Option<Self> {
-        let table = core.info(dkneeds::keys::name_hash_bytes(NAME));
-        if table.is_null() || cfg!(not(target_pointer_width = "32")) {
+        if cfg!(not(target_pointer_width = "32")) {
             return None;
         }
-        if table.read() != MAGIC || table.add(1).read() != VERSION {
+        Self::from_table(core.info(dkneeds::keys::name_hash_bytes(NAME)))
+    }
+
+    /// The reader of a `store_reader_info` table (null: none). `from_info` gives it the table of the image; a host test gives its own.
+    ///
+    /// # Safety
+    /// A non-null `table` points to a table laid out as `store_reader_info` of the running target, valid for as long as the reader is used.
+    pub unsafe fn from_table(table: *const u32) -> Option<Self> {
+        if table.is_null() || table.read() != MAGIC || table.add(1).read() != VERSION {
             return None;
         }
         let info = &*table.cast::<Info>();

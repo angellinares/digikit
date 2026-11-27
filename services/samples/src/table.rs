@@ -58,7 +58,8 @@ const SLOT0: Slot = Slot {
 pub struct PoolTable {
     /// Is a backing adapter installed? Without one `add` and `set` refuse (`E_CONTRACT`).
     backed: bool,
-    peer_only: bool,
+    /// Entries of each client on a SampleStore backing (0: the standard backing, `ENTRIES`).
+    store_entries: usize,
     open: [bool; CLIENTS],
     slots: [[Slot; ENTRIES]; CLIENTS],
 }
@@ -80,7 +81,7 @@ impl PoolTable {
     pub const fn new() -> PoolTable {
         PoolTable {
             backed: false,
-            peer_only: false,
+            store_entries: 0,
             open: [false; CLIENTS],
             slots: [[SLOT0; ENTRIES]; CLIENTS],
         }
@@ -96,35 +97,46 @@ impl PoolTable {
     }
 
     fn limit(&self) -> usize {
-        if self.peer_only {
-            1
+        if self.store_entries > 0 {
+            self.store_entries
         } else {
             ENTRIES
         }
     }
 
-    pub(crate) fn open_peer(&mut self) {
-        self.peer_only = true;
-        self.open[0] = true;
+    /// Client `c` is open on a SampleStore backing with `entries` entries (the same for every client: the store has one table size).
+    pub(crate) fn open_client(&mut self, c: usize, entries: usize) {
+        self.store_entries = entries.min(ENTRIES);
+        self.open[c] = true;
     }
 
-    pub(crate) fn close_peer(&mut self) {
-        self.open[0] = false;
-        self.slots[0][0] = SLOT0;
+    /// Client `c` is gone: its entries are empty and its requests dropped. Statuses and requests only (a path is overwritten by the next select).
+    pub(crate) fn close_client(&mut self, c: usize) {
+        self.open[c] = false;
+        for s in self.slots[c].iter_mut() {
+            s.status = UNUSED;
+            s.req = Req::None;
+            s.plen = 0;
+            s.key = 0;
+        }
     }
 
-    /// Try the same selection again after a temporary backing refusal. A
-    /// request that arrived meanwhile already owns the entry.
-    pub(crate) fn retry_peer(&mut self) {
-        let slot = &mut self.slots[0][0];
-        if self.open[0] && slot.req == Req::None && slot.status == dkrt_sdk::sample_tracks::QUEUED {
+    /// Is a request waiting for entry `k` of client `c`?
+    pub(crate) fn has_request(&self, c: usize, k: usize) -> bool {
+        self.slots[c][k].req != Req::None
+    }
+
+    /// Try the same selection again after a temporary backing refusal. A request that arrived meanwhile already owns the entry.
+    pub(crate) fn retry(&mut self, c: usize, k: usize) {
+        let slot = &mut self.slots[c][k];
+        if self.open[c] && slot.req == Req::None && slot.status == dkrt_sdk::sample_tracks::QUEUED {
             slot.req = Req::Select;
         }
     }
 
-    pub(crate) fn peer_loading(&mut self) {
-        let slot = &mut self.slots[0][0];
-        if self.open[0] && slot.req == Req::None {
+    pub(crate) fn loading(&mut self, c: usize, k: usize) {
+        let slot = &mut self.slots[c][k];
+        if self.open[c] && slot.req == Req::None {
             slot.status = dkrt_sdk::sample_tracks::LOADING;
         }
     }
@@ -137,9 +149,10 @@ impl PoolTable {
         Ok(())
     }
 
-    pub(crate) fn finish_peer(&mut self, result: Result<Info, i32>) {
-        let slot = &mut self.slots[0][0];
-        if !self.open[0] || slot.req != Req::None {
+    /// The load of entry `k` of client `c` ended with `result`; a newer request for the entry stays as it is.
+    pub(crate) fn finish(&mut self, c: usize, k: usize, result: Result<Info, i32>) {
+        let slot = &mut self.slots[c][k];
+        if !self.open[c] || slot.req != Req::None {
             return;
         }
         match result {
@@ -287,7 +300,7 @@ impl PoolTable {
     pub fn reset<C: CoreApi>(cell: &PoolCell, core: &C, backed: bool) {
         cell.with(core, |t| {
             t.backed = false;
-            t.peer_only = false;
+            t.store_entries = 0;
             t.open = [false; CLIENTS];
         });
         for c in 0..CLIENTS {

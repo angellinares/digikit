@@ -1,0 +1,261 @@
+//! `StorePool`: the sample pool of a module on a platform host that keeps sample PCM (SampleStore, `dkrt_sdk::sample_store`). The host owns placement; this owner object owns the
+//! policy: which card file goes into which pool index of which module, and when.
+//!
+//! A module is a client (the slots of the pool table, `table.rs`) named to the store by its owner: the consumer id the runtime numbers it by, the one the machines adapter gave the
+//! voice host when it installed the module's voice. Entry `k` of client `c` is entry `k` of the pool the host keeps for that owner. The requests the module's calls leave in the
+//! table are served one at a time, because the host has one command in flight: a load (`load.rs`) is `clear`, `reserve`, `write` chunks in order and `publish`, one store call for each
+//! tick; a clear is `clear`. A replaced entry is cleared first and reserved again, so it gets a new token, and a released module has all its entries cleared before its slot is free.
+
+mod load;
+mod overview;
+
+use crate::table::{PoolCell, Req};
+use crate::tracks::{CLIENTS, ENTRIES};
+use core::ffi::CStr;
+use dkrt_abi::core_api::{CoreApi, LOG_INFO};
+use dkrt_abi::store_reader::{Sector, StoreReader};
+use dkrt_sdk::sample_store::{SampleStore, NAME_HASH};
+use dkrt_sdk::sample_tracks::{Info, PATH};
+use dkrt_sdk::voice_host::Step;
+use dkrt_sdk::{
+    logk, E_BUSY, E_CHANGED, E_CONTRACT, E_NOMEM, E_NOT_FOUND, E_POOL, E_SEL_PATH, E_TOO_BIG,
+};
+use load::Load;
+use overview::Overview;
+
+// A job is the one thing in flight and lives in the owner: there is no allocator to box the load.
+#[allow(clippy::large_enum_variant)]
+enum Job {
+    Load { c: usize, k: usize, load: Load },
+    Clear { c: usize, k: usize },
+}
+
+pub(crate) struct StorePool {
+    store: SampleStore,
+    reader: StoreReader,
+    /// The owner (consumer id) of each client slot, 0 when free.
+    owner: [u8; CLIENTS],
+    /// The entries of each client the host may hold space for (bit `k`): reserved, loading or published.
+    held: [u16; CLIENTS],
+    /// The module of the slot is gone: its held entries are being cleared, then the slot is free.
+    leaving: [bool; CLIENTS],
+    job: Option<Job>,
+    /// The overview of the sample loaded last; the pool keeps one.
+    overview: Overview,
+    buffer: Sector,
+}
+
+const _: () = assert!(ENTRIES <= 16, "`held` has one bit for each entry");
+
+impl StorePool {
+    /// The pool over the image's `sample_store` table and file reader, if it has both.
+    pub(crate) fn from_info<C: CoreApi>(core: &C) -> Option<Self> {
+        // SAFETY: the contents of the image info table are supplied by Patchkit.
+        let store = unsafe { SampleStore::from_info(core.info(NAME_HASH).cast()) }.ok()?;
+        let reader = unsafe { StoreReader::from_info(core) }?;
+        Some(Self::new(store, reader))
+    }
+
+    pub(crate) fn new(store: SampleStore, reader: StoreReader) -> Self {
+        Self {
+            store,
+            reader,
+            owner: [0; CLIENTS],
+            held: [0; CLIENTS],
+            leaving: [false; CLIENTS],
+            job: None,
+            overview: Overview::new(),
+            buffer: Sector::zeroed(),
+        }
+    }
+
+    /// `dk_sample_pool_open`: the handle of the calling module's pool (a slot of the table; the same one on every call of the module).
+    pub(crate) fn open<C: CoreApi>(&mut self, core: &C, table: &PoolCell) -> i32 {
+        let owner = core.current_source();
+        if owner == 0 {
+            return E_NOT_FOUND;
+        }
+        let slot = self
+            .owner
+            .iter()
+            .position(|o| *o == owner)
+            .or_else(|| self.owner.iter().position(|o| *o == 0));
+        let Some(c) = slot else {
+            return E_POOL;
+        };
+        // A module that comes back before its old entries are cleared keeps its slot: they are replaced like any entry.
+        self.owner[c] = owner;
+        self.leaving[c] = false;
+        let entries = usize::from(self.store.entries());
+        table.with(core, |t| t.open_client(c, entries));
+        c as i32 + 1
+    }
+
+    /// The module with consumer id `owner` is gone: its pool closes and every entry the host holds for it is cleared.
+    pub(crate) fn release<C: CoreApi>(&mut self, core: &C, table: &PoolCell, owner: u8) {
+        let Some(c) = self.owner.iter().position(|o| *o == owner && owner != 0) else {
+            return;
+        };
+        self.leaving[c] = true;
+        table.with(core, |t| t.close_client(c));
+        if let Some(Job::Load { c: loading, k, .. }) = &self.job {
+            if *loading == c {
+                self.job = Some(Job::Clear { c, k: *k });
+            }
+        }
+    }
+
+    /// `dk_sample_pool_peaks`: the overview of the sample loaded last; `E_CHANGED` for any other token.
+    ///
+    /// # Safety
+    /// `out` is null or writable for `capacity` bytes.
+    pub(crate) unsafe fn peaks(&self, token: u32, out: *mut u8, capacity: u32) -> i32 {
+        let Some(bins) = self.overview.bins(token) else {
+            return E_CHANGED;
+        };
+        let bytes = core::mem::size_of_val(bins);
+        if out.is_null() || (capacity as usize) < bytes {
+            return E_CONTRACT;
+        }
+        core::ptr::copy_nonoverlapping(bins.as_ptr().cast::<u8>(), out, bytes);
+        bins.len() as i32
+    }
+
+    /// One step of the one job in flight, or the start of the next: a clear for a module that left, then the oldest request of a module.
+    pub(crate) fn tick<C: CoreApi>(&mut self, core: &C, table: &PoolCell) {
+        if self.job.is_some() {
+            self.supersede(core, table);
+            self.step(core, table);
+            return;
+        }
+        if self.start_leaving() {
+            return;
+        }
+        let mut path = [0u8; PATH];
+        let request = table.with(core, |t| t.take_request(&mut path));
+        match request {
+            Some((c, k, Req::Select, len)) => self.start_load(core, table, c, k, &path[..=len]),
+            Some((c, k, Req::Unbind, _)) if self.owner[c] != 0 && self.held[c] & (1 << k) != 0 => {
+                self.job = Some(Job::Clear { c, k });
+            }
+            _ => {}
+        }
+    }
+
+    /// A newer request for the entry a load is filling replaces the load: the entry is cleared and the request is taken next.
+    fn supersede<C: CoreApi>(&mut self, core: &C, table: &PoolCell) {
+        if let Some(Job::Load { c, k, .. }) = &self.job {
+            let (c, k) = (*c, *k);
+            if table.with(core, |t| t.has_request(c, k)) {
+                self.job = Some(Job::Clear { c, k });
+            }
+        }
+    }
+
+    fn start_leaving(&mut self) -> bool {
+        for c in 0..CLIENTS {
+            if !self.leaving[c] {
+                continue;
+            }
+            if self.held[c] == 0 {
+                self.owner[c] = 0;
+                self.leaving[c] = false;
+                continue;
+            }
+            let k = self.held[c].trailing_zeros() as usize;
+            self.job = Some(Job::Clear { c, k });
+            return true;
+        }
+        false
+    }
+
+    /// `path` is the stored path with its NUL at the end.
+    fn start_load<C: CoreApi>(
+        &mut self,
+        core: &C,
+        table: &PoolCell,
+        c: usize,
+        k: usize,
+        path: &[u8],
+    ) {
+        if self.owner[c] == 0 || self.leaving[c] {
+            return;
+        }
+        let bit = 1u16 << k;
+        let started = CStr::from_bytes_with_nul(path)
+            .map_err(|_| E_SEL_PATH)
+            .and_then(|path| {
+                Load::start(
+                    &self.reader,
+                    &self.store,
+                    path,
+                    &mut self.buffer,
+                    u32::from(self.owner[c]),
+                    k as u32,
+                    self.held[c] & bit != 0,
+                )
+            });
+        match started {
+            Ok(load) => {
+                self.held[c] |= bit;
+                table.with(core, |t| t.loading(c, k));
+                self.job = Some(Job::Load { c, k, load });
+            }
+            Err(E_BUSY) => table.with(core, |t| t.retry(c, k)),
+            Err(error) => self.finish(core, table, c, k, Err(error), 0),
+        }
+    }
+
+    /// One store call of the job in flight.
+    fn step<C: CoreApi>(&mut self, core: &C, table: &PoolCell) {
+        match self.job.take() {
+            Some(Job::Clear { c, k }) => {
+                let owner = u32::from(self.owner[c]);
+                if let Ok(Step::Loading) = self.store.clear(owner, k as u32) {
+                    self.job = Some(Job::Clear { c, k });
+                } else {
+                    // done, or an owner the host no longer knows: it holds nothing
+                    self.held[c] &= !(1 << k);
+                }
+            }
+            Some(Job::Load { c, k, mut load }) => {
+                match load.step(&self.store, &mut self.buffer, &mut self.overview) {
+                    Ok(None) => self.job = Some(Job::Load { c, k, load }),
+                    Ok(Some(info)) => self.finish(core, table, c, k, Ok(info), info.token),
+                    Err(error) => self.finish(core, table, c, k, Err(error), load.token()),
+                }
+            }
+            None => {}
+        }
+    }
+
+    /// Tell the module and the log how the load of entry `k` of client `c` ended. A store that has no room is "does not fit the live pool" (`E_TOO_BIG`) to the module.
+    fn finish<C: CoreApi>(
+        &self,
+        core: &C,
+        table: &PoolCell,
+        c: usize,
+        k: usize,
+        result: Result<Info, i32>,
+        token: u32,
+    ) {
+        let result = result.map_err(|e| if e == E_NOMEM { E_TOO_BIG } else { e });
+        let (code, frames) = match result {
+            Ok(info) => (0, info.frames),
+            Err(error) => (error, 0),
+        };
+        // Same event as the SHARC backing; no per-chunk traffic.
+        // SAFETY: the log call of the core
+        unsafe {
+            core.log(
+                logk::POOL_LOAD,
+                if code == 0 { LOG_INFO } else { logk::F_ERROR },
+                [u32::from(self.owner[c]) << 8, code as u32, frames, 0, token],
+            )
+        }
+        table.with(core, |t| t.finish(c, k, result));
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -1,4 +1,4 @@
-//! A bounded min/max overview of the mono frames sent to the peer.
+//! A bounded min/max overview of the frames written to the SampleStore. Both channels of a stereo frame count, as on the SHARC backing; the extrema include zero.
 
 const BINS: usize = 512;
 
@@ -26,14 +26,16 @@ impl Overview {
         self.bins.fill([0; 2]);
     }
 
-    pub(super) fn feed(&mut self, first: u32, pcm: &[u8]) {
+    /// `pcm` is the interleaved PCM16 of `channels` channels from frame `first`.
+    pub(super) fn feed(&mut self, first: u32, pcm: &[i16], channels: usize) {
         let mut col = first / self.width;
         let mut left = self.width - first % self.width;
-        for bytes in pcm.chunks_exact(2) {
-            let value = i16::from_be_bytes([bytes[0], bytes[1]]);
+        for frame in pcm.chunks_exact(channels) {
             let pair = &mut self.bins[col as usize];
-            pair[0] = pair[0].min(value);
-            pair[1] = pair[1].max(value);
+            for &value in frame {
+                pair[0] = pair[0].min(value);
+                pair[1] = pair[1].max(value);
+            }
             left -= 1;
             if left == 0 {
                 col += 1;

@@ -339,21 +339,24 @@ fn a_reset_empties_the_table_in_short_sections_never_one_over_the_whole_table() 
 }
 
 #[test]
-fn a_peer_pool_has_one_entry_and_a_late_result_leaves_its_new_request_queued() {
+fn a_store_pool_has_the_entries_of_the_store_and_a_late_result_leaves_its_new_request_queued() {
     let mut table = PoolTable::new();
-    table.open_peer();
-    assert_eq!(table.status(0, 1), dkrt_sdk::sample_tracks::UNAVAILABLE);
+    table.open_client(0, 2);
+    assert_eq!(table.status(0, 2), dkrt_sdk::sample_tracks::UNAVAILABLE);
     assert_eq!(table.add(0, 1, b"samples/first"), 0);
+    assert_eq!(table.add(0, 2, b"samples/second"), 1);
+    assert_eq!(table.add(0, 3, b"samples/third"), E_POOL);
     let mut path = [0; PATH];
     assert_eq!(table.take_request(&mut path), Some((0, 0, Req::Select, 13)));
-    assert_eq!(table.add(0, 2, b"samples/next"), E_POOL);
+    assert!(table.has_request(0, 1) && !table.has_request(0, 0));
     assert_eq!(table.set(0, 0, 2, b"samples/next"), 0);
-    table.finish_peer(Err(E_CONTRACT));
+    table.finish(0, 0, Err(E_CONTRACT));
     assert_eq!(table.status(0, 0), dkrt_sdk::sample_tracks::QUEUED);
     assert_eq!(table.take_request(&mut path), Some((0, 0, Req::Select, 12)));
-    table.retry_peer();
+    table.retry(0, 0);
     assert_eq!(table.take_request(&mut path), Some((0, 0, Req::Select, 12)));
     assert_eq!(&path[..12], b"samples/next");
-    table.close_peer();
+    table.close_client(0);
     assert_eq!(table.client(1), Err(E_NOT_FOUND));
+    assert_eq!(table.take_request(&mut path), None);
 }
