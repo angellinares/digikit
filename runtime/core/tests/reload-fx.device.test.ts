@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { LOG_KIND } from '@digi/dk-session/gen_proto';
-import { button, pollUntil, waitClock } from '@digi/test-support';
+import { pollUntil, waitClock } from '@digi/test-support';
 import { commitNameHash } from '@digi/test-support/commit-records';
 import { expect } from 'vitest';
 import type { TestRuntime } from '@digi/regression/support.ts';
@@ -240,11 +240,11 @@ async function loadKitSlot(rt: TestRuntime, n: number): Promise<void> {
   await kitSlotOne(rt);
   for (let i = 1; i < n; i++) await rt.ui.tap('DOWN', { until: { ms: 80, why: REDRAW } });
   try {
-    await bounded(() => rt.session.client.inputButton(button('YES'), true));
+    await bounded(() => rt.session.client.inputButton(rt.session.key('YES'), true));
     await rt.ui.wait({ ms: 60, why: SETTLE });
-    await bounded(() => rt.session.client.inputButton(button('YES'), false));
+    await bounded(() => rt.session.client.inputButton(rt.session.key('YES'), false));
   } finally {
-    await bounded(() => rt.session.client.inputButton(button('YES'), false));
+    await bounded(() => rt.session.client.inputButton(rt.session.key('YES'), false));
   }
   await rt.ui.wait({ ms: 600, why: 'the kit loader runs and the firmware redraws (the load counter is read after)' });
 }

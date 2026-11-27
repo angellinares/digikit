@@ -1,5 +1,5 @@
 import { be32 } from '@digi/dk-session';
-import { button, emulatorClock, waitClock, type Device } from '@digi/test-support';
+import { emulatorClock, waitClock, type Device } from '@digi/test-support';
 import { expect, test } from 'vitest';
 import { bootInfo, bootInfoLoaded, CMD as MAILBOX, postRaw } from '@digi/regression/runtime/guest-mailbox.ts';
 import { currentRecord, encodeRecord } from '@digi/regression/runtime/card-record.ts';
@@ -198,10 +198,10 @@ for (const held of [true, false]) {
       startEmpty: true,
       initial: ({ mod }) => ({ modules: ['test/c-demo'], selection: [mod('test/c-demo').name] }),
       initialButtons: held
-        ? [{ code: button('RECORD'), down: true }]
+        ? [{ key: 'RECORD', down: true }]
         : [
-            { code: button('RECORD'), down: true },
-            { code: button('RECORD'), down: false },
+            { key: 'RECORD', down: true },
+            { key: 'RECORD', down: false },
           ],
     },
     (h) => {
@@ -220,7 +220,7 @@ for (const held of [true, false]) {
           expect(info).toMatchObject({ loaded: held ? 0 : 1 });
           await rpc(h.session, 'run.mode', { mode: 'free' });
           try {
-            if (held) await rpc(h.session, 'input.button', { code: button('RECORD'), down: false });
+            if (held) await rpc(h.session, 'input.button', { key: 'RECORD', down: false });
             await waitClock(emulatorClock(h.session), 100); // 150 frames of the released key reach the firmware
           } finally {
             try {

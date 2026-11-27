@@ -8,17 +8,18 @@ import { evidence } from '../runtime/fx-evidence.ts';
 import { pickSine } from '../runtime/panel-waits.ts';
 import { fakeClock } from './fake-status.ts';
 
+const DN2 = 'dn2';
 const rt = (session: Session) => withWaitApi({ session, dk: {}, close: async () => {} } as unknown as PatchedSession);
 
 test('numeric input hint controls list movement and a failed chord still releases FUNC', async () => {
   const { status, step } = fakeClock();
   const client = { inputButton: vi.fn(async () => {}), inputTap: vi.fn(), step };
-  const session = { options: { device: 'dn2' }, client, status } as unknown as Session;
+  const session = { options: { device: DN2 }, client, status } as unknown as Session;
   await pickSine(rt(session), 2);
-  expect(client.inputTap.mock.calls.filter(([code]) => code === button('DOWN'))).toHaveLength(2);
+  expect(client.inputTap.mock.calls.filter(([code]) => code === button('DOWN', DN2))).toHaveLength(2);
   client.inputTap.mockRejectedValueOnce(new Error('panel failed'));
   await expect(pickSine(rt(session), 0)).rejects.toThrow('panel failed');
-  expect(client.inputButton).toHaveBeenLastCalledWith(button('FUNC'), false);
+  expect(client.inputButton).toHaveBeenLastCalledWith(button('FUNC', DN2), false);
 });
 
 test.each([
@@ -29,13 +30,13 @@ test.each([
   const client = { inputButton: vi.fn(async () => {}), inputTap: vi.fn(), step };
   const session = { options: { device }, client, status } as unknown as Session;
   await pickSine(rt(session));
-  expect(client.inputTap.mock.calls.filter(([code]) => code === button('DOWN'))).toHaveLength(hint);
+  expect(client.inputTap.mock.calls.filter(([code]) => code === button('DOWN', device))).toHaveLength(hint);
 });
 
 test.each([-1, 0.5, NaN])('invalid numeric sine hint %s does not press a panel key', async (hint) => {
   const { status, step } = fakeClock();
   const client = { inputButton: vi.fn(async () => {}), inputTap: vi.fn(), step };
-  const session = { options: { device: 'dn2' }, client, status } as unknown as Session;
+  const session = { options: { device: DN2 }, client, status } as unknown as Session;
   await expect(pickSine(rt(session), hint)).rejects.toThrow('nonnegative list position');
   expect(client.inputTap).not.toHaveBeenCalled();
   expect(client.inputButton).not.toHaveBeenCalled();

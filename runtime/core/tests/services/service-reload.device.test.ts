@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { LOG_KIND } from '@digi/dk-session/gen_proto';
-import { button, emulatorClock, MS, repoRoot, waitClock } from '@digi/test-support';
+import { emulatorClock, MS, repoRoot, waitClock } from '@digi/test-support';
 import { expect, test } from 'vitest';
 import type { PatchedSession } from '@digi/regression/support.ts';
 import { cardRigs, CARD_SYMBOLS, RT } from '@digi/regression/runtime/card-rig.ts';
@@ -97,7 +97,7 @@ cardRigs('service reload', { dsp: 'zero', roots: RT, symbols: CARD_SYMBOLS, uplo
     expect(jump, 'the site is not stock').not.toEqual(STOCK_SITE);
 
     // the hook runs with the new owner object: a tap on SETTINGS rebuilds the list, the consumer logs the hook count
-    await rt.session.client.inputTap(button('SETTINGS'), 100 * MS);
+    await rt.session.client.inputTap(rt.session.key('SETTINGS'), 100 * MS);
     await waitClock(emulatorClock(rt.session), 3000); // the SETTINGS rebuild after the tap: no event marks it
     const hits = logged(await h.usb(rt, (dk) => dk.readLog()), 'svctest-hits').filter((e) => e.seq > pings[1]!.seq);
     expect(hits.length, 'the new copy of the hook ran after the reload').toBeGreaterThan(0);

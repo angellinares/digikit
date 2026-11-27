@@ -1,6 +1,5 @@
 import { be32 } from '@digi/dk-session';
 import { expect, test } from 'vitest';
-import { button } from '@digi/test-support';
 import { currentRecord } from '@digi/regression/runtime/card-record.ts';
 import { CARD_SYMBOLS, cardRigs, RT } from '@digi/regression/runtime/card-rig.ts';
 import { intro, lastFrame, SAFE_COUNTER, SAFE_KEY, spec, valid } from './bootscreen-support.ts';
@@ -13,7 +12,7 @@ cardRigs(
     relaxFs: true,
     roots: RT,
     symbols: CARD_SYMBOLS,
-    initialButtons: [{ code: button('RECORD'), down: true }],
+    initialButtons: [{ key: 'RECORD', down: true }],
     initial: () => ({ modules: [], selection: [] }),
   },
   (h) => {

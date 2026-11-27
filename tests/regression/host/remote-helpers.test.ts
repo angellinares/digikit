@@ -18,6 +18,7 @@ vi.mock('node:timers/promises', () => ({
 }));
 vi.mock('../runtime/patchkit-exec.ts', () => ({ patchkit: fake.exec, patchkitCovered: fake.exec }));
 vi.mock('node:fs', async (original) => ({
+  ...(await original<object>()),
   default: {
     ...(await original<{ default: typeof import('node:fs') }>()).default,
     readFileSync: fake.read,

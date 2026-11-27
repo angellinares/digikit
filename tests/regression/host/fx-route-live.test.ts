@@ -223,6 +223,7 @@ test('route diagnostic text decodes big endian words and panel chords release on
   const { status, step } = fakeClock();
   const session = {
     status,
+    options: { device: 'dn2' },
     client: {
       memPeek: vi.fn(async () => 0x41420000),
       inputButton: vi.fn(async () => {}),

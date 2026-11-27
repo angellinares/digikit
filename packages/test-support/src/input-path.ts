@@ -1,5 +1,6 @@
 import { waitClock, type Clock } from './emulated-clock.ts';
 import { button, encoder } from './keys.ts';
+import type { Device } from './firmware-inputs.ts';
 import { MS, type Session } from './session.ts';
 
 /** A panel key or encoder: its name or its code. */
@@ -24,15 +25,16 @@ async function holdTap(send: (down: boolean) => Promise<unknown>, clock: Clock, 
 }
 
 /** The daemon's virtual panel: `tap` schedules the release in the daemon and waits until emulated time passed it. */
-export function panelInput(session: Pick<Session, 'status' | 'client'>, clock: Clock): Input {
+export function panelInput(session: Pick<Session, 'status' | 'client' | 'options'>, clock: Clock): Input {
   const { client } = session;
+  const { device } = session.options;
   return {
     name: 'panel',
     async button(key, down) {
-      await client.inputButton(button(key), down);
+      await client.inputButton(button(key, device), down);
     },
     async tap(key, holdMs) {
-      const code = button(key);
+      const code = button(key, device);
       try {
         const start = await clock.now();
         const reply = (await client.inputTap(code, Math.floor(holdMs * MS))) as
@@ -54,9 +56,10 @@ export function panelInput(session: Pick<Session, 'status' | 'client'>, clock: C
 export function probeInput(
   dk: { request(cmd: number, body: Uint8Array | Buffer): Promise<{ status: number }> },
   clock: Clock,
+  device: Device,
 ): Input {
   const send = async (key: Key, down: boolean) => {
-    const { status } = await dk.request(0x38, Uint8Array.of(button(key), down ? 1 : 0));
+    const { status } = await dk.request(0x38, Uint8Array.of(button(key, device), down ? 1 : 0));
     if (status !== 0) throw new Error(`input probe ${key} ${down ? 'down' : 'up'}: status ${status}`);
   };
   return {
@@ -76,9 +79,10 @@ export function remoteInput(
     remoteTurnOnce(encoder: number, delta: number): Promise<number>;
   },
   clock: Clock,
+  device: Device,
 ): Input {
   const send = async (key: Key, down: boolean) => {
-    await dk.remoteKey(button(key), down);
+    await dk.remoteKey(button(key, device), down);
   };
   return {
     name: 'remote',

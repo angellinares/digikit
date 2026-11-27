@@ -1,6 +1,5 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { button } from '@digi/test-support';
 import { expect } from 'vitest';
 import type { TestRuntime } from '@digi/regression/support.ts';
 import { liveArtifacts } from '@digi/regression/runtime/artifacts.ts';
@@ -22,12 +21,12 @@ async function selectDynamicMachine(runtime: Pick<TestRuntime, "session" | "ui">
   const { session } = runtime;
   const ui = panelKeys(runtime);
   await ui.tap('NO');
-  await session.client.inputButton(button('FUNC'), true);
+  await session.client.inputButton(session.key('FUNC'), true);
   try {
     await ui.settle(5);
     await ui.tap('SRC');
   } finally {
-    await session.client.inputButton(button('FUNC'), false);
+    await session.client.inputButton(session.key('FUNC'), false);
   }
   await ui.settle(205);
   for (let i = 0; i < 16; i++) await ui.tap('UP');
@@ -71,11 +70,11 @@ runtimeTests(
     await session.client.call('pcm.tap', { action: 'start' });
     await session.client.call('pcm.tap', { action: 'capture', path: file });
     await runtime.ui.wait({ ms: 300, why: 'capture lead-in: the assertions index the capture from the press at 300 ms' });
-    await session.client.inputButton(button('TRIG 1'), true);
+    await session.client.inputButton(session.key('TRIG 1'), true);
     try {
       await runtime.ui.wait({ ms: HOLD_MS, why: 'the held note: the audible window the assertions measure' });
     } finally {
-      await session.client.inputButton(button('TRIG 1'), false);
+      await session.client.inputButton(session.key('TRIG 1'), false);
     }
     await runtime.ui.wait({ ms: TAIL_MS, why: 'the note tail after the release: the silence window the assertions measure' });
     await session.client.call('pcm.tap', { action: 'capture_stop' });

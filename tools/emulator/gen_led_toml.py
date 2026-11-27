@@ -90,8 +90,8 @@ LED_NAMES = {
 # BANK and arrow keys' LEDs are not known (finding 70, open).
 SYNTAKT_KEYS = {
     **{n: (f"TRIG {n}", f"TRIG{n:02d}", "own", None) for n in range(1, 17)},
-    17: ("FUNC", None, "none", None),
-    18: ("TRK", None, "none", None),
+    17: ("TRK", None, "none", None),
+    18: ("FUNC", None, "none", None),
     19: ("TRIG", "TRIGPAGE", "radio", None),
     20: ("SYN", "SYNPAGE", "radio", None),
     22: ("FLTR", "FLTRPAGE", "radio", None),
@@ -223,6 +223,20 @@ SYNTAKT_HEADER = """\
 """
 
 
+# Names that tests and tools use for a key besides its label (`[key_aliases]` of the file): alias -> label. The faceplate and the
+# test harness resolve a key name through the file's table (packages/devices/src/panel-keys.ts).
+COMMON_ALIASES = {
+    "PAGE TRIG": "TRIG",
+    **{f"PUSH {c}": f"ENCODER {c} push" for c in "ABCDEFGH"},
+}
+# DT2 and DN2 share the code of the machine page key; its label is the firmware's SRC, DN2's faceplate prints SYN, the Syntakt's is SYN.
+DEVICE_ALIASES = {
+    "digitakt-ii": {"SYN": "SRC"},
+    "digitone-ii": {"SYN": "SRC"},
+    "syntakt": {"SRC": "SYN"},
+}
+
+
 def led_index(dev: dict, code: int, led_name: str) -> int:
     if "keys" in dev:
         return next(i for i, n in dev["leds"].items() if n == led_name)
@@ -244,6 +258,10 @@ def main() -> None:
             keys = dict(COMMON)
             keys.update(dev["extra"])
             leds = {**LED_NAMES, **dev["names"], **dev["extra_leds"]}
+        out.append("[key_aliases]")
+        for alias, label in {**COMMON_ALIASES, **DEVICE_ALIASES[name]}.items():
+            out.append(f'"{alias}" = "{label}"')
+        out.append("")
         for code in sorted(keys):
             label, led_name, seen, on = keys[code]
             out.append("[[key]]")

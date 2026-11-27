@@ -1,5 +1,4 @@
 import path from 'node:path';
-import { button } from '@digi/test-support';
 import { expect } from 'vitest';
 import { RATE, allFinite, captureNote, expectSplitPair, onset, tone, until, type Capture } from './shot-support.ts';
 import { dn2Tests, type Dn2 } from './shot-dn2-support.ts';
@@ -72,8 +71,8 @@ dn2Tests('DN2 stereo audio: first note, retrigger, filter types, pan', 'shot-dn2
     const cap = await captureNote(runtime, path.join(artifacts, 'retrigger.wav'), async (clock) => {
       marks.press = await clock();
       await until(clock, marks.press + 2.3 * RATE);
-      await session.client.inputButton(button('TRIG 1'), false);
-      await session.client.inputButton(button('TRIG 1'), true);
+      await session.client.inputButton(session.key('TRIG 1'), false);
+      await session.client.inputButton(session.key('TRIG 1'), true);
       marks.retrig = await clock();
       await until(clock, marks.retrig + 1.3 * RATE);
     });

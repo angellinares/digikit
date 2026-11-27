@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import zlib from 'node:zlib';
 import { deviceError, LogCursor, runtimeEvent, type Clock, type DkSession, type RuntimeEvent } from '@digi/dk-session';
 import { CMD, READ_MAX } from '@digi/dk-session/gen_proto';
-import { button, encoder, pollUntil, type Device, type Session } from '@digi/test-support';
+import { encoder, pollUntil, type Device, type Session } from '@digi/test-support';
 import { expect } from 'vitest';
 import { postRaw } from './guest-mailbox.ts';
 import { readSectors } from './card-record.ts';
@@ -212,7 +212,7 @@ export async function panelTurn(rt: Rt, enc: string, by: number, ms: number) {
 
 /** Hold or release a key (Python `emu.button`). */
 export const panelKey = (session: Session, key: string, down: boolean) =>
-  bounded(() => session.client.inputButton(button(key), down));
+  bounded(() => session.client.inputButton(session.key(key), down));
 
 // ---- the machine-type assignment ------------------------------------------------------------------------------------------------------
 

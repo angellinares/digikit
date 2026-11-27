@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { button, stepWithProgress } from '@digi/test-support';
+import { stepWithProgress } from '@digi/test-support';
 import { describe, expect, test } from 'vitest';
 import { withWaitApi, type TestRuntime } from '@digi/regression/support.ts';
 import { compare } from '@digi/regression/runtime/pcm-files.ts';
@@ -92,13 +92,13 @@ for (const device of DEVICES) {
           // 44,000 ColdFire instructions (half a DSP block of 88,000), not frames: places the TRIG press inside the block so that separate boots compare onsets; no firmware state replaces it
           await stepWithProgress(session.client, 44_000);
           await rpc(session, 'pcm.tap', { action: 'capture', path: file });
-          await bounded(() => session.client.inputButton(button('TRIG 1'), true));
+          await bounded(() => session.client.inputButton(session.key('TRIG 1'), true));
           await runToFrame(session, trigger + 1500);
         } finally {
           try {
             await rpc(session, 'pcm.tap', { action: 'capture_stop' });
           } finally {
-            await bounded(() => session.client.inputButton(button('TRIG 1'), false));
+            await bounded(() => session.client.inputButton(session.key('TRIG 1'), false));
           }
         }
         await runtime.ui.wait({ ms: 50, why: SETTLE });

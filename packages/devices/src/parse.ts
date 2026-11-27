@@ -2,6 +2,7 @@
 // patchkit needs. Pure: `parse` takes the file texts, the loaders (`node.ts`, `vite.ts`) bring them. patchkit's `devdata.rs` is the
 // validator of the tables themselves; this file checks the words and the links between the tables it reads.
 import { parse as parseToml } from 'smol-toml';
+import { parsePanelKeys, type PanelKeys } from './panel-keys.ts';
 
 /** A device id: the `[device] short` of a device file (`dt2`). `Registry.device` validates it. */
 export type Device = string;
@@ -94,6 +95,8 @@ export interface DeviceRecord {
   /** The file name stem of the device file (for example `some-device`): it pairs the device with `<stem>-leds.toml` and with a faceplate file. */
   stem: string;
   name: string;
+  /** The panel keys by name, from `<stem>-leds.toml`; no keys when the device has no such file. */
+  panelKeys: PanelKeys;
   level: Level;
   /** `[device] syx_id`, the transport id of the firmware framing. */
   syxId?: number;
@@ -361,6 +364,11 @@ function parameterWatches(file: string, v: unknown, firmware: readonly Firmware[
   );
 }
 
+function panelKeysOf(files: Readonly<Record<string, string>>, file: string): PanelKeys {
+  const ledFile = file.replace(/\.toml$/, '-leds.toml');
+  return parsePanelKeys(ledFile, files[ledFile]);
+}
+
 /** The registry of the device files `files` (name to text). A file without `[device]` (the LED maps) is skipped. */
 export function parse(files: Readonly<Record<string, string>>): Registry {
   const devices: DeviceRecord[] = [];
@@ -380,6 +388,7 @@ export function parse(files: Readonly<Record<string, string>>): Registry {
       id,
       stem: file.replace(/\.toml$/, ''),
       name: need(file, '[device] name', d.name, isString),
+      panelKeys: panelKeysOf(files, file),
       level: doc.digikit !== undefined ? 'runtime' : doc.patch !== undefined ? 'patchable' : 'identity',
       capabilities: caps,
       container: container(file, doc.container, caps),

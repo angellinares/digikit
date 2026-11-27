@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { button, emulatorClock, stepWithProgress, waitClock, type Session } from '@digi/test-support';
+import { emulatorClock, stepWithProgress, waitClock, type Session } from '@digi/test-support';
 import { record } from './artifacts.ts';
 import { frames, runToFrame } from './dsp-state.ts';
 import { bounded, rpc } from './guest-access.ts';
@@ -42,14 +42,14 @@ export async function captureNote(session: Session, opts: NoteOptions): Promise<
     await runToFrame(session, trigger);
     if (!opts.skipStep) await stepWithProgress(session.client, 44_000);
     await rpc(session, 'pcm.tap', { action: 'capture', path: file });
-    if (!opts.noPress) await bounded(() => session.client.inputButton(button('TRIG 1'), true));
+    if (!opts.noPress) await bounded(() => session.client.inputButton(session.key('TRIG 1'), true));
     await opts.during?.();
     await runToFrame(session, trigger + length);
   } finally {
     try {
       await rpc(session, 'pcm.tap', { action: 'capture_stop' });
     } finally {
-      await bounded(() => session.client.inputButton(button('TRIG 1'), false));
+      await bounded(() => session.client.inputButton(session.key('TRIG 1'), false));
     }
   }
   await waitClock(emulatorClock(session), 50); // the last frames of the note reach the capture

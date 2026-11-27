@@ -1,4 +1,3 @@
-import { button } from '@digi/test-support';
 import { expect, test } from 'vitest';
 import { CARD_SYMBOLS, cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { introNow, safeFrame } from '@digi/regression/runtime/intro-frame.ts';
@@ -13,7 +12,7 @@ cardRigs(
     roots: IB,
     symbols: CARD_SYMBOLS,
     startEmpty: true,
-    initialButtons: [{ code: button('RECORD'), down: true }],
+    initialButtons: [{ key: 'RECORD', down: true }],
     initial: () => ({ modules: [], selection: [] }),
   },
   (h) => {

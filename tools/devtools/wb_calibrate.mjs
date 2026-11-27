@@ -13,7 +13,7 @@ import { existsSync, globSync, mkdirSync, readFileSync, readdirSync, statSync, w
 import path from 'node:path';
 import { MidiOut, RuntimeEvents, wallClock } from '../../packages/dk-session/src/index.ts';
 import { SPAN_PHASES } from '../../packages/dk-session/src/gen_proto.ts';
-import { button, encoder } from '../../packages/test-support/src/keys.ts';
+import { encoder } from '../../packages/test-support/src/keys.ts';
 import {
   addModuleCases,
   captureFirmwareIdentity,
@@ -214,7 +214,7 @@ export async function calibrateRun({ opts, link, host, root, fail, devices, emit
       ? {
           panel: {
             async tap(key, holdMs = 100) {
-              const code = button(key);
+              const code = typeof key === 'number' ? key : record.panelKeys.code(key);
               await session.remoteKey(code, true);
               await clock.pause(holdMs);
               await session.remoteKey(code, false);

@@ -4,8 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { DkSession, EmuUsbTransport, frame, parseReply } from '@digi/dk-session';
-import { RpcError, type InitialButton } from '@digi/control-client';
-import { resolveInputs, type Device, type RuntimeBaseline, type Session } from '@digi/test-support';
+import { RpcError } from '@digi/control-client';
+import { button, resolveInputs, type Device, type RuntimeBaseline, type Session } from '@digi/test-support';
 import { describe, expect } from 'vitest';
 import {
   expectNoGuardHits,
@@ -105,7 +105,7 @@ export interface CardRigOptions {
   /** Deliver genuine guest CPU exceptions during the initial baseline as well as later boots. */
   deliverExceptions?: boolean;
   /** Queue ordered panel transitions before every cold boot in this baseline, including boot-time resets. */
-  initialButtons?: readonly InitialButton[];
+  initialButtons?: readonly { key: string | number; down: boolean }[];
   /** Stall threshold of the daemon in emulated ms (default 1000): for a scenario whose single guest request blocks the main loop longer. */
   stallMs?: number;
   /** More checks after the daemon has closed. */
@@ -232,7 +232,7 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
       preparedImage: prepared.preparedImage,
       guard: { protect: o.plain ? [] : [{ lo: boot, hi: boot + 8, label: 'runtime boot identity' }], allow_pc: [] },
       deliverExceptions,
-      initialButtons: o.initialButtons,
+      initialButtons: o.initialButtons?.map(({ key, down }) => ({ code: button(key, device), down })),
       relaxedReady: o.relaxFs,
       paused: o.hold,
     };

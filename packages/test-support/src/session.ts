@@ -637,17 +637,22 @@ export class Session {
     const seq = Array.isArray(key) ? key : [key];
     const last = seq[seq.length - 1];
     if (last === undefined) throw new Error('press: empty key list');
-    const held = seq.slice(0, -1).map(button);
+    const held = seq.slice(0, -1).map((k) => this.key(k));
     for (const code of held) {
       await this.client.inputButton(code, true);
       await this.wait(5);
     }
-    await this.client.inputTap(button(last), Math.floor(holdMs * MS));
+    await this.client.inputTap(this.key(last), Math.floor(holdMs * MS));
     await this.wait(holdMs + 5);
     for (const code of held.reverse()) {
       await this.client.inputButton(code, false);
       await this.wait(5);
     }
+  }
+
+  /** The wire code of a panel key of this session's device: a label or alias of its key table (`devices/<stem>-leds.toml`), or a code. */
+  key(name: string | number): number {
+    return button(name, this.options.device);
   }
 
   async turn(enc: string | number, detents: number): Promise<void> {
