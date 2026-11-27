@@ -104,6 +104,9 @@ pub struct Identity {
 pub struct Capabilities {
     /// `sharc` (a SHARC+ DSP runs the audio) or `none`.
     pub dsp: String,
+    /// The device can run PCM renderer code on its secondary ColdFire CPU.
+    #[serde(default)]
+    pub peer_audio: bool,
     /// `hmac` (the container is sealed, key in `SEALS` of `syx.rs`) or `none`.
     pub seal: String,
     /// `stock` (run-time samples borrow stock sample slots), `ddr` (a reserved DDR range) or `none`.
@@ -188,6 +191,8 @@ pub const LIMIT_NAMES: [&str; 1] = ["fx_slots"];
 struct RowsBlocksDoc {
     #[serde(default)]
     block: Vec<RowsBlockSize>,
+    #[serde(default)]
+    reservation: BTreeMap<String, u64>,
 }
 #[derive(Deserialize)]
 struct RowsBlockSize {
@@ -321,6 +326,9 @@ fn validate(n: &str, f: &File, caps: &Capabilities, c: &Container, short: &str) 
     word(n, "card", &caps.card, &CARD_WORDS)?;
     let bad = |m: String| Err(err!("devices/{n}: {m}"));
     let has_dsp = caps.dsp == "sharc";
+    if caps.peer_audio && c.cf2.is_none() {
+        return bad("[capabilities] peer_audio needs [container] cf2".into());
+    }
     if !has_dsp {
         let dsp_limits = f
             .patch
@@ -498,6 +506,15 @@ fn parse_all(files: &[(&str, &str)]) -> Result<(Vec<Identity>, Vec<DeviceInfo>)>
             fx_slots: f.limits.as_ref().and_then(|l| l.0.get("fx_slots").copied()),
             limits: {
                 let mut limits = f.limits.map(|l| l.0).unwrap_or_default();
+                let reservation = f.rows.as_ref().map(|r| &r.reservation);
+                for (key, value) in reservation.into_iter().flatten() {
+                    if !limits.contains_key(key) {
+                        return Err(err!(
+                            "devices/{n}: [rows] reservation names unknown limit {key:?}"
+                        ));
+                    }
+                    limits.insert(format!("rows_limit_{key}"), *value);
+                }
                 for (i, b) in f.rows.iter().flat_map(|r| &r.block).enumerate() {
                     let base = limits.get(&b.limit).copied().ok_or_else(|| {
                         err!(
@@ -505,7 +522,11 @@ fn parse_all(files: &[(&str, &str)]) -> Result<(Vec<Identity>, Vec<DeviceInfo>)>
                             b.limit
                         )
                     })?;
-                    limits.insert(format!("rows_b{}", i + 1), b.per * base);
+                    let cap = reservation
+                        .and_then(|r| r.get(&b.limit))
+                        .copied()
+                        .unwrap_or(base);
+                    limits.insert(format!("rows_b{}", i + 1), b.per * cap);
                 }
                 limits
             },
@@ -679,6 +700,17 @@ mod tests {
             dev.limit_of("fx_slots").map(|n| 8 * n)
         );
         assert_eq!(dev.limit_of("rows_b3"), dev.limit_of("send_rows"));
+        // An opt-in image reservation does not change the resident device limits.
+        let text = edit(
+            dev_file,
+            "[rows]",
+            "[rows]\nreservation = { param_rows = 3 }",
+        );
+        let reserved = parse(&[("reserved.toml", text.as_str())])
+            .unwrap()
+            .remove(0);
+        assert_eq!(reserved.limit_of("param_rows"), dev.limit_of("param_rows"));
+        assert_eq!(reserved.limit_of("rows_b1"), Some(3));
         // a device file without `[rows]` parses and has no block sizes
         let text = dev_file
             .replace("[rows]", "[rows_gone]")

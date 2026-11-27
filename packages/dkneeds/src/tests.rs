@@ -400,7 +400,7 @@ fn absurd_sizes_and_counts_are_refused_without_a_panic() {
         Err(Error::Register)
     ); // the first entry is longer than the table
     assert_eq!(of(&edit(H_REG_SIZE as usize, 8)), Err(Error::Register)); // too short for its head
-                                                                         // DSP section
+    // DSP section
     let d = |at: usize, v: u32| edit(dsp_off + at, v);
     assert_eq!(of(&d(0, 0)), Err(Error::Dsp));
     assert_eq!(of(&d(4, 0)), Err(Error::Dsp));
@@ -579,4 +579,41 @@ fn sample_track_record_v5_needs_kind_2_zero_blocks_and_no_overlap() {
     let image_off = record_off + 32;
     dsp[image_off] = 1;
     assert_eq!(of(&dkm(4, 0, &[], &dsp)), Err(Error::Dsp));
+}
+
+#[test]
+fn peer_renderer_is_keyed_to_one_machine_and_uses_no_sharc_rows() {
+    let table = register(&[KIND_MACHINE]);
+    let mut payload = peer_renderer::Header::encode(3, 0x100).to_vec();
+    payload.extend_from_slice(&[0x4e, 0x75]);
+    let renderer = peer_renderer::Renderer::parse(&payload, &table).unwrap();
+    assert_eq!(renderer.header().device(), 3);
+    assert_eq!(renderer.header().machine_key(), 0x100);
+    assert_eq!(renderer.code(), &[0x4e, 0x75]);
+    let file = dkm(32, 0, &table, &payload);
+    let needs = needs_of(&mut &file[..]).unwrap();
+    assert_eq!(needs.machine_rows, 1);
+    assert_eq!(
+        (needs.voice_rows, needs.dsp_area, needs.arena_xfer),
+        (0, 0, 0)
+    );
+
+    let mut service = file;
+    put(&mut service, H_ROLE as usize, 1);
+    assert_eq!(needs_of(&mut &service[..]), Err(Error::PeerRenderer));
+
+    let wrong_key = register(&[KIND_MACHINE, KIND_MACHINE]);
+    assert!(peer_renderer::Renderer::parse(&payload, &wrong_key).is_err());
+    payload[15] ^= 1;
+    assert!(peer_renderer::Renderer::parse(&payload, &table).is_err());
+    assert_eq!(
+        needs_of(&mut &dkm(32, 0, &table, &payload)[..]),
+        Err(Error::PeerRenderer)
+    );
+    payload[15] ^= 1;
+    payload[7] = 2;
+    assert_eq!(
+        needs_of(&mut &dkm(32, 0, &table, &payload)[..]),
+        Err(Error::PeerRenderer)
+    );
 }

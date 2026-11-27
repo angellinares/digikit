@@ -671,11 +671,11 @@ const RT021_MODULES: [&str; 7] = [
 ];
 
 #[test]
-fn a_device_without_a_dsp_patches_the_runtime_menu_and_panel_modules_only() {
+fn a_device_without_sharc_keeps_peer_machine_support_emulator_only() {
     let Some(lib) = Library::scan_repo_or_skip(&root()) else {
         return;
     };
-    // the runtime, what it stands on, core/ui (the DIGIKIT menu is the system package's, not an image module), the panel modules and the peer image (the second CPU's section stored packed); no DSP, machine or effect module
+    // Nothing in these sets installs a content machine or a SHARC module.
     for dev in devdata::all()
         .iter()
         .filter(|d| !d.patch_sets.is_empty() && d.identity.capabilities.dsp == "none")
@@ -701,9 +701,59 @@ fn a_device_without_a_dsp_patches_the_runtime_menu_and_panel_modules_only() {
             if dev.switches.get("card.guard.enabled") == Some(&true) {
                 want.insert(0, "core/card-guard");
             }
+            match set.as_str() {
+                "emulator-peer" => {
+                    assert!(dev.identity.capabilities.peer_audio);
+                    want.push("core/peer-audio");
+                }
+                "emulator" | "emulator-peer-rows" if dev.identity.capabilities.peer_audio => {
+                    want.extend(["core/peer-audio", "core/rows"]);
+                    if set == "emulator-peer-rows" {
+                        assert_eq!(
+                            roots, &dev.patch_sets["emulator"],
+                            "legacy name for the default image"
+                        );
+                    }
+                }
+                _ => {}
+            }
+            want.sort();
             assert_eq!(all, want, "{} set {set}", dev.short);
         }
     }
+}
+
+#[test]
+fn peer_audio_generator_refuses_overlapping_pcm_banks() {
+    let Some(lib) = Library::scan_repo_or_skip(&root()) else {
+        return;
+    };
+    let source = std::fs::read_dir(root().join("devices"))
+        .unwrap()
+        .flatten()
+        .filter(|file| file.path().extension().is_some_and(|ext| ext == "toml"))
+        .find_map(|file| {
+            let text = std::fs::read_to_string(file.path()).unwrap();
+            text.contains("[adapter.peer_audio]").then_some(text)
+        })
+        .expect("the peer audio adapter has a device layout");
+    let invalid = source
+        .lines()
+        .map(|line| {
+            if line.starts_with("bank_frames =") {
+                "bank_frames = 1073741824"
+            } else {
+                line
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    let facts = Facts::from_texts([invalid.as_str()]).unwrap();
+    let error = devgen::generate(&lib, &facts, "core/peer-audio").unwrap_err();
+    assert!(
+        error.to_string().contains("overlapping or unaligned"),
+        "{error}"
+    );
 }
 
 #[test]

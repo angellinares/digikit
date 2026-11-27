@@ -1,6 +1,6 @@
 # samples service
 
-A service of the digikit runtime that gives a module its sample pool: the nine `dk_sample_pool_*` calls (`sdk/include/dk/platform/`), per-track stereo samples bound to a
+A service of the digikit runtime that gives a module its sample pool: the nine `dk_sample_pool_*` calls (`sdk/include/dk/sample/pool.h`), per-track stereo samples bound to a
 backing adapter (`runtime/platform/sample-pool`) and bounded peak windows for a picker. A module that has a track table in its DSP section (version 5, record kind 2) owns
 one client slot; its tracks are published to the DSP by queued link writes. It follows the template of [services/shortcuts](../shortcuts/README.md): one owner object, its
 concepts beside it. It differs from it in having no record kind (so no `Records` part) and a `DspPart`.
@@ -11,6 +11,7 @@ src/table.rs     `PoolTable` in the cell `POOL_TABLE` (outside the owner): what 
 src/tracks.rs    `Tracks`: the clients' slots and their state machine (`dkrt_sdk::sample_tracks`), bound to the adapter and to the table writes (`Device` is its environment)
 src/writes.rs    `Writes`: the queued table writes over the DSP link (close, publish), one in flight at a time, and when a client's table may be written
 src/pool.rs      `Pool`: the adapter's calls, found through its table `sample_pool_info` (`Pool::from_info`) or given by a host test
+src/peer/        the opt-in peer backing: leased file reads, bounded mono PCM uploads, and acknowledged publication
 src/peakwin.rs   `PeakWindows`: one window per client (state, in the owner); `PeakJobs`: the jobs' data, one cell per client, outside the owner
 src/files.rs     the sample root of the device and the identity of a file (`probe`)
 src/dsp/mod.rs   check, admit and claim of the track-table record of a DSP section
@@ -19,6 +20,8 @@ dks/             the service file: `lib.rs` (the `service!` call), `glue.rs` (th
 tests/           host tests over `FakeCore`: `dsp.rs` (admit, claim, loaded, release, tick, the owner made in a dirty slot), `contract.rs` (the shared suite on both profiles),
                  `file.rs` (the service file's own code over the cell), `stubs/` (the `dkc_*` imports as host functions). Unit tests sit beside the code in `src/*/tests.rs`.
 ```
+
+The default `emulator` image set for a peer-backed device gives it the same sample-pool API with one entry. The service reads the file through a store lease, uploads bounded mono chunks, and reports `READY` only after the peer acknowledges publication. The publication owns the file lease and at most one mailbox ticket. Dropping it releases both claims without overwriting a command the peer has not acknowledged. This does not change the DT2/DN2 SHARC path or enable the peer transport in hardware images. Assigning the published sample to a machine and triggering it are separate from loading it.
 
 What goes where:
 

@@ -35,15 +35,15 @@ static const dk_ui_menu_desc info_desc = {
     .name = "SampleInfo", .title = "INFO", .flags = DK_UI_TEXT_PAGE, .fill = fill_info};
 
 /* The slots 0 to 15 as the SMP knob numbers them. */
-static const dk_chooser_desc pool_desc = {.title = "SAMPLES",
-                                          .count = (int32_t)TRACKS,
-                                          .row = pool_row,
-                                          .busy = pool_busy,
-                                          .root = DK_FILES_SAMPLES,
-                                          .fill = pool_fill,
-                                          .error_text = pool_error,
-                                          .panel = pool_panel,
-                                          .done = pool_done};
+static dk_chooser_desc pool_desc = {.title = "SAMPLES",
+                                    .count = (int32_t)TRACKS,
+                                    .row = pool_row,
+                                    .busy = pool_busy,
+                                    .root = DK_FILES_SAMPLES,
+                                    .fill = pool_fill,
+                                    .error_text = pool_error,
+                                    .panel = pool_panel,
+                                    .done = pool_done};
 
 /* The settings key of pool entry t: "pool.0" to "pool.15" (a key holds no "/"). The value is the path without a terminating NUL. */
 static void entry_key(char *key, uint32_t t)
@@ -100,12 +100,12 @@ static void restore_pool(void)
 {
     uint32_t t;
     uint32_t stored = 0;
-    for (t = 0; t < TRACKS; t++)
+    for (t = 0; t < (uint32_t)pool_desc.count; t++)
         if (entry_stored(t)) {
             stored |= 1u << t;
             (void)dk_sample_pool_set(g_pool, t, g_path);
         }
-    for (t = 0; t < TRACKS; t++)
+    for (t = 0; t < (uint32_t)pool_desc.count; t++)
         if (!(stored & (1u << t)) && dk_sample_pool_status(g_pool, t) != DK_SAMPLE_UNUSED)
             (void)dk_sample_pool_clear(g_pool, t);
 }
@@ -248,11 +248,20 @@ static void fill_info(dk_ui_menu *m, void *arg)
 int32_t dk_sample_picker_init(dk_sample_pool *pool, dk_files *files, dk_ui *ui,
                               dk_settings *settings)
 {
+    return dk_sample_picker_init_slots(pool, files, ui, settings, TRACKS);
+}
+
+int32_t dk_sample_picker_init_slots(dk_sample_pool *pool, dk_files *files, dk_ui *ui,
+                                    dk_settings *settings, uint32_t slots)
+{
     int32_t r;
     g_pool = 0;
     g_ui = 0;
     g_settings = 0;
     g_full_told = 0;
+    if (slots < 1 || slots > TRACKS)
+        return DK_E_RANGE;
+    pool_desc.count = (int32_t)slots;
     if (!pool || !files || !ui)
         return DK_E_MISSING;
     r = dk_chooser_init(files, ui);

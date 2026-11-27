@@ -13,6 +13,7 @@ pub(super) struct Checked {
     pub(super) reg_size: u32,
     pub(super) keys: crate::package::collect::KeysCopy,
     pub(super) dsp_size: u32,
+    pub(super) processor: Option<processor::Section>,
     pub(super) job: dsp::Job,
 }
 
@@ -35,6 +36,7 @@ impl Checked {
             reg_size: 0,
             keys: crate::package::collect::KeysCopy::empty(),
             dsp_size: 0,
+            processor: None,
             job: dsp::Job::empty(),
         }
     }
@@ -243,6 +245,21 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         }
         // the DSP section, if any
         let (dsp_off, dsp_size) = (rd32(f.add(H_DSP_OFF)), rd32(f.add(H_DSP_SIZE)));
+        if dsp_size != 0 {
+            if !in_file(dsp_off, dsp_size, size) {
+                return E_DSP_FORMAT;
+            }
+            let bytes = core::slice::from_raw_parts(f.add(dsp_off as usize), dsp_size as usize);
+            if dkneeds::peer_renderer::has_magic(bytes) {
+                return match self.check_processor(c, dsp_off, bytes, core::slice::from_raw_parts(reg, reg_size as usize)) {
+                    Ok(section) => {
+                        c.processor = Some(section);
+                        OK
+                    }
+                    Err(error) => error,
+                };
+            }
+        }
         c.dsp_size = dsp_size;
         if dsp_size != 0 {
             let r = dsp::check(f, dsp_off, dsp_size, size, &mut c.job);

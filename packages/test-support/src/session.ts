@@ -20,6 +20,7 @@ import {
 import {
   coreLibEnv,
   coupledEnv,
+  hasPeerAudio,
   repoRoot,
   resolveInputs,
   validateRuntimeInputs,
@@ -75,13 +76,14 @@ function needsDsp(what: string, dsp: DspMode): Error {
  * A client whose DSP-only RPCs throw when the session runs without a DSP, and which tells `onTapStart` when a
  * `pcm.tap start` succeeded (the one place that knows whether a case ran a PCM tap).
  */
-function guardDspClient(client: Client, dsp: DspMode, onTapStart: () => void): Client {
+function guardDspClient(client: Client, dsp: DspMode, peerAudio: boolean, onTapStart: () => void): Client {
   return new Proxy(client, {
     get(target, prop) {
       const value = Reflect.get(target, prop, target);
       if (prop !== 'call') return typeof value === 'function' ? value.bind(target) : value;
       return async (method: string, ...rest: unknown[]) => {
-        if (dsp !== 'sharc' && DSP_ONLY_RPC.test(method)) throw needsDsp(method, dsp);
+        const peerCapture = dsp === 'cold' && peerAudio && method === 'pcm.tap';
+        if (dsp !== 'sharc' && !peerCapture && DSP_ONLY_RPC.test(method)) throw needsDsp(method, dsp);
         const result = await (target.call as (...a: unknown[]) => Promise<unknown>)(method, ...rest);
         const params = rest[0] as { action?: string } | undefined;
         if (method === 'pcm.tap' && params?.action === 'start') onTapStart();
@@ -255,7 +257,7 @@ export class Session {
   }
 
   get client(): Client {
-    return (this.#guarded ??= guardDspClient(this.#daemon.client, this.dsp, () => {
+    return (this.#guarded ??= guardDspClient(this.#daemon.client, this.dsp, hasPeerAudio(this.options.device), () => {
       this.#pcmTapStarted = true;
     }));
   }

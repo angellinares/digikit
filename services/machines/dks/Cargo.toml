@@ -17,6 +17,9 @@ dkrt-svc-rt = { path = "../../../runtime/core/svc-rt" }
 dkrt-svc-machines = { path = ".." }
 dkfw = { path = "../../../ports/bindings/rs" }
 
+[features]
+peer-audio = ["dkrt-svc-machines/peer-audio"]
+
 [dev-dependencies]
 dkrt-test-support = { path = "../../../runtime/core/test-support" }
 dkrt-svc-rows = { path = "../../rows" }

@@ -3615,6 +3615,12 @@
             "addr": "0x400c89a4",
             "len": 6
           }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x4007ba62",
+            "len": 6
+          }
         ]
       },
       "bindings": {
@@ -3634,6 +3640,11 @@
           "offset": 0
         },
         "dt2": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 0
+        },
+        "st": {
           "kind": "cf_func",
           "len": 6,
           "offset": 0
@@ -3750,6 +3761,72 @@
         "cf.machine.fn.name.0",
         "cf.machines.name.0"
       ]
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x400f9e68",
+            "len": 4
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_machine_peer_picker_menu_select",
+        "rust": "dkfw::machine::peer_picker_menu_select"
+      },
+      "cpu": "cf",
+      "doc": "Looks up a MenuItem by ID and moves the stock cursor and viewport. Alignment mode zero keeps the cursor within the viewport.",
+      "file": "devices/fw/machine.toml",
+      "kind": "fn",
+      "mark": "D",
+      "name": "cf.machine.fn.peer_picker.menu_select",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        }
+      },
+      "sig": "u32 (u8 *menu, u32 row_id, u32 align)",
+      "subsystem": "machine",
+      "users": [
+        "core/peer-audio"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x4002f2ae",
+            "len": 4
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_machine_peer_picker_stock_select",
+        "rust": "dkfw::machine::peer_picker_stock_select"
+      },
+      "cpu": "cf",
+      "doc": "Refreshes the native type and cursor and invalidates the view. The input is always a stock type.",
+      "file": "devices/fw/machine.toml",
+      "kind": "fn",
+      "mark": "D",
+      "name": "cf.machine.fn.peer_picker.stock_select",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        }
+      },
+      "sig": "void (u8 *view, u32 machine_type)",
+      "subsystem": "machine",
+      "users": [
+        "core/peer-audio"
+      ],
+      "was": []
     },
     {
       "at": {
@@ -4046,12 +4123,18 @@
           {
             "addr": "0x400c89a4"
           }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x4007ba62"
+          }
         ]
       },
       "cpu": "cf",
       "devices": [
         "dt2",
-        "dn2"
+        "dn2",
+        "st"
       ],
       "doc": "Entry of the machine descriptor lookup (type at 4(sp), d0 and d1 free); the hook answers added types from the registry.",
       "file": "devices/fw/machine.toml",
@@ -4532,6 +4615,105 @@
       "subsystem": "machine",
       "users": [
         "core/services/machines"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x4002f346"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "A successful peer selection takes the stock cancel path to restore the stock preview. A refused selection keeps the list open.",
+      "file": "devices/fw/machine.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "before",
+      "name": "cf.machine.hook.peer_picker.confirm",
+      "regs": {
+        "clobbers": [
+          "d0-d1",
+          "a0-a1",
+          "ccr"
+        ],
+        "in": []
+      },
+      "site": "cf.machine.site.peer_picker.confirm",
+      "subsystem": "machine",
+      "users": [
+        "core/peer-audio"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x40031052"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Takes the stock view and type as stack arguments, then forwards to stock_select.",
+      "file": "devices/fw/machine.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "retarget",
+      "name": "cf.machine.hook.peer_picker.install",
+      "regs": {
+        "clobbers": [
+          "d0-d1",
+          "a0-a1",
+          "ccr"
+        ],
+        "in": []
+      },
+      "site": "cf.machine.site.peer_picker.install",
+      "subsystem": "machine",
+      "users": [
+        "core/peer-audio"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x40031242"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "May change the delta before jumping to the original callback, or return after moving the cursor to the peer row.",
+      "file": "devices/fw/machine.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "before",
+      "name": "cf.machine.hook.peer_picker.move",
+      "regs": {
+        "clobbers": [
+          "d0-d1",
+          "a0-a1",
+          "ccr"
+        ],
+        "in": []
+      },
+      "site": "cf.machine.site.peer_picker.move",
+      "subsystem": "machine",
+      "users": [
+        "core/peer-audio"
       ],
       "was": []
     },
@@ -5356,6 +5538,90 @@
     },
     {
       "at": {
+        "st-1.42": [
+          {
+            "addr": "0x4002f346",
+            "len": 8
+          }
+        ]
+      },
+      "cpu": "cf",
+      "doc": "Entry of the stock list close routine before its stack setup. The second stack argument is zero for cancel or one for confirm.",
+      "file": "devices/fw/machine.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.machine.site.peer_picker.confirm",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 8,
+          "offset": 0
+        }
+      },
+      "subsystem": "machine",
+      "users": [
+        "core/peer-audio"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x40031052",
+            "len": 6
+          }
+        ]
+      },
+      "cpu": "cf",
+      "doc": "The absolute call to stock_select when a newly constructed list has its rows and is about to be pushed. Subsequent preview updates use another call site.",
+      "file": "devices/fw/machine.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.machine.site.peer_picker.install",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 332
+        }
+      },
+      "subsystem": "machine",
+      "users": [
+        "core/peer-audio"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x40031242",
+            "len": 8
+          }
+        ]
+      },
+      "cpu": "cf",
+      "doc": "Entry of the native movement callback before its stack setup. The stack holds the closure storage and a signed move delta.",
+      "file": "devices/fw/machine.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.machine.site.peer_picker.move",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 8,
+          "offset": 0
+        }
+      },
+      "subsystem": "machine",
+      "users": [
+        "core/peer-audio"
+      ],
+      "was": []
+    },
+    {
+      "at": {
         "dt2-1.17": [
           {
             "addr": "0x40016da4",
@@ -6154,6 +6420,67 @@
         "cf.machine.site.reader_tail",
         "cf.machines.reader_tail"
       ]
+    },
+    {
+      "bindings": {
+        "c": "PeerMachineList",
+        "gas": "PeerMachineList_size",
+        "rust": "PeerMachineList"
+      },
+      "cpu": "cf",
+      "doc": "The first 0x204 bytes of Syntakt's MachineListView. The constructor stores the zero-based track, Menu and stock type. The movement callback is invoked with the address of its std::function storage in the view.",
+      "fields": [
+        {
+          "name": "menu",
+          "off": 76,
+          "type": "u8"
+        },
+        {
+          "name": "items_begin",
+          "off": 80,
+          "type": "ptr"
+        },
+        {
+          "name": "items_end",
+          "off": 84,
+          "type": "ptr"
+        },
+        {
+          "name": "items_capacity",
+          "off": 88,
+          "type": "ptr"
+        },
+        {
+          "name": "selected",
+          "off": 92,
+          "type": "u32"
+        },
+        {
+          "name": "stock_type",
+          "off": 460,
+          "type": "u32"
+        },
+        {
+          "name": "move_callback",
+          "off": 492,
+          "type": "u8"
+        },
+        {
+          "name": "track",
+          "off": 512,
+          "type": "u32"
+        }
+      ],
+      "file": "devices/fw/machine.toml",
+      "kind": "struct",
+      "mark": "D",
+      "name": "cf.machine.struct.PeerMachineList",
+      "size": 516,
+      "subsystem": "machine",
+      "users": [
+        "core/peer-audio"
+      ],
+      "was": []
     },
     {
       "at": {
@@ -10670,6 +10997,12 @@
             "addr": "0x4020f59c",
             "len": 16500
           }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x4022d83c",
+            "len": 26260
+          }
         ]
       },
       "bindings": {
@@ -10677,11 +11010,7 @@
         "rust": "dkfw::param::DESCRIPTOR_TABLE"
       },
       "cpu": "cf",
-      "devices": [
-        "dt2",
-        "dn2"
-      ],
-      "doc": "the parameter table (60-byte rows), by the signature of its reader. The lfo service reads its address to name the stock rows of the WAVE parameters (`cf.lfo.data.wave_row.N`) in the RAM copy that `core/rows` makes.",
+      "doc": "The stock parameter table (60-byte rows on Digitakt II and Digitone II, 52 on Syntakt), by its reader. The LFO service reads its address to name stock WAVE rows in the RAM copy.",
       "file": "devices/fw/param.toml",
       "kind": "data",
       "mark": "D",
@@ -10692,6 +11021,11 @@
         },
         "dt2": {
           "kind": "cf_params_t1"
+        },
+        "st": {
+          "kind": "cf_ptr",
+          "len": 26260,
+          "offset": 14
         }
       },
       "subsystem": "param",
@@ -10753,6 +11087,41 @@
         "cf.param.data.master_sidechain_filter",
         "cf.param.master_sidechain_filter"
       ]
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x400a6340",
+            "len": 36
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_param_descriptor_range",
+        "rust": "dkfw::param::descriptor_range"
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Parameter code to a copy of min, max and default. The compare immediate is at +8 and the table +8 operand at +32.",
+      "file": "devices/fw/param.toml",
+      "kind": "fn",
+      "mark": "D",
+      "name": "cf.param.fn.descriptor.range",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 36,
+          "offset": 0
+        }
+      },
+      "subsystem": "param",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
     },
     {
       "at": {
@@ -10836,6 +11205,12 @@
             "addr": "0x400c892e",
             "len": 10
           }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x4007ba2a",
+            "len": 10
+          }
         ]
       },
       "bindings": {
@@ -10843,7 +11218,7 @@
         "rust": "dkfw::param::value_class"
       },
       "cpu": "cf",
-      "doc": "the accessor of the second per-code table (0x44-byte value-class objects built at boot): `move.l 4(sp),D0; cmpi.l #0x113,D0`",
+      "doc": "Accessor of the second per-code table: value-class objects built at boot. On Syntakt the index is in d1 and the stride is 84 bytes.",
       "file": "devices/fw/param.toml",
       "kind": "fn",
       "mark": "D",
@@ -10855,6 +11230,11 @@
           "offset": 0
         },
         "dt2": {
+          "kind": "cf_func",
+          "len": 10,
+          "offset": 0
+        },
+        "st": {
           "kind": "cf_func",
           "len": 10,
           "offset": 0
@@ -10885,6 +11265,11 @@
           {
             "addr": "0x400c8932"
           }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x4007ba2e"
+          }
         ]
       },
       "cpu": "cf",
@@ -10908,6 +11293,334 @@
         ]
       },
       "site": "cf.param.fn.value_class",
+      "subsystem": "param",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x400c241c"
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x400c2580"
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x400c8932"
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x4007ba2e"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Value-class accessor compare, with the parameter code in d1. The hook maps a reserved code to its template before the stock compare.",
+      "file": "devices/fw/param.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "before",
+      "name": "cf.param.hook.value_class",
+      "offset": 4,
+      "regs": {
+        "clobbers": [
+          "d1"
+        ],
+        "in": [
+          "d1"
+        ]
+      },
+      "site": "cf.param.fn.value_class",
+      "subsystem": "param",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x400a5cc2",
+            "len": 18
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Parameter code to sound-array slot, using the descriptor word at +4. The compare immediate is at +6 and the table operand at +14.",
+      "file": "devices/fw/param.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.param.site.descriptor.direct.0",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 18,
+          "offset": 0
+        }
+      },
+      "subsystem": "param",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x400a5ce4",
+            "len": 18
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Parameter code to owner, using the descriptor word at +0. The compare immediate is at +6 and the table operand at +14.",
+      "file": "devices/fw/param.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.param.site.descriptor.direct.1",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 18,
+          "offset": 0
+        }
+      },
+      "subsystem": "param",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x400a6222",
+            "len": 26
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Tests whether a code is backed by sound storage. The inclusive clamp is at +2 and the descriptor-table operand at +22.",
+      "file": "devices/fw/param.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.param.site.syn_table.le.browser_sound_owner",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 26,
+          "offset": 6
+        }
+      },
+      "subsystem": "param",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x4003a312",
+            "len": 14
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Stock parameter-page draw fallback label lookup, by parameter code. The exclusive bound is at +2 and the descriptor-table operand at +10.",
+      "file": "devices/fw/param.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.param.site.syn_table.lt.0",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 14,
+          "offset": 206
+        }
+      },
+      "subsystem": "param",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x40012b28",
+            "len": 14
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Stock knob renderer short label lookup, by parameter code. The exclusive bound is at +2 and the descriptor-table operand at +10.",
+      "file": "devices/fw/param.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.param.site.syn_table.lt.1",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 14,
+          "offset": 4
+        }
+      },
+      "subsystem": "param",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x400a61f4",
+            "len": 14
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Recognizes sound owners up through the last stock machine. The exclusive bound is at +2 and the descriptor-table operand at +10.",
+      "file": "devices/fw/param.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.param.site.syn_table.lt.2",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 14,
+          "offset": 4
+        }
+      },
+      "subsystem": "param",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x400a6276",
+            "len": 14
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Selects the machine parameter object for a sound parameter. The exclusive bound is at +2 and the descriptor-table operand at +10.",
+      "file": "devices/fw/param.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.param.site.syn_table.lt.3",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 14,
+          "offset": 4
+        }
+      },
+      "subsystem": "param",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x400a62aa",
+            "len": 14
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Selects the track parameter object, before checking sound owners. The exclusive bound is at +2 and the descriptor-table operand at +10.",
+      "file": "devices/fw/param.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.param.site.syn_table.lt.4",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 14,
+          "offset": 4
+        }
+      },
+      "subsystem": "param",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x400a62e4",
+            "len": 14
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Selects the project parameter object, after checking sound owners. The exclusive bound is at +2 and the descriptor-table operand at +10.",
+      "file": "devices/fw/param.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.param.site.syn_table.lt.5",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 14,
+          "offset": 4
+        }
+      },
       "subsystem": "param",
       "users": [
         "core/rows"
@@ -26275,7 +26988,7 @@
       "name": "link"
     },
     {
-      "count": 68,
+      "count": 77,
       "cpu": "cf",
       "file": "devices/fw/machine.toml",
       "meaning": "the machine framework: dispatch, names, per-type tables, the run-time registry",
@@ -26310,7 +27023,7 @@
       "name": "page"
     },
     {
-      "count": 7,
+      "count": 18,
       "cpu": "cf",
       "file": "devices/fw/param.toml",
       "meaning": "parameter tables, references and bounds",

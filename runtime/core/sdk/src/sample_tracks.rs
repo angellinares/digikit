@@ -20,6 +20,8 @@ pub const UNUSED: i32 = 0;
 pub const QUEUED: i32 = 1;
 pub const LOADING: i32 = 2;
 pub const READY: i32 = 3;
+/// This backend does not provide an entry at this index.
+pub const UNAVAILABLE: i32 = 4;
 pub const FMT_PCM16: u32 = 1;
 /// Ticks the DSP may take to drain a closed track before the track fails closed.
 pub const DRAIN_GUARD: u32 = 6000;

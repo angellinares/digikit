@@ -41,6 +41,7 @@ pub mod mem;
 pub mod module;
 pub mod package;
 pub mod package_platform;
+pub mod peer_audio;
 pub mod plan;
 pub mod platform;
 pub mod profiles;
@@ -56,6 +57,7 @@ pub mod sha256;
 pub mod shared;
 pub mod state;
 pub mod storage;
+pub mod store_reader;
 pub mod store_path;
 pub mod version;
 

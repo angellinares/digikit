@@ -94,13 +94,14 @@ fn the_end_of_a_peak_job_inside_a_call_of_the_service_is_queued_and_applied_afte
     dk_svc_start().expect("start");
     // the job task's end entry fires while the UI task is inside the owner: the end waits, it is not refused and not applied beside the call
     let ctx = &file::glue::DK_PEAK_JOBS as *const _ as *mut u8;
+    let refused = DK_SVC_OWNER.refused();
     let seen = DK_SVC_OWNER.run(None, |_| {
         // SAFETY: the file's own entry, with the cell it was posted with
         unsafe { file::glue::peak_done(ctx, 0) };
         Some(DK_SVC_OWNER.refused())
     });
-    assert_eq!(seen, Some(0), "queued, not refused");
-    assert_eq!(DK_SVC_OWNER.refused(), 0);
+    assert_eq!(seen, Some(refused), "queued, not refused");
+    assert_eq!(DK_SVC_OWNER.refused(), refused);
     dk_svc_stop();
 }
 

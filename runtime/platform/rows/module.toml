@@ -44,11 +44,12 @@ conflicts = []
 [[gen]]
 kind = "gas"
 path = "build/gen/device-{dev}.inc"
-uses = ["DEVICE_ID", "DYN_TYPES", "ROWS_*", "PROFILE_*"]
+uses = ["DEVICE_ID", "ROWS_*", "PROFILE_*"]
 
 [targets]
 "dt2-1.17" = "experimental"
 "dn2-1.12" = "experimental"
+"st-1.42" = "experimental"
 
 [[registry]]
 name = "params"
@@ -83,7 +84,7 @@ kind = "u32"
 
 [[registry]]
 name = "params"
-devices = ["dn2"]
+devices = ["dn2", "st"]
 first = "image.u32(cf.param.fn.value_class + 6)"      # the immediate of `cmpi.l #count,D0` in the accessor: the stock row count
 max = 64
 region = "cf.expansion"
@@ -298,6 +299,110 @@ value = "image.u32(this + 2) + params.count"
 width = 4
 devices = ["dn2"]
 
+# The peer-backed SYN preview uses only the audited slot, owner, range and
+# draw readers below. Other descriptor users, including stock edit paths, stay stock.
+[[section]]
+name = "pf_table"
+region = "cf.expansion"
+devices = ["st"]
+from = { anchor = "cf.param.data.descriptor_table" }
+append = { registry = "params", row = [
+  "image.u32(cf.param.data.descriptor_table + 52 * $template + 0x00)",
+  "$slot", "$min", "$max", "$default",
+  "image.u32(cf.param.data.descriptor_table + 52 * $template + 0x14)",
+  "image.u32(cf.param.data.descriptor_table + 52 * $template + 0x18)",
+  "image.u32(cf.param.data.descriptor_table + 52 * $template + 0x1c)",
+  "image.u32(cf.param.data.descriptor_table + 52 * $template + 0x20)",
+  "image.u32(cf.param.data.descriptor_table + 52 * $template + 0x24)",
+  "$name",
+  "image.u32(cf.param.data.descriptor_table + 52 * $template + 0x2c)",
+  "$short",
+] }
+
+[[object]]
+path = "build/params-st.dko.json"
+sources = ["src/cf/st/value-class.s"]
+place = "cf.expansion"
+devices = ["st"]
+
+[object.externs]
+_pf_first = "params.first"
+_pf_count = "params.count"
+_pf_rows = "params.rows"
+_pf_rowsize = "params.row_size"
+_pf_tail = "hook.cf.param.fn.value_class.4.tail"
+
+[[op]]
+op = "hook"
+hook = "cf.param.hook.value_class"
+to = "pf_value_class"
+devices = ["st"]
+
+[[op]]
+op = "write"
+anchors = "cf.param.site.descriptor.direct.*"
+offset = 6
+value = "params.first + params.count"
+width = 4
+devices = ["st"]
+
+[[op]]
+op = "write"
+anchors = "cf.param.site.descriptor.direct.*"
+offset = 14
+value = "pf_table"
+width = 4
+devices = ["st"]
+
+[[op]]
+op = "write"
+anchor = "cf.param.fn.descriptor.range"
+offset = 8
+value = "params.first + params.count"
+width = 4
+devices = ["st"]
+
+[[op]]
+op = "write"
+anchor = "cf.param.fn.descriptor.range"
+offset = 32
+value = "pf_table + 8"
+width = 4
+devices = ["st"]
+
+# Read-only SYN preview: readers that use the stock descriptor table directly.
+[[op]]
+op = "write"
+anchors = "cf.param.site.syn_table.lt.*"
+offset = 2
+value = "params.first + params.count"
+width = 4
+devices = ["st"]
+
+[[op]]
+op = "write"
+anchors = "cf.param.site.syn_table.lt.*"
+offset = 10
+value = "pf_table"
+width = 4
+devices = ["st"]
+
+[[op]]
+op = "write"
+anchor = "cf.param.site.syn_table.le.browser_sound_owner"
+offset = 2
+value = "params.first + params.count - 1"
+width = 4
+devices = ["st"]
+
+[[op]]
+op = "write"
+anchor = "cf.param.site.syn_table.le.browser_sound_owner"
+offset = 22
+value = "pf_table"
+width = 4
+devices = ["st"]
+
 [[claim]]
 resource = "cf.params.sites"
 
@@ -327,7 +432,7 @@ slot = 25
 min = 0
 max = 0
 default = 0
-devices = ["dn2"]
+devices = ["dn2", "st"]
 
 # The template is a placeholder (a stock row valid for the value-class lookup); the block's owner writes each row from its record.
 [[entry]]
@@ -415,22 +520,42 @@ _rw_pg_first = "pages.first"
 _rw_pg_dyn0 = "pages.dpg0.index"
 _rw_pg_count = "pages.count"
 
+[[object]]
+path = "build/rows-info-st.dko.json"
+sources = ["src/cf/rows-info-st.s"]
+place = "cf.expansion"
+devices = ["st"]
+
+[object.externs]
+_rw_table = "pf_table"
+_rw_rows = "params.rows"
+_rw_row_size = "params.row_size"
+_rw_first = "params.first"
+_rw_count = "params.count"
+_rw_b1 = "params.dp0.index"
+_rw_m_rows = "machines.rows"
+_rw_m_row_size = "machines.row_size"
+_rw_m_first = "machines.first"
+_rw_m_count = "machines.count"
+_rw_m_entries = "machines.entries"
+_rw_m_dyn0 = "machines.dyn45.index"
+
 # The table of this module, in the image's info table (`dkrt_info_table`), and the capacity limits it reserves, as `cap_<kind>` entries: the admission
 # requires these exact names (the kinds of `[capacity.kinds]` in sdk/sdk.toml) and finds the limit of a kind there; each
 # points at the u32 word that holds the limit, so the planner knows the limit before any owner's file is loaded (docs/PATCHING.md).
 [[info]]
 name = "rows_info"
-devices = ["dt2", "dn2"]
+devices = ["dt2", "dn2", "st"]
 
 [[info]]
 name = "cap_machine_rows"
 symbol = "rows_info + 424"
-devices = ["dt2", "dn2"]
+devices = ["dt2", "dn2", "st"]
 
 [[info]]
 name = "cap_param_rows"
 symbol = "rows_info + 428"
-devices = ["dt2", "dn2"]
+devices = ["dt2", "dn2", "st"]
 
 [[info]]
 name = "cap_page_rows"
@@ -656,12 +781,14 @@ default = 0
 [[section]]
 name = "mf_list_stock"
 region = "cf.expansion"
+devices = ["dt2", "dn2"]
 from = { anchor = "cf.machine.data.list.table", len = "(image.u8(cf.machine.fn.dispatch + 1) + 1) * 4" }
 
 # name table: {long, short, header hint} per type
 [[section]]
 name = "mf_names"
 region = "cf.expansion"
+devices = ["dt2", "dn2"]
 from = { anchor = "cf.machine.data.name.table", len = "(image.u8(cf.machine.fn.dispatch + 1) + 1) * 12" }
 append = { registry = "machines", row = ["$name", "$short", "image.u32(cf.machine.data.name.table + 12 * $clone_of + 8)"] }
 
@@ -669,6 +796,7 @@ append = { registry = "machines", row = ["$name", "$short", "image.u32(cf.machin
 [[section]]
 name = "mf_permit"
 region = "cf.expansion"
+devices = ["dt2", "dn2"]
 from = { anchor = "cf.machine.data.permit.table", len = "(image.u8(cf.machine.fn.dispatch + 1) + 1) * 4" }
 append = { registry = "machines", row = ["image.u32(cf.machine.data.permit.table + 4 * $clone_of)"] }
 
@@ -693,7 +821,7 @@ from = { anchor = "cf.machine.fn.type_reader", len = 48 }
 path = "build/type-dispatch-dt2.dko.json"
 sources = ["src/cf/type-dispatch-dt2.s"]
 place = "cf.expansion"
-devices = ["dt2"]
+devices = ["dt2", "st"]
 
 [object.externs]
 _mf_first = "machines.first"
@@ -721,7 +849,7 @@ _mf_t_dispatch = "hook.cf.machine.fn.dispatch.tail"
 op = "hook"
 hook = "cf.machine.hook.dispatch"
 to = "mf_dispatch"
-devices = ["dt2"]
+devices = ["dt2", "st"]
 
 [[op]]
 op = "hook"
@@ -940,6 +1068,14 @@ devices = ["dn2"]
 # ---- reserved rows -------------------------------------------------------------------------------------------------------
 
 # Machines: the permanent numbers are the run-time range of types.toml (key "core/rows:dyn<N>"). The rows read as gap rows (clone of type 0, no name) until the machine-registry owner fills them.
+[[entry]]
+registry = "machines"
+id = "dyn45"
+name = ""
+short = ""
+clone_of = 0
+devices = ["st"]
+
 [[entry]]
 registry = "machines"
 id = "dyn16"

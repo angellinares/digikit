@@ -11,7 +11,7 @@
 |   9 mf_names ({long, short, hint} per type)   10 mf_permit   11 mf_pertype (a byte per type; 0: none)
 |  12 .. 19 the offsets of a machine row's fields: long, short, f0, clone_of, position, own_dsp, name, short name
 |  20 pf_table (the parameter table)   21 params.rows   22 their row size   23 params.first   24 params.count   25 the code of the first reserved parameter (block 1)   26 the rows of block 1
-|  27 the row size of the table (60)   28 the offset of `template` in a params.rows row   29 an empty string
+|  27 the firmware parameter row size   28 the offset of `template` in a params.rows row   29 an empty string
 |  30 .. 44 the recipe of a parameter row: how each of the 15 words is made (the device file's `[rows] recipe`)
 |  45 knobs of a machine   46 the slot of knob 0   47 the template of a reserved parameter row
 |  48, 49 not used   50 .. 60 the page rows (0 on a device without): pages.rows, row size, pages.first, the first reserved, reserved rows, then the offsets of name, title, c0, machine, s0, and the `machine`
@@ -34,7 +34,7 @@ rows_info:
     .long   _rw_m_first                 |  5 machines.first
     .long   _rw_m_count                 |  6 machines.count
     .long   _rw_m_dyn0                  |  7 the first reserved type
-    .long   DYN_TYPES                   |  8 reserved types
+    .long   ROWS_CAP_0                  |  8 reserved types
     .long   _rw_names                   |  9 {long, short, hint} per type, 12 bytes
     .long   _rw_permit                  | 10 permission long per type
     .long   _rw_pertype                 | 11 one byte per type (0: none)
@@ -47,7 +47,7 @@ rows_info:
     .long   _rw_count                   | 24 params.count
     .long   _rw_b1                      | 25 the code of the first reserved parameter (block 1)
     .long   ROWS_B1_ROWS                | 26 the rows of block 1
-    .long   60                          | 27 parameter table row size
+    .long   ROWS_PARAM_BYTES            | 27 parameter table row size
     .long   8                           | 28 offset of `template` in a params.rows row
     .long   mf_empty                    | 29 address of an empty string (machines-<dev>.s)
     .long   ROWS_RECIPE_0, ROWS_RECIPE_1, ROWS_RECIPE_2, ROWS_RECIPE_3, ROWS_RECIPE_4   | 30 the recipe of a row (0..0x3c copies that word of the template's row, 0x100 min, 0x101 max, 0x102 default,
@@ -85,7 +85,7 @@ rows_info:
     .long   PROFILE_SLOT_0, PROFILE_SLOT_1, PROFILE_SLOT_2, PROFILE_SLOT_3, PROFILE_SLOT_4, PROFILE_SLOT_5, PROFILE_SLOT_6, PROFILE_SLOT_7   | 73 .. 80 positions
     .long   PROFILE_TPL_ENCODER, PROFILE_TPL_FADER, PROFILE_TPL_PAN, PROFILE_TPL_ONOFF, PROFILE_TPL_TUNE, PROFILE_TPL_PLAY   | 81 .. 86 stock rows: encoder, fader, pan, onoff, tune, play
     .long   _rw_m_entries               | 87 machines.entries
-    .long   mf_slotmap                  | 88 the descriptor field of mirror index 25 .. 34 (-1: none; the machines hook file of the device)
+    .long   _rw_slotmap                 | 88 the descriptor field of mirror index 25 .. 34 (-1: none; the machines hook file of the device)
     .long   _rw_reader_real             | 89 the copy of the stock type reader (0: none)
     .long   _rw_list_stock              | 90 the stock display order of the machine list: `machines.first` words, one type each
 .if ROWS_CAP_2

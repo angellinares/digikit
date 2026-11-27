@@ -3601,59 +3601,47 @@ impl Actor {
     }
 
     fn rpc_pcm_tap(&mut self, p: &Params) -> RpcResult {
-        #[cfg(feature = "sharc")]
-        {
-            let action = p.opt_str("action")?.unwrap_or("report");
-            self.with_runtime(|r| {
-                if !r.has_audio() {
-                    return Err(RpcError::new(
-                        code::AUDIO_UNAVAILABLE,
-                        "no DSP audio session",
-                    ));
+        let action = p.opt_str("action")?.unwrap_or("report");
+        self.with_runtime(|r| {
+            if !r.can_capture_pcm() {
+                return Err(RpcError::new(
+                    code::AUDIO_UNAVAILABLE,
+                    "no native audio session",
+                ));
+            }
+            match action {
+                "start" => {
+                    r.observe_pcm(false);
+                    Ok(json!({"started": true}))
                 }
-                match action {
-                    "start" => {
-                        r.observe_pcm(false);
-                        Ok(json!({"started": true}))
-                    }
-                    "report" => {
-                        r.sync_audio();
-                        let tap = r
-                            .pcm_tap()
-                            .ok_or_else(|| RpcError::bad_params("pcm.tap was not started"))?;
-                        Ok(json!({
-                            "samples": tap.count, "seconds": tap.seconds(),
-                            "rms": tap.rms(), "peak": tap.peak,
-                            "nonzero": tap.nonzero, "non_finite": tap.non_finite,
-                            "sha256": tap.sha256_hex(),
-                            "window_rms": tap.window_rms,
-                        }))
-                    }
-                    "capture" => {
-                        let path = p.str("path")?;
-                        r.sync_audio();
-                        r.capture_pcm(Path::new(path))
-                            .map(|()| json!({"capturing": path}))
-                            .map_err(RpcError::io)
-                    }
-                    "capture_stop" => {
-                        r.stop_pcm_capture();
-                        Ok(json!({"capturing": null}))
-                    }
-                    _ => Err(RpcError::bad_params(
-                        "action is start, report, capture or capture_stop",
-                    )),
+                "report" => {
+                    r.sync_audio();
+                    let tap = r
+                        .pcm_tap()
+                        .ok_or_else(|| RpcError::bad_params("pcm.tap was not started"))?;
+                    Ok(json!({
+                        "samples": tap.count, "seconds": tap.seconds(),
+                        "rms": tap.rms(), "peak": tap.peak,
+                        "nonzero": tap.nonzero, "non_finite": tap.non_finite,
+                        "sha256": tap.sha256_hex(),
+                        "window_rms": tap.window_rms,
+                    }))
                 }
-            })
-        }
-        #[cfg(not(feature = "sharc"))]
-        {
-            let _ = p;
-            Err(RpcError::new(
-                code::AUDIO_UNAVAILABLE,
-                "this build has no coupled audio",
-            ))
-        }
+                "capture" => {
+                    let path = p.str("path")?;
+                    r.capture_pcm(Path::new(path))
+                        .map(|()| json!({"capturing": path}))
+                        .map_err(RpcError::io)
+                }
+                "capture_stop" => {
+                    r.stop_pcm_capture();
+                    Ok(json!({"capturing": null}))
+                }
+                _ => Err(RpcError::bad_params(
+                    "action is start, report, capture or capture_stop",
+                )),
+            }
+        })
     }
 
     /// `cf.profile {enable?}`: true starts the ColdFire profile and clears it, false stops and clears, no argument

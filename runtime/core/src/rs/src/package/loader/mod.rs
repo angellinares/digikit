@@ -70,6 +70,8 @@ mod live;
 mod load;
 pub(crate) mod package;
 mod park;
+mod processor;
+pub(crate) use processor::ProcessorEvent;
 pub(crate) use package::PhaseKind;
 mod plan;
 mod port;
@@ -240,6 +242,8 @@ pub struct Loader<P: PackagePlatform, M: Images, R: Registry> {
     split_apply: bool,
     /// The block of each module's records that `attach` applies (pointer and size), kept from the commit to the take-down.
     reg_block: [(*const u8, u32); MAX_MODULES],
+    processors: [Option<processor::Job>; MAX_MODULES],
+    processor_work: u32,
 }
 
 /// Bits of `Loader::torn`.
@@ -385,6 +389,8 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             drain_at: [None; records::REC_MAX],
             split_apply: false,
             reg_block: [(core::ptr::null(), 0); MAX_MODULES],
+            processors: [None; MAX_MODULES],
+            processor_work: 0,
         }
     }
 

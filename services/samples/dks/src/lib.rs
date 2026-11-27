@@ -18,8 +18,10 @@ dkrt_svc_rt::service!(
     parts = [Dsp, Tick, Reentry],
     hooks = [],
     fills = [
-        ("pool_done", glue::pool_done_fill),
-        ("pool_lost", glue::pool_lost_fill)
+        ("pool_done", glue::pool_done_fill, dt2),
+        ("pool_done", glue::pool_done_fill, dn2),
+        ("pool_lost", glue::pool_lost_fill, dt2),
+        ("pool_lost", glue::pool_lost_fill, dn2)
     ],
     exports = gen_exports::exports()
 );

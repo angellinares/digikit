@@ -54,6 +54,11 @@ export function repoRoot(): string {
   }
 }
 
+/** Whether a cold session can run the device's audio peer. */
+export function hasPeerAudio(device: Device): boolean {
+  return registry().get(device).capabilities.peer_audio === true;
+}
+
 /** Whether the device has a SHARC DSP: `[capabilities] dsp` of its device file is not "none" (the shared device registry). */
 export function hasDsp(device: Device): boolean {
   return registry().get(device).capabilities.dsp !== 'none';

@@ -1,0 +1,57 @@
+[module]
+id = "core/peer-audio"
+version = "0.1.0"
+name = "Peer audio"
+category = "core"
+role = "adapter"
+type = "framework"
+author = "digikit"
+status = "experimental"
+summary = "Opt-in audio peer mailbox and resident PCM receiver"
+ports = ["st-1.42"]
+requires = ["core/peer-image", "core/runtime", "core/ui"]
+conflicts = ["test/peer-sample"]
+
+[[gen]]
+kind = "gas-peer-audio"
+path = "build/gen/layout.inc"
+
+[[gen]]
+kind = "header-peer-audio"
+path = "build/gen/layout.h"
+
+[[object]]
+path = "build/peer-audio.dko.json"
+sources = ["src/peer/entry.s", "src/peer/frame.c", "src/peer/end.s", "src/main/image.c", "src/main/transport.c", "src/main/store_reader.c", "src/main/picker.c", "src/main/picker.s"]
+place = "cf.expansion"
+
+[object.externs]
+peer_picker_move_tail = "hook.cf.machine.site.peer_picker.move.tail"
+peer_picker_confirm_tail = "hook.cf.machine.site.peer_picker.confirm.tail"
+peer_picker_callback = "slot.peer_picker"
+
+[[op]]
+op = "hook"
+hook = "cf.machine.hook.peer_picker.install"
+to = "peer_picker_install"
+
+[[op]]
+op = "hook"
+hook = "cf.machine.hook.peer_picker.move"
+to = "peer_picker_move_hook"
+
+[[op]]
+op = "hook"
+hook = "cf.machine.hook.peer_picker.confirm"
+to = "peer_picker_confirm_hook"
+
+[[info]]
+name = "peer_audio_info"
+symbol = "peer_audio_info"
+
+[[info]]
+name = "store_reader_info"
+symbol = "store_reader_info"
+
+[[slot]]
+name = "peer_picker"

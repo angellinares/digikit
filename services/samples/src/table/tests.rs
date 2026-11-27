@@ -337,3 +337,23 @@ fn a_reset_empties_the_table_in_short_sections_never_one_over_the_whole_table() 
     PoolTable::reset(c, &core, true);
     c.with(&core, |t| assert!(t.backed));
 }
+
+#[test]
+fn a_peer_pool_has_one_entry_and_a_late_result_leaves_its_new_request_queued() {
+    let mut table = PoolTable::new();
+    table.open_peer();
+    assert_eq!(table.status(0, 1), dkrt_sdk::sample_tracks::UNAVAILABLE);
+    assert_eq!(table.add(0, 1, b"samples/first"), 0);
+    let mut path = [0; PATH];
+    assert_eq!(table.take_request(&mut path), Some((0, 0, Req::Select, 13)));
+    assert_eq!(table.add(0, 2, b"samples/next"), E_POOL);
+    assert_eq!(table.set(0, 0, 2, b"samples/next"), 0);
+    table.finish_peer(Err(E_CONTRACT));
+    assert_eq!(table.status(0, 0), dkrt_sdk::sample_tracks::QUEUED);
+    assert_eq!(table.take_request(&mut path), Some((0, 0, Req::Select, 12)));
+    table.retry_peer();
+    assert_eq!(table.take_request(&mut path), Some((0, 0, Req::Select, 12)));
+    assert_eq!(&path[..12], b"samples/next");
+    table.close_peer();
+    assert_eq!(table.client(1), Err(E_NOT_FOUND));
+}

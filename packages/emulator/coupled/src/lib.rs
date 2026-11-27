@@ -487,18 +487,32 @@ fn audio_out_for(options: &AudioOptions) -> AudioOut {
 
 /// Observations for headless hosts; the desktop app does not use them.
 impl CoupledRuntime {
+    /// Whether this runtime can capture native PCM, including patched peers
+    /// whose audio output is otherwise idle.
+    pub fn can_capture_pcm(&self) -> bool {
+        self.has_audio() || (self.companion.kind() == Kind::Peer && self.emulator.has_peer_audio())
+    }
+
     /// Start accumulating PCM statistics and hash (and keep the samples when
-    /// `keep`). Call right after construction to cover the whole run. Does
-    /// nothing without a PCM-producing companion.
+    /// `keep`). Call right after construction to cover the whole run.
     pub fn observe_pcm(&mut self, keep: bool) {
-        if self.has_audio() {
+        if self.can_capture_pcm() {
+            self.discard_unobserved_peer_pcm();
             self.out.observe(keep);
         }
     }
+
     /// PCM seen since `observe_pcm`, up to the last `snapshot()`/`sync`.
     pub fn pcm_tap(&self) -> Option<&PcmTap> {
-        self.has_audio().then(|| self.out.tap()).flatten()
+        self.out.tap()
     }
+
+    fn discard_unobserved_peer_pcm(&mut self) {
+        if !self.has_audio() && !self.out.observes_pcm() {
+            self.emulator.take_pcm();
+        }
+    }
+
     /// Why the DSP stopped, once it has (set when a frame exchange fails).
     pub fn dsp_halted(&self) -> Option<String> {
         self.companion.halted()
@@ -530,7 +544,7 @@ impl CoupledRuntime {
     }
     /// Stop the PCM capture (the file is complete after this returns).
     pub fn stop_pcm_capture(&mut self) {
-        if self.has_audio() {
+        if self.can_capture_pcm() {
             // Drain the frames in flight into the capture first.
             self.sync_audio();
             self.out.stop_capture();
@@ -539,12 +553,13 @@ impl CoupledRuntime {
     /// Capture the emulator's own PCM (before the output buffer) to `path`:
     /// a float WAV when it ends in .wav, else raw f32le. No length limit.
     pub fn capture_pcm(&mut self, path: &std::path::Path) -> Result<(), String> {
-        if !self.has_audio() {
+        if !self.can_capture_pcm() {
             return Err("no native audio session".into());
         }
         // The DSP worker runs ahead of the host by a number of frames that depends on host timing. Drain them first, so that the
         // capture starts at the frame the ColdFire has sent (the same stream position in every run), not at a varying one.
         self.sync_audio();
+        self.discard_unobserved_peer_pcm();
         self.out.start_capture(path)
     }
 }

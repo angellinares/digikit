@@ -2,6 +2,7 @@
 
 use crate::error::*;
 use crate::module::{Library, Module, ModuleKind};
+use crate::peer_renderer;
 
 /// What `pack_module` takes besides the library and the module id.
 #[derive(Debug, Default, Clone)]
@@ -145,18 +146,57 @@ pub fn firmware_imports(
     Ok(out)
 }
 
+/// Scope entries to the selected ColdFire object. The common object still
+/// carries every entry shared by its targets, so those packs remain identical.
+fn scope_cf_entries(
+    service: &mut crate::dkm::Provided,
+    selected: Option<&str>,
+    overrides: impl Fn(&str) -> bool,
+) {
+    let applies = |devices: &[String]| {
+        devices.is_empty()
+            || match selected {
+                Some(device) => devices.iter().any(|d| d == device),
+                None => devices.iter().any(|d| !overrides(d)),
+            }
+    };
+    service.hooks.retain(|(_, _, d)| applies(d));
+    service.fills.retain(|(_, _, d)| applies(d));
+    service.patches.retain(|(_, d)| applies(d));
+}
+
 /// Packs the objects of module `id` as they are in memory in `lib`.
 pub fn pack_module(lib: &Library, id: &str, o: &PackOptions) -> Result<Packed> {
     let m = lib
         .get(id)
         .ok_or_else(|| Error(format!("no module {id}")))?;
-    let cf: Vec<_> = m
-        .objects
-        .iter()
-        .zip(&m.manifest.object)
-        .filter(|(o, _)| o.arch == "cf")
-        .collect();
+    let objects = || m.objects.iter().zip(&m.manifest.object);
     let dynamic = m.manifest.module.dynamic;
+    if !dynamic && objects().any(|(_, r)| r.place == peer_renderer::PLACE) {
+        return Err(err!("{id}: a peer renderer belongs to a run-time machine"));
+    }
+    let service = m.manifest.module.service.is_some();
+    let has_override = |device: &str| {
+        objects().any(|(obj, r)| obj.arch == "cf" && r.devices.iter().any(|d| d == device))
+    };
+    let override_cf = service && o.device.as_deref().is_some_and(has_override);
+    let cf: Vec<_> = objects()
+        .filter(|(obj, r)| {
+            obj.arch == "cf"
+                && r.place != peer_renderer::PLACE
+                && if service {
+                    if override_cf {
+                        o.device.as_ref().is_some_and(|dev| r.devices.contains(dev))
+                    } else {
+                        r.devices.is_empty()
+                    }
+                } else {
+                    o.device
+                        .as_ref()
+                        .is_none_or(|dev| r.devices.is_empty() || r.devices.contains(dev))
+                }
+        })
+        .collect();
     if cf.len() > 1 || (cf.is_empty() && !dynamic) {
         return Err(Error(format!(
             "{id} has {} ColdFire objects; a .dkm packs exactly one",
@@ -172,9 +212,14 @@ pub fn pack_module(lib: &Library, id: &str, o: &PackOptions) -> Result<Packed> {
         service: crate::module::service_of(m)?,
     };
     // a DSP fill is built from the DSP object of this device and is left out of the file of the others; a ColdFire fill keeps its device mask
-    if let Some(dev) = &o.device {
-        opts.service = opts.service.take().map(|s| s.for_device(dev));
-    }
+    opts.service = opts.service.take().map(|mut service| {
+        let selected = o.device.as_deref().filter(|_| override_cf);
+        scope_cf_entries(&mut service, selected, has_override);
+        match &o.device {
+            Some(dev) => service.for_device(dev),
+            None => service,
+        }
+    });
     // a run-time module declares in `init`: `[[machine]]`/`[[fx]]` in module.toml; the table at 0x90 is the keys table
     let mut dsp: Vec<u8> = vec![];
     let mut dsp_obj = None;
@@ -192,13 +237,13 @@ pub fn pack_module(lib: &Library, id: &str, o: &PackOptions) -> Result<Packed> {
                 ports.join(", ")
             )));
         }
-        let sharc: Vec<_> = m
-            .objects
-            .iter()
-            .zip(&m.manifest.object)
-            .filter(|(o, r)| {
-                o.arch == "sharc" && (r.devices.is_empty() || r.devices.iter().any(|d| *d == dev))
-            })
+        let selected =
+            || objects().filter(|(_, r)| r.devices.is_empty() || r.devices.contains(&dev));
+        let peer: Vec<_> = selected()
+            .filter(|(_, r)| r.place == peer_renderer::PLACE)
+            .collect();
+        let sharc: Vec<_> = selected()
+            .filter(|(o, r)| o.arch == "sharc" && r.place != peer_renderer::PLACE)
             .collect();
         if sharc.len() > 1 {
             return Err(Error(format!(
@@ -206,8 +251,20 @@ pub fn pack_module(lib: &Library, id: &str, o: &PackOptions) -> Result<Packed> {
                 sharc.len()
             )));
         }
-        let s = crate::major3::sections(m, &opts.name, &dev, sharc.first().map(|(o, _)| *o))?;
-        dsp_obj = sharc.first().map(|(o, _)| (*o).clone());
+        if peer.len() > 1 || (!peer.is_empty() && !sharc.is_empty()) {
+            return Err(err!("{id}: {dev} needs exactly one renderer backend"));
+        }
+        let s = if let Some((obj, r)) = peer.first() {
+            if r.devices.is_empty() || cf.len() != 1 {
+                return Err(err!(
+                    "{id}: a peer renderer needs explicit devices and one MAIN ColdFire object"
+                ));
+            }
+            peer_renderer::sections(m, &opts.name, &dev, obj)?
+        } else {
+            dsp_obj = sharc.first().map(|(o, _)| (*o).clone());
+            crate::major3::sections(m, &opts.name, &dev, sharc.first().map(|(o, _)| *o))?
+        };
         opts.stereo = s.stereo;
         opts.gate = s.gate;
         dsp = s.dsp;
@@ -298,6 +355,37 @@ pub fn pack_module(lib: &Library, id: &str, o: &PackOptions) -> Result<Packed> {
 mod tests {
     use super::*;
     use crate::dko::{Dko, FORMAT};
+
+    #[test]
+    fn shared_service_keeps_shared_hooks_but_not_hooks_exclusive_to_an_override() {
+        let hook = |name: &str, dev: &[&str]| {
+            (
+                name.into(),
+                name.into(),
+                dev.iter().map(|s| (*s).into()).collect(),
+            )
+        };
+        let source = crate::dkm::Provided {
+            service: "svc".into(),
+            callback_order: None,
+            exports: vec![],
+            hooks: vec![
+                hook("all", &[]),
+                hook("common", &["first", "second"]),
+                hook("override", &["third"]),
+            ],
+            fills: vec![],
+            dsp_fills: vec![],
+            patches: vec![],
+        };
+        let names = |s: crate::dkm::Provided| s.hooks.into_iter().map(|h| h.0).collect::<Vec<_>>();
+        let mut default = source.clone();
+        scope_cf_entries(&mut default, None, |d| d == "third");
+        assert_eq!(names(default), ["all", "common"]);
+        let mut specialized = source;
+        scope_cf_entries(&mut specialized, Some("third"), |d| d == "third");
+        assert_eq!(names(specialized), ["all", "override"]);
+    }
 
     const HEAD: &str = "[module]\nid = \"test/pk\"\nversion = \"0.1.0\"\nname = \"PK\"\ncategory = \"test\"\ntype = \"raw\"\nauthor = \"digikit\"\nstatus = \"experimental\"\nsummary = \"s\"\n";
 

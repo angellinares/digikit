@@ -7,6 +7,8 @@ const MAX_PARAM: usize = limits::PARAM_ROWS;
 const MAX_PAGE: usize = limits::PAGE_ROWS;
 /// The longest machine or page text of a run-time row.
 pub const MACH_TEXT: usize = 24;
+/// Number of recipe words carried in rows_info. A shorter firmware row uses only its prefix.
+pub(crate) const PARAM_RECIPE_WORDS: usize = 15;
 const REP_SIZE: usize = 48;
 
 /// Words of `rows_info` (byte offsets / 4; the layout is in `runtime/platform/rows/src/cf/rows-info.inc`). Words 48, 49 and 61 to 64 are not used: they were the machine selection view and

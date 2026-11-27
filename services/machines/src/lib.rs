@@ -30,6 +30,8 @@ pub mod native_page;
 pub mod pagerows;
 pub mod paramapi;
 pub mod parking;
+#[cfg(any(feature = "peer-audio", test))]
+mod peer_renderer;
 pub mod records;
 pub mod registry;
 pub mod rows;

@@ -118,6 +118,66 @@ mark = "D"
 rule = "fw/input:cf_func"
 
 [[anchor]]
+name = "cf.machine.fn.dispatch"
+cpu = "cf"
+kind = "code"
+addr = 0x4007ba62
+len = 6
+sha256 = "498796ccdf23eadc911b25033b09c336ea8a823922a1decbe77ded403bafba78"
+mark = "D"
+rule = "fw/machine:cf_func"
+
+[[anchor]]
+name = "cf.machine.fn.peer_picker.menu_select"
+cpu = "cf"
+kind = "code"
+addr = 0x400f9e68
+len = 4
+sha256 = "7694646addf9bf72b639ece8ba990d8e101955de2d4cecd4d9e1bd66b670ef41"
+mark = "D"
+rule = "fw/machine:cf_func"
+
+[[anchor]]
+name = "cf.machine.fn.peer_picker.stock_select"
+cpu = "cf"
+kind = "code"
+addr = 0x4002f2ae
+len = 4
+sha256 = "7b530b25939fbe347fbdca9bc607e4240a2f48c532375707069ec848ec2b38ca"
+mark = "D"
+rule = "fw/machine:cf_func"
+
+[[anchor]]
+name = "cf.machine.site.peer_picker.confirm"
+cpu = "cf"
+kind = "code"
+addr = 0x4002f346
+len = 8
+sha256 = "79c3e0188dac76991f52e409d6bcb734c15a384e8f8c21b652d1ee0c5c27d2e3"
+mark = "D"
+rule = "fw/machine:cf_func"
+
+[[anchor]]
+name = "cf.machine.site.peer_picker.install"
+cpu = "cf"
+kind = "code"
+addr = 0x40031052
+len = 6
+sha256 = "89107bcffb4e1a8823a57829522adb50d08e4fe96dbb713db71c172c2d5cf247"
+mark = "D"
+rule = "fw/machine:cf_func"
+
+[[anchor]]
+name = "cf.machine.site.peer_picker.move"
+cpu = "cf"
+kind = "code"
+addr = 0x40031242
+len = 8
+sha256 = "9b78b6778f56449ca9429e734d2140df96316ae0e9eea0b9d6eea089f82ddbd0"
+mark = "D"
+rule = "fw/machine:cf_func"
+
+[[anchor]]
 name = "cf.main"
 cpu = "cf"
 kind = "code"
@@ -531,6 +591,27 @@ mark = "D"
 rule = "fw/page:cf_func"
 
 [[anchor]]
+name = "cf.param.data.descriptor_table"
+cpu = "cf"
+kind = "data"
+addr = 0x4022d83c
+src = 0x400a5cd0
+len = 26260
+sha256 = "6247c2f7dc54c6c90811c15011d6515b9bd814cdfa329547518bd7dc5b6fba3a"
+mark = "D"
+rule = "fw/param:cf_ptr"
+
+[[anchor]]
+name = "cf.param.fn.descriptor.range"
+cpu = "cf"
+kind = "code"
+addr = 0x400a6340
+len = 36
+sha256 = "cc99a311e729c1c5bc743b3475f6df52b442b0fe95f76675c7ac17eb8808bfbb"
+mark = "D"
+rule = "fw/param:cf_func"
+
+[[anchor]]
 name = "cf.param.fn.set_value"
 cpu = "cf"
 kind = "code"
@@ -538,6 +619,106 @@ addr = 0x40012b6e
 len = 4
 sha256 = "3f2a7a23497cd06e30629c3e1ea8ba643f614ea616aba5feafae54b013ae9750"
 mark = "O"
+rule = "fw/param:cf_func"
+
+[[anchor]]
+name = "cf.param.fn.value_class"
+cpu = "cf"
+kind = "code"
+addr = 0x4007ba2a
+len = 10
+sha256 = "351367197a29719f74ccb079e8047439c19411edbdbfbab90130a618883a00b5"
+mark = "D"
+rule = "fw/param:cf_func"
+
+[[anchor]]
+name = "cf.param.site.descriptor.direct.0"
+cpu = "cf"
+kind = "code"
+addr = 0x400a5cc2
+len = 18
+sha256 = "83e17c61ca76c77f361eac5223a584115f72c2ec4498742ae4b54f4334e40be2"
+mark = "D"
+rule = "fw/param:cf_func"
+
+[[anchor]]
+name = "cf.param.site.descriptor.direct.1"
+cpu = "cf"
+kind = "code"
+addr = 0x400a5ce4
+len = 18
+sha256 = "83e17c61ca76c77f361eac5223a584115f72c2ec4498742ae4b54f4334e40be2"
+mark = "D"
+rule = "fw/param:cf_func"
+
+[[anchor]]
+name = "cf.param.site.syn_table.le.browser_sound_owner"
+cpu = "cf"
+kind = "code"
+addr = 0x400a6222
+len = 26
+sha256 = "503a37d326675d5c6cdbe7f77d4ba703a9afae5e2900b1ad44e41d929a65d940"
+mark = "D"
+rule = "fw/param:cf_func"
+
+[[anchor]]
+name = "cf.param.site.syn_table.lt.0"
+cpu = "cf"
+kind = "code"
+addr = 0x4003a312
+len = 14
+sha256 = "8bfead900f1c73b98ebf7c26736ebeb9463ab79e857eceae42974e226611727c"
+mark = "D"
+rule = "fw/param:cf_func"
+
+[[anchor]]
+name = "cf.param.site.syn_table.lt.1"
+cpu = "cf"
+kind = "code"
+addr = 0x40012b28
+len = 14
+sha256 = "e8240e9057baaf1941e4b7affe3f7ea0599b164af543701c65ded23abc2a64b6"
+mark = "D"
+rule = "fw/param:cf_func"
+
+[[anchor]]
+name = "cf.param.site.syn_table.lt.2"
+cpu = "cf"
+kind = "code"
+addr = 0x400a61f4
+len = 14
+sha256 = "e8240e9057baaf1941e4b7affe3f7ea0599b164af543701c65ded23abc2a64b6"
+mark = "D"
+rule = "fw/param:cf_func"
+
+[[anchor]]
+name = "cf.param.site.syn_table.lt.3"
+cpu = "cf"
+kind = "code"
+addr = 0x400a6276
+len = 14
+sha256 = "e8240e9057baaf1941e4b7affe3f7ea0599b164af543701c65ded23abc2a64b6"
+mark = "D"
+rule = "fw/param:cf_func"
+
+[[anchor]]
+name = "cf.param.site.syn_table.lt.4"
+cpu = "cf"
+kind = "code"
+addr = 0x400a62aa
+len = 14
+sha256 = "e8240e9057baaf1941e4b7affe3f7ea0599b164af543701c65ded23abc2a64b6"
+mark = "D"
+rule = "fw/param:cf_func"
+
+[[anchor]]
+name = "cf.param.site.syn_table.lt.5"
+cpu = "cf"
+kind = "code"
+addr = 0x400a62e4
+len = 14
+sha256 = "e8240e9057baaf1941e4b7affe3f7ea0599b164af543701c65ded23abc2a64b6"
+mark = "D"
 rule = "fw/param:cf_func"
 
 [[anchor]]
@@ -1353,6 +1534,30 @@ site = "cf.menu.fn.settings_dtor"
 mode = "before"
 
 [[hook]]
+name = "cf.machine.hook.dispatch"
+site = "cf.machine.fn.dispatch"
+mode = "before"
+clobbers = ["d0", "ccr"]
+
+[[hook]]
+name = "cf.machine.hook.peer_picker.confirm"
+site = "cf.machine.site.peer_picker.confirm"
+mode = "before"
+clobbers = ["d0-d1", "a0-a1", "ccr"]
+
+[[hook]]
+name = "cf.machine.hook.peer_picker.install"
+site = "cf.machine.site.peer_picker.install"
+mode = "retarget"
+clobbers = ["d0-d1", "a0-a1", "ccr"]
+
+[[hook]]
+name = "cf.machine.hook.peer_picker.move"
+site = "cf.machine.site.peer_picker.move"
+mode = "before"
+clobbers = ["d0-d1", "a0-a1", "ccr"]
+
+[[hook]]
 name = "cf.menu.hook.settings_list.tail"
 site = "cf.menu.site.settings_list.tail"
 mode = "before"
@@ -1363,6 +1568,13 @@ name = "cf.midi.hook.rx"
 site = "cf.midi.site.rx"
 mode = "before"
 clobbers = ["ccr"]
+
+[[hook]]
+name = "cf.param.hook.value_class"
+site = "cf.param.fn.value_class"
+offset = 4
+mode = "before"
+clobbers = ["d1"]
 
 [[hook]]
 name = "cf.peer.hook.nor_read_lea"

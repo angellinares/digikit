@@ -120,6 +120,36 @@ pub mod link {
 }
 
 pub mod machine {
+    /// The first 0x204 bytes of Syntakt's MachineListView. The constructor stores the zero-based track, Menu and stock type. The movement callback is invoked with the address of its std::function storage in the view.
+    #[repr(C)]
+    pub struct PeerMachineList {
+        pub _pad0: [u8; 76],
+        pub menu: u8,
+        pub _pad1: [u8; 3],
+        pub items_begin: u32,
+        pub items_end: u32,
+        pub items_capacity: u32,
+        pub selected: u32,
+        pub _pad2: [u8; 364],
+        pub stock_type: u32,
+        pub _pad3: [u8; 28],
+        pub move_callback: u8,
+        pub _pad4: [u8; 19],
+        pub track: u32,
+    }
+    #[cfg(target_arch = "m68k")]
+    const _: () = {
+        assert!(core::mem::size_of::<PeerMachineList>() == 0x204);
+        assert!(core::mem::offset_of!(PeerMachineList, menu) == 0x4c);
+        assert!(core::mem::offset_of!(PeerMachineList, items_begin) == 0x50);
+        assert!(core::mem::offset_of!(PeerMachineList, items_end) == 0x54);
+        assert!(core::mem::offset_of!(PeerMachineList, items_capacity) == 0x58);
+        assert!(core::mem::offset_of!(PeerMachineList, selected) == 0x5c);
+        assert!(core::mem::offset_of!(PeerMachineList, stock_type) == 0x1cc);
+        assert!(core::mem::offset_of!(PeerMachineList, move_callback) == 0x1ec);
+        assert!(core::mem::offset_of!(PeerMachineList, track) == 0x200);
+    };
+
     unsafe extern "C" {
         /// DT2: returns the current track's machine type as a signed long, -1 without a track; the SRC page hook calls it.
         #[link_name = "cf.machine.fn.current_track_type"]
@@ -131,6 +161,18 @@ pub mod machine {
     // cf.machine.fn.list.entry: no sig yet
 
     // cf.machine.fn.name.long: no sig yet
+
+    unsafe extern "C" {
+        /// Looks up a MenuItem by ID and moves the stock cursor and viewport. Alignment mode zero keeps the cursor within the viewport.
+        #[link_name = "cf.machine.fn.peer_picker.menu_select"]
+        pub fn peer_picker_menu_select(menu: *mut u8, row_id: u32, align: u32) -> u32;
+    }
+
+    unsafe extern "C" {
+        /// Refreshes the native type and cursor and invalidates the view. The input is always a stock type.
+        #[link_name = "cf.machine.fn.peer_picker.stock_select"]
+        pub fn peer_picker_stock_select(view: *mut u8, machine_type: u32);
+    }
 
     // cf.machine.fn.permit: no sig yet
 
@@ -564,6 +606,8 @@ pub mod page {
 }
 
 pub mod param {
+    // cf.param.fn.descriptor.range: no sig yet
+
     unsafe extern "C" {
         /// The absolute parameter setter the stock page uses after a turn and the sample list uses after a pick: (obj, code, raw, track, 1, 1, 1). Clamps raw to the row range, stores it in the sound, notifies the project and the observers. obj is the parameter object of the page (view vtable 0xc4 (view, code, track)). DT2 0x4003b570, DN2 0x40037326.
         #[link_name = "cf.param.fn.set_value"]
@@ -573,7 +617,7 @@ pub mod param {
     // cf.param.fn.value_class: no sig yet
 
     unsafe extern "C" {
-        /// the parameter table (60-byte rows), by the signature of its reader. The lfo service reads its address to name the stock rows of the WAVE parameters (`cf.lfo.data.wave_row.N`) in the RAM copy that `core/rows` makes.
+        /// The stock parameter table (60-byte rows on Digitakt II and Digitone II, 52 on Syntakt), by its reader. The LFO service reads its address to name stock WAVE rows in the RAM copy.
         #[link_name = "cf.param.data.descriptor_table"]
         pub static DESCRIPTOR_TABLE: u8;
     }

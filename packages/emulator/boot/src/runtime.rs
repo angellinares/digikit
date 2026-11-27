@@ -1281,6 +1281,16 @@ impl Emulator {
         }
     }
 
+    /// The asserted converter IRQ is separate from the next converter deadline and the timer cache.
+    fn pending_peer_frame_level(&self) -> u8 {
+        self.bus
+            .board
+            .peer()
+            .and_then(|peer| peer.pending_frame_vector())
+            .and_then(|vector| self.bus.board.time()?.interrupt_level(vector))
+            .unwrap_or(0)
+    }
+
     /// Runs the peer CPU up to MAIN's current tick: first the doorbell edges MAIN made (the first one after the program arrived is what the
     /// stage-1 loader waits for; later ones are DTIM0 capture events, the frame tick), then the instructions MAIN ran since the last slice.
     /// The peer's output pin changes become IRQ4 for MAIN.
@@ -2247,6 +2257,10 @@ impl Emulator {
         let Ok(now) = self.oracle_ticks() else {
             return 0;
         };
+        // Neither recognized idle loop can change IPL. Only skip while the pending IRQ is masked.
+        if ((self.cpu.sr >> 8) & 7) < u16::from(self.pending_peer_frame_level()) {
+            return 0;
+        }
         let ssi_deadline = self.bus.board.ssi_deadline(now);
         let Some(time) = self.bus.board.time_mut() else {
             return 0;
@@ -2485,6 +2499,12 @@ impl Emulator {
         else {
             return 0;
         };
+        let peer_level = self.pending_peer_frame_level();
+        if ((self.cpu.sr >> 8) & 7) < u16::from(peer_level) {
+            return 0;
+        }
+        // A masked peer IRQ doesn't prevent batching, but the instruction that unmasks it ends the batch.
+        level = level.max(peer_level);
         let Some(ssi_limit) = self.bus.board.ssi_batch_limit() else {
             return 0;
         };
@@ -6580,6 +6600,63 @@ mod tests {
             idle_advance_limit(250_000, 1, now, earliest(Some(now + 50), None)),
             49
         );
+    }
+
+    #[test]
+    fn a_due_peer_frame_interrupt_precedes_batched_main_instructions() {
+        let Some(syx) = listed_images()
+            .into_iter()
+            .filter(|(device, _, release)| {
+                device.peer == Some(device_profile::PeerModel::Coldfire) && release.boot.is_some()
+            })
+            .find_map(|(_, file, _)| std::fs::read(format!("../../../firmware/{file}")).ok())
+        else {
+            return;
+        };
+        let mut emu = Emulator::new(&syx, None).unwrap();
+        let pc = MAIN_LOAD + 0x10000;
+        let handler = pc + 0x100;
+        emu.cpu.pc = pc;
+        emu.cpu.sr = 0x2400;
+        emu.cpu.ctrl.vbr = MAIN_LOAD;
+        emu.cpu.a[7] = STACK + 0x100;
+        let board = &mut emu.bus.board;
+        board.write16(pc, 0x46fc).unwrap(); // move.w #$2000,SR
+        board.write16(pc + 2, 0x2000).unwrap();
+        board.write16(pc + 4, 0x60fe).unwrap(); // bra.s *
+        let vector = board.peer().unwrap().frame_vector;
+        board
+            .write32(MAIN_LOAD + u32::from(vector) * 4, handler)
+            .unwrap();
+        board.attach_time(Time::new(TimerPolicy::Oracle, vec![0], 132_000_000.0));
+        board.write8(0xfc04_c040 + 46, 4).unwrap(); // INTC1 source 46
+        assert_eq!(board.time().unwrap().interrupt_level(vector), Some(4));
+        assert_eq!(
+            service_timers(
+                &mut emu.bus,
+                &mut emu.cpu,
+                0,
+                &mut emu.deliveries,
+                &mut emu.delivery_counts,
+                &mut emu.delivery_dropped,
+            )
+            .unwrap(),
+            0
+        );
+        assert!(emu.bus.board.time_mut().unwrap().idle_window().is_some());
+        emu.bus.board.peer_mut().unwrap().frame_source(0);
+
+        assert_eq!(emu.run_fast(16), 1, "the unmask ends the batch");
+        assert_eq!(emu.cpu.pc, pc + 4);
+        emu.idle_spins.insert(pc + 4);
+        assert_eq!(
+            emu.advance_idle(pc + 4, 16),
+            0,
+            "idle must offer the frame too"
+        );
+        emu.step_chunk(1);
+        assert_eq!(emu.cpu.pc, handler);
+        assert_eq!(emu.bus.board.peer().unwrap().frames_delivered, 1);
     }
 
     /// Code in DDR (outside MAIN), written at run time and rewritten by the

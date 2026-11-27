@@ -1,14 +1,15 @@
 // Shared module manifest and acceptance metadata helpers.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { deviceShorts } from './device-files.mjs';
 import { galleryGaps as rigGalleryGaps, hasGallery } from '../../packages/sharc-rig-kit/src/gallery-gaps.mjs';
 import { read } from './toml.mjs';
 
 export { read };
-// The devices a module packs for: no ports means both devices.
+// Explicit ports can opt in to a non-default pack device.
 export const packDevices = (m) => {
   if (!m.ports?.length) return ['dt2', 'dn2'];
-  return ['dt2', 'dn2'].filter((d) => m.ports.some((p) => p.startsWith(`${d}-`)));
+  return deviceShorts().filter((d) => m.ports.some((p) => p.startsWith(`${d}-`)));
 };
 // Shipped module that is loaded at run time: it gets test-conformance.
 export const isFixture = (m) => m.category === 'test';

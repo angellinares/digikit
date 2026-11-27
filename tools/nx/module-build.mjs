@@ -1,5 +1,6 @@
 // Build and pack: the patchkit command, the build input lists and the build-objects, pack and pack-aliases targets.
 // It does not hold device-test cache keys (device-test-keys.mjs) or the shape of test targets (device-tests.mjs).
+import { dirname } from 'node:path';
 import { packOut, packMap, servicesOut, manifestClosure, manifestArgs, packDevices } from './module-manifests.mjs';
 import { packSourceInputs } from './pack-inputs.mjs';
 
@@ -112,7 +113,7 @@ export const packTarget = (workspaceRoot, byId, m, devices) => {
     ]),
     options: {
       commands: [
-        'mkdir -p dist/modules/dt2 dist/modules/dn2',
+        `mkdir -p ${devices.map((d) => dirname(packOut(d, m))).join(' ')}`,
         ...devices.map(
           (d) =>
             `${PK} pack ${m.id} ${manifestArgs(manifests)} --device ${d} --addrmap ${packMap(d, m)} -o ${packOut(d, m)} && ${PK} services --device ${d} ${packOut(d, m)} > ${servicesOut(d, m)}`,
@@ -127,6 +128,7 @@ export const packTarget = (workspaceRoot, byId, m, devices) => {
 // Returns undefined when no record names an alias with a known source module.
 export const packAliasesTarget = (workspaceRoot, byId, recs) => {
   const aliasCmds = [];
+  const aliasDirs = new Set();
   const aliasOutputs = [];
   const aliasSources = new Set();
   const sourceOfAlias = new Map();
@@ -146,6 +148,7 @@ export const packAliasesTarget = (workspaceRoot, byId, recs) => {
         if (existing && existing !== alias)
           throw new Error(`Pack aliases ${existing} and ${alias} both write ${output}`);
         aliasOfOutput.set(output, alias);
+        aliasDirs.add(dirname(output));
         aliasCmds.push(
           `${PK} pack ${source} ${manifestArgs(manifestClosure(byId, [source]))} --device ${d} --name ${alias} -o ${output} && ${PK} services --device ${d} ${output} > ${servicesOut(d, src.manifest, alias)}`,
         );
@@ -160,7 +163,7 @@ export const packAliasesTarget = (workspaceRoot, byId, recs) => {
     dependsOn: ['patchkit:cli', ...[...aliasSources].map((s) => `${s}:pack`)],
     outputs: aliasOutputs,
     options: {
-      commands: ['mkdir -p dist/modules/dt2 dist/modules/dn2', ...aliasCmds],
+      commands: [`mkdir -p ${[...aliasDirs].join(' ')}`, ...aliasCmds],
       parallel: false,
       cwd: '.',
     },

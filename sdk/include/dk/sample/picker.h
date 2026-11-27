@@ -47,6 +47,10 @@ typedef void dk_sample_picker_pick_fn(void *arg, int32_t index);
    DK_OK when the picker can run, DK_E_MISSING for a NULL pool, files or ui handle (the click then does nothing). */
 int32_t dk_sample_picker_init(dk_sample_pool *pool, dk_files *files, dk_ui *ui,
                               dk_settings *settings);
+/* Variant for a pool backend with fewer slots. The configured capacity limits
+   both the list and the persisted entries restored at startup. */
+int32_t dk_sample_picker_init_slots(dk_sample_pool *pool, dk_files *files, dk_ui *ui,
+                                    dk_settings *settings, uint32_t slots);
 /* Opens the slot list. current is the SMP value now (0 to 15, or -1) and is marked (-1: no row is marked); pick may be 0: loading a file then only loads it. Call from the UI task. */
 void dk_sample_picker_open_pool(int32_t current, dk_sample_picker_pick_fn *pick, void *arg);
 /* Stops the picker's timer and listing; call in `fini`. */

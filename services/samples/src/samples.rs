@@ -6,6 +6,7 @@
 //! step of every track in the early phase of the UI pass). It owns no record kind of the `register` section.
 use crate::dsp;
 use crate::peakwin::{PeakJob, PeakJobs, PeakWindows};
+use crate::peer::PeerPool;
 use crate::pool::Pool;
 use crate::table::{PoolCell, PoolTable, POOL_TABLE};
 use crate::tracks::Tracks;
@@ -20,6 +21,7 @@ use dkrt_sdk::api::JobDoneFn;
 pub struct Samples {
     tracks: Tracks,
     pool: Pool,
+    peer: Option<PeerPool>,
     peaks: PeakWindows,
     /// The pool table (`table.rs`): a cell outside this object, shared with the exports that answer at once. The owner meets it in short sections.
     table: &'static PoolCell,
@@ -32,6 +34,7 @@ impl Samples {
         Samples {
             tracks: Tracks::new(),
             pool,
+            peer: None,
             peaks: PeakWindows::new(),
             table,
         }
@@ -53,7 +56,10 @@ impl Samples {
     }
 
     /// `dk_sample_pool_open`: the handle of the calling module's table with the lowest local id.
-    pub fn open_first<C: CoreApi>(&self, core: &C) -> i32 {
+    pub fn open_first<C: CoreApi>(&mut self, core: &C) -> i32 {
+        if let Some(peer) = &mut self.peer {
+            return peer.open(core, self.table);
+        }
         self.tracks.open_first(core)
     }
 
@@ -61,14 +67,21 @@ impl Samples {
     ///
     /// # Safety
     /// `out` is null or writable for `capacity` bytes.
-    pub unsafe fn peaks(
+    pub unsafe fn peaks<C: CoreApi>(
         &self,
+        core: &C,
         handle: u32,
         index: u32,
         token: u32,
         out: *mut u8,
         capacity: u32,
     ) -> i32 {
+        if let Some(peer) = &self.peer {
+            return match self.table.with(core, |t| t.peak_info(handle, index, token)) {
+                Ok(()) => peer.peaks(token, out, capacity),
+                Err(error) => error,
+            };
+        }
         self.tracks
             .peaks(&self.pool, handle, index, token, out, capacity)
     }
@@ -130,9 +143,7 @@ impl Samples {
 }
 
 impl<C: CoreApi> Provider<C> for Samples {
-    /// The adapter's calls come from its table `sample_pool_info`. Without the adapter the file does not load (`requires = core/sample-pool` of its module.toml, so its users are
-    /// refused with a missing need); `Pool::none()` here is a host build, where there is no way to call the adapter.
-    /// The state is made where it lives: the tracks are 35 kB, so no copy of the value goes through the stack.
+    /// Discover the backing and initialize the tracks in place, without copying 35 kB through the stack.
     fn start_in(core: &C, slot: &mut MaybeUninit<Samples>) -> Result<(), Status> {
         let p = slot.as_mut_ptr();
         // SAFETY: each field is written whole through its own pointer; the three `init` calls work on `MaybeUninit` views of the fields
@@ -142,9 +153,15 @@ impl<C: CoreApi> Provider<C> for Samples {
             let pool = Pool::from_info(core);
             addr_of_mut!((*p).pool).write(pool);
             addr_of_mut!((*p).table).write(&POOL_TABLE);
-            PoolTable::reset(&POOL_TABLE, core, pool.present());
+            addr_of_mut!((*p).peer).write(None);
+            (*p).start_backing(core)?;
         }
         Ok(())
+    }
+    fn detach(&mut self, core: &C, consumer: dkrt_abi::provider::ConsumerId) {
+        if let Some(peer) = &mut self.peer {
+            peer.release(core, self.table, consumer.get());
+        }
     }
 }
 
@@ -167,6 +184,9 @@ impl<C: CoreApi> DspPart<C> for Samples {
     /// Give back the client slots of the module: its tracks are unbound, the pool references released and its peak window stopped.
     fn release(&mut self, core: &C, module: usize) {
         // the window of each client is stopped in the walk of its teardown, before its slot is free (as the old `remove` did)
+        if self.peer.is_some() {
+            return;
+        }
         let peaks = &mut self.peaks;
         self.tracks
             .release(core, &self.pool, module, |client| peaks.reset(core, client));
@@ -180,6 +200,22 @@ impl<C: CoreApi> DspPart<C> for Samples {
 }
 
 impl Samples {
+    fn start_backing<C: CoreApi>(&mut self, core: &C) -> Result<(), Status> {
+        self.peer = PeerPool::from_info(core);
+        let backed = self.peer.is_some() || self.pool.present();
+        PoolTable::reset(self.table, core, backed);
+        // The SHARC service declares adapter slots, so admission already
+        // checks its backing. The peer variant has no slots to check.
+        if !backed
+            && dkrt_abi::profiles::ALL
+                .iter()
+                .any(|p| p.id == core.device_id() && !p.has_dsp)
+        {
+            return Err(dkrt_sdk::E_CONTRACT);
+        }
+        Ok(())
+    }
+
     /// The adapter's `dkpool_tick` of one pass, over `pool`: in the early phase only. The adapter delivers completions and finds a stock reset here, before the tracks step. It fires
     /// `pool_done` and `pool_lost`, which reach the owner as events (`events.rs`).
     pub fn pre_tick_with(pool: &Pool, phase: u32) {
@@ -199,6 +235,12 @@ impl<C: CoreApi> Ticker<C> for Samples {
     }
 
     fn tick(&mut self, core: &C, phase: u32) {
+        if let Some(peer) = &mut self.peer {
+            if phase == tick_phase::EARLY {
+                peer.tick(core, self.table);
+            }
+            return;
+        }
         if phase == tick_phase::EARLY && self.pool.present() {
             // the requests of the calls of a module first, then one step of every track, then what a call reads is the new state
             self.tracks.intake(core, self.table);

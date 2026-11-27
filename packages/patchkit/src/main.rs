@@ -60,7 +60,7 @@ const USAGE: &str = "usage: patchkit [--root DIR] COMMAND ...
   dkm-info FILE.dkm                      check a .dkm and list what it holds
   port    facts --firmware FW.syx [--port FILE|-]   the site facts (len, kind, check) of the hooks that services use, as JSON; the port TOML on stdin or in FILE
                                          (`tools/patchkit/port_resolve.py` calls it and writes them into ports/*.toml)
-  port    build (--device SHORT --version V | --all) --out DIR   the port file DIR/<device>-<version>.dkport (role 2) of each committed port (with --all, only of devices that a service targets), from ports and
+  port    build (--device SHORT --version V | --all) --out DIR   the port file DIR/<device>-<version>.dkport (role 2) of each selected committed port, from ports and
                                          ports/fw only (no firmware); one JSON line each {port, file, bytes, sha256, names, sites}; --with-test-hooks also lists the hooks of the test fixture service (the port file of the test image)
   port    stock --firmware FW.syx --port FILE   the site facts as TOML with the address and the stock bytes of each site (firmware bytes: for host tests, never committed)
   port    check [--with-test-hooks] SERVICE.dks...   every firmware name and hook a service takes is in the port file of every committed port that a service targets (an absent one
@@ -1062,7 +1062,18 @@ plan.json {}",
             println!("tick      {:?}  menu {:?}", d.tick, d.menu);
             println!("keys      {} bytes", d.register.len());
             println!("dsp       {} bytes", d.dsp.len());
-            if !d.dsp.is_empty() {
+            if let Some(renderer) = d.peer_renderer()? {
+                println!(
+                    "renderer  peer ColdFire, ABI {}, device {}, machine {:#010x}, {} bytes",
+                    dkneeds::peer_renderer::ABI,
+                    renderer.header().device(),
+                    renderer.header().machine_key(),
+                    renderer.code().len()
+                );
+            } else {
+                println!("dsp       {} bytes", d.dsp.len());
+            }
+            if !d.dsp.is_empty() && !dkneeds::peer_renderer::has_magic(&d.dsp) {
                 let x = patchkit::dkmdsp::DspSection::parse(&d.dsp)?;
                 println!(
                     "  device {} image {} bytes, bss {}, align {}, {} relocations, imports {}",
@@ -1649,11 +1660,6 @@ fn port_cmd(root: &Path, rest: &[String]) -> Result<()> {
                 all || (Some(&p.port.device) == dev.as_ref()
                     && Some(&p.port.version) == ver.as_ref())
             }) {
-                // with --all, a port of a device that no service targets gets no port file
-                if all && !portfile::targeted(p, &decls)? {
-                    eprintln!("{}: no service targets this device: no port file", p.id());
-                    continue;
-                }
                 let data = portfile::build_data(&reg, p, &decls, with_test)?;
                 let bytes = portfile::pack(&data)?;
                 let file = out.join(portfile::file_name(p));

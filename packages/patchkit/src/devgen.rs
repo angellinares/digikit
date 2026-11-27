@@ -16,6 +16,7 @@
 //! - `gas-sample-pool`: `.equ SP_*` lines for the sample pool adapter's ColdFire assembly, one file per device, from
 //!   `[adapter.sample_pool]` (slot floor and the reserved DDR range; docs/design/sample-api-1.5.md 2.3). Only those names.
 //! - `gas-card-guard`: `.equ CG_*` lines for the card guard's ColdFire assembly, one file per device, from `[card.guard]` (the allow-list rows; docs/plans/card-write-guard.md). Only those names.
+//! - `gas-peer-audio` / `header-peer-audio`: the adapter's shared mailbox and private PCM bank layout.
 //! - `sharc-sample-pool`: `#define SP_DDR_BASE_NW32` and `SP_DDR_PAGES` for the sample pool's SHARC+ receiver, one file per device that owns a
 //!   DDR range (a device that borrows the stock pool gets no file), from the same fields (docs/design/dn2-sample-pool.md 2.7).
 //!
@@ -55,6 +56,8 @@ struct Doc {
 struct RowsDoc {
     recipe: Vec<u64>,
     caps: Vec<String>,
+    #[serde(default)]
+    reservation: BTreeMap<String, u64>,
     block: Vec<RowsBlockDoc>,
 }
 #[derive(Deserialize)]
@@ -167,6 +170,66 @@ struct PanelDoc {
 struct AdapterDoc {
     machine: Option<AdapterMachine>,
     sample_pool: Option<AdapterSamplePool>,
+    peer_audio: Option<AdapterPeerAudio>,
+}
+/// `[adapter.peer_audio]`: the peer memory ranges and mailbox window.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AdapterPeerAudio {
+    renderer_base: u32,
+    receiver_base: u32,
+    state_base: u32,
+    pcm_base: u32,
+    ddr_end: u32,
+    peer_mailbox: u32,
+    main_mailbox: u32,
+    bank_frames: u32,
+    renderer_slot_bytes: u32,
+    digital_tracks: u32,
+}
+
+impl AdapterPeerAudio {
+    fn constants(&self, device: &str) -> Result<Vec<C>> {
+        let addresses = [
+            self.renderer_base,
+            self.receiver_base,
+            self.state_base,
+            self.pcm_base,
+            self.ddr_end,
+        ];
+        let renderer_end = u64::from(self.renderer_base) + 2 * u64::from(self.renderer_slot_bytes);
+        let pcm_end = u64::from(self.pcm_base) + 4 * u64::from(self.bank_frames);
+        if addresses.iter().any(|a| a % 16 != 0)
+            || addresses.windows(2).any(|r| r[0] >= r[1])
+            || self.renderer_slot_bytes == 0
+            || self.renderer_slot_bytes % 16 != 0
+            || renderer_end > u64::from(self.receiver_base)
+            || self.bank_frames == 0
+            || pcm_end > u64::from(self.ddr_end)
+            || self.peer_mailbox % 512 != 0
+            || self.main_mailbox % 512 != 0
+            || !(1..=32).contains(&self.digital_tracks)
+        {
+            return Err(err!(
+                "{device}: [adapter.peer_audio] has overlapping or unaligned reservations"
+            ));
+        }
+        Ok([
+            ("PA_RENDERERS", self.renderer_base),
+            ("PA_RECEIVER", self.receiver_base),
+            ("PA_STATE", self.state_base),
+            ("PA_STATE_BYTES", self.pcm_base - self.state_base),
+            ("PA_PCM", self.pcm_base),
+            ("PA_PEER_MAILBOX", self.peer_mailbox),
+            ("PA_MAIN_MAILBOX", self.main_mailbox),
+            ("PA_BANK_FRAMES", self.bank_frames),
+            ("PA_RENDERER_SLOT_BYTES", self.renderer_slot_bytes),
+            ("PA_DIGITAL_TRACKS", self.digital_tracks),
+        ]
+        .into_iter()
+        .map(|(name, value)| c(name, u64::from(value), "[adapter.peer_audio]"))
+        .collect())
+    }
 }
 /// `[adapter.sample_pool]`: where the sample pool adapter puts samples. A device borrows the stock pool (a slot floor) or owns a DDR range
 /// (base and bytes); the unused fields are 0.
@@ -238,9 +301,11 @@ struct Board {
     dsp_clock_hz: Option<u64>,
     dsp_blocks_per_second: Option<u64>,
 }
-/// `[capabilities]`: only `dsp` and `card` are read here (the device-registry schema has more keys).
+/// `[capabilities]`: the DSP and card modes, and whether a secondary CPU accepts peer audio.
 #[derive(Deserialize)]
 struct Capabilities {
+    #[serde(default)]
+    peer_audio: bool,
     dsp: String,
     card: String,
 }
@@ -338,6 +403,8 @@ struct DeviceTables {
 
 #[derive(Debug)]
 struct Entry {
+    peer_audio: bool,
+    peer_layout: Option<AdapterPeerAudio>,
     board: BoardF,
     digikit: DigikitF,
     /// `None`: no `[card.store]` (`DEV_HAS_STORE` clear).
@@ -404,16 +471,24 @@ fn profile_facts(short: &str, model: Option<&crate::typed::DeviceModel>) -> Resu
     let to_machine = kn.to == "machine";
     if m.param_slots.len() > PROFILE_SLOTS_MAX {
         return Err(err!(
-            "{short}: [adapter.machine] param_slots lists {}, a profile carries at most {PROFILE_SLOTS_MAX}",
+            "{short}: param_slots lists {}, a profile carries at most {PROFILE_SLOTS_MAX}",
             m.param_slots.len()
+        ));
+    }
+    if m.param_slots.iter().enumerate().any(|(i, slot)| {
+        *slot >= kn.count || *slot >= PROFILE_SLOTS_MAX || m.param_slots[..i].contains(slot)
+    }) {
+        return Err(err!(
+            "{short}: param_slots must be distinct positions in the knob layout"
         ));
     }
     let mut templates = [0u64; 6];
     for (t, g) in templates.iter_mut().zip(PROFILE_GLYPHS) {
-        *t = *m
-            .templates
-            .get(g)
-            .ok_or_else(|| err!("{short}: [modules.templates] has no `{g}`"))? as u64;
+        *t = match m.templates.get(g) {
+            Some(code) => *code as u64,
+            None if m.frame.is_none() => 0, // this glyph has no template on the adapter
+            None => return Err(err!("{short}: [modules.templates] has no `{g}`")),
+        };
     }
     Ok(ProfileF {
         knobs: kn.count as u64,
@@ -507,7 +582,7 @@ fn rows_facts(short: &str, rows: Option<RowsDoc>, l: &Limits) -> Result<RowsF> {
     let Some(r) = rows else {
         return Ok(RowsF::default());
     };
-    let limit = |key: &str| -> Result<u64> {
+    let device_limit = |key: &str| -> Result<u64> {
         Ok(match key {
             "modules" => l.modules,
             "machine_rows" => l.machine_rows,
@@ -525,12 +600,19 @@ fn rows_facts(short: &str, rows: Option<RowsDoc>, l: &Limits) -> Result<RowsF> {
             }
         })
     };
+    for key in r.reservation.keys() {
+        device_limit(key)?;
+    }
+    let limit = |key: &str| -> Result<u64> {
+        let base = device_limit(key)?;
+        Ok(r.reservation.get(key).copied().unwrap_or(base))
+    };
     if r.block.len() != ROWS_BLOCKS
-        || r.recipe.len() != ROWS_RECIPE_WORDS
+        || !(7..=ROWS_RECIPE_WORDS).contains(&r.recipe.len())
         || r.caps.len() != ROWS_CAPS
     {
         return Err(err!(
-            "{short}: [rows] holds {ROWS_BLOCKS} [[rows.block]] entries, a recipe of {ROWS_RECIPE_WORDS} words and {ROWS_CAPS} caps (the platform's table has that shape)"
+            "{short}: [rows] holds {ROWS_BLOCKS} [[rows.block]] entries, a recipe of 7 to {ROWS_RECIPE_WORDS} words and {ROWS_CAPS} caps (the platform's table has that shape)"
         ));
     }
     let blocks = r
@@ -708,9 +790,9 @@ impl Facts {
             let input = input_facts(&short, d.input, d.panel, &keys)?;
             let fx = fx_facts(&short, d.fx, l.fx_slots, l.send_slots)?;
             let rows = rows_facts(&short, d.rows, &l)?;
-            let (adapter_machine, sample_pool) = match d.adapter {
-                Some(a) => (a.machine, a.sample_pool),
-                None => (None, None),
+            let (adapter_machine, sample_pool, peer_layout) = match d.adapter {
+                Some(a) => (a.machine, a.sample_pool, a.peer_audio),
+                None => (None, None, None),
             };
             let sample_pool = sample_pool_facts(&short, sample_pool)?;
             let adapter =
@@ -720,6 +802,8 @@ impl Facts {
                 .insert(
                     short.clone(),
                     Entry {
+                        peer_audio: cap.peer_audio,
+                        peer_layout,
                         board: BoardF {
                             console_uart_base: b.console_uart_base,
                             ddr_cached_base: b.ddr_cached_base,
@@ -2066,6 +2150,11 @@ fn constants(lib: &Library, dev: &str, e: &Entry) -> Result<Vec<C>> {
         rw.blocks.iter().map(|b| b[1]).sum(),
         "[rows.block] the rows of all blocks",
     ));
+    v.push(c(
+        "ROWS_PARAM_BYTES",
+        (rw.recipe.len() * 4) as u64,
+        "[rows] parameter row width in bytes",
+    ));
     for (i, name) in ROWS_RECIPE.iter().enumerate() {
         v.push(c(
             name,
@@ -3046,6 +3135,9 @@ pub fn generate(lib: &Library, facts: &Facts, module: &str) -> Result<Vec<GenFil
                 }
                 for dev in &devs {
                     let e = &facts.docs[*dev];
+                    if e.caps & DEV_HAS_DSP == 0 {
+                        continue;
+                    }
                     let a = e
                         .adapter
                         .as_ref()
@@ -3081,6 +3173,24 @@ pub fn generate(lib: &Library, facts: &Facts, module: &str) -> Result<Vec<GenFil
                         gas(module, dev, &sample_pool_constants(p), None),
                     ));
                 }
+            }
+            "gas-peer-audio" | "header-peer-audio" => {
+                let [dev] = devs.as_slice() else {
+                    return Err(err!("{module}: peer audio layout needs one device"));
+                };
+                let entry = &facts.docs[*dev];
+                let layout = entry
+                    .peer_layout
+                    .as_ref()
+                    .filter(|_| entry.peer_audio)
+                    .ok_or_else(|| err!("{module}: {dev} has no peer audio layout"))?;
+                let constants = layout.constants(dev)?;
+                let text = if g.kind == "gas-peer-audio" {
+                    gas(module, dev, &constants, None)
+                } else {
+                    sharc(module, dev, &constants, None)
+                };
+                out.push((g.path.clone(), text));
             }
             "gas-card-guard" => {
                 if !g.path.contains("{dev}") {

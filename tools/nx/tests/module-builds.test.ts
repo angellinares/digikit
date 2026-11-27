@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join, matchesGlob } from 'node:path';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { createNodesV2 } from '../modules.mjs';
-import { packAliasesTarget } from '../module-build.mjs';
+import { packAliasesTarget, packTarget } from '../module-build.mjs';
+import { packDevices } from '../module-manifests.mjs';
 
 const root = mkdtempSync(join(tmpdir(), 'digikit-module-builds-'));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -162,4 +163,11 @@ it.each([
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+it('packs for an explicitly declared emulator-only port', () => {
+  const manifest = { id: 'test/peer-client', ports: ['st-1.42'] };
+  const byId = new Map([[manifest.id, { file: 'fixtures/peer-client/module.toml', manifest, objects: [] }]]);
+  const target = packTarget(root, byId, manifest, packDevices(manifest));
+  expect(target.outputs.map(dirname)).toEqual(Array(3).fill('{workspaceRoot}/dist/modules/st'));
 });

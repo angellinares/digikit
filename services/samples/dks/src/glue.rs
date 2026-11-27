@@ -96,7 +96,7 @@ pub unsafe extern "C" fn dk_sample_pool_peaks(
     out: *mut u8,
     capacity: u32,
 ) -> i32 {
-    owner(|s| s.peaks(client(p), index, token, out, capacity))
+    owner(|s| s.peaks(&ImportCore, client(p), index, token, out, capacity))
 }
 
 #[cfg_attr(target_arch = "m68k", no_mangle)]

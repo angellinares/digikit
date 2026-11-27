@@ -78,6 +78,33 @@ pub(crate) const MAX_PARAM: usize = limits::PARAM_ROWS;
 pub(crate) const MAX_PAGE: usize = limits::PAGE_ROWS;
 pub(crate) const KNOBS: usize = limits::PAGE_KNOBS;
 
+/// Peer images may reserve only the descriptor, without the per-type side tables.
+#[cfg(feature = "peer-audio")]
+pub(crate) unsafe fn write_type_tables<C: CoreApi>(
+    core: &C,
+    inf: *const u32,
+    ty: u32,
+    clone: u32,
+    long: u32,
+    short: u32,
+) {
+    let names = iw(inf, w::NAMES);
+    if names != 0 {
+        let row = names + 12 * ty;
+        core.wr(row, long);
+        core.wr(row + 4, short);
+        core.wr(row + 8, core.rd(names + 12 * clone + 8));
+    }
+    let permit = iw(inf, w::PERMIT);
+    if permit != 0 {
+        core.wr(permit + 4 * ty, core.rd(permit + 4 * clone));
+    }
+    let per_type = iw(inf, w::PERTYPE);
+    if per_type != 0 {
+        core.wr8(per_type + ty, core.rd8(per_type + clone));
+    }
+}
+
 /// The texts of machine row `k`: the long and short name copied into the row's own buffers (`MACH_TEXT` bytes each) and their firmware string representations
 /// (upper-cased when `upper`). Returns the representations. One copy of the code for a module's rows and for the MISSING placeholder.
 #[inline(never)]

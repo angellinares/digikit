@@ -30,9 +30,9 @@ export const PACK_VERDICTS = 'patchkit:pack-verdicts';
 export const SYSTEM_PACKAGE = 'core/runtime:package';
 // The host assembly tests of the runtime (runtime/core): the seams between the real packed outputs. No device task starts while they fail.
 export const TEST_ASSEMBLY = 'core/runtime:test-assembly';
-// Tasks every device task depends on: the patchkit binary, the daemons and the runtime assembly tests. Their projects are the
-// shared inputs of every device test (the gate selects no test by a change below them: smoke and the full tier cover it).
-export const SHARED_TASKS = ['patchkit:cli', 'digi-control:daemons', TEST_ASSEMBLY];
+// Shared device dependencies before splitting by device. A no-SHARC half substitutes its own daemon.
+const DAEMONS = 'digi-control:daemons';
+export const SHARED_TASKS = ['patchkit:cli', DAEMONS, TEST_ASSEMBLY];
 // The daemon of the devices without a SHARC DSP (cargo.mjs `daemon-nodsp`, dist/bin/digi-emud-nodsp).
 export const DAEMON_NODSP = 'digi-control:daemon-nodsp';
 const NO_DSP = noDspShorts();
@@ -148,7 +148,9 @@ export const deviceTargets = (
         // a device outside the acceptance devices has no daemon key, image hashes or patchkit key in dist/bytes, so a cached result could not follow its inputs
         ...(ALL_DEVICES.includes(device) ? {} : { cache: false }),
         // a device without a SHARC DSP has no entry in dist/daemons.json: its daemon is the build without a core
-        ...(NO_DSP.includes(device) ? { dependsOn: [...target.dependsOn, DAEMON_NODSP] } : {}),
+        ...(NO_DSP.includes(device)
+          ? { dependsOn: target.dependsOn.map((task) => (task === DAEMONS ? DAEMON_NODSP : task)) }
+          : {}),
         inputs: [...forDevice(target.inputs, device), { env: 'DIGI_DEVICE' }],
         options: { ...target.options, env: { ...target.options.env, DIGI_DEVICE: device } },
       };
