@@ -87,7 +87,7 @@ function play(c: RigCase): Trace {
   shape.forEach((s, si) => {
     for (let b = 0; b < s.blocks; b++) {
       if (b === 0 && s.lead) {
-        trace.out.push(new Array(32).fill(0));
+        trace.out.push(Array.from({ length: 32 }, () => 0));
         trace.active.push(1);
       } else {
         const r = rendered[k++]!;
