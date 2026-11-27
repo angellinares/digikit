@@ -1,3 +1,4 @@
+#include "../src/main/dsp_host.h"
 #include "../src/main/voice_host.h"
 #include "../src/main/owner_map.h"
 #include "../src/main/sample_store.h"
@@ -103,10 +104,9 @@ static void reset(void)
     reply = DK_OK;
 }
 
-/* A packed voice (peer/payload.h) of `code_bytes` bytes of code and its description. */
+/* A packed voice (peer/payload.h) of `code_bytes` bytes of code; its header is the only description of the voice. */
 typedef struct Voice {
     uint8_t bytes[PEER_VOICE_HEADER_BYTES + 2048];
-    dk_machine_desc desc;
     dk_voice_install req;
 } Voice;
 
@@ -139,14 +139,8 @@ static void make_voice(Voice *v, uint32_t code_bytes, uint32_t voices, uint32_t 
         put32(v->bytes + 4 * i, words[i]);
     for (uint32_t i = 0; i < code_bytes; ++i)
         v->bytes[PEER_VOICE_HEADER_BYTES + i] = (uint8_t)(i * 7 + 1);
-    v->desc = (dk_machine_desc){.contract = DK_MACHINE_V1,
-                                .n_params = 2,
-                                .voices = voices,
-                                .state_bytes = state_bytes,
-                                .state_clear_bytes = state_bytes / 2};
     v->req.payload = v->bytes;
     v->req.payload_bytes = PEER_VOICE_HEADER_BYTES + code_bytes;
-    v->req.desc = &v->desc;
     for (unsigned i = 0; i < DK_VH_RANGES; ++i) {
         v->req.range_min[i] = (int32_t)i;
         v->req.range_max[i] = 1000 + (int32_t)i;
@@ -348,12 +342,13 @@ static void test_refusals_send_nothing(void)
         {0, 0x00},               /* magic */
         {7, PEER_VOICE_ABI + 1}, /* abi */
         {11, 0x09},              /* device */
-        {19, 0x01},              /* render at 1: odd */
-        {23, 0x03},              /* contract: another major */
-        {27, 0x03},              /* n_params differs from the description */
-        {31, 0x01},              /* voices differ */
-        {35, 0x24},              /* state bytes differ */
-        {39, 0x01},              /* clear bytes differ */
+        {19, 0x01},              /* note_on at 1: odd */
+        {23, 0x03},              /* render at 3: odd */
+        {27, 0x03},              /* contract: another major */
+        {31, DK_MAX_PARAMS + 1}, /* more parameters than a machine has */
+        {35, 0x00},              /* no voice */
+        {39, 0x13},              /* state bytes not in whole words */
+        {43, 0x20},              /* more cleared bytes than state */
         {47, 0x20},              /* code length differs from the payload */
         {51, 0x04},              /* a pool offset without entries */
         {55, 0x11},              /* more pool entries than the host keeps */
@@ -455,6 +450,17 @@ static void test_retire_is_loading_until_the_peer_answers_and_then_frees(void)
     peer_acks = true;
     assert(voice_host_retire(host, 2) == DK_E_FORMAT);
     assert(host->type_state[1] == VH_VOICE && host->op == VH_OP_NONE);
+}
+
+/* The one published table: ready (magic set), a peer, and the two parts the readers check themselves. */
+static void test_the_dsp_host_offers_both_parts(void)
+{
+    assert(dsp_host_info.magic == DK_DH_MAGIC && dsp_host_info.major == DK_DH_MAJOR);
+    assert(dsp_host_info.size == sizeof(dk_dsp_host_v1) && dsp_host_info.kind == DK_DH_KIND_PEER);
+    assert(dsp_host_info.voices == &voice_host_info && dsp_host_info.voices->magic == DK_VH_MAGIC);
+    assert(dsp_host_info.samples == &sample_store_info &&
+           dsp_host_info.samples->magic == DK_SS_MAGIC);
+    assert(dsp_host_info.effects == 0);
 }
 
 static void test_bind(void)
@@ -778,6 +784,7 @@ int main(void)
     test_refusals_send_nothing();
     test_a_refusal_of_the_peer_frees_the_type_and_the_host();
     test_retire_is_loading_until_the_peer_answers_and_then_frees();
+    test_the_dsp_host_offers_both_parts();
     test_bind();
     test_stats_and_counting();
     test_a_busy_mailbox_answers_loading_and_leaves_the_other_ticket_alone();

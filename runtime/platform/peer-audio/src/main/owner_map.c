@@ -1,4 +1,5 @@
 #include "owner_map.h"
+#include <dk/core/module.h>
 #include <dk/host/sample_store.h>
 
 OwnerMap owner_map;

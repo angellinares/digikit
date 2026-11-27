@@ -2,7 +2,8 @@
 //! transport. This object owns the held type and the payload until the host has taken it.
 use dkneeds::peer_voice::{valid_code_len, Header, HEADER_BYTES, MAX_CODE_BYTES};
 use dkrt_abi::provider::{ConsumerId, Status};
-use dkrt_sdk::voice_host::{Install, InstallStep, MachineDesc, Step, VoiceHost, RANGES};
+use dkrt_sdk::dsp_host::DspHost;
+use dkrt_sdk::voice_host::{Install, InstallStep, Step, VoiceHost, RANGES};
 use dkrt_sdk::{E_BUSY, E_CONTRACT, E_DSP_FORMAT, E_NOT_FOUND, E_RANGE};
 
 /// The largest knob word the voice host accepts as a range maximum (`voice_host.c` refuses more).
@@ -29,11 +30,19 @@ pub(crate) trait Host {
 /// What an install request carries besides the payload.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Spec {
-    desc: MachineDesc,
     ranges: [(i32, i32); RANGES],
     cost: u32,
     /// The consumer id (module record id) that installs the type: the name SampleStore calls use for it.
     owner: u32,
+}
+
+/// The voice part of the `dsp_host` table the image info table gave (`table` is `core.info(dsp_host::NAME_HASH)`): `None` when the
+/// host is absent or offers no voices.
+///
+/// # Safety
+/// As `DspHost::from_info`.
+pub(crate) unsafe fn voices(table: *const u8) -> Option<VoiceHost> {
+    DspHost::from_info(table).ok()?.voices()
 }
 
 impl Host for VoiceHost {
@@ -49,14 +58,8 @@ impl Host for VoiceHost {
         spec: &Spec,
         requested: u32,
     ) -> Result<InstallStep, Status> {
-        let first = Install::new(
-            payload.unwrap_or(&[]),
-            &spec.desc,
-            &spec.ranges,
-            spec.cost,
-            spec.owner,
-        )
-        .ok_or(E_RANGE)?;
+        let first = Install::new(payload.unwrap_or(&[]), &spec.ranges, spec.cost, spec.owner)
+            .ok_or(E_RANGE)?;
         let request = if payload.is_some() {
             first
         } else {
@@ -102,11 +105,6 @@ pub(crate) struct Renderer<H: Host = VoiceHost> {
     publication: Option<Publication>,
 }
 
-fn word(bytes: &[u8], index: usize) -> u32 {
-    let w = &bytes[index * 4..index * 4 + 4];
-    u32::from_be_bytes([w[0], w[1], w[2], w[3]])
-}
-
 impl<H: Host> Renderer<H> {
     pub(crate) fn new(host: H) -> Self {
         Self {
@@ -137,20 +135,11 @@ impl<H: Host> Renderer<H> {
         }
         self.check(bytes.len())?;
         Header::parse(bytes, bytes.len()).map_err(|_| E_DSP_FORMAT)?;
-        // The header holds the module's `dk_machine_desc` words but not its stack and call depth, which stay 0. It holds no
-        // parameter ranges either: each range is the widest the host accepts for a knob word (0..=KNOB_MAX; the host refuses
-        // a negative minimum or a maximum above 0xffff), so the host clamps nothing. The machine's real [[param]] ranges come
-        // with the runtime session's machines switch. The cost is 0, unknown here: the module's `dsp_cost_voice` is not
-        // reachable either.
+        // The host reads the voice description from the payload header. The request holds no parameter ranges of the machine:
+        // each range is the widest the host accepts for a knob word (0..=KNOB_MAX; the host refuses a negative minimum or a
+        // maximum above 0xffff), so the host clamps nothing. The machine's real [[param]] ranges come with the runtime
+        // session's machines switch. The cost is 0, unknown here: the module's `dsp_cost_voice` is not reachable either.
         let spec = Spec {
-            desc: MachineDesc::new(
-                word(bytes, 7),
-                word(bytes, 8),
-                word(bytes, 9),
-                word(bytes, 10),
-                0,
-                0,
-            ),
             ranges: [(0, KNOB_MAX); RANGES],
             cost: 0,
             owner: u32::from(owner.get()),

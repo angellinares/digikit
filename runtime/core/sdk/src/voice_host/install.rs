@@ -1,8 +1,7 @@
-use super::machine_desc::MachineDesc;
 use super::table::RANGES;
 use core::marker::PhantomData;
 
-/// `dk_voice_install`: one voice type to install. It borrows the payload and the description. The host copies the payload during the
+/// `dk_voice_install`: one voice type to install. It borrows the payload; the voice description is in the payload header, and the host reads it from there. The host copies the payload during the
 /// first `install` call for the request. A continuation (the call after `Loading`) passes a null payload: [`Install::continuation`].
 /// A null payload with 0 bytes is the silent voice: [`Install::new`] makes it from an empty slice.
 #[derive(Clone, Copy)]
@@ -10,7 +9,6 @@ use core::marker::PhantomData;
 pub struct Install<'a> {
     pub(super) payload: *const u8,
     pub(super) payload_bytes: u32,
-    pub(super) desc: *const MachineDesc,
     pub(super) range_min: [i32; RANGES],
     pub(super) range_max: [i32; RANGES],
     pub(super) cost: u32,
@@ -24,7 +22,6 @@ impl<'a> Install<'a> {
     /// Returns `None` for more than eight ranges or a payload over `u32::MAX` bytes.
     pub fn new(
         payload: &'a [u8],
-        desc: &'a MachineDesc,
         ranges: &[(i32, i32)],
         cost: u32,
         owner: u32,
@@ -46,7 +43,6 @@ impl<'a> Install<'a> {
                 payload.as_ptr()
             },
             payload_bytes: u32::try_from(payload.len()).ok()?,
-            desc,
             range_min,
             range_max,
             cost,

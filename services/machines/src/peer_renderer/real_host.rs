@@ -1,8 +1,9 @@
-//! The seam between this adapter and the MAIN side of the peer audio module: the real `Renderer` over the real `VoiceHost` table of
-//! `runtime/platform/peer-audio/src/main` (voice host, owner map and sample store, built for the host), with the packed `test/peer-voice`
+//! The seam between this adapter and the MAIN side of the peer audio module: the real `Renderer` over the real `dsp_host` table (voice host and sample store parts) of
+//! `runtime/platform/peer-audio/src/main` (dsp host, voice host, owner map and sample store, built for the host), with the packed `test/peer-voice`
 //! voice. Only the mailbox transport under them is fake (`real_host/shim.c`): a peer that acknowledges every command at once.
 //! Needs `pnpm nx:pilot run test/peer-voice:pack`.
 use super::*;
+use dkrt_sdk::dsp_host::DspHost;
 use dkrt_sdk::sample_store::SampleStore;
 use std::ffi::{c_char, c_int, c_void, CString};
 use std::format;
@@ -18,7 +19,7 @@ fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-/// Builds the real host sources and the shim into a library and returns the two tables.
+/// Builds the real host sources and the shim into a library and returns the two parts of its `dsp_host` table.
 fn tables() -> (VoiceHost, SampleStore) {
     let root = repo();
     let main = root.join("runtime/platform/peer-audio/src/main");
@@ -33,6 +34,7 @@ fn tables() -> (VoiceHost, SampleStore) {
         .arg("-I")
         .arg(root.join("ports/bindings/include"))
         .arg(root.join("services/machines/src/peer_renderer/real_host/shim.c"))
+        .arg(main.join("dsp_host.c"))
         .arg(main.join("voice_host.c"))
         .arg(main.join("owner_map.c"))
         .arg(main.join("sample_store.c"))
@@ -45,17 +47,16 @@ fn tables() -> (VoiceHost, SampleStore) {
         "the peer-audio MAIN sources build for the host"
     );
     let path = CString::new(lib.to_str().unwrap()).unwrap();
-    // SAFETY: the library was just built; the table functions take no arguments and return a pointer to static tables that live as
+    // SAFETY: the library was just built; the table function takes no arguments and returns a pointer to a static table that lives as
     // long as the library, which stays loaded for the test process.
     unsafe {
         let handle = dlopen(path.as_ptr(), 2);
         assert!(!handle.is_null(), "the host library loads");
-        let voice: extern "C" fn() -> *const u8 =
-            std::mem::transmute(dlsym(handle, c"shim_voice_host_table".as_ptr()));
-        let store: extern "C" fn() -> *const u8 =
-            std::mem::transmute(dlsym(handle, c"shim_sample_store_table".as_ptr()));
-        let host = VoiceHost::from_info(voice()).expect("a VoiceHost 1.0 table");
-        let store = SampleStore::from_info(store()).expect("a SampleStore 1.0 table");
+        let table: extern "C" fn() -> *const u8 =
+            std::mem::transmute(dlsym(handle, c"shim_dsp_host_table".as_ptr()));
+        let dsp = DspHost::from_info(table()).expect("a DspHost 1.0 table");
+        let host = dsp.voices().expect("a VoiceHost 1.0 part");
+        let store = dsp.samples().expect("a SampleStore 1.0 part");
         let _ = std::fs::remove_dir_all(&dir);
         (host, store)
     }

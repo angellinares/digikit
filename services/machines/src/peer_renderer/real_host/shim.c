@@ -1,6 +1,7 @@
 /* The transport under the real MAIN side of the peer audio module (runtime/platform/peer-audio/src/main) for the host test in
  * ../real_host.rs: the peer is a fake that acknowledges every command at once. Everything above the transport (the voice host,
  * the owner map, the sample store) is the real source, built into the same library. */
+#include "../../../../../runtime/platform/peer-audio/src/main/dsp_host.h"
 #include "../../../../../runtime/platform/peer-audio/src/main/voice_host.h"
 #include "../../../../../runtime/platform/peer-audio/src/main/owner_map.h"
 #include "../../../../../runtime/platform/peer-audio/src/main/sample_store.h"
@@ -48,15 +49,10 @@ uint32_t peer_audio_reply_token(void)
 static PeerAudioStats window;
 volatile const PeerAudioStats *const peer_audio_stats = &window;
 
-const void *shim_voice_host_table(void)
+const void *shim_dsp_host_table(void)
 {
     memset(&voice_host_state, 0, sizeof(voice_host_state));
     memset(&owner_map, 0, sizeof(owner_map));
     memset(&sample_store_state, 0, sizeof(sample_store_state));
-    return &voice_host_info;
-}
-
-const void *shim_sample_store_table(void)
-{
-    return &sample_store_info;
+    return &dsp_host_info;
 }

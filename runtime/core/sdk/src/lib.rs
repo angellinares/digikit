@@ -49,6 +49,9 @@ pub mod sample;
 pub mod sample_job;
 pub mod sample_tracks;
 
+/// DspHost v1: the one table of the DSP a platform host offers, with its voice and sample parts (`sdk/include/dk/host/dsp_host.h`).
+pub mod dsp_host;
+
 /// VoiceHost v1: the table of a platform host that plays a machine voice (`sdk/include/dk/host/voice_host.h`).
 pub mod voice_host;
 

@@ -4,18 +4,16 @@
 #include <stddef.h>
 
 #define P sizeof(void *)
-#define ALIGN(n) (((n) + P - 1) / P * P)
-#define DESC ALIGN(P + 4)
+#define ALIGN(n, a) (((n) + (a) - 1) / (a) * (a))
+#define RANGES ALIGN(P + 4, 4)
 
 _Static_assert(offsetof(dk_voice_install, payload_bytes) == P, "payload_bytes");
-_Static_assert(offsetof(dk_voice_install, desc) == DESC, "desc");
-_Static_assert(offsetof(dk_voice_install, range_min) == DESC + P, "range_min");
-_Static_assert(offsetof(dk_voice_install, range_max) == DESC + P + 32, "range_max");
-_Static_assert(offsetof(dk_voice_install, cost) == DESC + P + 64, "cost");
-_Static_assert(offsetof(dk_voice_install, owner) == DESC + P + 68, "owner");
-_Static_assert(sizeof(dk_voice_install) == ALIGN(DESC + P + 72), "install size");
+_Static_assert(offsetof(dk_voice_install, range_min) == RANGES, "range_min");
+_Static_assert(offsetof(dk_voice_install, range_max) == RANGES + 32, "range_max");
+_Static_assert(offsetof(dk_voice_install, cost) == RANGES + 64, "cost");
+_Static_assert(offsetof(dk_voice_install, owner) == RANGES + 68, "owner");
+_Static_assert(sizeof(dk_voice_install) == ALIGN(RANGES + 72, P), "install size");
 _Static_assert(sizeof(dk_voice_stats) == 24, "stats size");
-_Static_assert(sizeof(dk_machine_desc) == 32, "desc size");
 
 _Static_assert(offsetof(dk_voice_host_v1, major) == 4, "major");
 _Static_assert(offsetof(dk_voice_host_v1, minor) == 6, "minor");

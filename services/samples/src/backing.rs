@@ -10,7 +10,6 @@ use crate::store_pool::{Overviews, StorePool};
 use crate::table::PoolCell;
 use crate::tracks::Tracks;
 use dkrt_abi::core_api::CoreApi;
-use dkrt_abi::dsp_kind::DspKind;
 use dkrt_abi::service::tick_phase;
 
 // One backing lives in the owner for the life of the service; there is no allocator to box the store.
@@ -21,14 +20,12 @@ pub(crate) enum Backing {
 }
 
 impl Backing {
-    /// The SampleStore of the image when the device plays on a peer core and the image has the store and the file reader; else the standard backing.
+    /// The SampleStore the image's `dsp_host` offers (with the file reader), if it offers one; else the standard backing. The choice follows the part, not the kind of the host.
     pub(crate) fn choose<C: CoreApi>(core: &C) -> Backing {
-        if DspKind::of(core.device_id()) == DspKind::Peer {
-            if let Some(pool) = StorePool::from_info(core) {
-                return Backing::Store(pool);
-            }
+        match StorePool::from_info(core) {
+            Some(pool) => Backing::Store(pool),
+            None => Backing::Card,
         }
-        Backing::Card
     }
 
     /// Does the backing keep the PCM itself (so no adapter has to be there)?

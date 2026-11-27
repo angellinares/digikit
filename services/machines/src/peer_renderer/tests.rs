@@ -4,8 +4,8 @@ use std::collections::VecDeque;
 
 #[derive(Debug, PartialEq, Eq)]
 enum Call {
-    /// The payload bytes (None: a continuation), the requested type, the description words.
-    Install(Option<std::vec::Vec<u8>>, u32, MachineDesc),
+    /// The payload bytes (None: a continuation) and the requested type.
+    Install(Option<std::vec::Vec<u8>>, u32),
     Bind(u32, u32),
     Retire(u32),
 }
@@ -37,11 +37,8 @@ impl Host for FakeHost {
     ) -> Result<InstallStep, Status> {
         self.owners.push(spec.owner);
         self.ranges.push(spec.ranges);
-        self.calls.push(Call::Install(
-            payload.map(<[u8]>::to_vec),
-            requested,
-            spec.desc,
-        ));
+        self.calls
+            .push(Call::Install(payload.map(<[u8]>::to_vec), requested));
         self.installs.pop_front().expect("an install reply")
     }
     fn bind(&mut self, track: u32, ty: u32) -> Result<Step<()>, Status> {
@@ -79,10 +76,6 @@ fn voice(code: &[u8]) -> std::vec::Vec<u8> {
     out
 }
 
-fn desc() -> MachineDesc {
-    MachineDesc::new(7, 4, 64, 16, 0, 0)
-}
-
 fn renderer(host: FakeHost) -> Renderer<FakeHost> {
     Renderer::new(host)
 }
@@ -105,10 +98,7 @@ fn stage_makes_the_first_install_call_with_the_whole_section_and_keeps_the_type(
     host.installs.push_back(Ok(InstallStep::Loading(TY)));
     let mut r = renderer(host);
     r.stage(OWNER, KEY, &section).unwrap();
-    assert_eq!(
-        r.host.calls,
-        [Call::Install(Some(section.clone()), 0, desc())]
-    );
+    assert_eq!(r.host.calls, [Call::Install(Some(section.clone()), 0)]);
     assert_eq!(r.host.owners, [u32::from(OWNER.get())]);
     // the voice host refuses a range outside 0..=0xffff (voice_host.c), so no install may carry one
     assert!(r.host.ranges[0]
@@ -134,8 +124,8 @@ fn activation_continues_by_type_without_a_payload_until_done() {
     assert_eq!(r.active(), None);
     assert_eq!(r.activate(OWNER), Ok(true));
     assert_eq!(r.active(), Some((OWNER, KEY, TY)));
-    assert_eq!(r.host.calls[1], Call::Install(None, TY, desc()));
-    assert_eq!(r.host.calls[2], Call::Install(None, TY, desc()));
+    assert_eq!(r.host.calls[1], Call::Install(None, TY));
+    assert_eq!(r.host.calls[2], Call::Install(None, TY));
     assert_eq!(r.host.calls.len(), 3);
     assert_eq!(r.activate(OWNER), Ok(true));
     assert_eq!(r.host.calls.len(), 3);
@@ -159,17 +149,14 @@ fn a_busy_host_is_asked_again_with_the_payload_next_pass() {
     // the first accepted call held the type: the rest is by type
     assert_eq!(r.activate(OWNER), Ok(false));
     assert_eq!(r.activate(OWNER), Ok(true));
-    let first = Call::Install(Some(section), 0, desc());
+    let first = Call::Install(Some(section), 0);
     assert_eq!(
         r.host.calls[..2],
-        [first, Call::Install(Some(voice(&[1, 2])), 0, desc())]
+        [first, Call::Install(Some(voice(&[1, 2])), 0)]
     );
-    assert_eq!(
-        r.host.calls[2],
-        Call::Install(Some(voice(&[1, 2])), 0, desc())
-    );
-    assert_eq!(r.host.calls[3], Call::Install(None, TY, desc()));
-    assert_eq!(r.host.calls[4], Call::Install(None, TY, desc()));
+    assert_eq!(r.host.calls[2], Call::Install(Some(voice(&[1, 2])), 0));
+    assert_eq!(r.host.calls[3], Call::Install(None, TY));
+    assert_eq!(r.host.calls[4], Call::Install(None, TY));
 }
 
 #[test]

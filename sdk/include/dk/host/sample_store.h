@@ -1,7 +1,7 @@
 /* <dk/host/sample_store.h>: SampleStore v1, the table of a platform host that keeps sample PCM for the voices it plays. Hand-written.
 
-   A platform host (core/peer-audio first) publishes one `[[info]]` table named `sample_store` in the image info table. The samples service finds it with
-   `CoreApi::info(name_hash("sample_store"))` and owns the policy: which file goes into which pool index, card reads and conversion. The host owns placement: one PCM heap
+   A platform host (core/peer-audio first) offers this table as the `samples` part of its `dsp_host` table (<dk/host/dsp_host.h>); it is no `[[info]]` table of its own. The samples service finds it with
+   `CoreApi::info(name_hash("dsp_host"))` and owns the policy: which file goes into which pool index, card reads and conversion. The host owns placement: one PCM heap
    shared by all voice types and one pool table of `entries` records for each voice type (as SHARC has one table per module). The Rust mirror is
    `dkrt_sdk::sample_store` (runtime/core/sdk), and a host test checks that both layouts agree.
 

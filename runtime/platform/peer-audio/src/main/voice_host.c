@@ -2,6 +2,7 @@
 #include "owner_map.h"
 #include "sample_store.h"
 #include <dk/core/status.h>
+#include <dk/gen/machine.h>
 #include <dk/sample/pool.h>
 
 /* VoiceHost 1.0 of the peer (see voice_host.h). Every operation is a small state machine: a step
@@ -176,14 +177,14 @@ static int32_t install_steps(VoiceHostState *h)
     }
 }
 
-/* The checks of a payload that MAIN can make: the header of peer/payload.h, its agreement with the
- * machine description, and the host's limits. DK_E_FORMAT for a bad payload, DK_E_NOMEM for one
+/* The checks of a payload that MAIN can make: the header of peer/payload.h, and the host's limits.
+ * The header is the only description of the voice. DK_E_FORMAT for a bad payload, DK_E_NOMEM for one
  * that does not fit. */
 static int32_t check_payload(const dk_voice_install *req)
 {
     const uint8_t *p = (const uint8_t *)req->payload;
     uint32_t bytes = req->payload_bytes;
-    if (!req->desc || !p || bytes < PEER_VOICE_HEADER_BYTES + 2 || (bytes & 1) ||
+    if (!p || bytes < PEER_VOICE_HEADER_BYTES + 2 || (bytes & 1) ||
         header_word(p, PEER_VOICE_W_MAGIC) != PEER_VOICE_MAGIC ||
         header_word(p, PEER_VOICE_W_ABI) != PEER_VOICE_ABI ||
         header_word(p, PEER_VOICE_W_DEVICE) != PA_DEVICE_ID)
@@ -197,7 +198,7 @@ static int32_t check_payload(const dk_voice_install *req)
     uint32_t clear_bytes = header_word(p, PEER_VOICE_W_STATE_CLEAR_BYTES);
     uint32_t pool_offset = header_word(p, PEER_VOICE_W_POOL_OFFSET);
     uint32_t pool_entries = header_word(p, PEER_VOICE_W_POOL_ENTRIES);
-    const dk_machine_desc *d = req->desc;
+    uint32_t n_params = header_word(p, PEER_VOICE_W_N_PARAMS);
     /* The pool table lies in the state, after the bytes that note_on clears, in whole words. */
     if (pool_entries > PEER_AUDIO_POOL_ENTRIES || (pool_offset & 3) ||
         (pool_entries == 0 && pool_offset != 0) ||
@@ -208,10 +209,8 @@ static int32_t check_payload(const dk_voice_install *req)
     if (code_bytes < 2 || (code_bytes & 1) || bytes != PEER_VOICE_HEADER_BYTES + code_bytes ||
         note_on >= code_bytes || render >= code_bytes || ((note_on | render) & 1) ||
         (contract & 0xff) != DK_MACHINE_V1 || (contract & DK_MACHINE_STEREO) ||
-        (contract & ~(0xffu | DK_MACHINE_GATE)) ||
-        header_word(p, PEER_VOICE_W_N_PARAMS) != d->n_params || d->n_params > DK_MAX_PARAMS ||
-        voices != d->voices || state_bytes != d->state_bytes || (state_bytes & 3) ||
-        clear_bytes != d->state_clear_bytes || d->state_clear_bytes > state_bytes || voices < 1)
+        (contract & ~(0xffu | DK_MACHINE_GATE)) || n_params > DK_MAX_PARAMS || (state_bytes & 3) ||
+        clear_bytes > state_bytes || voices < 1)
         return DK_E_FORMAT;
     for (uint32_t i = 0; i < DK_VH_RANGES; ++i)
         if (req->range_min[i] < 0 || req->range_max[i] > 0xffff ||
@@ -306,7 +305,7 @@ int32_t voice_host_install(void *ctx, const dk_voice_install *req, uint32_t *typ
             h->staging[i] = p[i];
         h->words = req->payload_bytes / 2;
         h->target_state = VH_VOICE;
-        h->target_voices = (uint8_t)req->desc->voices;
+        h->target_voices = (uint8_t)header_word(req->payload, PEER_VOICE_W_VOICES);
         for (uint32_t i = 0; i < PEER_AUDIO_VOICE_RANGES; ++i) {
             h->ranges[i] = (uint16_t)req->range_min[i];
             h->ranges[PEER_AUDIO_VOICE_RANGES + i] = (uint16_t)req->range_max[i];

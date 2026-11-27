@@ -187,8 +187,3 @@ fn a_write_is_checked_before_it_reaches_the_host() {
     let too_many = std::vec![0i16; 225];
     assert_eq!(store.write(1, 2, 77, 0, &too_many, 1), Err(E_FORMAT));
 }
-
-#[test]
-fn the_name_hash_is_the_one_core_api_info_uses() {
-    assert_eq!(NAME_HASH, dkneeds::keys::name_hash(NAME));
-}
