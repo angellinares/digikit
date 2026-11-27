@@ -181,7 +181,7 @@ page_rows = 0
 # OS 1.42's descriptor table has 13 words. The opt-in rows image reserves
 # one machine and its SYN knobs. Stock effects and sends keep their own tables.
 [rows]
-recipe = [0x00, 0x108, 0x100, 0x101, 0x102, 0x14, 0x18, 0x1c, 0x20, 0x24, 0x103, 0x2c, 0x104]
+recipe = [0x00, 0x109, 0x100, 0x101, 0x102, 0x14, 0x18, 0x1c, 0x20, 0x24, 0x103, 0x2c, 0x104]
 caps = ["machine_rows", "param_rows", "page_rows", "send_slots"]
 reservation = { machine_rows = 1, param_rows = 8 }
 [[rows.block]]
@@ -200,19 +200,36 @@ template = 0x75
 
 # The stock source row has eight knobs and track level. The preview uses five
 # distinct sound words and the existing generic knob for PLAY's four values.
+# Slot = knob position 0..7 (SYN knob 1..8). The parameter table index (mirror) of
+# position j comes from [modules.frame] below; [rows] recipe code 0x109 writes it.
 [modules.knobs]
 count = 8
-slot_base = 25
+slot_base = 0
 to = "machine"
 clone_of = 0
 knob_field = "f"
 level_field = "f8"
 level_default = 10
-param_slots = [0, 1, 2, 3, 4]
+param_slots = [0, 1, 2, 3, 4, 5, 6, 7]
 
+# One stock row (213 Decay, a plain 0 .. 127 word) serves every glyph until the Syntakt has rows of its own.
 [modules.templates]
 encoder = 0xd5
+fader = 0xd5
+pan = 0xd5
+onoff = 0xd5
+tune = 0xd5
 play = 0xd5
+
+# The eight SYN knobs of a digital track are table indices 18 .. 23, 25, 26: index 24 is the gate and 17 the machine type
+# (docs/findings/164-syntakt-peer-frame-layout.md). The MAIN-to-peer frame holds index i of voice v at halfword
+# 10 v + (i - 17), so knob position j is at base + 10 v + j + (j / 6).
+[modules.frame]
+base = 1
+stride = 10
+group = 6
+gap = 1
+mirror_base = 18
 
 # Private peer DDR and the uncached FlexBus mailbox. Keep the receiver and
 # renderer slots immediately below the PCM banks. The stock stack starts below

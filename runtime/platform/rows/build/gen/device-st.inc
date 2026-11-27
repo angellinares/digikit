@@ -12,7 +12,7 @@
     .equ ROWS_RESERVED, 0x8    /* [rows.block] the rows of all blocks */
     .equ ROWS_PARAM_BYTES, 0x34    /* [rows] parameter row width in bytes */
     .equ ROWS_RECIPE_0, 0x0    /* [rows] recipe (how word i of a row is made) */
-    .equ ROWS_RECIPE_1, 0x108    /* [rows] recipe (how word i of a row is made) */
+    .equ ROWS_RECIPE_1, 0x109    /* [rows] recipe (how word i of a row is made) */
     .equ ROWS_RECIPE_2, 0x100    /* [rows] recipe (how word i of a row is made) */
     .equ ROWS_RECIPE_3, 0x101    /* [rows] recipe (how word i of a row is made) */
     .equ ROWS_RECIPE_4, 0x102    /* [rows] recipe (how word i of a row is made) */
@@ -31,7 +31,7 @@
     .equ ROWS_CAP_2, 0x0    /* [rows] caps (the [limits] value of capacity word i) */
     .equ ROWS_CAP_3, 0x0    /* [rows] caps (the [limits] value of capacity word i) */
     .equ PROFILE_KNOBS, 0x8    /* [modules.knobs] count (knobs of a machine) */
-    .equ PROFILE_SLOT_BASE, 0x19    /* [modules.knobs] slot_base (engine or sound-array slot of knob 0) */
+    .equ PROFILE_SLOT_BASE, 0x0    /* [modules.knobs] slot_base (engine or sound-array slot of knob 0) */
     .equ PROFILE_CLONE_OF, 0x0    /* [modules.knobs] clone_of */
     .equ PROFILE_LEVEL, 0xa    /* [modules.knobs] level_default */
     .equ PROFILE_OWN_DSP, 0x0    /* [modules.knobs] own_dsp (0 or 1) */
@@ -39,18 +39,21 @@
     .equ PROFILE_TUNE_SLOT, 0x0    /* [adapter.machine] tune_slot */
     .equ PROFILE_LEVEL_CODE, 0x0    /* [modules.knobs] level on a machine-row device (0: none) */
     .equ PROFILE_LEVEL_KNOB, 0x0    /* [modules.knobs] level_knob */
-    .equ PROFILE_SLOT_COUNT, 0x5    /* [adapter.machine] param_slots, the count */
+    .equ PROFILE_MIRROR_BASE, 0x12    /* [modules.frame] mirror_base (parameter table index of knob position 0) */
+    .equ PROFILE_MIRROR_GROUP, 0x6    /* [modules.frame] group (knob positions per group; 0: no gap) */
+    .equ PROFILE_MIRROR_GAP, 0x1    /* [modules.frame] gap (parameter table indices skipped after each group) */
+    .equ PROFILE_SLOT_COUNT, 0x8    /* [adapter.machine] param_slots, the count */
     .equ PROFILE_SLOT_0, 0x0    /* [adapter.machine] param_slots (knob position of the machine's word i) */
     .equ PROFILE_SLOT_1, 0x1    /* [adapter.machine] param_slots (knob position of the machine's word i) */
     .equ PROFILE_SLOT_2, 0x2    /* [adapter.machine] param_slots (knob position of the machine's word i) */
     .equ PROFILE_SLOT_3, 0x3    /* [adapter.machine] param_slots (knob position of the machine's word i) */
     .equ PROFILE_SLOT_4, 0x4    /* [adapter.machine] param_slots (knob position of the machine's word i) */
-    .equ PROFILE_SLOT_5, 0x0    /* [adapter.machine] param_slots (knob position of the machine's word i) */
-    .equ PROFILE_SLOT_6, 0x0    /* [adapter.machine] param_slots (knob position of the machine's word i) */
-    .equ PROFILE_SLOT_7, 0x0    /* [adapter.machine] param_slots (knob position of the machine's word i) */
+    .equ PROFILE_SLOT_5, 0x5    /* [adapter.machine] param_slots (knob position of the machine's word i) */
+    .equ PROFILE_SLOT_6, 0x6    /* [adapter.machine] param_slots (knob position of the machine's word i) */
+    .equ PROFILE_SLOT_7, 0x7    /* [adapter.machine] param_slots (knob position of the machine's word i) */
     .equ PROFILE_TPL_ENCODER, 0xd5    /* [modules.templates] (stock parameter row of a glyph) */
-    .equ PROFILE_TPL_FADER, 0x0    /* [modules.templates] (stock parameter row of a glyph) */
-    .equ PROFILE_TPL_PAN, 0x0    /* [modules.templates] (stock parameter row of a glyph) */
-    .equ PROFILE_TPL_ONOFF, 0x0    /* [modules.templates] (stock parameter row of a glyph) */
-    .equ PROFILE_TPL_TUNE, 0x0    /* [modules.templates] (stock parameter row of a glyph) */
+    .equ PROFILE_TPL_FADER, 0xd5    /* [modules.templates] (stock parameter row of a glyph) */
+    .equ PROFILE_TPL_PAN, 0xd5    /* [modules.templates] (stock parameter row of a glyph) */
+    .equ PROFILE_TPL_ONOFF, 0xd5    /* [modules.templates] (stock parameter row of a glyph) */
+    .equ PROFILE_TPL_TUNE, 0xd5    /* [modules.templates] (stock parameter row of a glyph) */
     .equ PROFILE_TPL_PLAY, 0xd5    /* [modules.templates] (stock parameter row of a glyph) */

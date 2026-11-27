@@ -190,7 +190,7 @@ fn peer_rows_reach_the_patched_firmware_readers_without_changing_stock_fallbacks
             info.as_ptr(),
             code,
             template,
-            37,
+            7,
             0,
             0xf00,
             0x500,
@@ -199,7 +199,8 @@ fn peer_rows_reach_the_patched_firmware_readers_without_changing_stock_fallbacks
         );
     }
     assert_eq!(mem.read32(neighbor).unwrap(), neighbor_owner);
-    assert_eq!(mem.call(slot, code, 0), 37);
+    // knob position 7 is table index 26 (the 8th SYN knob: devices/syntakt.toml [modules.frame])
+    assert_eq!(mem.call(slot, code, 0), 26);
     assert_eq!(mem.call_with_args(short_label, &[0, code], 0), SHORT_LABEL);
     assert_eq!(
         mem.call_with_args(short_label, &[0, after(params)], 0),

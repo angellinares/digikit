@@ -240,6 +240,8 @@ fn the_row_expressions_match_an_independent_row_builder() {
         let table = stock_table(0x113, row_bytes / 4);
         // a section either mirrors the slots or takes the sound-array slot itself (25 ..= 64)
         let sound_array_slot = append.row[1].text() == "$slot";
+        // or the knob position through the device's frame groups ([modules.frame]: finding 164), the rest of the row as for a sound-array slot
+        let framed = append.row[1].text().starts_with("18 + $slot");
         for template in [0usize, 0xd1, 0x112] {
             for slot in 0..8i64 {
                 let ctx = Ctx {
@@ -263,11 +265,11 @@ fn the_row_expressions_match_an_independent_row_builder() {
                     .map(|e| expr::eval_str(&e.text(), &ctx).unwrap() & 0xffff_ffff)
                     .collect();
                 let want = expected_row(
-                    sound_array_slot,
+                    sound_array_slot || framed,
                     &table,
                     row_bytes,
                     template,
-                    slot,
+                    if framed { 18 + slot + slot / 6 } else { slot },
                     0,
                     0x7f00,
                     0x4000,
@@ -960,6 +962,7 @@ fn rows_info_states_the_reservation_of_the_device_file() {
                     // the computed words: the mirror index (over the eight slots, or the sound-array slot), the kind word and 0x80 + slot
                     "$slot" => 0x108,
                     s if s.starts_with("25 + $slot") => 0x105,
+                    s if s.starts_with("18 + $slot") => 0x109,
                     s if s.starts_with("(0x10 + $slot") => 0x106,
                     "0x80 + $slot" => 0x107,
                     other => panic!("{dev} word {i}: the recipe has no code for {other}"),

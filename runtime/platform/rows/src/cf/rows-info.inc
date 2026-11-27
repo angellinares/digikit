@@ -51,7 +51,7 @@ rows_info:
     .long   8                           | 28 offset of `template` in a params.rows row
     .long   mf_empty                    | 29 address of an empty string (machines-<dev>.s)
     .long   ROWS_RECIPE_0, ROWS_RECIPE_1, ROWS_RECIPE_2, ROWS_RECIPE_3, ROWS_RECIPE_4   | 30 the recipe of a row (0..0x3c copies that word of the template's row, 0x100 min, 0x101 max, 0x102 default,
-    .long   ROWS_RECIPE_5, ROWS_RECIPE_6, ROWS_RECIPE_7, ROWS_RECIPE_8, ROWS_RECIPE_9   |    0x103 name, 0x104 short, 0x105 to 0x108 computed words)
+    .long   ROWS_RECIPE_5, ROWS_RECIPE_6, ROWS_RECIPE_7, ROWS_RECIPE_8, ROWS_RECIPE_9   |    0x103 name, 0x104 short, 0x105 to 0x109 computed words)
     .long   ROWS_RECIPE_10, ROWS_RECIPE_11, ROWS_RECIPE_12, ROWS_RECIPE_13, ROWS_RECIPE_14
     .long   PROFILE_KNOBS               | 45 knobs per machine (descriptor fields f0 .. f7) or per page
     .long   PROFILE_SLOT_BASE           | 46 slot of knob 0
@@ -73,7 +73,10 @@ rows_info:
 .else
     .long   0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
 .endif
-    .long   0, 0, 0, 0                  | 61 .. 64 not used
+    .long   PROFILE_MIRROR_BASE         | 61 parameter table index of knob position 0 (recipe code 0x109)
+    .long   PROFILE_MIRROR_GROUP        | 62 knob positions per group (0: no gap)
+    .long   PROFILE_MIRROR_GAP          | 63 table indices skipped after each group
+    .long   0                           | 64 not used
     .long   PROFILE_CLONE_OF            | 65 clone_of: the machine type every run-time machine clones
     .long   PROFILE_LEVEL               | 66 level code a machine or page carries
     .long   PROFILE_OWN_DSP             | 67 a machine may render with its own DSP routine

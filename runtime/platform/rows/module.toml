@@ -299,6 +299,8 @@ value = "image.u32(this + 2) + params.count"
 width = 4
 devices = ["dn2"]
 
+# The slot is the knob position 0 .. 7; the table index (18 .. 23, 25, 26) is [modules.frame] of devices/syntakt.toml
+# (finding 164), the same as `rows_info` words 61 .. 63 and recipe code 0x109.
 # The peer-backed SYN preview uses only the audited slot, owner, range and
 # draw readers below. Other descriptor users, including stock edit paths, stay stock.
 [[section]]
@@ -308,7 +310,7 @@ devices = ["st"]
 from = { anchor = "cf.param.data.descriptor_table" }
 append = { registry = "params", row = [
   "image.u32(cf.param.data.descriptor_table + 52 * $template + 0x00)",
-  "$slot", "$min", "$max", "$default",
+  "18 + $slot + $slot / 6", "$min", "$max", "$default",
   "image.u32(cf.param.data.descriptor_table + 52 * $template + 0x14)",
   "image.u32(cf.param.data.descriptor_table + 52 * $template + 0x18)",
   "image.u32(cf.param.data.descriptor_table + 52 * $template + 0x1c)",
@@ -432,7 +434,20 @@ slot = 25
 min = 0
 max = 0
 default = 0
-devices = ["dn2", "st"]
+devices = ["dn2"]
+
+[[entry]]
+registry = "params"
+id = "dp"
+count = "rows_b1"
+name = ""
+short = ""
+template = 0xd5       # the same placeholder on the Syntakt: knob position 6 is table index 25
+slot = 6
+min = 0
+max = 0
+default = 0
+devices = ["st"]
 
 # The template is a placeholder (a stock row valid for the value-class lookup); the block's owner writes each row from its record.
 [[entry]]

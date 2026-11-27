@@ -43,11 +43,20 @@ pub unsafe fn write_param_row(
     let size = iw(inf, w::PF_SIZE);
     let row = table + code * size;
     let tpl = table + template * size;
-    // values by spec code 0x100 ..: min, max, default, name, short, mirror index, kind word, 0x80 + slot, the slot itself
+    // values by spec code 0x100 ..: min, max, default, name, short, mirror index, kind word, 0x80 + slot, the slot itself, the framed index
     // (no `match`: a jump table would put data into the code section)
     let t = ((slot + 1) >> 2) & 1;
     let u = 1i32.wrapping_sub((slot >> 2) as i32);
     let kv = (0x10u32 + slot).wrapping_add((t as i32).wrapping_mul(u).wrapping_mul(0xffec) as u32);
+    // code 0x109: the index of knob position `slot` on a device whose frame has groups and gaps (`[modules.frame]`), by repeated
+    // subtraction (no division helper in the service)
+    let (group, gap) = (iw(inf, w::MIRROR_GROUP), iw(inf, w::MIRROR_GAP));
+    let (mut rest, mut groups) = (slot, 0u32);
+    while group != 0 && rest >= group {
+        rest -= group;
+        groups += 1;
+    }
+    let framed = iw(inf, w::MIRROR_BASE) + slot + groups * gap;
     let vals: [u32; 16] = [
         min,
         max,
@@ -58,7 +67,7 @@ pub unsafe fn write_param_row(
         (kv << 16) | (m.rd(tpl + 0x18) & 0xffff),
         0x80 + slot,
         slot,
-        0,
+        framed,
         0,
         0,
         0,

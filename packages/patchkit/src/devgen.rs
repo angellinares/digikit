@@ -453,6 +453,9 @@ struct ProfileF {
     tune_slot: u64,
     level_code: u64,
     level_knob: u64,
+    /// `[modules.frame]` `mirror_base`, `group`, `gap`: the parameter table index of knob position `j` is `mirror_base + j + (j / group) * gap`
+    /// (all 0 on a device without a frame).
+    mirror: [u64; 3],
     slots: Vec<u64>,
     /// encoder, fader, pan, onoff, tune, play
     templates: [u64; 6],
@@ -507,6 +510,9 @@ fn profile_facts(short: &str, model: Option<&crate::typed::DeviceModel>) -> Resu
             0
         },
         level_knob: kn.level_knob.unwrap_or(0) as u64,
+        mirror: m.frame.as_ref().map_or([0; 3], |f| {
+            [f.mirror_base as u64, f.group as u64, f.gap as u64]
+        }),
         slots: m.param_slots.iter().map(|&x| x as u64).collect(),
         templates,
     })
@@ -2224,6 +2230,21 @@ fn constants(lib: &Library, dev: &str, e: &Entry) -> Result<Vec<C>> {
             "PROFILE_LEVEL_KNOB",
             pf.level_knob,
             "[modules.knobs] level_knob",
+        ),
+        (
+            "PROFILE_MIRROR_BASE",
+            pf.mirror[0],
+            "[modules.frame] mirror_base (parameter table index of knob position 0)",
+        ),
+        (
+            "PROFILE_MIRROR_GROUP",
+            pf.mirror[1],
+            "[modules.frame] group (knob positions per group; 0: no gap)",
+        ),
+        (
+            "PROFILE_MIRROR_GAP",
+            pf.mirror[2],
+            "[modules.frame] gap (parameter table indices skipped after each group)",
         ),
         (
             "PROFILE_SLOT_COUNT",

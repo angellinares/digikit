@@ -11,7 +11,7 @@ pub const MACH_TEXT: usize = 24;
 pub(crate) const PARAM_RECIPE_WORDS: usize = 15;
 const REP_SIZE: usize = 48;
 
-/// Words of `rows_info` (byte offsets / 4; the layout is in `runtime/platform/rows/src/cf/rows-info.inc`). Words 48, 49 and 61 to 64 are not used: they were the machine selection view and
+/// Words of `rows_info` (byte offsets / 4; the layout is in `runtime/platform/rows/src/cf/rows-info.inc`). Words 48, 49 and 64 are not used: they were the machine selection view and
 /// the in-use functions of hot reload (archived, docs/plans/digikit-hot-reload.md); the table keeps them as zeros so the other offsets stay.
 pub mod w {
     pub const MAGIC: usize = 0;
@@ -57,6 +57,9 @@ pub mod w {
     pub const PGO_MACH: usize = 58;
     pub const PGO_S: usize = 59;
     pub const PG_FREE: usize = 60;
+    pub const MIRROR_BASE: usize = 61; // `[modules.frame]` mirror_base, group and gap: recipe code 0x109
+    pub const MIRROR_GROUP: usize = 62;
+    pub const MIRROR_GAP: usize = 63;
     pub const VERSION: usize = 1;
     // the builder profile (version 3): words 65 to 86
     pub const P_CLONE: usize = 65;

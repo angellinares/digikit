@@ -956,6 +956,34 @@ summary = "t."
     }
 
     #[test]
+    fn syntakt_parameters_land_on_the_digital_knob_indices_not_the_filter() {
+        // devices/syntakt.toml: finding 164, the eight SYN knobs are table indices 18 .. 23, 25, 26
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../devices");
+        let ms = Models::from_dir(&root).unwrap();
+        // the six parameters the least capable device takes go through `resolve`: slot and mirror of each
+        let r = resolve(&manifest(6, &[]), &ms).unwrap();
+        let st = r.iter().find(|x| x.dev == "st").unwrap();
+        assert_eq!(
+            st.params
+                .iter()
+                .map(|q| (q.slot, q.mirror))
+                .collect::<Vec<_>>(),
+            [(0, 18), (1, 19), (2, 20), (3, 21), (4, 22), (5, 23)].map(|(s, m)| (s, Some(m)))
+        );
+        // all eight: knob position -> table index and frame word (word 0 is the machine type, word 7 the gate)
+        let m = &ms.by_device["st"];
+        let at = |w: usize| m.param_slots[w];
+        let mirror: Vec<i64> = (0..8)
+            .map(|w| m.frame.as_ref().unwrap().mirror_base + m.frame_offset(at(w)).unwrap())
+            .collect();
+        assert_eq!(mirror, [18, 19, 20, 21, 22, 23, 25, 26]);
+        let words: Vec<i64> = (0..8).map(|w| 1 + m.frame_offset(at(w)).unwrap()).collect();
+        assert_eq!(words, [1, 2, 3, 4, 5, 6, 8, 9]);
+        // the old slot_base 25 gave the first five parameters 25 .. 29: DEC, OVER, then the filter
+        assert!(mirror.iter().all(|i| !matches!(*i, 17 | 24 | 27..)));
+    }
+
+    #[test]
     fn frame_offsets_follow_the_device_model() {
         let ms = models();
         let dt2 = &ms.by_device["dt2"];

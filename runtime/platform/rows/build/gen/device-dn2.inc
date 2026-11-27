@@ -39,6 +39,9 @@
     .equ PROFILE_TUNE_SLOT, 0x0    /* [adapter.machine] tune_slot */
     .equ PROFILE_LEVEL_CODE, 0x0    /* [modules.knobs] level on a machine-row device (0: none) */
     .equ PROFILE_LEVEL_KNOB, 0x0    /* [modules.knobs] level_knob */
+    .equ PROFILE_MIRROR_BASE, 0x19    /* [modules.frame] mirror_base (parameter table index of knob position 0) */
+    .equ PROFILE_MIRROR_GROUP, 0x0    /* [modules.frame] group (knob positions per group; 0: no gap) */
+    .equ PROFILE_MIRROR_GAP, 0x0    /* [modules.frame] gap (parameter table indices skipped after each group) */
     .equ PROFILE_SLOT_COUNT, 0x8    /* [adapter.machine] param_slots, the count */
     .equ PROFILE_SLOT_0, 0x1    /* [adapter.machine] param_slots (knob position of the machine's word i) */
     .equ PROFILE_SLOT_1, 0x2    /* [adapter.machine] param_slots (knob position of the machine's word i) */
