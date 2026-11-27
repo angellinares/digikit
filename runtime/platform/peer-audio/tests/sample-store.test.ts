@@ -22,6 +22,7 @@ test("the MAIN sample store reserves, streams, folds, publishes and clears over 
         "-I",
         join(directory, "../../../../ports/bindings/include"),
         join(directory, "sample-store.c"),
+        join(directory, "../src/main/owner_map.c"),
         join(directory, "../src/main/sample_store.c"),
         "-o",
         binary,

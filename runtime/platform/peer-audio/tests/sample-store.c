@@ -1,3 +1,4 @@
+#include "../src/main/owner_map.h"
 #include "../src/main/sample_store.h"
 #include <dk/core/status.h>
 #include <assert.h>
@@ -112,6 +113,10 @@ uint32_t peer_audio_reply_token(void)
 static void reset(void)
 {
     memset(&sample_store_state, 0, sizeof(sample_store_state));
+    memset(&owner_map, 0, sizeof(owner_map));
+    /* Owners 1 and 2 hold the types 1 and 2, so most calls below read as `type, index`; the owner tests use other ids. */
+    owner_map.owner[0] = 1;
+    owner_map.owner[1] = 2;
     memset(log_, 0, sizeof(log_));
     logged = abandons = done_count = 0;
     polled_token = 0;
@@ -173,8 +178,9 @@ static void test_reserve_waits_for_the_peer_and_gives_its_token(void)
 
     /* refusals before the mailbox: nothing is submitted */
     unsigned before = logged;
-    assert(reserve(0, 0, 10, 1, &token) == DK_E_TYPE_RANGE);
-    assert(reserve(PEER_AUDIO_VOICE_TYPES + 1, 0, 10, 1, &token) == DK_E_TYPE_RANGE);
+    assert(reserve(0, 0, 10, 1, &token) == DK_E_FORMAT); /* owner 0 */
+    assert(reserve(PEER_AUDIO_VOICE_TYPES + 1, 0, 10, 1, &token) ==
+           DK_E_NOT_FOUND); /* no such owner */
     assert(reserve(1, PEER_AUDIO_POOL_ENTRIES, 10, 1, &token) == DK_E_FORMAT);
     assert(reserve(1, 0, 0, 1, &token) == DK_E_FORMAT);
     assert(reserve(1, 0, 10, 3, &token) == DK_E_FORMAT);
@@ -310,7 +316,7 @@ static void test_publish_and_clear_wait_for_the_peer(void)
     assert(store->clear(ctx, 2, 3) == DK_SS_LOADING);
     peer_acks = true;
     assert(store->clear(ctx, 2, 3) == DK_OK);
-    assert(store->clear(ctx, 0, 0) == DK_E_TYPE_RANGE);
+    assert(store->clear(ctx, 0, 0) == DK_E_FORMAT);
     assert(store->clear(ctx, 1, PEER_AUDIO_POOL_ENTRIES) == DK_E_FORMAT);
 }
 
@@ -376,6 +382,35 @@ static void test_another_call_of_the_entry_replaces_the_one_in_flight(void)
     assert(abandons == 2);
 }
 
+static void test_the_calls_name_the_type_by_its_owner(void)
+{
+    reset();
+    memset(&owner_map, 0, sizeof(owner_map));
+    owner_map.owner[1] = 70; /* owner 70 holds type 2; owner 1 and 2 hold nothing now */
+    uint32_t token = 0;
+    unsigned before = logged;
+    assert(reserve(2, 0, 10, 1, &token) == DK_E_NOT_FOUND); /* a type number is not an owner */
+    assert(store->write(ctx, 2, 0, 1, 0, (const int16_t[]){0}, 1) == DK_E_NOT_FOUND);
+    assert(store->publish(ctx, 2, 0, 1) == DK_E_NOT_FOUND);
+    assert(store->clear(ctx, 2, 0) == DK_E_NOT_FOUND);
+    assert(reserve(0, 0, 10, 1, &token) == DK_E_FORMAT);
+    assert(logged == before);
+    assert(reserve(70, 1, 10, 1, &token) == DK_SS_LOADING);
+    assert(log_[0].bank == (2u << 16 | 1)); /* the peer is keyed by the type */
+    peer_acks = true;
+    reply_token = 12;
+    assert(reserve(70, 1, 10, 1, &token) == DK_OK && token == 12);
+    assert(sample_store_state.entry[1][1].token == 12);
+    /* the install of an owner is in flight: LOADING, nothing submitted */
+    before = logged;
+    owner_map_begin(&owner_map, 71, 3);
+    assert(reserve(71, 0, 10, 1, &token) == DK_SS_LOADING);
+    assert(store->clear(ctx, 71, 0) == DK_SS_LOADING && logged == before);
+    owner_map_commit(&owner_map);
+    assert(owner_map.owner[2] == 71);
+    assert(reserve(71, 0, 10, 1, &token) == DK_SS_LOADING && log_[logged - 1].bank == (3u << 16));
+}
+
 int main(void)
 {
     test_the_table_states_the_store();
@@ -384,6 +419,7 @@ int main(void)
     test_write_copies_chunks_and_never_keeps_the_pointer();
     test_stereo_folds_to_mono_as_it_is_copied();
     test_publish_and_clear_wait_for_the_peer();
+    test_the_calls_name_the_type_by_its_owner();
     test_a_call_in_flight_holds_the_mailbox_until_the_peer_answers();
     test_an_abandoned_call_blocks_no_other_entry_and_its_owner_sees_the_answer();
     test_another_call_of_the_entry_replaces_the_one_in_flight();

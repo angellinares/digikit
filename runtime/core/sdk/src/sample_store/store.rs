@@ -84,11 +84,11 @@ impl SampleStore {
         self.flags & FLAG_STEREO != 0
     }
 
-    /// Claims heap space for the sample (`ty`, `index`) and gives its token. `Loading`: call again with the same arguments (the host may be
+    /// Claims heap space for the sample (`owner`, `index`) and gives its token. `Loading`: call again with the same arguments (the host may be
     /// releasing the entry it replaces). `E_NOMEM` when the heap has no room.
     pub fn reserve(
         &self,
-        ty: u32,
+        owner: u32,
         index: u32,
         frames: u32,
         rate: u32,
@@ -97,7 +97,7 @@ impl SampleStore {
         let mut token = 0;
         // SAFETY: the pointers were checked non-null at `from_info`; `token` is live for the call.
         let status =
-            unsafe { (self.reserve)(self.ctx, ty, index, frames, rate, channels, &mut token) };
+            unsafe { (self.reserve)(self.ctx, owner, index, frames, rate, channels, &mut token) };
         Step::from_status(status, || token)
     }
 
@@ -105,7 +105,7 @@ impl SampleStore {
     /// `Loading`: call again with the same arguments. `E_FORMAT` when `pcm` is not a whole number of frames or has more than `chunk_frames`.
     pub fn write(
         &self,
-        ty: u32,
+        owner: u32,
         index: u32,
         token: u32,
         frame_offset: u32,
@@ -123,7 +123,7 @@ impl SampleStore {
         let status = unsafe {
             (self.write)(
                 self.ctx,
-                ty,
+                owner,
                 index,
                 token,
                 frame_offset,
@@ -135,16 +135,16 @@ impl SampleStore {
     }
 
     /// Makes the written sample visible to the voices of the type, from the next block. `Loading` until the host confirms.
-    pub fn publish(&self, ty: u32, index: u32, token: u32) -> Result<Step<()>, i32> {
+    pub fn publish(&self, owner: u32, index: u32, token: u32) -> Result<Step<()>, i32> {
         // SAFETY: as in `reserve`.
-        let status = unsafe { (self.publish)(self.ctx, ty, index, token) };
+        let status = unsafe { (self.publish)(self.ctx, owner, index, token) };
         Step::from_status(status, || ())
     }
 
     /// Empties the entry and gives its space back: it is hidden at once and the space is released at the end of the frame, whatever voices play. `Loading` only until the host answered.
-    pub fn clear(&self, ty: u32, index: u32) -> Result<Step<()>, i32> {
+    pub fn clear(&self, owner: u32, index: u32) -> Result<Step<()>, i32> {
         // SAFETY: as in `reserve`.
-        let status = unsafe { (self.clear)(self.ctx, ty, index) };
+        let status = unsafe { (self.clear)(self.ctx, owner, index) };
         Step::from_status(status, || ())
     }
 }

@@ -20,7 +20,8 @@ fn the_layouts_follow_the_c_header() {
     assert_eq!(offset_of!(Install, range_min), desc + P);
     assert_eq!(offset_of!(Install, range_max), desc + P + 32);
     assert_eq!(offset_of!(Install, cost), desc + P + 64);
-    assert_eq!(size_of::<Install>(), align_up(desc + P + 68, P));
+    assert_eq!(offset_of!(Install, owner), desc + P + 68);
+    assert_eq!(size_of::<Install>(), align_up(desc + P + 72, P));
     assert_eq!(size_of::<Stats>(), 24);
     assert_eq!(size_of::<MachineDesc>(), 32);
 
@@ -145,7 +146,7 @@ fn a_longer_table_of_a_newer_minor_is_accepted() {
 #[test]
 fn calls_map_the_status_words() {
     let desc = MachineDesc::new(2, 4, 64, 16, 1, 128);
-    let req = Install::new(&[1, 2, 3], &desc, &[(0, 127), (-5, 5)], 7).unwrap();
+    let req = Install::new(&[1, 2, 3], &desc, &[(0, 127), (-5, 5)], 7, 11).unwrap();
 
     let f = fake(0);
     let host = read(&f).unwrap();
@@ -176,7 +177,7 @@ fn calls_map_the_status_words() {
 #[test]
 fn install_passes_the_requested_type_and_returns_it_on_loading() {
     let desc = MachineDesc::new(2, 4, 64, 16, 1, 128);
-    let req = Install::new(&[1, 2, 3], &desc, &[], 7).unwrap();
+    let req = Install::new(&[1, 2, 3], &desc, &[], 7, 11).unwrap();
     let f = fake(0);
     let host = read(&f).unwrap();
     assert_eq!(host.install(&req, 5), Ok(InstallStep::Done(5)));
@@ -189,18 +190,20 @@ fn install_passes_the_requested_type_and_returns_it_on_loading() {
 #[test]
 fn an_empty_payload_is_null_and_a_continuation_has_none() {
     let desc = MachineDesc::new(0, 1, 0, 0, 0, 0);
-    let silent = Install::new(&[], &desc, &[], 1).unwrap();
+    let silent = Install::new(&[], &desc, &[], 1, 0).unwrap();
     assert!(silent.payload.is_null() && silent.payload_bytes == 0);
-    let req = Install::new(&[1, 2], &desc, &[], 1).unwrap();
+    let req = Install::new(&[1, 2], &desc, &[], 1, 0).unwrap();
     assert!(!req.payload.is_null());
     let next = req.continuation();
-    assert!(next.payload.is_null() && next.payload_bytes == 0 && next.cost == 1);
+    assert!(next.payload.is_null() && next.payload_bytes == 0 && next.cost == 1 && next.owner == 0);
+    let owned = Install::new(&[1], &desc, &[], 1, 42).unwrap();
+    assert_eq!(owned.continuation().owner, 42);
 }
 
 #[test]
 fn an_install_takes_at_most_eight_ranges() {
     let desc = MachineDesc::new(0, 1, 0, 0, 0, 0);
-    assert!(Install::new(&[], &desc, &[(0, 1); 9], 1).is_none());
+    assert!(Install::new(&[], &desc, &[(0, 1); 9], 1, 0).is_none());
 }
 
 #[test]

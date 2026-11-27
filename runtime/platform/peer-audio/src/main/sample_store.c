@@ -1,4 +1,5 @@
 #include "sample_store.h"
+#include "owner_map.h"
 #include <dk/core/status.h>
 
 /* SampleStore 1.0 of the peer (see sample_store.h). reserve, publish and clear are small state machines like the voice host's: the first call submits one mailbox command, a repeat of the
@@ -26,9 +27,14 @@ const dk_sample_store_v1 sample_store_info = {
 
 _Static_assert(DK_SS_LOADING == PEER_AUDIO_PENDING, "the transport's pending is LOADING");
 
-static int32_t check_slot(uint32_t type, uint32_t index)
+/* The calls name a type by its owner (the consumer id the installer gave the voice host). DK_E_FORMAT: owner 0 (no pool) or an index at or past the pool. DK_E_NOT_FOUND: no installed type
+ * has this owner. DK_SS_LOADING: the owner's install is still in flight. DK_OK: `*type` is the type. */
+static int32_t check_slot(uint32_t owner, uint32_t index, uint32_t *type)
 {
-    if (type == 0 || type > PEER_AUDIO_VOICE_TYPES)
+    int32_t status = owner_map_resolve(&owner_map, owner, type);
+    if (status != DK_OK)
+        return status;
+    if (*type > PEER_AUDIO_VOICE_TYPES)
         return DK_E_TYPE_RANGE;
     if (index >= PEER_AUDIO_POOL_ENTRIES)
         return DK_E_FORMAT;
@@ -64,13 +70,14 @@ static int32_t wait_for(SampleStoreEntry *e, uint32_t op, uint32_t arg,
     return DK_SS_LOADING;
 }
 
-int32_t sample_store_reserve(void *ctx, uint32_t type, uint32_t index, uint32_t frames,
+int32_t sample_store_reserve(void *ctx, uint32_t owner, uint32_t index, uint32_t frames,
                              uint32_t rate, uint32_t channels, uint32_t *token_out)
 {
     SampleStoreState *h = ctx;
     if (!h || !token_out)
         return DK_E_FORMAT;
-    int32_t status = check_slot(type, index);
+    uint32_t type = 0;
+    int32_t status = check_slot(owner, index, &type);
     if (status != DK_OK)
         return status;
     if (frames == 0 || rate == 0 || (channels != 1 && channels != 2))
@@ -90,13 +97,14 @@ int32_t sample_store_reserve(void *ctx, uint32_t type, uint32_t index, uint32_t 
     return DK_OK;
 }
 
-int32_t sample_store_write(void *ctx, uint32_t type, uint32_t index, uint32_t token,
+int32_t sample_store_write(void *ctx, uint32_t owner, uint32_t index, uint32_t token,
                            uint32_t frame_offset, const int16_t *pcm, uint32_t frames)
 {
     SampleStoreState *h = ctx;
     if (!h || !pcm)
         return DK_E_FORMAT;
-    int32_t status = check_slot(type, index);
+    uint32_t type = 0;
+    int32_t status = check_slot(owner, index, &type);
     if (status != DK_OK)
         return status;
     SampleStoreEntry *e = &h->entry[type - 1][index];
@@ -126,12 +134,13 @@ int32_t sample_store_write(void *ctx, uint32_t type, uint32_t index, uint32_t to
     return DK_OK;
 }
 
-int32_t sample_store_publish(void *ctx, uint32_t type, uint32_t index, uint32_t token)
+int32_t sample_store_publish(void *ctx, uint32_t owner, uint32_t index, uint32_t token)
 {
     SampleStoreState *h = ctx;
     if (!h)
         return DK_E_FORMAT;
-    int32_t status = check_slot(type, index);
+    uint32_t type = 0;
+    int32_t status = check_slot(owner, index, &type);
     if (status != DK_OK)
         return status;
     SampleStoreEntry *e = &h->entry[type - 1][index];
@@ -141,12 +150,13 @@ int32_t sample_store_publish(void *ctx, uint32_t type, uint32_t index, uint32_t 
     return wait_for(e, SS_OP_PUBLISH, token, &request);
 }
 
-int32_t sample_store_clear(void *ctx, uint32_t type, uint32_t index)
+int32_t sample_store_clear(void *ctx, uint32_t owner, uint32_t index)
 {
     SampleStoreState *h = ctx;
     if (!h)
         return DK_E_FORMAT;
-    int32_t status = check_slot(type, index);
+    uint32_t type = 0;
+    int32_t status = check_slot(owner, index, &type);
     if (status != DK_OK)
         return status;
     SampleStoreEntry *e = &h->entry[type - 1][index];

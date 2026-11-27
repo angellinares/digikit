@@ -37,35 +37,38 @@ struct Fake {
 
 unsafe extern "C" fn fake_reserve(
     ctx: *mut c_void,
-    ty: u32,
+    owner: u32,
     index: u32,
     frames: u32,
     rate: u32,
     channels: u32,
     token: *mut u32,
 ) -> i32 {
-    assert_eq!((ty, index, frames, rate, channels), (1, 2, 300, 44100, 2));
+    assert_eq!(
+        (owner, index, frames, rate, channels),
+        (1, 2, 300, 44100, 2)
+    );
     *token = 77;
     (*(ctx as *const Fake)).status
 }
 unsafe extern "C" fn fake_write(
     ctx: *mut c_void,
-    ty: u32,
+    owner: u32,
     index: u32,
     token: u32,
     offset: u32,
     pcm: *const i16,
     frames: u32,
 ) -> i32 {
-    assert_eq!((ty, index, token, offset, frames), (1, 2, 77, 10, 3));
+    assert_eq!((owner, index, token, offset, frames), (1, 2, 77, 10, 3));
     assert_eq!(core::slice::from_raw_parts(pcm, 6), &[1, 2, 3, 4, 5, 6]);
     (*(ctx as *const Fake)).status
 }
-unsafe extern "C" fn fake_publish(ctx: *mut c_void, _ty: u32, _index: u32, token: u32) -> i32 {
+unsafe extern "C" fn fake_publish(ctx: *mut c_void, _owner: u32, _index: u32, token: u32) -> i32 {
     assert_eq!(token, 77);
     (*(ctx as *const Fake)).status
 }
-unsafe extern "C" fn fake_clear(ctx: *mut c_void, _ty: u32, _index: u32) -> i32 {
+unsafe extern "C" fn fake_clear(ctx: *mut c_void, _owner: u32, _index: u32) -> i32 {
     (*(ctx as *const Fake)).status
 }
 

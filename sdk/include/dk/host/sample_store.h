@@ -7,9 +7,11 @@
 
    Rules:
    - Every call runs in the UI task and does not block. A call returns DK_OK, DK_SS_LOADING (not finished or the host is busy: call again with the same arguments) or a negative DK_E_* code.
+   - The calls name the voice type by its owner: the consumer id (module record id) the installer passed in `dk_voice_install.owner` (<dk/host/voice_host.h>). The host resolves it to the type; the owner is valid only while that type is installed.
+     Owner 0 is refused with DK_E_FORMAT (no pool). An owner no installed type has is refused with DK_E_NOT_FOUND. While the owner's install is in flight the call answers DK_SS_LOADING and changes nothing (call again). After `retire` of the type returned DK_OK the owner is unknown again, and an owner that installs again maps to the new type only.
    - The host has one command in flight, shared with the voice host and other traffic of the same transport. A call made while another client's command is in flight answers DK_SS_LOADING and changes nothing.
-   - `reserve` claims heap space for the sample (type, index) and answers its token: the `dk_sample_pool_entry.token` the entry will carry (an epoch of the entry: non-zero, changes on every
-     reserve, never repeats). DK_E_NOMEM when the heap has no room, DK_E_TYPE_RANGE for a type outside 1 .. the host's types, DK_E_FORMAT for a type that is not installed, has no pool or an index at
+   - `reserve` claims heap space for the sample (owner, index) and answers its token: the `dk_sample_pool_entry.token` the entry will carry (an epoch of the entry: non-zero, changes on every
+     reserve, never repeats). DK_E_NOMEM when the heap has no room, DK_E_FORMAT for a type that has no pool or an index at
      or past its pool, or frames or rate 0. The heap is placed first-fit with no compaction: a reserve can answer DK_E_NOMEM although the free space in total is enough (it is split into holes that are each too small).
      An entry that is published or loading is replaced: it is hidden at once (see the read rule below) and the new sample takes its space; `reserve` answers DK_SS_LOADING only until the host answered.
      `channels` is 1 or 2, the layout of the PCM the later `write` calls pass.
@@ -64,12 +66,12 @@ typedef struct dk_sample_store_v1 {
     uint32_t heap_bytes;   /* PCM heap shared by all voice types */
     uint32_t chunk_frames; /* most frames of one write call */
     void *ctx;             /* the first argument of every call */
-    int32_t (*reserve)(void *ctx, uint32_t type, uint32_t index, uint32_t frames, uint32_t rate,
+    int32_t (*reserve)(void *ctx, uint32_t owner, uint32_t index, uint32_t frames, uint32_t rate,
                        uint32_t channels, uint32_t *token_out);
-    int32_t (*write)(void *ctx, uint32_t type, uint32_t index, uint32_t token,
+    int32_t (*write)(void *ctx, uint32_t owner, uint32_t index, uint32_t token,
                      uint32_t frame_offset, const int16_t *pcm, uint32_t frames);
-    int32_t (*publish)(void *ctx, uint32_t type, uint32_t index, uint32_t token);
-    int32_t (*clear)(void *ctx, uint32_t type, uint32_t index);
+    int32_t (*publish)(void *ctx, uint32_t owner, uint32_t index, uint32_t token);
+    int32_t (*clear)(void *ctx, uint32_t owner, uint32_t index);
 } dk_sample_store_v1;
 
 #endif

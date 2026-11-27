@@ -14,11 +14,12 @@
    - `install` refuses with DK_E_NOMEM when `cost * desc->voices` does not fit `budget`, or when `types_max`, `payload_bytes_max` or `state_bytes_max` is exceeded.
    - `bind` is called for every host when a track's machine changes. Type 0 is the stock machine.
    - `retire` may return DK_VH_LOADING ("call again"), like `install`. While a type retires, every track bound to it plays the stock fallback (silent for digikit). The host releases the type's placed code and voice state only when `retire` returns DK_OK. A consumer keeps calling `retire` until it returns DK_OK or an error.
+   - `owner` is the consumer id (module record id) that installs the type. It is valid only while the type is installed: the host keeps owner -> type from `install` until `retire` returns DK_OK and keeps nothing after. Owner 0 is reserved (none or unknown) for the silent and placeholder types a service installs itself. SampleStore calls name the type by this owner.
    - `stats` feeds PROFILE_DSP rows and HEALTH.
    - New fields go only at the end of dk_voice_host_v1; `size` says how many bytes the host wrote. A consumer needs the same major and at least the minor it knows.
 
    Layout, with P the size of a pointer (4 on the ColdFire):
-   dk_voice_install: payload 0, payload_bytes P, desc align(P+4,P), range_min desc+P, range_max range_min+32, cost range_max+32, size align(cost+4,P).
+   dk_voice_install: payload 0, payload_bytes P, desc align(P+4,P), range_min desc+P, range_max range_min+32, cost range_max+32, owner cost+4, size align(owner+4,P).
    dk_voice_stats: six u32, 24 bytes.
    dk_voice_host_v1: magic 0, major 4, minor 6, size 8, tracks 12, types_max 14, payload_bytes_max 16, state_bytes_max 20, budget 24, flags 28, ctx 32, install 32+P, bind 32+2P, retire 32+3P, stats 32+4P, size 32+5P. */
 #ifndef DK_HOST_VOICE_HOST_H
@@ -49,6 +50,8 @@ typedef struct dk_voice_install {
     int32_t range_min[DK_VH_RANGES]; /* the machine's [[param]] ranges, for the host's clamp */
     int32_t range_max[DK_VH_RANGES];
     uint32_t cost; /* dsp_cost_voice from the module's [uses], per voice and block */
+    uint32_t
+        owner; /* the consumer id (module record id) that installs the type; valid while the type is installed; 0: none (a silent or placeholder type of the service) */
 } dk_voice_install;
 
 typedef struct dk_voice_stats {

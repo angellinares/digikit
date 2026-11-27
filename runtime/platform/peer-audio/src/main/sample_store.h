@@ -36,13 +36,14 @@ typedef struct SampleStoreState {
 extern const dk_sample_store_v1 sample_store_info;
 extern SampleStoreState sample_store_state;
 
-/* The operations of the table (ctx is a SampleStoreState). */
-int32_t sample_store_reserve(void *ctx, uint32_t type, uint32_t index, uint32_t frames,
+/* The operations of the table (ctx is a SampleStoreState). `owner` is the consumer id the installer passed in dk_voice_install.owner; the host resolves it to the voice type through
+ * the owner map (owner_map.h) and answers DK_E_FORMAT for owner 0, DK_E_NOT_FOUND for an owner without an installed type and DK_SS_LOADING while that owner's install is in flight. */
+int32_t sample_store_reserve(void *ctx, uint32_t owner, uint32_t index, uint32_t frames,
                              uint32_t rate, uint32_t channels, uint32_t *token_out);
-int32_t sample_store_write(void *ctx, uint32_t type, uint32_t index, uint32_t token,
+int32_t sample_store_write(void *ctx, uint32_t owner, uint32_t index, uint32_t token,
                            uint32_t frame_offset, const int16_t *pcm, uint32_t frames);
-int32_t sample_store_publish(void *ctx, uint32_t type, uint32_t index, uint32_t token);
-int32_t sample_store_clear(void *ctx, uint32_t type, uint32_t index);
+int32_t sample_store_publish(void *ctx, uint32_t owner, uint32_t index, uint32_t token);
+int32_t sample_store_clear(void *ctx, uint32_t owner, uint32_t index);
 
 /* A voice type is installed or retired on the peer, which empties its pool: every entry of the type holds nothing here either, and a call of it that waited is given up. */
 void sample_store_forget_type(SampleStoreState *state, uint32_t type);

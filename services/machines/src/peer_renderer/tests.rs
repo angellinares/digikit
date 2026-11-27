@@ -13,6 +13,8 @@ enum Call {
 #[derive(Default)]
 struct FakeHost {
     calls: std::vec::Vec<Call>,
+    /// The `owner` of each install call.
+    owners: std::vec::Vec<u32>,
     installs: VecDeque<Result<InstallStep, Status>>,
     binds: VecDeque<Result<Step<()>, Status>>,
     retires: VecDeque<Result<Step<()>, Status>>,
@@ -31,6 +33,7 @@ impl Host for FakeHost {
         spec: &Spec,
         requested: u32,
     ) -> Result<InstallStep, Status> {
+        self.owners.push(spec.owner);
         self.calls.push(Call::Install(
             payload.map(<[u8]>::to_vec),
             requested,
@@ -103,6 +106,7 @@ fn stage_makes_the_first_install_call_with_the_whole_section_and_keeps_the_type(
         r.host.calls,
         [Call::Install(Some(section.clone()), 0, desc())]
     );
+    assert_eq!(r.host.owners, [u32::from(OWNER.get())]);
     assert_eq!(r.stage(OTHER, KEY, &section), Err(E_BUSY));
     assert_eq!(r.activate(OTHER), Err(E_NOT_FOUND));
     assert_eq!(r.active(), None);
@@ -119,6 +123,7 @@ fn activation_continues_by_type_without_a_payload_until_done() {
     let mut r = renderer(host);
     r.stage(OWNER, KEY, &voice(&[1, 2])).unwrap();
     assert_eq!(r.activate(OWNER), Ok(false));
+    assert_eq!(r.host.owners, [1, 1]); // the continuation names the owner too
     assert_eq!(r.active(), None);
     assert_eq!(r.activate(OWNER), Ok(true));
     assert_eq!(r.active(), Some((OWNER, KEY, TY)));

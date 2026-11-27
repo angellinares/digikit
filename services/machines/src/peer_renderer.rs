@@ -29,6 +29,8 @@ pub(crate) struct Spec {
     desc: MachineDesc,
     ranges: [(i32, i32); RANGES],
     cost: u32,
+    /// The consumer id (module record id) that installs the type: the name SampleStore calls use for it.
+    owner: u32,
 }
 
 impl Host for VoiceHost {
@@ -44,8 +46,14 @@ impl Host for VoiceHost {
         spec: &Spec,
         requested: u32,
     ) -> Result<InstallStep, Status> {
-        let first = Install::new(payload.unwrap_or(&[]), &spec.desc, &spec.ranges, spec.cost)
-            .ok_or(E_RANGE)?;
+        let first = Install::new(
+            payload.unwrap_or(&[]),
+            &spec.desc,
+            &spec.ranges,
+            spec.cost,
+            spec.owner,
+        )
+        .ok_or(E_RANGE)?;
         let request = if payload.is_some() {
             first
         } else {
@@ -140,6 +148,7 @@ impl<H: Host> Renderer<H> {
             ),
             ranges: [(i32::MIN, i32::MAX); RANGES],
             cost: 0,
+            owner: u32::from(owner.get()),
         };
         let mut payload = [0; HEADER_BYTES + MAX_CODE_BYTES];
         payload[..bytes.len()].copy_from_slice(bytes);

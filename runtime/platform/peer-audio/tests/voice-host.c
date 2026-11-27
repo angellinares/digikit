@@ -1,4 +1,5 @@
 #include "../src/main/voice_host.h"
+#include "../src/main/owner_map.h"
 #include "../src/main/sample_store.h"
 #include <dk/core/status.h>
 #include <assert.h>
@@ -100,6 +101,7 @@ static void reset(void)
 {
     memset(&voice_host_state, 0, sizeof(voice_host_state));
     memset(&sample_store_state, 0, sizeof(sample_store_state));
+    memset(&owner_map, 0, sizeof(owner_map));
     memset(log_, 0, sizeof(log_));
     memset(&window, 0, sizeof(window));
     logged = abandons = polled_foreign = 0;
@@ -699,6 +701,82 @@ static void test_install_and_retire_empty_the_sample_entries_of_the_type(void)
     assert(status != DK_OK && entry_empty(1, 1));
 }
 
+static uint32_t owner_type(uint32_t owner, int32_t *status)
+{
+    uint32_t type = 0;
+    *status = owner_map_resolve(&owner_map, owner, &type);
+    return type;
+}
+
+static void test_the_owner_maps_to_its_type_from_install_to_retire(void)
+{
+    reset();
+    static Voice v;
+    make_voice(&v, 16, 2, 16);
+    int32_t status;
+    /* in flight: the owner's sample store calls wait; nothing else maps it yet */
+    v.req.owner = 50;
+    uint32_t type = 0;
+    assert(install_first(&v.req, &type) == DK_VH_LOADING && type == 1);
+    owner_type(50, &status);
+    assert(status == DK_SS_LOADING);
+    uint32_t token;
+    assert(sample_store_info.reserve(&sample_store_state, 50, 0, 10, 44100, 1, &token) ==
+           DK_SS_LOADING);
+    v.req.payload = 0;
+    unsigned calls;
+    assert(install_until_done(&v.req, &type, &calls) == DK_OK && type == 1);
+    v.req.payload = v.bytes;
+    assert(owner_type(50, &status) == 1 && status == DK_OK);
+    /* the sample store resolves the owner to the type the peer is keyed by */
+    peer_acks = false;
+    unsigned before = logged;
+    assert(sample_store_info.reserve(&sample_store_state, 50, 3, 10, 44100, 1, &token) ==
+           DK_SS_LOADING);
+    assert(logged == before + 1 && log_[before].bank == (1u << 16 | 3));
+    sample_store_forget_type(&sample_store_state, 1); /* gives the waiting reserve up */
+    /* owner 0 and unknown owners have no pool; a second type for the owner is refused */
+    assert(sample_store_info.clear(&sample_store_state, 0, 0) == DK_E_FORMAT);
+    assert(sample_store_info.clear(&sample_store_state, 51, 0) == DK_E_NOT_FOUND);
+    type = 2;
+    assert(install_first(&v.req, &type) == DK_E_TYPE_USED);
+    assert(owner_type(50, &status) == 1);
+    /* retire drops the owner: the call gets nothing after DK_OK */
+    assert(retire_done(1) == DK_OK);
+    owner_type(50, &status);
+    assert(status == DK_E_NOT_FOUND);
+    assert(sample_store_info.clear(&sample_store_state, 50, 0) == DK_E_NOT_FOUND);
+    /* the same owner installs again and maps to the new type only */
+    type = 2;
+    assert(install_ok(&v, 2) == 2);
+    assert(owner_type(50, &status) == 2 && status == DK_OK);
+    assert(owner_map.owner[0] == 0 && owner_map.owner[1] == 50);
+    /* an owner 0 type (silent or placeholder) is never mapped */
+    dk_voice_install silent = v.req;
+    silent.payload = 0;
+    silent.payload_bytes = 0;
+    silent.owner = 0;
+    type = 3;
+    assert(install_first(&silent, &type) == DK_VH_LOADING);
+    assert(owner_map.pending_type == 0);
+    assert(install_until_done(&silent, &type, &calls) == DK_OK && type == 3);
+    assert(owner_map.owner[2] == 0);
+    /* a refusal of the peer leaves no owner */
+    assert(retire_done(2) == DK_OK && retire_done(3) == DK_OK);
+    reply = DK_E_FORMAT;
+    v.req.owner = 60;
+    type = 1;
+    status = install_first(&v.req, &type);
+    if (status == DK_VH_LOADING) {
+        v.req.payload = 0;
+        status = install_until_done(&v.req, &type, &calls);
+        v.req.payload = v.bytes;
+    }
+    assert(status != DK_OK);
+    owner_type(60, &status);
+    assert(status == DK_E_NOT_FOUND);
+}
+
 int main(void)
 {
     test_install_streams_the_payload_and_copies_it_on_the_first_call();
@@ -716,5 +794,6 @@ int main(void)
     test_retire_cancels_an_install_and_frees_the_staging();
     test_requested_type_is_exact_or_refused_and_zero_is_returned_on_loading();
     test_install_and_retire_empty_the_sample_entries_of_the_type();
+    test_the_owner_maps_to_its_type_from_install_to_retire();
     return 0;
 }

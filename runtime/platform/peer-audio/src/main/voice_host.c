@@ -1,4 +1,5 @@
 #include "voice_host.h"
+#include "owner_map.h"
 #include "sample_store.h"
 #include <dk/core/status.h>
 #include <dk/sample/pool.h>
@@ -81,6 +82,8 @@ static void finish(VoiceHostState *h)
 {
     if (h->have_ticket)
         peer_audio_info.abandon(h->ticket);
+    if (h->op == VH_OP_INSTALL)
+        owner_map_cancel(&owner_map); /* an install that ends without its type owns nothing */
     h->have_ticket = 0;
     h->op = VH_OP_NONE;
 }
@@ -98,6 +101,7 @@ static void forget_type(VoiceHostState *h, uint32_t type)
                              type); /* the peer empties the pool of a type it retires */
     h->type_state[type - 1] = VH_FREE;
     h->type_voices[type - 1] = 0;
+    owner_map_drop(&owner_map, type);
     for (uint32_t track = 0; track < PEER_AUDIO_TRACKS; ++track)
         if (h->bound[track] == type)
             h->bound[track] = 0;
@@ -147,6 +151,7 @@ static int32_t install_steps(VoiceHostState *h)
                                      type); /* the install empties the pool on the peer */
             h->type_state[type - 1] = h->target_state;
             h->type_voices[type - 1] = h->target_voices;
+            owner_map_commit(&owner_map);
             h->rebind_next = 0;
             h->phase = PH_REBIND;
             break;
@@ -279,6 +284,9 @@ int32_t voice_host_install(void *ctx, const dk_voice_install *req, uint32_t *typ
         return DK_OK; /* reserved or parked already */
     if (!silent && held == VH_VOICE)
         return DK_E_TYPE_USED; /* only a parked type takes a payload over */
+    int32_t owned = owner_map_begin(&owner_map, req->owner, type);
+    if (owned != DK_OK)
+        return owned;
 
     h->type = (uint8_t)type;
     h->replace = held != VH_FREE;
