@@ -77,7 +77,8 @@ Sections are numbered as in finding 70. Extract:
 - **[D]** After state 0xC the peer installs an ISR on vector 96 (DTIM0). Each
   frame it renders 8 voices x 32 samples with the kernels at 0x4324, 0x112c,
   0x2320, 0x168e and 0x19d6. The eDMA channel 47 (TCD 0xFC0455E0) writes
-  1 KB to window + 0x1b0. There is no SSI or SAI.
+  window 0x1b0..0x5af (1 KB), which MAIN reads. MAIN writes window
+  0x0..0x1af (eDMA ch 47, 0x1b0 bytes); see [finding 163](163-syntakt-peer-link-window.md). There is no SSI or SAI.
   **[O]** The frame rate source, the MAIN-side per-frame writer and the
   command ids.
 - **[D]** EMAC density: A-line words are 3.1% of section 7 and 1.2% of DT2
@@ -146,8 +147,9 @@ Result (cold boot, `panel_drive --after 100M`, step `peer`):
 - With the audio frame on, every MAIN frame gives one peer frame. Without a note window + 0x1b0 (1 KB) stays zero over 300 M ticks;
   after trig 1 (code 1) and PLAY (code 37) it holds a smooth 32-bit ramp from the first sample (0x030cf208, 0x031439c5, ...) and 244 to 376
   non-zero bytes of each 1 KB sample. The screen shows track 1 "ADRIANA" at 135 BPM.
-- Cost: the peer's frame handler runs 86,500 instructions on an idle frame and 87,300 (maximum 88,900) with a note. The frame
-  period is 88,000 instructions at 132 MHz, so the program uses the whole frame (about 0.99). On the host the peer core ran about 86 M
+- Cost: the peer's frame handler runs 86,500 instructions on an idle frame and 87,300 (maximum 88,900) with a note. The peer's
+  core clock is very likely 264 MHz (see [finding 162](162-syntakt-peer-headroom.md)), which gives 176,000 cycles per frame. The
+  instruction budget depends on the peer's CPI, which is not measured **[O]**. On the host the peer core ran about 86 M
   instructions a second (interpreter, EMAC): 0.65 of real time for the peer alone, before MAIN's own load.
 - **[O]** The real frame rate and its source (the ch 54 period), the peer clock against MAIN's, the peer state in snapshots (not saved: a
   state restored with `peer = "coldfire"` has no running peer), the mixing of the 8 voices (the parameter block names it).

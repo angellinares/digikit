@@ -23,6 +23,13 @@ DIGI_EMUD=dist/native-target/nogen/cfprof/release/digi-emud \
 
 The profile JSON is in `out/runs/peer-headroom/peer-idle.json` and `peer-notes.json`. The run took about 35 s of wall time.
 
+## Peer clock
+
+- **[D]** Static: section 6 (peer stage 1) has the only clock-module write in either peer section, at offset 0x590. It reads PLL_DR (0xFC0C0004), clears bits with 0xFFFF83FF, sets 0x1800 (OUTDIV3 = 6, the eSDHC divider) and polls PLL_SR (0xFC0C0008) bit 2. MAIN's bootstrap does the same single-field write. Section 7 has no 0xFC0C00xx reference. Neither section writes PLL_CR or OUTDIV1/2, so the peer keeps its reset-config dividers.
+- **[D]** MAIN's readout (finding 07, 2026-11-08): PLL_CR 0x1015 (fVCO 528 MHz), PLL_DR 0x00071861 (core 264 MHz, bus 132 MHz).
+- **[D]** Inference: the peer runs at 264 MHz core. That is 176,000 cycles per 1,500 Hz frame. At CPI 1.39 that is 126,619 instructions. At CPI 2.0 it is 88,000. The stock maximum of 89,884 instructions would need a CPI of at most 1.96 to fit.
+- **[O]** The peer's reference clock and reset pins, its CPI (mac.l-heavy code from DDR), and its part identity (no CIR read). A direct check needs a run-time measurement on the peer: its own timer around the frame handler.
+
 ## Address names
 
 **[O]** No address map names section 7. `cf` maps cover MAIN's image only (the cfdb is MAIN); the peer's addresses (SDRAM 0x40000000..) overlap MAIN's address space and `dk-addrmap` has no peer CPU. `ports/fw/peer.toml` names three MAIN-side sites of the thread that feeds the peer. A section 7 map needs a peer database (a disassembly of section 7, finding 136 lists 132 functions) and a `peer` value of `cpu` in dk-addrmap and dk.profile/1.
