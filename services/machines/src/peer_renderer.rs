@@ -5,6 +5,9 @@ use dkrt_abi::provider::{ConsumerId, Status};
 use dkrt_sdk::voice_host::{Install, InstallStep, MachineDesc, Step, VoiceHost, RANGES};
 use dkrt_sdk::{E_BUSY, E_CONTRACT, E_DSP_FORMAT, E_NOT_FOUND, E_RANGE};
 
+/// The largest knob word the voice host accepts as a range maximum (`voice_host.c` refuses more).
+const KNOB_MAX: i32 = 0xffff;
+
 mod lane;
 use lane::Lane;
 
@@ -135,8 +138,10 @@ impl<H: Host> Renderer<H> {
         self.check(bytes.len())?;
         Header::parse(bytes, bytes.len()).map_err(|_| E_DSP_FORMAT)?;
         // The header holds the module's `dk_machine_desc` words but not its stack and call depth, which stay 0. It holds no
-        // parameter ranges either: each range is the full word range, so the host clamps nothing (the machine's [[param]] ranges
-        // are not reachable from this file). The cost is 0, unknown here: the module's `dsp_cost_voice` is not reachable either.
+        // parameter ranges either: each range is the widest the host accepts for a knob word (0..=KNOB_MAX; the host refuses
+        // a negative minimum or a maximum above 0xffff), so the host clamps nothing. The machine's real [[param]] ranges come
+        // with the runtime session's machines switch. The cost is 0, unknown here: the module's `dsp_cost_voice` is not
+        // reachable either.
         let spec = Spec {
             desc: MachineDesc::new(
                 word(bytes, 7),
@@ -146,7 +151,7 @@ impl<H: Host> Renderer<H> {
                 0,
                 0,
             ),
-            ranges: [(i32::MIN, i32::MAX); RANGES],
+            ranges: [(0, KNOB_MAX); RANGES],
             cost: 0,
             owner: u32::from(owner.get()),
         };
@@ -280,5 +285,7 @@ impl Publication {
     }
 }
 
+#[cfg(test)]
+mod real_host;
 #[cfg(test)]
 mod tests;

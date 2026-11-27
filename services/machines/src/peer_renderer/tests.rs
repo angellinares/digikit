@@ -15,6 +15,8 @@ struct FakeHost {
     calls: std::vec::Vec<Call>,
     /// The `owner` of each install call.
     owners: std::vec::Vec<u32>,
+    /// The ranges of each install call.
+    ranges: std::vec::Vec<[(i32, i32); RANGES]>,
     installs: VecDeque<Result<InstallStep, Status>>,
     binds: VecDeque<Result<Step<()>, Status>>,
     retires: VecDeque<Result<Step<()>, Status>>,
@@ -34,6 +36,7 @@ impl Host for FakeHost {
         requested: u32,
     ) -> Result<InstallStep, Status> {
         self.owners.push(spec.owner);
+        self.ranges.push(spec.ranges);
         self.calls.push(Call::Install(
             payload.map(<[u8]>::to_vec),
             requested,
@@ -107,6 +110,10 @@ fn stage_makes_the_first_install_call_with_the_whole_section_and_keeps_the_type(
         [Call::Install(Some(section.clone()), 0, desc())]
     );
     assert_eq!(r.host.owners, [u32::from(OWNER.get())]);
+    // the voice host refuses a range outside 0..=0xffff (voice_host.c), so no install may carry one
+    assert!(r.host.ranges[0]
+        .iter()
+        .all(|&(min, max)| 0 <= min && min <= max && max <= 0xffff));
     assert_eq!(r.stage(OTHER, KEY, &section), Err(E_BUSY));
     assert_eq!(r.activate(OTHER), Err(E_NOT_FOUND));
     assert_eq!(r.active(), None);
@@ -212,7 +219,7 @@ fn a_section_the_host_cannot_take_is_refused_before_any_call() {
 }
 
 #[test]
-fn select_binds_the_track_and_deselect_binds_type_zero() {
+fn select_binds_the_host_track_below_the_lane_number_and_deselect_binds_type_zero() {
     let mut r = active(&[Ok(InstallStep::Done(TY))]);
     assert_eq!(r.select(TY + 1, 2), Err(E_NOT_FOUND));
     assert_eq!(r.select(TY, 9), Err(E_RANGE));
@@ -225,13 +232,13 @@ fn select_binds_the_track_and_deselect_binds_type_zero() {
     assert!(!r.owns_track(2));
     r.advance_lane();
     assert!(r.owns_track(2));
-    assert_eq!(r.host.calls, [Call::Bind(2, TY), Call::Bind(2, TY)]);
+    assert_eq!(r.host.calls, [Call::Bind(1, TY), Call::Bind(1, TY)]);
 
     r.host.calls.clear();
     r.select(TY, 0).unwrap();
     r.advance_lane();
     assert!(!r.owns_track(2));
-    assert_eq!(r.host.calls, [Call::Bind(2, 0)]);
+    assert_eq!(r.host.calls, [Call::Bind(1, 0)]);
 
     // a refused bind leaves the lane as it was
     r.select(TY, 4).unwrap();
@@ -249,7 +256,7 @@ fn moving_the_lane_releases_the_old_track_first() {
     r.host.calls.clear();
     r.select(TY, 5).unwrap();
     r.advance_lane();
-    assert_eq!(r.host.calls, [Call::Bind(2, 0), Call::Bind(5, TY)]);
+    assert_eq!(r.host.calls, [Call::Bind(1, 0), Call::Bind(4, TY)]);
     assert!(r.owns_track(5) && !r.owns_track(2));
 }
 

@@ -1,4 +1,6 @@
-//! One digital lane: the track the voice type is bound to. `bind` answers at once or LOADING, so a change is a target the lane keeps
+//! One digital lane: the track the voice type is bound to. Tracks here count from 1 (0 is the stock machine, as the picker
+//! numbers them); the voice host counts from 0, so every `bind` call passes `track - 1`.
+//! `bind` answers at once or LOADING, so a change is a target the lane keeps
 //! until the host has taken it.
 use super::Host;
 use dkrt_sdk::voice_host::Step;
@@ -50,7 +52,7 @@ impl Lane {
             return true;
         }
         if self.selected != 0 && self.selected != target {
-            match host.bind(self.selected, 0) {
+            match host.bind(self.selected - 1, 0) {
                 Ok(Step::Done(())) => self.selected = 0,
                 Ok(Step::Loading) => return false,
                 Err(_) => {
@@ -60,7 +62,7 @@ impl Lane {
             }
         }
         if target != 0 {
-            match host.bind(target, ty) {
+            match host.bind(target - 1, ty) {
                 Ok(Step::Done(())) => self.selected = target,
                 Ok(Step::Loading) => return false,
                 Err(_) => {}
