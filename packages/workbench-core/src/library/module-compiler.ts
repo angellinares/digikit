@@ -19,6 +19,6 @@ export class CompileError extends Error {
 export interface ModuleCompiler {
   /** Names the toolchain and its version: a different toolchain builds again (part of the build cache key). */
   readonly toolchainId: string;
-  /** Compiles the `.dkmod` for the device id (`dt2`, `dn2`); throws `CompileError` when the module does not build. */
+  /** Compiles the `.dkmod` for the device id (`[device] short` of a `devices/*.toml` file); throws `CompileError` when the module does not build. */
   compile(dkmod: Uint8Array, device: string): Promise<CompileResult>;
 }

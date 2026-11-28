@@ -1,5 +1,5 @@
 // Drive the browser module build in headless Chromium and compare each .dkm with the native `patchkit pack` output.
-//   node tools/patchkit/browser_build/run.mjs --work out/gcc-wasm --ids test/c-demo,test/ui-views --device dt2 --patchkit patchkit.wasm --pk NATIVE_PATCHKIT [--root /path/in/the/guest]
+//   node tools/patchkit/browser_build/run.mjs --work out/gcc-wasm --ids test/c-demo,test/ui-views --device DEVICE_ID --patchkit patchkit.wasm --pk NATIVE_PATCHKIT [--root /path/in/the/guest]
 // Each module is exported as a .dkmod (`patchkit dkmod export`), built in the browser from its contents, and packed natively for the reference.
 // Needs out/gcc-wasm/out/{cc1,as,ld,nm,objcopy}.wasm and include/ (gcc_wasm_build.sh), and in out/gcc-wasm/jsdeps:
 //   npm i --save-exact @bjorn3/browser_wasi_shim@0.4.2 playwright-core@1.65.1
@@ -72,7 +72,8 @@ function makeBundle() {
 }
 
 const ids = String(args.ids).split(',');
-const device = args.device ?? 'dt2';
+if (typeof args.device !== 'string') throw new Error('--device DEVICE_ID is required (a short id of devices/*.toml)');
+const device = args.device;
 const scratch = path.join(work, 'run');
 mkdirSync(scratch, { recursive: true });
 const dkmods = ids.map((id) => {

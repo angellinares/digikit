@@ -14,7 +14,7 @@ import { CompileError, type ModuleCompiler } from './module-compiler.ts';
 
 /** What the library asks of the target: which device, and the versions the build cache keys on. */
 export interface LibraryTarget {
-  /** The device id (`dt2`, `dn2`). */
+  /** The device id (`[device] short` of a `devices/*.toml` file). */
   device: string;
   runtimeVersion: string;
   sdkVersion: string;
@@ -67,7 +67,7 @@ export interface LibraryDeps {
   refuseKnown?: { devices: string[] };
 }
 
-/** The device ids a package lists in `[module] ports` (`dt2-1.17` is device `dt2`); empty when it lists none (any device). */
+/** The device ids a package lists in `[module] ports` (`<id>-<firmware>` is device `<id>`); empty when it lists none (any device). */
 function devicesOf(moduleToml: string): string[] {
   const ports = ((parse(moduleToml) as { module?: { ports?: unknown } }).module?.ports ?? []) as unknown[];
   return [...new Set(ports.filter((p): p is string => typeof p === 'string').map((p) => p.split('-')[0]!))];
