@@ -376,8 +376,12 @@ def patched_image_lines(device: str) -> str:
     fixture follows these bytes, not the patchkit sources, so a patchkit edit that changes no byte rebuilds nothing."""
     file = ROOT / "dist" / "bytes" / f"images-{device}.sha256"
     if not file.is_file():
-        raise SystemExit(f"fast_roots: {file} is missing: run `pnpm nx:pilot run patchkit:device-images`")
-    lines = [ln for ln in file.read_text().splitlines() if ln.split()[1:2] == ["emulator"]]
+        raise SystemExit(
+            f"fast_roots: {file} is missing: run `pnpm nx:pilot run patchkit:device-images`"
+        )
+    lines = [
+        ln for ln in file.read_text().splitlines() if ln.split()[1:2] == ["emulator"]
+    ]
     if not lines:
         raise SystemExit(f"fast_roots: {file} has no `emulator` patch set line")
     return "\n".join(lines)
