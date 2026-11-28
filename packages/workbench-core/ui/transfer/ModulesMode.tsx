@@ -235,7 +235,11 @@ export default function ModulesMode(props: {
   /** The rows that the select-all boxes tick: every visible library module, and every file of the device that can be deleted. */
   const localKeys = () => {
     const v = lastView();
-    return v ? available(v, showTests()).flatMap((g) => g.rows.filter((r) => r.id).map(rowKey)) : [];
+    return v
+      ? available(v, showTests()).flatMap((g) =>
+          g.rows.filter((r) => r.id && r.compile_failed === undefined).map(rowKey),
+        )
+      : [];
   };
   const refusals = createMemo(() => {
     const v = lastView();
@@ -490,7 +494,7 @@ export default function ModulesMode(props: {
                               check={{
                                 label: `Install ${label(r)}`,
                                 checked: ticks().has(rowKey(r)),
-                                disabled: writing(busy()),
+                                disabled: writing(busy()) || r.compile_failed !== undefined,
                                 onChange: () => lsel.tick(rowKey(r)),
                               }}
                               name={label(r)}

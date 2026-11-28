@@ -74,7 +74,7 @@ export function visibleRefusals(view: TransferView, showTests: boolean): Service
 /** The module ids to install: the ticked library modules, in list order. (Ticks mean "install these"; nothing else.) */
 export function installModules(view: TransferView, ticks: Set<string>): string[] {
   if (view.coreOnly) return [];
-  return view.modules.filter((r) => r.id && ticks.has(rowKey(r))).map((r) => r.id as string);
+  return view.modules.filter((r) => r.id && !r.compile_failed && ticks.has(rowKey(r))).map((r) => r.id as string);
 }
 
 /** The services of the ticked modules that can install: each service once, in the order of the rows (a refused module adds none). */
@@ -82,7 +82,7 @@ function tickedServices(view: TransferView, ticks: Set<string>): ServiceRef[] {
   const seen = new Set<string>();
   const out: ServiceRef[] = [];
   for (const r of view.modules) {
-    if (!r.id || !ticks.has(rowKey(r)) || r.service_refusal) continue;
+    if (!r.id || !ticks.has(rowKey(r)) || r.service_refusal || r.compile_failed) continue;
     for (const sv of r.services ?? [])
       if (!seen.has(sv.stem)) {
         seen.add(sv.stem);
@@ -102,7 +102,7 @@ export function installServices(view: TransferView, ticks: Set<string>): { id: s
 /** The bytes an install of the ticked modules puts on the card: the files that are not on the card as they are, and the services that are not there. */
 export function installBytes(view: TransferView, ticks: Set<string>): number {
   const mods = view.modules
-    .filter((r) => r.id && ticks.has(rowKey(r)) && r.on_card !== 'yes')
+    .filter((r) => r.id && !r.compile_failed && ticks.has(rowKey(r)) && r.on_card !== 'yes')
     .reduce((a, r) => a + r.file_size, 0);
   return view.coreOnly ? 0 : mods + installServices(view, ticks).reduce((a, s) => a + s.bytes, 0);
 }
@@ -286,6 +286,8 @@ export function localTags(r: TransferRow): RowTag[] {
   if (r.on_card === 'yes') out.push({ text: 'on device', tone: 'ok' });
   else if (r.on_card === 'other version')
     out.push({ text: 'differs', title: 'A different build is on the device; Install replaces it', tone: 'warn' });
+  if (r.compile_failed !== undefined)
+    out.push({ text: 'failed to compile', title: r.compile_failed || 'The compiler gave no log', tone: 'warn' });
   const sr = r.service_refusal;
   if (sr)
     out.push({

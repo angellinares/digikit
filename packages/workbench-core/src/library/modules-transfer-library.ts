@@ -5,6 +5,7 @@
 import type { BlobStore } from '../blob-store.ts';
 import { PORT_EXT, SERVICE_EXT } from '../modules/dktransfer.ts';
 import type { Needs } from '../modules/fit.ts';
+import type { Group } from '../modules/module-path.ts';
 import type { LibraryFile, TransferLibrary } from '../transfer/env.ts';
 import type { DkmodReader } from './dkmod-reader.ts';
 import type { LibraryEntry } from './library-entry.ts';
@@ -95,7 +96,17 @@ export function modulesTransferLibrary(deps: ModulesTransferDeps): TransferLibra
       const list = await entries(device, true);
       const files = (repoScans.get(device) ?? []).filter((f) => isProvider(f.path));
       for (const e of list) {
-        if (!e.module) continue; // a package that does not build, or is for another device
+        if (!e.module) {
+          // a package that does not build is a row that cannot be installed; one for another device is not listed
+          const failed = compileLog(e);
+          if (failed !== undefined)
+            files.push({
+              path: e.path,
+              size: 0,
+              compileFailed: { id: e.id, version: e.version, group: groupOfType(e.dkmod?.type), log: failed },
+            });
+          continue;
+        }
         bytes.set(`${device}:${e.path}`, e.module.bytes);
         files.push({ path: e.path, size: e.module.file_size });
       }
@@ -131,6 +142,19 @@ export function modulesTransferLibrary(deps: ModulesTransferDeps): TransferLibra
       return lines;
     },
   };
+}
+
+/** The compiler's log of an entry that did not compile (undefined: it did, or was not tried, or is for another device). */
+function compileLog(e: LibraryEntry): string | undefined {
+  if (e.compatibility.kind !== 'refused') return undefined;
+  return e.compatibility.reasons.find((r) => r.why === 'compile')?.text;
+}
+
+const GROUPS: Record<string, Group> = { machine: 'Machines', effect: 'Effects', filter: 'Filters', lfo: 'LFO shapes' };
+
+/** The Transfer group of a package by its manifest type (anything else is a tool). */
+function groupOfType(type: string | undefined): Group {
+  return GROUPS[(type ?? '').toLowerCase()] ?? 'Tools';
 }
 
 /** The lines for a just imported package that does not build for `device`. */

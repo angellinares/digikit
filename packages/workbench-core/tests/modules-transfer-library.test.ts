@@ -141,7 +141,7 @@ test('an id that is already in the library is refused: against a repository file
   assert.deepEqual(imported.calls, ['keep new.dkmod']);
 });
 
-test('a package that does not build is told at import and once in the log, and has no row; a bad file is an error', async () => {
+test('a package that does not build is told at import and once in the log, and is listed as a row that did not compile; a bad file is an error', async () => {
   const { library, failures } = setup();
   const lines = await library.addFiles!([{ name: 'bad.dkmod', data: pkg('em/bad') }]);
   assert.equal(lines[0], 'Added bad.dkmod (em/bad 0.1.0) to the list');
@@ -149,7 +149,7 @@ test('a package that does not build is told at import and once in the log, and h
     'bad.dkmod does not build for dt2: error: no such symbol',
     'bad.dkmod does not build for dn2: error: no such symbol',
   ]);
-  assert.deepEqual(await paths(library), ['dt2.dkport', 'dt2/builtin.dkm', 'fx.dks']);
+  assert.deepEqual(await paths(library), ['dt2.dkport', 'dt2/builtin.dkm', 'fx.dks', 'imported/bad.dkmod']);
   await paths(library);
   assert.deepEqual(failures, [['dt2', 'em/bad', 'error: no such symbol']], 'reported once per device and package');
   await assert.rejects(library.addFiles!([{ name: 'junk.dkm', data: new Uint8Array(8) }]), /not a \.dkm module file/);
@@ -164,4 +164,28 @@ test('without a compiler a .dkmod is refused with the reason and a .dkm is still
   assert.match(lines[0]!, /mine\.dkmod was not added: the module compiler is not available/);
   assert.match(lines[1]!, /Added x\.dkm/);
   assert.deepEqual(imported.calls, ['keep x.dkm']);
+});
+
+test('a package that does not build is a row with the compiler log and no bytes, and a later good build replaces it', async () => {
+  let broken = true;
+  const comp = new FakeCompiler({
+    build: (b, device) => dkm(reader.read(b).id, { salt: device.length }),
+    fail: () => (broken ? 'error: runtime 1 has no such symbol' : undefined),
+  });
+  const { library } = setup({ imported: { 'mine.dkmod': pkg('em/mine') }, compiler: comp });
+  const failed = (await library.scan('dt2')).find((f) => f.path.endsWith('mine.dkmod'))!;
+  assert.deepEqual(failed, {
+    path: failed.path,
+    size: 0,
+    compileFailed: {
+      id: 'em/mine',
+      version: '0.1.0',
+      group: 'Machines',
+      log: 'error: runtime 1 has no such symbol',
+    },
+  });
+  broken = false; // e.g. after a runtime or SDK update: the next list compiles it
+  const fixed = (await library.scan('dt2')).find((f) => f.path.endsWith('mine.dkmod'))!;
+  assert.equal(fixed.compileFailed, undefined);
+  assert.ok(fixed.size > 0);
 });

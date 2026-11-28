@@ -3,7 +3,7 @@ import { DkError, type DkInfoFull } from '@digi/dk-session';
 import { CAP } from '@digi/dk-session/gen_proto';
 import { expect, test, vi } from 'vitest';
 import { runtimeDeviceIds } from '../src/data/device-profiles';
-import { liveModules, type TransferRow, type TransferView } from '../src/modules/dktransfer';
+import { failedModule, liveModules, mergeView, type TransferRow, type TransferView } from '../src/modules/dktransfer';
 import { createFakeSessions, createFakeTransferApp } from '../src/transfer/fake-app';
 import {
   LIVE_LABEL,
@@ -22,6 +22,8 @@ import {
   capacityTag,
   installBytes,
   localTags,
+  installModules,
+  rowKey,
   spaceError,
   available,
   dependencyItems,
@@ -325,4 +327,41 @@ test('the right-pane header leaves the free space to the storage bar when the vi
   expect(storageLine(v)).toMatch(/ · .+ free$/);
   const usage = { total: null, free: 1000, used: [], overhead: null };
   expect(storageLine({ ...v, usage })).toMatch(/^Modules: \d+ files?, [^·]+$/);
+});
+
+test('a package that did not compile is a row with the log in its tag, ticks nothing to install and adds no bytes', () => {
+  const bad = row({
+    id: 'em/bad',
+    path: 'imported/bad.dkmod',
+    name: 'em/bad',
+    file_size: 0,
+    on_card: 'no',
+    compile_failed: 'error: no such symbol',
+  });
+  const ok = row({ id: 'em/ok', path: 'modules/ok.dkm', name: 'em/ok', file_size: 50, on_card: 'no' });
+  const v = view({ modules: [bad, ok] });
+  const ticks = new Set([rowKey(bad), rowKey(ok)]);
+  expect(localTags(bad)).toEqual([{ text: 'failed to compile', title: 'error: no such symbol', tone: 'warn' }]);
+  expect(localTags(ok).map((t) => t.text)).not.toContain('failed to compile');
+  expect(installModules(v, ticks)).toEqual(['em/ok']);
+  expect(installBytes(v, ticks)).toBe(50);
+});
+
+test('the merged list shows a package that did not compile as a row with its log', () => {
+  const { modules } = mergeView(
+    [failedModule('imported/bad.dkmod', { id: 'em/bad', version: '0.1.0', group: 'Effects', log: 'error: x' })],
+    [],
+    [],
+    null,
+    {},
+  );
+  expect(modules).toHaveLength(1);
+  expect(modules[0]).toMatchObject({
+    id: 'em/bad',
+    group: 'Effects',
+    path: 'imported/bad.dkmod',
+    file_size: 0,
+    on_card: 'no',
+    compile_failed: 'error: x',
+  });
 });

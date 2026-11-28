@@ -8,6 +8,7 @@ import type { BulkOpener } from '@digi/dk-session/bulk-select';
 import type { DkTransport } from '@digi/dk-session';
 import type { WasmSource } from '../wasm-source';
 import type { SystemPackage } from '../runtime/activate-system-package';
+import type { Group } from '../modules/module-path';
 import type { Target } from './target';
 import type { BarInfo } from './transfer-core';
 import type { PageCtx } from '../../ui/transfer/TransferParts';
@@ -16,6 +17,11 @@ import type { PageCtx } from '../../ui/transfer/TransferParts';
 export interface LibraryFile {
   path: string;
   size: number;
+  /**
+   * A source package that did not compile for the device: it has no `.dkm` (`size` 0, nothing to read) and is listed as a row that cannot be installed,
+   * with the compiler's log. It is gone from the list when a later scan compiles it.
+   */
+  compileFailed?: { id: string; version: string; group: Group; log: string };
 }
 
 /** The modules the app can offer for install, per device id. */
