@@ -1,4 +1,4 @@
-/* Host test of the reverse key lookup of core/ui (src/key_map.h, the same source ui.c links). */
+/* Host test of the reverse key lookup of core/ui (src/key_map.h, the same source core/ui links). */
 #include <stdint.h>
 #include "../../../src/key_map.h"
 

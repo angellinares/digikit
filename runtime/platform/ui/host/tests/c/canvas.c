@@ -1,4 +1,4 @@
-/* Host test of the canvas mapping of core/ui (src/canvas_map.h, the same source ui.c links): a recorder stands for the firmware's drawing calls. */
+/* Host test of the canvas mapping of core/ui (src/canvas_map.h, the same source core/ui links): a recorder stands for the firmware's drawing calls. */
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>

@@ -1,4 +1,4 @@
-/* Host test of the menu owner table of core/ui (src/menu_owners.h, the same source ui.c links) over a fake of the menu objects (`ui_menu_ops`). A fake menu has a
+/* Host test of the menu owner table of core/ui (src/menu_owners.h, the same source core/ui links) over a fake of the menu objects (`ui_menu_ops`). A fake menu has a
    state like the real one: open or not, cut or not, and the submenu it links to. */
 #include <stddef.h>
 #include <stdint.h>

@@ -1,4 +1,4 @@
-/* Host test of the view pool of core/ui (src/view_pool.h, the same source ui.c links) over a fake of the firmware side (`ui_view_fw`). */
+/* Host test of the view pool of core/ui (src/view_pool.h, the same source core/ui links) over a fake of the firmware side (`ui_view_fw`). */
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>

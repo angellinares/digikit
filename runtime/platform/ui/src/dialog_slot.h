@@ -1,5 +1,5 @@
 /* The one open dialog of core/ui (dk_ui_confirm, dk_ui_choice): a small slot with no firmware and no runtime call, so the host can test it
-   (runtime/platform/ui/host/tests/dialog_slot.rs). ui.c owns the one slot. The slot holds the serial of the open window, who asked for it (the owner
+   (runtime/platform/ui/host/tests/dialog_slot.rs). dialog_windows.c owns the one slot. The slot holds the serial of the open window, who asked for it (the owner
    handle of dk_ui_open) and the answer function with its argument. The window keeps no pointer into the owner's code: it only knows the serial. So when the
    owner is unloaded while its dialog is open, `ui_dialog_drop_owner` takes the answer function out of the slot: the window stays until it closes (the
    firmware owns it), its answer calls nothing, and the code of the unloaded module is never called. */
