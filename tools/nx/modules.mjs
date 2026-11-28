@@ -16,7 +16,13 @@ import {
   isFixture,
   subjectsOf,
 } from './module-manifests.mjs';
-import { buildObjectsTarget, packTarget, packAliasesTarget, workbenchTsCheckTarget } from './module-build.mjs';
+import {
+  buildObjectsTarget,
+  packTarget,
+  packAliasesTarget,
+  pageBundleTarget,
+  workbenchTsCheckTarget,
+} from './module-build.mjs';
 import { packSourceInputs } from './pack-inputs.mjs';
 import {
   deviceTargets,
@@ -168,6 +174,8 @@ export const createNodesV2 = [
             `${root}/project.json: its lint target must list workbench-ts-check in dependsOn (the module has a workbench.toml or a workbench/*.proto)`,
           );
       }
+      if (existsSync(join(ctx.workspaceRoot, root, 'workbench/index.tsx')))
+        targets['page-bundle'] = pageBundleTarget(root, m.id);
       const aliasesTarget = packAliasesTarget(ctx.workspaceRoot, byId, recs);
       if (aliasesTarget) targets['pack-aliases'] = aliasesTarget;
       if (shipped && hostTests.length)
