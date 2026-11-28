@@ -6,6 +6,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join, normalize } from 'node:path';
 import { DependencyType } from '@nx/devkit';
 import { testSourceGlobs } from './test-source.mjs';
+import { RUST_PIN } from './toolchain-pins.mjs';
 import { read } from './toml.mjs';
 
 // The packs whose `needs` verdict tests read from dist/bytes/pack-verdicts.json (one list: tests/regression/runtime/needs-packs.json).
@@ -208,7 +209,7 @@ export const DAEMON_NODSP_EXTRA = [
   '{workspaceRoot}/Cargo.lock',
   '{workspaceRoot}/rust-toolchain*',
   '{workspaceRoot}/.cargo/**/*',
-  '{workspaceRoot}/mise.toml',
+  '{workspaceRoot}/tools/nx/toolchain-pins.mjs',
   '{workspaceRoot}/tools/nx/cargo.mjs',
   '{workspaceRoot}/tools/nx/rust-env.mjs',
   '{workspaceRoot}/devices/**/*',
@@ -261,7 +262,7 @@ const GATE = {
       parallelism: true,
       description:
         'Builds digi-emud without a SHARC core (the daemon of the devices with `[capabilities] dsp = "none"`, which boot cold) into dist/bin/digi-emud-nodsp: the binary the daemons target builds for them.',
-      inputs: ['default', '^default', RUST_ENV_NPM, ...DAEMON_NODSP_EXTRA],
+      inputs: ['default', '^default', RUST_ENV_NPM, ...DAEMON_NODSP_EXTRA, RUST_PIN],
       // the binary and its hash: the key of the device tests of the no-DSP halves (device-test-keys.mjs, instead of daemon-test-<device>.key)
       outputs: ['{workspaceRoot}/dist/bin/digi-emud-nodsp', '{workspaceRoot}/dist/bytes/daemon-nodsp.sha256'],
       options: {

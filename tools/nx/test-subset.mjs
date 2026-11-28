@@ -31,6 +31,22 @@ export const FIXED = [
 // The fixed cross-service smoke set of the gate (tools/gate/device-smoke, docs/TESTING.md "Device smoke set").
 export const DEVICE_SMOKE = { project: 'gate-device-smoke', target: 'device' };
 
+// The most device test files one gate run selects before it asks for `--wide`. A shared input (a toolchain pin, a build recipe) can select
+// every device test; a run that wide is a decision, not an accident.
+export const FAN_OUT_LIMIT = 25;
+
+// The fan-out decision: `{ count, limit, top }` when the selected device test files exceed `limit`, else undefined. `top` lists the
+// changed files that selected the most files, `[{ file, selects }]`, largest first (at most `shown`).
+export const fanOut = (tests, limit = FAN_OUT_LIMIT, shown = 5) => {
+  if (tests.length <= limit) return undefined;
+  const per = new Map();
+  for (const t of tests) for (const file of t.changed ?? []) per.set(file, (per.get(file) ?? 0) + 1);
+  const top = [...per]
+    .map(([file, selects]) => ({ file, selects }))
+    .sort((a, b) => b.selects - a.selects || a.file.localeCompare(b.file));
+  return { count: tests.length, limit, top: top.slice(0, shown) };
+};
+
 // `projects`: [{ name, root, subjects, targets: string[], metadata }] (the nodes of the Nx project graph).
 // The device tests of the named projects: a project's own records and the records of every project that names it in
 // `implicitDependencies`. Returns { tests: [{ project, file, named: [], changed, dsp, targets }], unknown } where `targets` are the leaf
@@ -224,10 +240,11 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   const gate = args.includes('--gate');
   const at = args.indexOf('--base');
   const base = at >= 0 ? args[at + 1] : gate ? (process.env.DIGI_GATE_BASE ?? 'main') : undefined;
-  const flags = ['--run', '--why', '--gate', '--', '--base'];
+  const wide = args.includes('--wide');
+  const flags = ['--run', '--why', '--gate', '--wide', '--', '--base'];
   const names = args.filter((a, i) => !flags.includes(a) && !(at >= 0 && i === at + 1));
   if ((!names.length && !base) || (at >= 0 && !base) || names.some((t) => t.startsWith('-'))) {
-    console.error('usage: mise run test:subset -- [<project...>] [--base REF] [--why] [--run] [--gate]');
+    console.error('usage: mise run test:subset -- [<project...>] [--base REF] [--why] [--run] [--gate] [--wide]');
     process.exit(2);
   }
   const root = resolve(fileURLToPath(import.meta.url), '../../..');
@@ -353,6 +370,15 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
         ? `test:subset: skipped, selected by affected and left to the full tier (mise run test -- --all-affected or test:full): ${skipText(skipped)}`
         : 'test:subset: skipped: no affected device half left out',
     );
+  }
+  const wideRun = base && !wide ? fanOut(tests) : undefined;
+  if (wideRun) {
+    console.error(
+      `test:subset: ${wideRun.count} device test files selected (limit ${wideRun.limit}). Changed files that select the most:\n` +
+        wideRun.top.map((t) => `  ${t.file}: ${t.selects} files`).join('\n') +
+        '\ntest:subset: narrow the change or its inputs, or pass --wide (mise run test -- --wide) to run them all.',
+    );
+    if (run) process.exit(2);
   }
   const m = modeSummary(tests);
   console.log(

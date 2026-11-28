@@ -144,6 +144,7 @@ export function pgoReport(read = pgoRead, env = process.env) {
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   let args = process.argv.slice(2);
   let allAffected = false;
+  let wide = false;
   const tierIndex = args.findIndex((arg) => arg === '--tier' || arg.startsWith('--tier='));
   let tier;
   if (tierIndex >= 0) {
@@ -157,6 +158,8 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     args = args.filter((_, i) => i !== tierIndex && (inline || i !== tierIndex + 1));
     allAffected = args.includes('--all-affected');
     args = args.filter((arg) => arg !== '--all-affected');
+    wide = args.includes('--wide');
+    args = args.filter((arg) => arg !== '--wide');
     process.env.DIGI_GATE_BASE ||= 'main';
     const targets = deviceByOwnership(tier, allAffected)
       ? tier.targets.filter((t) => t !== 'test-device' && t !== 'test-conformance').join(',')
@@ -208,7 +211,14 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   const ownedCommand = deviceByOwnership(tier, allAffected)
     ? [
         'node',
-        ['tools/nx/test-subset.mjs', '--gate', '--base', process.env.DIGI_GATE_BASE, ...(explain ? [] : ['--run'])],
+        [
+          'tools/nx/test-subset.mjs',
+          '--gate',
+          '--base',
+          process.env.DIGI_GATE_BASE,
+          ...(wide ? ['--wide'] : []),
+          ...(explain ? [] : ['--run']),
+        ],
       ]
     : undefined;
   for (const command of [...commands, ...(ownedCommand ? [ownedCommand] : [])]) {

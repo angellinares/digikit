@@ -2,6 +2,7 @@
 // It does not hold device-test cache keys (device-test-keys.mjs) or the shape of test targets (device-tests.mjs).
 import { packOut, packMap, servicesOut, manifestClosure, manifestArgs, packDevices } from './module-manifests.mjs';
 import { packSourceInputs } from './pack-inputs.mjs';
+import { RUST_PIN } from './toolchain-pins.mjs';
 
 // Commands run with cwd '.' (the workspace root); Nx accepts {workspaceRoot} only at the start of an option.
 export const PK = 'dist/patchkit/patchkit --root .';
@@ -38,7 +39,8 @@ export const BUILD_INPUTS = [
   '{workspaceRoot}/tools/patchkit/pk_toolchains.py',
   '{workspaceRoot}/.cargo/**/*',
   '{workspaceRoot}/rust-toolchain*',
-  '{workspaceRoot}/mise.toml',
+  '{workspaceRoot}/tools/nx/toolchain-pins.mjs',
+  RUST_PIN,
 ];
 
 // These commands receive an explicit library; shared devices, SDK and tool inputs stay conservative.
