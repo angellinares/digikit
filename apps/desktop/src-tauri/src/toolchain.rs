@@ -1,4 +1,4 @@
-//! The files of the WebAssembly module toolchain, for the page's compile worker: `dist/gcc-wasm/` (`patchkit:gcc-wasm-fetch`) and
+//! The files of the WebAssembly module toolchain, for the page's compile worker: `dist/gcc-wasm/` (`patchkit:gcc-wasm`) and
 //! `dist/gcc-wasm-inputs/inputs.bin` (`patchkit:gcc-wasm-inputs`) of the checkout, by name. Only the names below are served; the files are build
 //! products, not in the repository. A packaged app would bundle them as resources and point `toolchain_path` there.
 use std::path::{Path, PathBuf};

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The repository's side of the browser module build, as one bundle (packages/workbench-core/src/library/wasm/file-bundle.ts): the include folders of a
 // ColdFire module build, `sdk/src` and `sdk/dsp` below their repository paths, gcc's headers as `/gcc-include/*` and the ColdFire libgcc as `/libgcc-cf54418.a` (the last
-// two from dist/gcc-wasm, the output of `patchkit:gcc-wasm-fetch`). A module builds against the SDK of the machine that receives it, so an app ships this
+// two from dist/gcc-wasm, the output of `patchkit:gcc-wasm`). A module builds against the SDK of the machine that receives it, so an app ships this
 // bundle with its own SDK. Output: dist/gcc-wasm-inputs/inputs.bin (the Nx target `patchkit:gcc-wasm-inputs`).
 //   node tools/patchkit/gcc_wasm_inputs.mjs [--out FILE] [--toolchain DIR]
 import fs from 'node:fs';
@@ -41,7 +41,7 @@ for (const folder of FOLDERS)
   for (const f of walk(path.join(ROOT, folder))) files.push([path.relative(ROOT, f), fs.readFileSync(f)]);
 const include = path.join(values.toolchain, 'include');
 if (!fs.existsSync(include)) {
-  process.stderr.write(`gcc-wasm-inputs: no ${path.relative(ROOT, include)}: run patchkit:gcc-wasm-fetch first\n`);
+  process.stderr.write(`gcc-wasm-inputs: no ${path.relative(ROOT, include)}: run patchkit:gcc-wasm first\n`);
   process.exit(1);
 }
 for (const name of fs.readdirSync(include).sort())

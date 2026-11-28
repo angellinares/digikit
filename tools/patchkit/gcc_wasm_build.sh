@@ -5,8 +5,8 @@
 # without them the wasm cc1 writes different section names).
 #   usage: gcc_wasm_build.sh WORKDIR [NATIVE_M68K_BIN]      -> WORKDIR/out/{as,cc1,ld,nm,objcopy}.wasm, include/, libgcc-cf54418.a
 # The host (the machine that runs the build) is arm64-macos or x86_64-linux, found by uname or set in DIGI_WASM_HOST; the wasi-sdk
-# archive of each host and the hashes of the archives and of gmp, mpfr and mpc are pinned in gcc-wasm.lock.json. The CI workflow
-# (.github/workflows/gcc-wasm.yml) runs this on Linux; gcc_wasm_pack.sh packs the result.
+# archive of each host and the hashes of the archives and of gmp, mpfr and mpc are pinned in gcc-wasm.lock.json. The Nx target
+# `patchkit:gcc-wasm` runs this (locally and in the Pages deploy) and then gcc_wasm_pack.sh, which stages the result in dist/gcc-wasm.
 set -euo pipefail
 WORK=$(mkdir -p "$1" && cd "$1" && pwd)
 HERE=$(cd "$(dirname "$0")" && pwd)
