@@ -23,11 +23,13 @@
    - `arg` is kept and passed to the callbacks later, after the opening function has returned.
      It must point at static or module memory, never at the stack.
    - Callbacks run on the UI task. A dialog's callback runs after the dialog has closed.
-   - Menus are never freed. Dialogs free themselves after they close.
-   - A menu is never freed and keeps its descriptor, `fill` and `arg`. A module that built a menu with `dk_ui_menu_new` (or whose settings menu the DIGIKIT menu
-     has opened) is therefore not unloaded or reloaded while the device runs: the runtime refuses with DK_E_RELOAD_MENUS until the next restart. A module that builds
-     none can be. Every arg, callback and descriptor a module passes must still point at its own memory (static data or code of the module), never at the stack or at a heap block
-     that is freed later. Build a menu when the user opens it (in `menu`, or from a callback), after all modules are loaded.
+   - Dialogs free themselves after they close. A menu is detached when the module that built it unloads or reloads (its memory is freed in a later stage).
+   - A menu keeps its descriptor, `fill` and `arg` while its module is loaded. When the module unloads, core/ui closes the menu if it is open, drops the descriptor, every
+     row callback and value pointer, and the submenu rows that open it: no call reaches the module's code after that. The firmware view of the menu stays in the heap for now.
+     A module whose settings page is open in the DIGIKIT menu is not unloaded or reloaded meanwhile (DK_E_RELOAD_MENUS until the page is left). Every arg, callback and descriptor
+     a module passes must still point at its own memory (static data or code of the module), never at the stack or at a heap block that is freed later. At most 48 menus of
+     unloadable modules exist at once. `dk_ui_menu_new` returns NULL when `ui` is not a live handle (its dk_ui_open failed) and, beyond that
+     limit (logged once, DK_LOG_MENU), when the table is full: build a menu once, in `menu` or `init`, never on every settings open.
 
    A module with settings sets the `menu` field of `dk_module`. The DIGIKIT menu shows SETTINGS... for the loaded module and calls it only when the user
    opens it; it adds the rows of that menu:
