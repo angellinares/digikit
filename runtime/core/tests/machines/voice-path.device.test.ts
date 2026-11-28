@@ -63,9 +63,9 @@ for (const device of selected) {
 
     /** The instruction count of MAIN: a run that does not move it is a stall, whatever the test was waiting for. */
     async function expectProgress(session: Session, what: string, run: () => Promise<void>) {
-      const before = (await session.status()).cf.icount;
+      const before = Number((await session.status()).cf.icount);
       await run();
-      const after = (await session.status()).cf.icount;
+      const after = Number((await session.status()).cf.icount);
       expect(after, `the emulator stalled during ${what}: MAIN icount stayed at ${before}`).toBeGreaterThan(before);
     }
 
