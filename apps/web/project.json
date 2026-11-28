@@ -143,6 +143,69 @@
         }
       ]
     },
+    "test-compile": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "description": "The module compiler on the real WebAssembly toolchain: the .dkmod of test/c-demo (its dkmod-export target) compiled by WasmModuleCompiler equals the native pack output (test/c-demo:pack) for each device it targets. The Vitest project web-compile (tests/compile/*.test.ts). Keyed on the toolchain, the fixture's .dkmod sources, the native pack outputs, patchkit.wasm and the patchkit binary; nothing is built in the test.",
+      "dependsOn": [
+        "patchkit-wasm",
+        {
+          "projects": ["patchkit"],
+          "target": "cli"
+        },
+        {
+          "projects": ["patchkit"],
+          "target": "gcc-wasm-inputs"
+        },
+        {
+          "projects": ["test/c-demo"],
+          "target": "dkmod-export"
+        },
+        {
+          "projects": ["test/c-demo"],
+          "target": "pack"
+        }
+      ],
+      "inputs": [
+        "{projectRoot}/tests/compile/**/*",
+        "{projectRoot}/tests/support/**/*",
+        "{projectRoot}/package.json",
+        "{projectRoot}/tsconfig.json",
+        "{workspaceRoot}/tests/fixtures/modules/c-demo/**/*",
+        "{workspaceRoot}/out/patch/test-c-demo-0.1.0.dkmod",
+        "{workspaceRoot}/packages/workbench-core/src/**/*",
+        "{workspaceRoot}/packages/workbench-core/package.json",
+        {
+          "dependentTasksOutputFiles": "dist/gcc-wasm/**/*",
+          "transitive": true
+        },
+        {
+          "dependentTasksOutputFiles": "dist/gcc-wasm-inputs/**/*"
+        },
+        {
+          "dependentTasksOutputFiles": "dist/modules/**/c-demo.dkm"
+        },
+        {
+          "dependentTasksOutputFiles": "apps/web/public/patchkit.wasm",
+          "transitive": true
+        },
+        {
+          "dependentTasksOutputFiles": "dist/patchkit/patchkit"
+        },
+        "jsToolchain",
+        {
+          "externalDependencies": ["vitest", "smol-toml", "@bjorn3/browser_wasi_shim"]
+        },
+        "{workspaceRoot}/vitest.host.config.ts",
+        "{workspaceRoot}/vitest.host/web-compile.json"
+      ],
+      "outputs": [],
+      "options": {
+        "forwardAllArgs": false,
+        "command": "pnpm exec vitest run --config vitest.host.config.ts --project web-compile",
+        "cwd": "."
+      }
+    },
     "modules-bundle": {
       "executor": "nx:run-commands",
       "cache": true,

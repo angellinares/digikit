@@ -65,7 +65,7 @@ export function wasiToolRunner(
         ConsoleStdout.lineBuffered((l) => err.push(l)),
         new PreopenDirectory('/', tree.root.contents),
       ];
-      const wasi = new WASI(['tool', ...args], [], fds);
+      const wasi = new WASI(['tool', ...args], [], fds, { debug: false });
       const instance = await WebAssembly.instantiate(tools[tool], { wasi_snapshot_preview1: wasi.wasiImport });
       const code = wasi.start(
         instance as unknown as { exports: { memory: WebAssembly.Memory; _start: () => unknown } },
