@@ -10,7 +10,7 @@ publish = false
 # Run-time switchable ColdFire profile (`cf.profile {enable}`); off until asked, so every workbench build has it.
 cf-profile = ["digi-control/cf-profile"]
 # Local-only SHARC+ coupling: generated DSP code must never be distributed.
-sharc = ["digi-coupled/sharc", "digi-control/sharc"]
+sharc = ["digi-coupled/sharc", "digi-control/sharc", "dsp-fixture/sharc"]
 # Playback through the default output device.
 play = ["digi-coupled/play", "digi-control/play"]
 
@@ -38,6 +38,7 @@ digi-control = { path = "../../../packages/emulator/control" }
 device-profile = { path = "../../../packages/emulator/device-profile" }
 patchkit = { path = "../../../packages/patchkit" }
 dsp-quality = { path = "../../../packages/dsp-quality" }
+dsp-fixture = { path = "../../../packages/dsp-fixture" }
 dkmidi = { path = "../../../packages/dkmidi" }
 dkaudio = { path = "../../../packages/dkaudio" }
 dkbulk = { path = "../../../packages/dkbulk" }

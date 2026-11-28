@@ -3,8 +3,9 @@ use super::{
     bundle::{OpenSession, read},
     document::{atomic, problem},
 };
-use crate::dsp_quality::{parse_report, valid_module_id};
+use crate::dsp_quality::parse_report;
 use digi_control::firmware::sha256_hex;
+use dsp_fixture::valid_module_id;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{

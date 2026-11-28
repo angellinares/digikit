@@ -4,12 +4,16 @@ import path from 'node:path';
 import { parse as parseToml } from 'smol-toml';
 import type { Registry } from '../../packages/devices/src/index.ts';
 import type { DkSession, EmuRpcCall } from '../../packages/dk-session/src/index.ts';
-import { wavBytes } from '../../packages/sharc-rig-kit/src/plot.ts';
 import { parseWave } from '../../packages/sharc-rig-kit/src/wave.ts';
 import type { CaptureHost, CaptureSource } from '../../packages/workbench-core/src/audition/capture.ts';
 import { runEffectTargetTest } from '../../packages/workbench-core/src/audition/effect-target-test.ts';
 import { parseTargetScenario } from '../../packages/workbench-core/src/audition/target-scenario.ts';
-import type { EffectTake } from '../../packages/workbench-core/src/audition/capture.ts';
+import {
+  fixturePanelControls,
+  type FixturePanelSource,
+} from '../../packages/workbench-core/src/audition/fixture-panel.ts';
+import { shapeTargetReport } from '../../packages/workbench-core/src/audition/fixture-report.ts';
+import { stereoPcmWav } from '../../packages/workbench-core/src/audition/wav.ts';
 import type { Target } from '../../packages/workbench-core/src/transfer/target.ts';
 import { emulatorAudio, usbAudio } from './reference_capture.ts';
 
@@ -33,17 +37,7 @@ export function panelControls(root: string, devices: Registry, deviceId: string)
   if (!device) return;
   const file = path.join(root, 'packages/workbench-core/src/data/faceplates', device.stem + '.toml');
   if (!existsSync(file)) return;
-  const { controls } = parseToml(readFileSync(file, 'utf8')) as {
-    controls: {
-      keys: { code: number; legend?: string; style?: string }[];
-      knobs: { label: string; encoder?: number }[];
-    };
-  };
-  const trigger = controls.keys.find(({ legend, style }) => legend === '1' && style === 'trig')?.code;
-  const sendEncoder = controls.knobs.find(({ label }) => label === 'A')?.encoder;
-  const fx = controls.keys.find(({ legend }) => legend === 'FX')?.code;
-  const amp = controls.keys.find(({ legend }) => legend === 'AMP')?.code;
-  if (trigger !== undefined && sendEncoder !== undefined) return { trigger, sendEncoder, fx, amp };
+  return fixturePanelControls(parseToml(readFileSync(file, 'utf8')).controls as unknown as FixturePanelSource);
 }
 
 /** Adapt the reference recorder's playback callback to the shared runner's start and finish calls. */
@@ -102,24 +96,12 @@ export function captureHost(record: ReturnType<typeof usbAudio>, temp: string): 
   };
 }
 
-type RecordedTake = Pick<EffectTake, 'pcm' | 'sampleRate'>;
-
-export function saveResult<T extends { takes?: Partial<Record<'dry' | 'wet', RecordedTake>> }>(dir: string, result: T) {
-  const { takes, ...report } = result;
-  const artifacts = Object.fromEntries(
-    (['dry', 'wet'] as const).flatMap((kind) => {
-      const take = takes?.[kind];
-      if (!take) return [];
-      const { pcm, ...metadata } = take;
-      const view = new DataView(pcm);
-      const samples = Array.from({ length: view.byteLength / 4 }, (_, i) => view.getFloat32(i * 4, true));
-      const file = kind + '.wav';
-      writeFileSync(path.join(dir, file), wavBytes(samples, take.sampleRate, 2), { flag: 'wx' });
-      return [[kind, { ...metadata, file, frames: samples.length / 2 }]];
-    }),
-  );
+export function saveResult(dir: string, result: Parameters<typeof shapeTargetReport>[0]) {
+  const { files, json } = shapeTargetReport(result);
+  for (const { file, pcm, sampleRate } of files) {
+    writeFileSync(path.join(dir, file), stereoPcmWav(pcm, sampleRate), { flag: 'wx' });
+  }
   const file = path.join(dir, 'target-test.json');
-  const json = JSON.stringify({ ...report, takes: artifacts }, null, 2);
   writeFileSync(file, json + '\n', { flag: 'wx' });
   return { file, json };
 }

@@ -198,6 +198,11 @@ mise run wb:cli -- module fixture-test digikit/ascend --device dn2 \
 ```
 
 The output directory contains `target-test.json` and the completed WAV takes.
+The command runs the same native fixture core as the desktop DSP page: the NodeHost
+(`packages/workbench-core/src/node/fixture-port.ts`) starts the `dsp-fixture` binary (`DIGI_DSP_FIXTURE_BIN`, else a
+release build on demand, `tools/devtools/fixture_launch.ts`) and drives it over stdio. A failed run also leaves
+`failure.oled`, the screen at the failure. The core reserves its own folder under `out/runs/dsp-target-*`; `--out` receives a copy of that folder
+and must be empty or absent.
 Sample-pool fixtures also require the sample converter from `mise run wasm:dksample`.
 For a physical target, use the live send test below with a scratch project and USB audio.
 

@@ -80,7 +80,22 @@ export function createTauriHost(): Host {
       listModules: () => invoke('dsp_quality_modules'),
       listReports: (module) => invoke('dsp_quality_reports', { module }),
       listTargetScenarios: (module) => invoke('dsp_target_scenarios', { module }),
-      runTargetFixture: (module, device) => invoke('dsp_target_fixture_run', { module, device }),
+      targetFixture: {
+        prepare: (module, device) => invoke('dsp_fixture_prepare', { module, device }),
+        open: (run, phase) => invoke('dsp_fixture_open', { run, phase }),
+        rpc: (run, method, params = {}) => invoke('dsp_fixture_rpc', { run, method, params }),
+        captureStart: (run) => invoke('dsp_fixture_capture_start', { run }),
+        captureFinish: (run, id, cancel) => invoke('dsp_fixture_capture_finish', { run, id, cancel }),
+        publishTake: (run, name, pcm) =>
+          invoke('dsp_fixture_publish_take', new Uint8Array(pcm), {
+            headers: { 'x-run': run, 'x-name': name, 'x-rate': '48000' },
+          }),
+        publishReport: (run, json) =>
+          invoke('dsp_fixture_publish_report', new TextEncoder().encode(json), { headers: { 'x-run': run } }),
+        publishScreen: (run) => invoke('dsp_fixture_publish_screen', { run }),
+        close: (run) => invoke('dsp_fixture_close', { run }),
+        release: (run) => invoke('dsp_fixture_release', { run }),
+      },
       run: (module, onProgress) =>
         invoke('dsp_quality_run', { module, progress: new Channel<DspQualityProgress>(onProgress) }),
     },

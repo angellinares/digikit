@@ -12,6 +12,7 @@ import { connect, type Client } from '@digi/control-client';
 import { ProcessBulkLink } from '@digi/dk-session';
 import { checkSaveFiles } from '@digi/module-ui';
 import { ProcessTransport } from '@digi/dk-session/process-transport';
+import { lazyFixturePort, type FixtureLauncher } from './fixture-port.ts';
 import type {
   BulkHost,
   BulkListed,
@@ -43,6 +44,8 @@ export interface NodeHostOptions {
   dkmidiBin?: string;
   /** The `dkbulk` bridge binary (`mise run dkbulk:build`). */
   dkbulkBin?: string;
+  /** Starts the `dsp-fixture` binary for a device (command, env with its SHARC core library, folder), at the first `prepare`; without it `dspQuality` is absent. */
+  dspFixture?: FixtureLauncher;
   /** The control socket of a running emulator, for `rpc`. */
   socket?: string;
   /** Where the library's `.dkm` files are (`<device>/**.dkm`); default `out/modules` of `root`. */
@@ -359,9 +362,10 @@ const nodeEmu: EmuHost = {
 
 const nodeShell: ShellHost = { openCardFolder: unsupported('shell.openCardFolder') };
 
-/** A Host for a command line. `close()` ends the control socket, if it was used. */
-export function createNodeHost(options: NodeHostOptions): Host & { close(): void } {
+/** A Host for a command line. `close()` ends the control socket and the fixture binary, if they were used. */
+export function createNodeHost(options: NodeHostOptions): Host & { close(): Promise<void> } {
   const rpc = nodeRpc(options.socket);
+  const fixture = options.dspFixture ? lazyFixturePort(options.dspFixture) : undefined;
   return {
     fs: nodeFs(options.outDir),
     library: nodeLibrary(options.root, options.libraryDir),
@@ -370,6 +374,17 @@ export function createNodeHost(options: NodeHostOptions): Host & { close(): void
     emu: nodeEmu,
     rpc,
     shell: nodeShell,
-    close: () => rpc.close(),
+    ...(fixture && {
+      dspQuality: {
+        listModules: unsupported('dspQuality.listModules'),
+        listReports: unsupported('dspQuality.listReports'),
+        run: unsupported('dspQuality.run'),
+        targetFixture: fixture,
+      },
+    }),
+    async close() {
+      rpc.close();
+      await fixture?.shutdown();
+    },
   };
 }

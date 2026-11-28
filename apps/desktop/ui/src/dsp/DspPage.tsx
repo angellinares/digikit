@@ -1,6 +1,7 @@
 import { For, Show, batch, createEffect, createMemo, createResource, createSignal, on, onCleanup } from 'solid-js';
 import { deviceNameOf, registry } from '@digi/workbench-core/data/device-profiles.ts';
 import type { FsHost, Host } from '@digi/workbench-core/host/host.ts';
+import type { TargetFixtureOutcome } from '@digi/workbench-core/host/target-fixture.ts';
 import type { DspReportSource, SavedSession } from '@digi/workbench-core/host/session.ts';
 import { readQualityReport, type QualityReport } from './quality-report';
 import ComparisonView from './ComparisonView';
@@ -39,6 +40,12 @@ export default function DspPage(props: {
   active: boolean;
   fs: Pick<FsHost, 'pickFolder' | 'read'> & Partial<Pick<FsHost, 'saveLog'>>;
   rig?: Host['dspQuality'];
+  /** Runs the prepared target fixture; absent when the host has no native fixture port. */
+  runFixture?(
+    module: string,
+    device: string,
+    control: { signal: AbortSignal; onProgress(line: string): void },
+  ): Promise<TargetFixtureOutcome>;
   audition?: AuditionTarget | string;
   fixtureEmulator?: boolean;
   fixtureDevice?: string;
@@ -102,7 +109,9 @@ export default function DspPage(props: {
   const [chosenFixtureDevice, setChosenFixtureDevice] = createSignal('');
   const [fixtureRun, setFixtureRun] = createSignal<FixtureSelection>();
   const [fixtureResult, setFixtureResult] = createSignal<FixtureResult>();
-  const fixtureVisible = () => props.fixtureEmulator && !!props.rig?.runTargetFixture;
+  const [fixtureProgress, setFixtureProgress] = createSignal<string[]>([]);
+  let fixtureAbort: AbortController | undefined;
+  const fixtureVisible = () => props.fixtureEmulator && !!props.runFixture;
   const loadedFixtureDevice = () => fixtureDevices.find(({ id }) => id === props.fixtureDevice);
   const fixtureDevice = () => loadedFixtureDevice()?.id ?? chosenFixtureDevice();
   const selectedFixtureResult = () => {
@@ -202,6 +211,8 @@ export default function DspPage(props: {
     ),
   );
 
+  onCleanup(() => fixtureAbort?.abort());
+
   createEffect(
     on(
       () => [props.active, historyReports(), opened(), visibleOperation()] as const,
@@ -249,21 +260,29 @@ export default function DspPage(props: {
   }
 
   async function runFixture() {
-    const rig = props.rig;
+    const run = props.runFixture;
     const module = moduleId();
     const device = fixtureDevice();
-    if (!fixtureVisible() || !rig?.runTargetFixture || !module || !device || fixtureRun()) return;
+    if (!fixtureVisible() || !run || !module || !device || fixtureRun()) return;
     const selection = { module, device };
+    const abort = new AbortController();
+    fixtureAbort = abort;
     batch(() => {
       setFixtureRun(selection);
       setFixtureResult(undefined);
+      setFixtureProgress([]);
     });
     try {
-      setFixtureResult({ ...selection, ...(await rig.runTargetFixture(module, device)) });
+      const outcome = await run(module, device, {
+        signal: abort.signal,
+        onProgress: (line) => setFixtureProgress((lines) => [...lines.slice(-4), line]),
+      });
+      setFixtureResult({ ...selection, ...outcome });
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : String(cause);
       setFixtureResult({ ...selection, error: `Could not run the target fixture. ${message}` });
     } finally {
+      fixtureAbort = undefined;
       setFixtureRun(undefined);
     }
   }
@@ -524,8 +543,16 @@ export default function DspPage(props: {
               {(run) => (
                 <p role="status">
                   Running {run().module} on {deviceNameOf(run().device)}…
+                  <button type="button" class="btn sm" onClick={() => fixtureAbort?.abort()}>
+                    Cancel
+                  </button>
                 </p>
               )}
+            </Show>
+            <Show when={fixtureRun() && fixtureProgress().length}>
+              <ul class="dsp-progress" aria-label="Target test progress">
+                <For each={fixtureProgress()}>{(line) => <li>{line}</li>}</For>
+              </ul>
             </Show>
             <Show when={selectedFixtureResult()} keyed>
               {(result) =>

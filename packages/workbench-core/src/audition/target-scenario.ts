@@ -2,7 +2,8 @@ import { parse } from 'smol-toml';
 
 export const TARGET_SCRIPT_LIMIT = 64 * 1024;
 
-export type TargetTake = 'dry' | 'wet';
+export const TARGET_TAKES = ['dry', 'wet'] as const;
+export type TargetTake = (typeof TARGET_TAKES)[number];
 
 type VerifyEffect = { action: 'verify-effect'; route: 'send' };
 type SetSend = { action: 'set-send'; track: 1; value: number };

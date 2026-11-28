@@ -30,6 +30,7 @@ import {
 import LivePanel, { type LivePanelApi } from '@digi/workbench-core/ui/components/LivePanel.tsx';
 import { defaultFaceplate, panels } from '@digi/workbench-core/data/faceplates.ts';
 import { registry } from '@digi/workbench-core/data/device-profiles.ts';
+import { runHostFixture } from '@digi/workbench-core/audition/host-fixture.ts';
 import type { NativeAudioStatus } from '@digi/workbench-core/runtime/runtime.ts';
 import { bootingStatus } from './boot-core';
 import { createBootMonitor } from './boot-monitor';
@@ -808,6 +809,21 @@ export default function WorkbenchShell(
             active={page() === 'dsp'}
             fs={props.host.fs}
             rig={props.host.dspQuality}
+            runFixture={
+              props.host.dspQuality?.targetFixture
+                ? (module, device, { signal, onProgress }) =>
+                    runHostFixture({
+                      port: props.host.dspQuality!.targetFixture!,
+                      devices: registry,
+                      panel: (id) => panels[id],
+                      module,
+                      device,
+                      signal,
+                      onProgress,
+                      sampleWasm: () => props.host.firmware.sampleWasm(),
+                    })
+                : undefined
+            }
             audition={audition()}
             fixtureEmulator={isEmulator()}
             fixtureDevice={emulatorLoaded() ? status()?.device : undefined}

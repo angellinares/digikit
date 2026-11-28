@@ -9,12 +9,15 @@ use serde::Serialize;
 use serde_json::Value;
 use tauri::ipc::Channel;
 
+use dsp_fixture::{
+    REPORT_LIMIT, TargetScenario, require_directory, runs_directory, target_scenarios,
+    valid_module_id,
+};
 use dsp_quality::Progress as RigProgress;
 
 pub(crate) mod target_fixture;
 
 const RUNS: &str = "out/runs";
-const REPORT_LIMIT: u64 = 4 * 1024 * 1024;
 
 #[derive(Serialize)]
 pub struct DspQualityRun {
@@ -83,14 +86,8 @@ fn has_rig_cases(dir: &Path) -> io::Result<bool> {
     Ok(false)
 }
 
-#[derive(Serialize)]
-pub struct DspTargetScenario {
-    name: String,
-    text: String,
-}
-
 #[tauri::command]
-pub async fn dsp_target_scenarios(module: String) -> Result<Vec<DspTargetScenario>, String> {
+pub async fn dsp_target_scenarios(module: String) -> Result<Vec<TargetScenario>, String> {
     if !valid_module_id(&module) {
         return Err("Choose a lowercase module ID in author/name form.".into());
     }
@@ -105,47 +102,6 @@ pub async fn dsp_target_scenarios(module: String) -> Result<Vec<DspTargetScenari
     })
     .await
     .map_err(|e| e.to_string())?
-}
-
-fn target_scenarios(dir: &Path) -> Result<Vec<DspTargetScenario>, String> {
-    const SCRIPT_LIMIT: u64 = 64 * 1024;
-    const SCRIPT_COUNT: usize = 32;
-    let entries = match fs::read_dir(dir) {
-        Ok(entries) => entries,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(error) => return Err(format!("{}: {error}", dir.display())),
-    };
-    let read = move || -> io::Result<Vec<DspTargetScenario>> {
-        let mut scenarios = Vec::new();
-        for entry in entries {
-            let entry = entry?;
-            if !entry.file_type()?.is_file()
-                || !entry
-                    .path()
-                    .extension()
-                    .is_some_and(|extension| extension == "toml")
-            {
-                continue;
-            }
-            if scenarios.len() >= SCRIPT_COUNT {
-                return Err(io::Error::other("Too many target scenarios"));
-            }
-            let mut text = String::new();
-            File::open(entry.path())?
-                .take(SCRIPT_LIMIT + 1)
-                .read_to_string(&mut text)?;
-            if text.len() as u64 > SCRIPT_LIMIT {
-                return Err(io::Error::other("Target scenario exceeds 64 KiB"));
-            }
-            scenarios.push(DspTargetScenario {
-                name: entry.file_name().to_string_lossy().into_owned(),
-                text,
-            });
-        }
-        scenarios.sort_by(|a, b| a.name.cmp(&b.name));
-        Ok(scenarios)
-    };
-    read().map_err(|error| format!("{}: {error}", dir.display()))
 }
 
 #[tauri::command]
@@ -177,44 +133,6 @@ pub async fn dsp_quality_reports(module: String) -> Result<Vec<DspQualityReport>
     })
     .await
     .map_err(|e| e.to_string())?
-}
-
-pub(crate) fn valid_module_id(module: &str) -> bool {
-    let valid_part = |part: &str| {
-        !part.is_empty()
-            && !part.starts_with('-')
-            && part
-                .bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'-' | b'_'))
-    };
-    module
-        .split_once('/')
-        .is_some_and(|(author, name)| valid_part(author) && valid_part(name))
-}
-
-fn require_directory(dir: &Path) -> io::Result<()> {
-    if !fs::symlink_metadata(dir)?.is_dir() || fs::canonicalize(dir)? != dir {
-        return Err(io::Error::other(format!(
-            "{} must be a regular directory inside the checkout.",
-            dir.display()
-        )));
-    }
-    Ok(())
-}
-
-fn runs_directory(root: &Path, create: bool) -> io::Result<PathBuf> {
-    for relative in ["out", RUNS] {
-        let dir = root.join(relative);
-        if create {
-            match fs::create_dir(&dir) {
-                Ok(()) => (),
-                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => (),
-                Err(e) => return Err(e),
-            }
-        }
-        require_directory(&dir)?;
-    }
-    Ok(root.join(RUNS))
 }
 
 fn reserve_folder(root: &Path) -> Result<PathBuf, String> {

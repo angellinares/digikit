@@ -1,8 +1,6 @@
 //! Capture one audition at a time. The worker owns the CPAL stream and the
 //! emulator capture file until the caller finishes, cancels, or times out.
 
-use std::fs::File;
-use std::io::Read;
 use std::sync::{Mutex, mpsc};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -10,14 +8,11 @@ use std::time::{Duration, Instant};
 use cpal::traits::StreamTrait;
 use digi_control::Handle;
 use dkaudio::{LIMIT, RATE, Recorder, exact_device, open_input, stereo_config};
+use dsp_fixture::EmulatorCapture;
 use serde::Deserialize;
-use serde_json::{Value, json};
 use tauri::State;
 use tauri::async_runtime::{Sender, channel};
 use tauri::ipc::Response;
-use tempfile::TempDir;
-
-use crate::call_method;
 
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
@@ -153,7 +148,7 @@ impl Capture {
     fn start(source: Source, handle: &Handle) -> Result<Self, String> {
         match source {
             Source::Emulator { session } => {
-                EmulatorCapture::start(handle, session).map(Self::Emulator)
+                EmulatorCapture::start(handle, Some(session), None).map(Self::Emulator)
             }
             Source::Usb { input } => UsbCapture::start(&input).map(Self::Usb),
         }
@@ -164,83 +159,6 @@ impl Capture {
             Self::Emulator(capture) => capture.finish(cancel),
             Self::Usb(capture) => capture.finish(cancel),
         }
-    }
-}
-
-struct EmulatorCapture {
-    handle: Handle,
-    session: u64,
-    _dir: TempDir,
-    path: String,
-}
-
-impl EmulatorCapture {
-    fn start(handle: &Handle, session: u64) -> Result<Self, String> {
-        let report = call_method(handle, "audio.report", None, Some(session))?;
-        let audio = &report["audio"];
-        if audio.is_null() {
-            return Err("The emulator has no DSP audio session.".into());
-        }
-        if !audio["pcm_capture_path"].is_null() {
-            return Err("An emulator PCM capture is already running.".into());
-        }
-        let mut builder = tempfile::Builder::new();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            builder.permissions(std::fs::Permissions::from_mode(0o700));
-        }
-        let dir = builder
-            .prefix("digikit-dsp-")
-            .tempdir()
-            .map_err(|e| e.to_string())?;
-        let path = dir.path().join("master.f32le");
-        let path = path
-            .to_str()
-            .ok_or("Invalid emulator PCM capture path.")?
-            .to_owned();
-        call_method(
-            handle,
-            "pcm.tap",
-            Some(json!({"action": "capture", "path": path})),
-            Some(session),
-        )?;
-        Ok(Self {
-            handle: handle.clone(),
-            session,
-            _dir: dir,
-            path,
-        })
-    }
-
-    fn call(&self, method: &str, params: Option<Value>) -> Result<Value, String> {
-        call_method(&self.handle, method, params, Some(self.session))
-    }
-
-    fn finish(self, cancel: bool) -> Result<Vec<u8>, String> {
-        let report = self.call("audio.report", None)?;
-        let audio = &report["audio"];
-        if audio["pcm_capture_path"].as_str() != Some(&self.path) {
-            return Err("The emulator PCM capture was interrupted.".into());
-        }
-        self.call("pcm.tap", Some(json!({"action": "capture_stop"})))?;
-        if cancel {
-            return Ok(Vec::new());
-        }
-        if let Some(error) = audio["pcm_capture_error"].as_str() {
-            return Err(error.to_owned());
-        }
-        let sample_count = audio["pcm_capture_count"].as_u64().unwrap_or(0);
-        let max_bytes = LIMIT.as_secs() * u64::from(RATE) * 8;
-        let mut bytes = Vec::new();
-        File::open(&self.path)
-            .and_then(|file| file.take(max_bytes + 1).read_to_end(&mut bytes))
-            .map_err(|e| format!("Read emulator PCM: {e}"))?;
-        let length = bytes.len() as u64;
-        if length == 0 || length % 8 != 0 || length / 4 < sample_count || length > max_bytes {
-            return Err("The emulator returned incomplete or oversized stereo PCM.".into());
-        }
-        Ok(bytes)
     }
 }
 

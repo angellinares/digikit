@@ -207,6 +207,11 @@ const host = createNodeHost({
   dkmidiBin: opts.bin,
   dkbulkBin: opts['bulk-bin'],
   libraryDir: opts.library ? path.resolve(opts.library) : undefined,
+  // the native fixture core of `module fixture-test`: built and started at its first use
+  dspFixture:
+    words[0] === 'module' && words[1] === 'fixture-test'
+      ? (await import('./fixture_launch.ts')).fixtureLauncher()
+      : undefined,
 });
 
 const devices = loadDevices(path.join(root, 'devices'));
@@ -626,6 +631,7 @@ if (SPANS) {
 } else if (FIXTURE_TEST) {
   const { fixtureTestCommand } = await import('./wb_fixture_test.ts');
   status = await fixtureTestCommand({
+    host,
     root,
     devices,
     module: rest[0],

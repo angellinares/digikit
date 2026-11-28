@@ -282,10 +282,9 @@ test('the picker refreshes on opening, shows catalog failures, and runs the sele
 test('runs a prepared fixture for a source module without declarative rig cases', async () => {
   const module = { id: 'acme/new-machine', name: 'New Machine', hasRigCases: false };
   const device = registry.devices.find(({ acceptance }) => acceptance)!.id;
-  const runTargetFixture = vi.fn().mockResolvedValue({
-    folder: '/fixture',
-    outcome: 'fail',
-    detail: 'Wet capture is silent.',
+  const runFixture = vi.fn().mockImplementation(async (_module, _device, { onProgress }) => {
+    onProgress('Booting a private fixture');
+    return { folder: '/fixture', outcome: 'fail', detail: 'Wet capture is silent.' };
   });
   const root = document.createElement('div');
   document.body.append(root);
@@ -296,7 +295,8 @@ test('runs a prepared fixture for a source module without declarative rig cases'
         fixtureEmulator
         fixtureDevice={device}
         fs={{ pickFolder, read: async () => new ArrayBuffer(0) }}
-        rig={{ listModules: async () => [module], listReports: async () => [], run: vi.fn(), runTargetFixture }}
+        rig={{ listModules: async () => [module], listReports: async () => [], run: vi.fn() }}
+        runFixture={runFixture}
         openTransfer={() => {}}
       />
     ),
@@ -309,7 +309,53 @@ test('runs a prepared fixture for a source module without declarative rig cases'
     button(root, 'Run target test').click();
     await vi.waitFor(() => expect(root.textContent).toContain('Wet capture is silent.'));
     expect(root.textContent).toContain('/fixture');
-    expect(runTargetFixture).toHaveBeenCalledWith(module.id, device);
+    expect(runFixture).toHaveBeenCalledWith(
+      module.id,
+      device,
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
+  } finally {
+    dispose();
+    root.remove();
+  }
+});
+
+test('cancelling a running target test aborts it and shows the outcome', async () => {
+  const module = { id: 'acme/new-machine', name: 'New Machine', hasRigCases: false };
+  const device = registry.devices.find(({ acceptance }) => acceptance)!.id;
+  const runFixture = vi.fn().mockImplementation(
+    (_module, _device, { signal, onProgress }: { signal: AbortSignal; onProgress(line: string): void }) =>
+      new Promise((resolve) => {
+        onProgress('Booting a private fixture');
+        signal.addEventListener('abort', () =>
+          resolve({ folder: '/fixture', outcome: 'fail', detail: 'Target fixture cancelled.' }),
+        );
+      }),
+  );
+  const root = document.createElement('div');
+  document.body.append(root);
+  const dispose = render(
+    () => (
+      <DspPage
+        active
+        fixtureEmulator
+        fixtureDevice={device}
+        fs={{ pickFolder, read: async () => new ArrayBuffer(0) }}
+        rig={{ listModules: async () => [module], listReports: async () => [], run: vi.fn() }}
+        runFixture={runFixture}
+        openTransfer={() => {}}
+      />
+    ),
+    root,
+  );
+  try {
+    await vi.waitFor(() => expect(root.textContent).toContain(module.name));
+    selectModule(root, module.id);
+    button(root, 'Run target test').click();
+    await vi.waitFor(() => expect(root.textContent).toContain('Booting a private fixture'));
+    button(root, 'Cancel').click();
+    await vi.waitFor(() => expect(root.textContent).toContain('Target fixture cancelled.'));
+    expect(root.textContent).not.toContain('Booting a private fixture');
   } finally {
     dispose();
     root.remove();
