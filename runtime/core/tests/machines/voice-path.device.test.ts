@@ -178,6 +178,9 @@ for (const device of selected) {
       const { session, dk } = handle.runtime;
       const loaded = await playNote('stock-loaded', stockTrack);
       expect(Math.abs(loaded.peakDb - stock.peakDb), `loaded ${JSON.stringify(loaded)} stock ${JSON.stringify(stock)}`).toBeLessThan(8);
+      // Put track 1 back on a stock machine before the unload: a track left on an unloaded type silences the engine.
+      await handle.runtime.ui.tap('TRIG 1', { until: { drained: true }, held: 'TRK' });
+      await pickSine(handle.runtime, 0, 16);
       expect(await dk.unloadAndWait(file.name)).toEqual({ result: 0, unloaded: true });
       const after = await playNote('stock-unloaded', stockTrack);
       expect(Math.abs(after.peakDb - stock.peakDb), `after ${JSON.stringify(after)} stock ${JSON.stringify(stock)}`).toBeLessThan(8);
