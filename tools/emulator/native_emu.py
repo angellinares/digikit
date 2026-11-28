@@ -903,7 +903,8 @@ def main(args: list[str] | None = None) -> None:
         print(binary)
         return
     # Devices whose MAIN mixes the voices of a peer CPU play them (`[emulator.peer_audio]`); the other devices ignore it.
-    if not daemon and data and has_peer_audio(data):
+    # Set for every desktop launch, not only when the launch device has a peer: the app switches devices after it starts.
+    if not daemon:
         env.setdefault("DIGI_EMU_PEER_AUDIO", "0" if force_cf else "1")
     env.update(core_library_env(args, plan))
     if not daemon and data and data.has_dsp():
