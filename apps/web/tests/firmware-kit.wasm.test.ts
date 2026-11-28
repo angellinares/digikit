@@ -6,15 +6,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'vitest';
 import { PatchKit } from '@digi/workbench-core/patch/patchkit-core.ts';
-import {
-  haveWasmAndImages as need,
-  images,
-  py,
-  readBytes,
-  wasmPath,
-  workDir,
-  writeBundle,
-} from './support/patchkit-env.ts';
+import { haveWasmAndImages as need, images, patchkit, readBytes, wasmPath, workDir, writeBundle } from './support/patchkit-env.ts';
 
 test.skipIf(!need)(
   'pk_prepare and `patchkit flash --save` make the same image, for a patch and a restore',
@@ -26,7 +18,7 @@ test.skipIf(!need)(
       const stock = readFileSync(path);
       for (const restore of [false, true]) {
         const out = join(work, `${name}${restore ? '-restore' : ''}.syx`);
-        py('tools.patchkit.patchkit', 'flash', path, '--dry-run', '--save', out, ...(restore ? ['--restore'] : []));
+        patchkit('flash', path, '--dry-run', '--save', out, ...(restore ? ['--restore'] : []));
         const cli = readFileSync(out);
         const p = kit.prepare(new Uint8Array(stock), restore);
         assert.equal(

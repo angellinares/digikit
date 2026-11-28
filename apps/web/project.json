@@ -81,8 +81,11 @@
       }
     },
     "test-wasm": {
-      "description": "Tests that load the real public/*.wasm or run the patchkit command line: the Vitest project web-wasm (tests/*.wasm.test.ts).",
-      "dependsOn": ["patchkit-wasm"],
+      "description": "Tests that load the real public/*.wasm or run the patchkit binary (dist/patchkit/patchkit, built by patchkit:cli): the Vitest project web-wasm (tests/*.wasm.test.ts).",
+      "dependsOn": [
+        "patchkit-wasm",
+        { "projects": ["patchkit"], "target": "cli" }
+      ],
       "inputs": [
         "{projectRoot}/src/**/*",
         "{projectRoot}/scripts/**/*",
@@ -98,6 +101,7 @@
           "dependentTasksOutputFiles": "apps/web/public/*.wasm",
           "transitive": true
         },
+        { "dependentTasksOutputFiles": "dist/patchkit/patchkit" },
         "jsToolchain",
         "{workspaceRoot}/vitest.host.config.ts",
         "{workspaceRoot}/vitest.host/web-wasm.json"

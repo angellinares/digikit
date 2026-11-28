@@ -10,17 +10,7 @@ import { buildModuleData, shipModules } from '../scripts/gen-modules.mjs';
 import { isShipped, shippedDevices } from '../src/data/shipped.mjs';
 import { SITE_DEVICES } from '../src/data/site-devices.mjs';
 import { PatchKit } from '@digi/workbench-core/patch/patchkit-core.ts';
-import {
-  firmwareDir,
-  haveWasmAndImages as have,
-  images,
-  manifestFiles,
-  py,
-  readBytes,
-  root,
-  wasmPath,
-  workDir,
-} from './support/patchkit-env.ts';
+import { firmwareDir, haveWasmAndImages as have, images, manifestFiles, patchkit, readBytes, root, wasmPath, workDir } from './support/patchkit-env.ts';
 
 test('bundle lists the committed modules and ports', () => {
   const { bundle } = buildModuleData(root);
@@ -97,7 +87,7 @@ test.skipIf(!have)('worker core: check and apply equal the command line (core/fx
     assert.ok(checked.port?.startsWith(name));
     assert.equal(checked.modules.find((m) => m.id === 'core/fx')!.ok, true);
     const out = join(work, `${name}.syx`);
-    py('tools.patchkit.patchkit', 'patch', '--firmware', path, '--modules', 'core/fx', '-o', out);
+    patchkit('apply', '--firmware', path, '--modules', 'core/fx', '-o', out);
     const r = kit.apply(fw, ['core/fx']);
     assert.ok(Buffer.from(r.syx).equals(readFileSync(out)), `${name}: output differs from the CLI`);
     assert.ok(r.plan.record.modules.some((m: string) => m.split('@')[0] === 'core/fx'));
@@ -128,7 +118,7 @@ test.skipIf(!have)(
         `${name}: the set fits`,
       );
       const out = join(work, `${name}-runtime.syx`);
-      py('tools.patchkit.patchkit', 'patch', '--firmware', path, '-o', out); // no --modules: the `device` set
+      patchkit('apply', '--firmware', path, '-o', out); // no --modules: the `device` set
       assert.ok(Buffer.from(kit.apply(fw, set).syx).equals(readFileSync(out)), `${name}: differs from the CLI`);
     }
   },

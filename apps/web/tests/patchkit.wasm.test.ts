@@ -72,7 +72,7 @@ test.skipIf(!need)('wasm and CLI produce byte-identical output for core/fx', asy
     const fw = readFileSync(path);
     const out = join(work, `${name}.syx`);
     const plan = join(work, `${name}.plan.json`);
-    py('tools.patchkit.patchkit', 'patch', '--firmware', path, '--modules', 'core/fx', '-o', out, '--plan', plan);
+    patchkit('apply', '--firmware', path, '--modules', 'core/fx', '-o', out, '--plan', plan);
     const [fp, fl] = put(fw);
     const [bp, bl] = put(bundle);
     const [ip, il] = put(Buffer.from('core/fx'));
@@ -103,7 +103,7 @@ test.skipIf(!need)(
     for (const dev of ['dt2', 'dn2'] as const) {
       const out = join(work, `${dev}-machines.syx`);
       const plan = join(work, `${dev}-machines.plan.json`);
-      py('tools.patchkit.patchkit', 'patch', '--firmware', images[dev], '--modules', mods, '-o', out, '--plan', plan);
+      patchkit('apply', '--firmware', images[dev], '--modules', mods, '-o', out, '--plan', plan);
       const [fp, fl] = put(readFileSync(images[dev]));
       const [bp, bl] = put(bundle);
       const [ip, il] = put(Buffer.from(mods));
@@ -142,9 +142,7 @@ test.skipIf(!need)(
       const out = join(work, `${dev}-dynreg.syx`);
       const plan = join(work, `${dev}-dynreg.plan.json`);
       // the CLI prints what it added
-      const said = py(
-        'tools.patchkit.patchkit',
-        'patch',
+      const said = patchkit('apply',
         '--firmware',
         images[dev],
         '--modules',
@@ -200,9 +198,7 @@ test.skipIf(!need)(
     const { x, put, get, text } = await load();
     const out = join(work, 'dt2-rd.syx');
     const plan = join(work, 'dt2-rd.plan.json');
-    py(
-      'tools.patchkit.patchkit',
-      'patch',
+    patchkit('apply',
       '--firmware',
       images.dt2,
       '--modules',
@@ -240,7 +236,7 @@ test.skipIf(!need)('wasm adds the requirements of the selection like the CLI', a
   ] as const) {
     const out = join(work, `${dev}-machine-only.syx`);
     // the CLI prints what it added
-    const said = py('tools.patchkit.patchkit', 'patch', '--firmware', images[dev], '--modules', mod, '-o', out);
+    const said = patchkit('apply', '--firmware', images[dev], '--modules', mod, '-o', out);
     assert.match(said, /added by requires: .*core\/fx/);
     const [fp, fl] = put(readFileSync(images[dev]));
     const [ip, il] = put(Buffer.from(mod));
@@ -281,7 +277,7 @@ test.skipIf(!existsSync(wasmPath))(
       ['tests/fixtures/modules/sine', 'build/sine-dsp.dko.json', 'src/dsp/sine.s'],
     ];
     for (const [mod, object, source] of modules) {
-      py('tools.patchkit.patchkit', 'build', join(root, mod), '--force', '--out', work);
+      patchkit('build', join(root, mod), '--force', '--out', work);
       const expected = readFileSync(join(work, object), 'utf8');
       // the page has no directories: it passes every file the sources include, by the name they use
       const dirs = [
