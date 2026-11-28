@@ -196,6 +196,8 @@ struct AdapterPeerAudio {
     ddr_end: u32,
     peer_mailbox: u32,
     main_mailbox: u32,
+    /// MAIN's copy of the MAIN-to-peer frame (the peer's copy is `stock_frame`).
+    main_frame: u32,
     /// The statistics block in the link window (the peer's address and MAIN's address of the same bytes).
     stats_base: u32,
     main_stats: u32,
@@ -263,6 +265,7 @@ impl AdapterPeerAudio {
                 != u64::from(self.main_mailbox).wrapping_sub(u64::from(self.peer_mailbox))
             || !(1..=32).contains(&self.digital_tracks)
             || self.stock_frame % 16 != 0
+            || self.main_frame % 16 != 0
         {
             return Err(err!(
                 "{device}: [adapter.peer_audio] has overlapping or unaligned reservations"
@@ -318,6 +321,7 @@ impl AdapterPeerAudio {
             ("PA_PEER_STATS", self.stats_base.into()),
             ("PA_MAIN_STATS", self.main_stats.into()),
             ("PA_STOCK_FRAME", self.stock_frame.into()),
+            ("PA_MAIN_FRAME", self.main_frame.into()),
             ("PA_TIMER", self.timer.into()),
             ("PA_BANK_FRAMES", self.bank_frames.into()),
             ("PA_HEAP_BYTES", self.heap_bytes.into()),

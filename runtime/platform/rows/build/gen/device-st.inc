@@ -35,7 +35,7 @@
     .equ PROFILE_CLONE_OF, 0x0    /* [modules.knobs] clone_of */
     .equ PROFILE_LEVEL, 0xa    /* [modules.knobs] level_default */
     .equ PROFILE_OWN_DSP, 0x0    /* [modules.knobs] own_dsp (0 or 1) */
-    .equ PROFILE_TUNE_CODE, 0x0    /* [modules.knobs] tune on a machine-row device (0: none) */
+    .equ PROFILE_TUNE_CODE, 0x9e    /* [modules.knobs] tune on a machine-row device (0: none) */
     .equ PROFILE_TUNE_SLOT, 0x0    /* [adapter.machine] tune_slot */
     .equ PROFILE_LEVEL_CODE, 0x0    /* [modules.knobs] level on a machine-row device (0: none) */
     .equ PROFILE_LEVEL_KNOB, 0x0    /* [modules.knobs] level_knob */
@@ -55,5 +55,5 @@
     .equ PROFILE_TPL_FADER, 0xd5    /* [modules.templates] (stock parameter row of a glyph) */
     .equ PROFILE_TPL_PAN, 0xd5    /* [modules.templates] (stock parameter row of a glyph) */
     .equ PROFILE_TPL_ONOFF, 0xd5    /* [modules.templates] (stock parameter row of a glyph) */
-    .equ PROFILE_TPL_TUNE, 0xd5    /* [modules.templates] (stock parameter row of a glyph) */
+    .equ PROFILE_TPL_TUNE, 0x9e    /* [modules.templates] (stock parameter row of a glyph) */
     .equ PROFILE_TPL_PLAY, 0xd5    /* [modules.templates] (stock parameter row of a glyph) */

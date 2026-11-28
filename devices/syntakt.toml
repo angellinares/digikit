@@ -213,14 +213,16 @@ knob_field = "f"
 level_field = "f8"
 level_default = 10
 param_slots = [1, 2, 3, 4, 5, 6, 7]
+# The stock TUNE row (row 158, table index 18), so a run-time machine shows the TUNE knob at position 0.
+tune = 0x9e
 
-# One stock row (213 Decay, a plain 0 .. 127 word) serves every glyph until the Syntakt has rows of its own.
+# One stock row (213 Decay, a plain 0 .. 127 word) serves every glyph except TUNE until the Syntakt has rows of its own.
 [modules.templates]
 encoder = 0xd5
 fader = 0xd5
 pan = 0xd5
 onoff = 0xd5
-tune = 0xd5
+tune = 0x9e
 play = 0xd5
 
 # The eight SYN knobs of a digital track are table indices 18 .. 23, 25, 26: index 24 is the gate and 17 the machine type
@@ -267,6 +269,8 @@ main_mailbox = 0x10000600
 stats_base = 0x1000
 main_stats = 0x10001000
 stock_frame = 0x80008000
+# MAIN's copy of the MAIN-to-peer frame (finding 164).
+main_frame = 0x80002000
 timer = 0xfc07000c
 bank_frames = 750000
 tune_slot = 0

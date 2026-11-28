@@ -33,6 +33,8 @@
 // [adapter.peer_audio]
 #define PA_STOCK_FRAME 2147516416
 // [adapter.peer_audio]
+#define PA_MAIN_FRAME 2147491840
+// [adapter.peer_audio]
 #define PA_TIMER 4228317196
 // [adapter.peer_audio]
 #define PA_BANK_FRAMES 750000

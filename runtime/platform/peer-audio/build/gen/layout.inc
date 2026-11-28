@@ -15,6 +15,7 @@
     .equ PA_PEER_STATS, 0x1000    /* [adapter.peer_audio] */
     .equ PA_MAIN_STATS, 0x10001000    /* [adapter.peer_audio] */
     .equ PA_STOCK_FRAME, 0x80008000    /* [adapter.peer_audio] */
+    .equ PA_MAIN_FRAME, 0x80002000    /* [adapter.peer_audio] */
     .equ PA_TIMER, 0xfc07000c    /* [adapter.peer_audio] */
     .equ PA_BANK_FRAMES, 0xb71b0    /* [adapter.peer_audio] */
     .equ PA_HEAP_BYTES, 0x2dc6c0    /* [adapter.peer_audio] */

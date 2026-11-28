@@ -175,8 +175,19 @@ for (const device of selected) {
       const text = JSON.stringify(note);
       if (peer) expect(note.starts, `the peer host started the voice (the emulator can count a double start, finding 161) ${text}`).toBeGreaterThanOrEqual(1);
       expect(note.hz, `a periodic signal is captured ${text}`).toBeGreaterThan(20);
-      const cents = 1200 * Math.log2(note.hz / (440 * 2 ** ((MIDI - 69) / 12)));
-      expect(Math.abs(cents), `pitch within 5 cents of midi ${MIDI}; ${text}`).toBeLessThan(5);
+      let expectedHz = 440 * 2 ** ((MIDI - 69) / 12);
+      let tuneText = '';
+      if (peer) {
+        // The peer host folds the track's TUNE word into the pitch; the default project holds it off centre. Voice 0 plays track 1; the word is a big-endian halfword of MAIN's frame.
+        const pa = profile.adapter!.peer_audio!;
+        const frame = profile.modules!.frame!;
+        const at = pa.main_frame + 2 * (frame.base + frame.stride * 0);
+        const tune = ((await word(handle.runtime.session, (at & ~3) >>> 0)) >>> ((at & 2) ? 0 : 16)) & 0xffff;
+        expectedHz = 261.6256 * 2 ** ((tune - pa.tune_center) / (256 * 12));
+        tuneText = ` TUNE 0x${tune.toString(16)} expects ${expectedHz.toFixed(2)} Hz;`;
+      }
+      const cents = 1200 * Math.log2(note.hz / expectedHz);
+      expect(Math.abs(cents), `pitch within 5 cents of midi ${MIDI};${tuneText} ${text}`).toBeLessThan(5);
       expect(note.peakDb, `level; ${text}`).toBeGreaterThan(-40);
       expect(note.peakDb, `level; ${text}`).toBeLessThan(0);
       // a sine: every harmonic far below the fundamental

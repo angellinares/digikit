@@ -17,7 +17,8 @@ export interface DeviceProfile {
     string,
     string | boolean | undefined
   >;
-  adapter?: { peer_audio?: { main_mailbox: number } };
+  adapter?: { peer_audio?: { main_mailbox: number; main_frame: number; tune_center: number } };
+  modules?: { frame?: { base: number; stride: number } };
   storage?: { samples?: string };
   card: {
     regions?: { role: string; sector: number }[];
