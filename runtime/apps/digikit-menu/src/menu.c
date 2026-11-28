@@ -92,7 +92,7 @@ static dk_ui *g_ui; /* core/ui's handle (dk_ui_core_handle), set at the first op
 
 /* The settings menu of each loaded module that has a menu function, by the module's index in dkrt_module order. Each is built the first
    time the user opens it and kept. The page holds no row of the module once it is left (the module's menu function runs only while the page is open), so this menu keeps no pointer into the module's code then, and while it is open it holds the module (g_set_hold: dkrt_menu_built, then dkrt_menu_release), so the runtime does not unload or reload the module under its rows;
-   a menu object that the module builds itself (dk_ui_menu_new in its menu function) is counted by core/ui (dkrt_menu_built) and the runtime refuses to unload or reload that module (E_RELOAD_MENUS). The index of a module changes when another module is unloaded, so the cache is dropped then (panel_settings). */
+   a menu object that the module builds itself (dk_ui_menu_new in its menu function) is detached by core/ui when its module unloads (menu_owners.h) and holds the module for no reload. The index of a module changes when another module is unloaded, so the cache is dropped then (panel_settings). */
 #define MAX_SET 16
 #define NAME_ROW 32 /* a module name (31 characters at most) without its author */
 /* Calls the module's menu function (dk_module.menu) at address a (DkrtModule.menu) with the module's ctx (DkrtModule.ctx) and the menu to fill: menu(ctx, menu).
