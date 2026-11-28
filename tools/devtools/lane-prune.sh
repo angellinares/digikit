@@ -1,25 +1,36 @@
 #!/usr/bin/env bash
 # Remove finished lanes. Run through `tools/devtools/lane.sh --prune`.
 #
-#   tools/devtools/lane.sh --prune [--days N] [--dry-run] [--only NAME]...
+#   tools/devtools/lane.sh --prune [--days N] [--trim-idle DAYS] [--dry-run] [--only NAME]...
 #
 # A lane is removed only when it is under the lanes directory, clean, merged
 # into origin/main, idle for N days (default 7) and unused. Every other lane is
-# listed with the reason it was kept. Portable to bash 3.2 (macOS).
+# listed with the reason it was kept. Lanes that are kept and not in use also
+# get their build output trimmed (docs/DEVELOPMENT.md "Disk hygiene"):
+#   - cargo-sweep 0.8.0 (through mise exec) removes artifacts of dist/native-target unused for 7 days;
+#   - --trim-idle DAYS deletes dist/native-target whole when its newest build
+#     output is older than DAYS;
+#   - a stray top-level target/ and .nx/target/ are deleted (real builds go to dist/native-target).
+# --dry-run prints each step with its size and deletes nothing. Portable to
+# bash 3.2 (macOS).
 set -euo pipefail
 
 days=7
+trim_idle=""
+sweep_days=7
 dry=0
 only=()
 while [[ $# -gt 0 ]]; do
   case $1 in
     --days) days=${2:?--days needs a number}; shift 2 ;;
+    --trim-idle) trim_idle=${2:?--trim-idle needs a number of days}; shift 2 ;;
     --dry-run) dry=1; shift ;;
     --only) only+=("${2:?--only needs a lane name}"); shift 2 ;;
-    *) echo "usage: tools/devtools/lane.sh --prune [--days N] [--dry-run] [--only NAME]..." >&2; exit 2 ;;
+    *) echo "usage: tools/devtools/lane.sh --prune [--days N] [--trim-idle DAYS] [--dry-run] [--only NAME]..." >&2; exit 2 ;;
   esac
 done
 case $days in '' | *[!0-9]*) echo "error: --days must be a whole number" >&2; exit 2 ;; esac
+case $trim_idle in *[!0-9]*) echo "error: --trim-idle must be a whole number" >&2; exit 2 ;; esac
 
 # Read the whole listing (see tools/devtools/worktree-setup.sh about SIGPIPE).
 listing=$(git worktree list --porcelain)
@@ -125,6 +136,105 @@ keep_reason() {
   fi
 }
 
+# Processes using the lane's build output, as a comma list. An Nx daemon (stopped on demand) and an idle
+# interactive shell that only has the lane as its working directory do not count.
+lane_busy() {
+  local pid kind comm out=""
+  while read -r pid kind; do
+    [[ -n $pid && $kind != daemon ]] || continue
+    comm=$(ps -o comm= -p "$pid" 2>/dev/null | sed 's|.*/||; s|^-||' || true)
+    case $comm in zsh | bash | sh | fish) continue ;; esac
+    out="$out${out:+,}$pid"
+  done < <(lane_processes "$1")
+  printf '%s' "$out"
+}
+
+# Size of a path in KiB (0 when absent).
+size_kb() {
+  if [[ -e $1 ]]; then du -sk "$1" 2>/dev/null | awk '{print $1}'; else echo 0; fi
+}
+
+gb() { awk -v k="$1" 'BEGIN { printf "%.1f GB", k / 1048576 }'; }
+
+# Newest mtime of the build outputs under a native-target dir (profile dirs and
+# their fingerprint dirs; walking every file of 100 GB would be slow).
+newest_build_mtime() {
+  local root=$1 best t d
+  best=$(mtime "$root") || best=0
+  while IFS= read -r d; do
+    t=$(mtime "$d") || continue
+    if ((t > best)); then best=$t; fi
+  done < <(find "$root" -maxdepth 6 -type d \( -name .fingerprint -o -name debug -o -name release \) 2>/dev/null)
+  echo "$best"
+}
+
+# cargo-sweep command: pinned here and run through mise, so no global tool or mise.toml entry changes.
+sweep_cmd() {
+  if command -v mise >/dev/null 2>&1; then echo "mise exec cargo:cargo-sweep@0.8.0 -- cargo sweep"; fi
+}
+
+# KiB cargo-sweep reports in its "Would clean"/"Cleaned" lines.
+sweep_kb() {
+  awk '/(Would clean|Cleaned):? / {
+         for (i = 1; i <= NF; i++) if ($i ~ /^[0-9.]+$/ && $(i + 1) ~ /^(B|KiB|MiB|GiB|TiB)$/) {
+           m = ($(i + 1) == "B") ? 1 / 1024 : ($(i + 1) == "KiB") ? 1 : ($(i + 1) == "MiB") ? 1024 : ($(i + 1) == "GiB") ? 1048576 : 1073741824
+           t += $i * m; break
+         }
+       } END { printf "%d", t }'
+}
+
+stray_kb=0
+sweep_total_kb=0
+trim_kb=0
+
+# Build-output hygiene of a lane that is kept. Skipped while the lane is in use.
+lane_hygiene() {
+  local lane=$1 name=$2 busy kb nt newest idle d out sw flag
+  busy=$(lane_busy "$lane")
+  if [[ -n $busy ]]; then echo "  $name: build output untouched, in use by pid $busy"; return; fi
+  # A top-level target/ is a stray cargo build (plain `cargo` without a target dir).
+  if [[ -d $lane/target && -z $(git -C "$lane" ls-files -- target) ]]; then
+    kb=$(size_kb "$lane/target")
+    stray_kb=$((stray_kb + kb))
+    if [[ $dry == 1 ]]; then echo "  $name: would delete stray target/ ($(gb "$kb"))"
+    else rm -rf "$lane/target"; echo "  $name: deleted stray target/ ($(gb "$kb"))"; fi
+  fi
+  # .nx/target held an old check-desktop-clean build; nothing writes there now.
+  if [[ -d $lane/.nx/target ]]; then
+    kb=$(size_kb "$lane/.nx/target")
+    stray_kb=$((stray_kb + kb))
+    if [[ $dry == 1 ]]; then echo "  $name: would delete stray .nx/target/ ($(gb "$kb"))"
+    else rm -rf "$lane/.nx/target"; echo "  $name: deleted stray .nx/target/ ($(gb "$kb"))"; fi
+  fi
+  nt=$lane/dist/native-target
+  [[ -d $nt ]] || return 0
+  if [[ -n $trim_idle ]]; then
+    newest=$(newest_build_mtime "$nt")
+    idle=$(((now - newest) / 86400))
+    if ((idle >= trim_idle)); then
+      kb=$(size_kb "$nt")
+      trim_kb=$((trim_kb + kb))
+      if [[ $dry == 1 ]]; then echo "  $name: would delete dist/native-target, idle ${idle}d ($(gb "$kb"))"
+      else rm -rf "$nt"; echo "  $name: deleted dist/native-target, idle ${idle}d ($(gb "$kb"))"; fi
+      return 0
+    fi
+  fi
+  sw=$(sweep_cmd)
+  if [[ -z $sw ]]; then echo "  $name: mise not found, no sweep"; return 0; fi
+  flag=""
+  if [[ $dry == 1 ]]; then flag="--dry-run"; fi
+  kb=0
+  # Each cargo target dir (one per generated core and variant) holds .rustc_info.json.
+  while IFS= read -r d; do
+    d=$(dirname "$d")
+    out=$(cd "$lane" && CARGO_TARGET_DIR=$d $sw --time "$sweep_days" $flag . </dev/null 2>&1) || true
+    kb=$((kb + $(printf '%s\n' "$out" | sweep_kb)))
+  done < <(find "$nt" -maxdepth 4 -name .rustc_info.json 2>/dev/null)
+  sweep_total_kb=$((sweep_total_kb + kb))
+  if [[ $dry == 1 ]]; then echo "  $name: would sweep $(gb "$kb") unused for ${sweep_days}d from dist/native-target"
+  else echo "  $name: swept $(gb "$kb") unused for ${sweep_days}d from dist/native-target"; fi
+}
+
 removed=0
 kept=0
 seen=" "
@@ -147,7 +257,9 @@ while IFS= read -r lane <&3; do
   branch=$(git -C "$lane" symbolic-ref -q --short HEAD || true)
   reason=$(keep_reason "$lane")
   if [[ -n $reason ]]; then
-    echo "kept $name: $reason"; kept=$((kept + 1)); continue
+    echo "kept $name: $reason"; kept=$((kept + 1))
+    lane_hygiene "$lane" "$name"
+    continue
   fi
   idle_days=$(((now - $(newest_mtime "$lane")) / 86400))
   if [[ $dry == 1 ]]; then
@@ -171,3 +283,5 @@ for o in ${only[@]+"${only[@]}"}; do
 done
 if [[ $dry == 1 ]]; then verb="would remove"; else verb="removed"; fi
 echo "$verb $removed, kept $kept"
+if [[ $dry == 1 ]]; then verb="would free"; else verb="freed"; fi
+echo "$verb: stray target/ $(gb "$stray_kb"), sweep $(gb "$sweep_total_kb"), trim-idle $(gb "$trim_kb")"

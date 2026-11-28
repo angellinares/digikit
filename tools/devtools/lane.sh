@@ -4,7 +4,7 @@
 # cold builds).
 #
 #   tools/devtools/lane.sh NAME [BASE]     # prints the lane's path
-#   tools/devtools/lane.sh --prune [--days N] [--dry-run] [--only NAME]...
+#   tools/devtools/lane.sh --prune [--days N] [--trim-idle DAYS] [--dry-run] [--only NAME]...
 #                                          # removes finished lanes (lane-prune.sh)
 #
 # The lane lives at ../lanes/NAME next to the main tree, on branch lane/NAME.

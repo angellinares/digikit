@@ -42,6 +42,7 @@ use crate::{
     load,
     proto::{Params, RpcError, RpcResult, base64, code},
     runtime_patch,
+    snapshot_store::SnapshotStore,
 };
 
 pub const MAX_SYX: usize = 32 * 1024 * 1024;
@@ -4469,6 +4470,9 @@ impl Actor {
             runtime.poke_ram(base, ram).map_err(&rejected)?;
         }
         let cache_hit = start != "cold" && cache.as_ref().is_some_and(|p| p.is_file());
+        if cache_hit && let Some(path) = &cache {
+            SnapshotStore::used(path);
+        }
         if let Some(path) = &cache {
             report["cache_dir"] = path.display().to_string().into();
         }
@@ -4904,6 +4908,7 @@ impl Actor {
         };
         let cache_hit = start != "cold" && snapshot.is_file();
         if cache_hit {
+            SnapshotStore::used(&pair);
             install.report["start_used"] = "snapshot-cache".into();
             install.report["cache_hit"] = true.into();
             install.report["snapshot_ok"] = true.into();
@@ -5018,7 +5023,12 @@ impl Actor {
                     match booted {
                         // The boot's own result is reported even when another boot published the same pair first.
                         Ok(report) => publish_pair(&worker_tmp, &worker_pair)
-                            .map(|_| report)
+                            .map(|_| {
+                                if let Some(root) = worker_pair.parent() {
+                                    SnapshotStore::from_env(root).evict_except(&worker_pair);
+                                }
+                                report
+                            })
                             .map_err(|e| format!("publish {}: {e}", worker_pair.display())),
                         Err(e) => {
                             let _ = std::fs::remove_dir_all(&worker_tmp);

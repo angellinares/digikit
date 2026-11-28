@@ -1,10 +1,11 @@
 """Remove old device-test run directories from the temp dir (dry run unless --yes).
 
-    uv run python -m tools.devtools.clean_runs [--hours 24] [--yes]
+    uv run python -m tools.devtools.clean_runs [--hours 24] [--runs-days N] [--yes]
 
 Only directories directly under the temp dir whose name starts with `digi-` and whose mtime is older than
 `--hours` are candidates. A directory is skipped when a running `digi-emud` or node process names it in its
-command line or has it as working directory. Nothing is killed: orphan `digi-emud` processes (parent PID 1) are
+command line or has it as working directory. With `--runs-days N` the dated run directories (`YYYYMMDD-...`, one or two
+levels below `out/runs` and `out/native/runs`) not modified for N days are candidates too (off by default). Nothing is killed: orphan `digi-emud` processes (parent PID 1) are
 only listed, so the user can decide.
 """
 
@@ -23,6 +24,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 PREFIX = "digi-"
+ROOT = Path(__file__).resolve().parents[2]
+RUN_STORES = (Path("out") / "runs", Path("out") / "native" / "runs")
+DATED = re.compile(r"^\d{8}(-|$)")
 
 
 @dataclass(frozen=True)
@@ -131,6 +135,37 @@ def candidates(
     return found
 
 
+def dated_run_dirs(
+    store: Path, days: float, procs: list[Proc], now: float | None = None
+) -> list[Path]:
+    """Dated run directories (`YYYYMMDD-...`) one or two levels below `store` that are older than `days` and not in use.
+    Symlinks and anything that resolves outside `store` are refused."""
+    now = time.time() if now is None else now
+    if not store.is_dir():
+        return []
+    real_store = store.resolve()
+    found: list[Path] = []
+    stack = [(store, 0)]
+    while stack:
+        parent, depth = stack.pop()
+        for entry in sorted(parent.iterdir()):
+            if entry.is_symlink() or not entry.is_dir():
+                continue
+            if not DATED.match(entry.name):
+                if depth == 0:
+                    stack.append((entry, 1))
+                continue
+            real = entry.resolve()
+            if real_store not in real.parents:
+                continue
+            if now - entry.stat().st_mtime < days * 86400:
+                continue
+            if in_use(real, procs) or in_use(entry, procs):
+                continue
+            found.append(real)
+    return sorted(found)
+
+
 def orphans(procs: list[Proc]) -> list[Proc]:
     return [p for p in procs if p.ppid == 1 and "digi-emud" in p.args]
 
@@ -150,6 +185,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument(
         "--hours", type=float, default=24, help="minimum age by mtime (default 24)"
     )
+    ap.add_argument(
+        "--runs-days",
+        type=float,
+        default=None,
+        help="also remove dated run dirs of out/runs and out/native/runs older than this many days (default: off)",
+    )
     ap.add_argument("--yes", action="store_true", help="delete; without it only list")
     ap.add_argument(
         "--root", type=Path, default=Path(tempfile.gettempdir()), help=argparse.SUPPRESS
@@ -158,6 +199,9 @@ def main(argv: list[str] | None = None) -> int:
 
     procs = list_procs()
     found = candidates(args.root, args.hours, procs)
+    if args.runs_days is not None:
+        for store in RUN_STORES:
+            found += dated_run_dirs(ROOT / store, args.runs_days, procs)
     total = 0
     for path in found:
         size = tree_bytes(path)
