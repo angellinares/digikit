@@ -23,18 +23,24 @@ export function patchkitBinary(): string {
   return binary;
 }
 
+/** A patchkit command that takes longer is a hang: it ends as a ToolchainError. */
+export const PATCHKIT_TIMEOUT_MS = 120_000;
+
 /** `patchkit ARGS` (stdout); a failure is a ToolchainError with the binary's message. */
 export function patchkit(args: string[], stdin?: string): string {
   try {
     return execFileSync(patchkitBinary(), ['--root', ROOT, ...args], {
       cwd: ROOT,
-      input: stdin,
+      input: stdin ?? '',
+      timeout: PATCHKIT_TIMEOUT_MS,
       encoding: 'utf8',
       maxBuffer: 256 << 20,
       stdio: ['pipe', 'pipe', 'pipe'],
     });
   } catch (error) {
-    const e = error as { stderr?: string; stdout?: string; message: string };
+    const e = error as { stderr?: string; stdout?: string; message: string; code?: string };
+    if (e.code === 'ETIMEDOUT')
+      throw new ToolchainError(`patchkit ${args.slice(0, 2).join(' ')} timed out after ${PATCHKIT_TIMEOUT_MS} ms`);
     throw new ToolchainError((e.stderr || e.stdout || e.message).trim().replace(/^patchkit: /, ''));
   }
 }
@@ -76,6 +82,7 @@ export function sharcIncludeDirs(moddir: string): string[] {
 
 /** Replace the `#include "name"` lines by the files' text, searched in `dirs`. */
 export function expandIncludes(text: string, dirs: string[]): string {
+  requireText('sharc inc', text);
   return patchkit(['sharc', 'inc', ...dirs.flatMap((d) => ['-I', d])], text);
 }
 
@@ -84,10 +91,16 @@ export function applyConditionals(text: string, defines: string[] = []): string 
   return patchkit(['sharc', 'cond', ...[...defines].sort().flatMap((d) => ['--define', d])], text);
 }
 
+/** A source that is not a string (a spec without `text`) would reach patchkit as no stdin at all; name it where it starts. */
+function requireText(what: string, text: unknown): asserts text is string {
+  if (typeof text !== 'string') throw new ToolchainError(`${what}: the source has no text`);
+}
+
 const objects = new Map<string, SharcObject>();
 
 /** Selache assembles `text` (an expanded source); the instruction check of the build applies. */
 export function assemble(text: string): SharcObject {
+  requireText('sharc asm', text);
   const key = createHash('sha256').update(text).digest('hex');
   const known = objects.get(key);
   if (known) return known;
@@ -119,6 +132,7 @@ export function assemble(text: string): SharcObject {
 export function link(object: SharcObject, baseSw: number, externs: Record<string, number> = {}): Linked {
   const args = ['sharc', 'link', '--text', '-', '--base', `0x${baseSw.toString(16)}`];
   for (const [name, value] of Object.entries(externs)) args.push('--extern', `${name}=0x${value.toString(16)}`);
+  requireText('link', object.text);
   const j = JSON.parse(patchkit(args, object.text)) as {
     base_sw: number;
     code_boot: string;
