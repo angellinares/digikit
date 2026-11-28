@@ -61,9 +61,9 @@ dsp_cost_voice = 2686
 
 [uses.st]
 machine_rows = 1
-param_rows = 0
+param_rows = 5
 page_rows = 0
-record_bytes = 116
+record_bytes = 844
 
 [workbench_preview]
 extra_services = ["samples"]
