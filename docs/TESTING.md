@@ -638,7 +638,7 @@ reported output size.
 
 ### Removing finished lanes
 
-`tools/devtools/lane.sh --prune [--days N] [--dry-run] [--only NAME]...` removes
+`tools/devtools/lane.sh --prune [--days N] [--trim-idle DAYS] [--dry-run] [--only NAME]...` removes
 lanes that are finished and lists every other lane with the reason it was kept.
 `--only NAME` (repeatable) limits the run to these lanes. A lane goes only when
 all five rules hold:
@@ -673,6 +673,55 @@ would remove 0, kept 40
 
 A real run prints `removed NAME (branch B, idle Nd)` per lane. A pruned lane
 costs a cold build (about 25 minutes) when its name is used again.
+
+#### Disk hygiene of kept lanes
+
+A lane that is kept is not left to grow. For every kept lane that no process
+uses (the same check as rule 5, without stopping an Nx daemon), `--prune`:
+
+- **Sweeps** `dist/native-target`: `cargo sweep --time 7` runs on each Cargo
+  target directory in it (every directory with a `.rustc_info.json`: one per
+  generated core and variant) and removes artifacts not used for 7 days. The
+  warm build stays, so no cold rebuild. The script runs
+  `mise exec cargo:cargo-sweep@0.8.0` (installed on first use; no `mise.toml`
+  entry).
+- **Trims idle builds** with `--trim-idle DAYS`: when the newest build output
+  of the lane (profile and fingerprint directories under `dist/native-target`)
+  is older than DAYS, the whole `dist/native-target` is deleted; the lane's next
+  build is cold.
+- **Deletes a stray top-level `target/`**. Real builds go to
+  `dist/native-target` (`node tools/nx/rust-env.mjs`); run plain `cargo`
+  through it or with `--target-dir`. A stray `.nx/target/` (an old
+  `check-desktop-clean` build dir; that target now builds into
+  `dist/native-target/check-desktop-clean`) is deleted the same way.
+
+`--dry-run` prints each step with its size and deletes nothing; a lane in use is
+reported and skipped. The last line totals the space per category:
+
+```text
+$ tools/devtools/lane.sh --prune --dry-run --trim-idle 7
+kept cap-fix: idle 1d, under 7d
+  cap-fix: would sweep 1.6 GB unused for 7d from dist/native-target
+...
+would remove 0, kept 40
+would free: stray target/ 16.0 GB, sweep 40.2 GB, trim-idle 120.3 GB
+```
+
+### Run directories and stores in `out/`
+
+`out/` is shared by all lanes (a lane's `out/` is a symlink to the main tree's).
+`mise run clean:runs` (`tools/devtools/clean_runs.py`) cleans the temp dir as
+described in the command table; with `-- --runs-days N` it also lists the
+dated run directories (`YYYYMMDD-...`, one or two levels below `out/runs` and
+`out/native/runs`) not modified for N days, and `-- --yes` deletes them. The
+age option is off by default and a directory a running `digi-emud` or node
+process uses is skipped.
+
+The patched-image snapshot store (`out/native/run/patched`, or
+`DIGI_SNAPSHOT_DIR`) has a size cap: the daemon marks an entry used when it
+restores it and, after it publishes a new entry, deletes the least recently used
+ones until the store is under `DIGI_SNAPSHOT_MAX_GB` (default 5, `0` for no cap).
+The new entry is never deleted.
 
 ### Remote cache
 
