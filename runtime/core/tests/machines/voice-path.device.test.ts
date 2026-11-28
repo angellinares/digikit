@@ -111,7 +111,7 @@ for (const device of selected) {
 
     /** Open the machine list on the selected track (FUNC+SRC, SYN on the Syntakt) and choose the fixture's row. */
     async function chooseMachine() {
-      const { session, ui } = handle.runtime;
+      const { ui } = handle.runtime;
       if (peer) {
         await ui.tap('TRIG 1', { holdMs: 40, until: { drained: true } });
         await ui.tap('SRC', { holdMs: 40, until: { drained: true } });
@@ -181,7 +181,7 @@ for (const device of selected) {
         // The peer host folds the track's TUNE word into the pitch; the default project holds it off centre. Voice 0 plays track 1; the word is a big-endian halfword of MAIN's frame.
         const pa = profile.adapter!.peer_audio!;
         const frame = profile.modules!.frame!;
-        const at = pa.main_frame + 2 * (frame.base + frame.stride * 0);
+        const at = pa.main_frame + 2 * frame.base;
         const tune = ((await word(handle.runtime.session, (at & ~3) >>> 0)) >>> ((at & 2) ? 0 : 16)) & 0xffff;
         expectedHz = 261.6256 * 2 ** ((tune - pa.tune_center) / (256 * 12));
         tuneText = ` TUNE 0x${tune.toString(16)} expects ${expectedHz.toFixed(2)} Hz;`;
