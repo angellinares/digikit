@@ -28,10 +28,15 @@ fn an_owner_that_unloads_is_dropped_from_every_owner_of_state_in_order() {
     unsafe {
         ou_reset();
         let mut status = 0;
-        assert_eq!(ou_open(4, &mut status), 5, "the handle is the owner id plus one");
+        assert_eq!(
+            ou_open(4, &mut status),
+            5,
+            "the handle is the owner id plus one"
+        );
         assert_eq!(status, 0);
         ou_gone(4);
-        let order: Vec<(c_int, usize)> = (0..ou_n_calls()).map(|i| (ou_call(i), ou_key(i))).collect();
+        let order: Vec<(c_int, usize)> =
+            (0..ou_n_calls()).map(|i| (ou_call(i), ou_key(i))).collect();
         assert_eq!(
             order,
             [ROWS, DIALOG, VIEWS, MENUS, TICKS, DEFER, TEXT].map(|w| (w, 5)),
