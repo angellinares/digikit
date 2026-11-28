@@ -1,10 +1,11 @@
 // What the tests that compare patchkit.wasm (or another wasm) with the patchkit command line share: the repository root, the wasm, the stock images
 // and a Python module runner. The tests skip when the wasm, an image or the CLI is absent.
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildModuleData } from '../../scripts/gen-modules.mjs';
 
 export const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
 export const wasmPath = join(root, 'apps/web/public/patchkit.wasm');
@@ -46,10 +47,10 @@ export const patchkit = (...args: string[]): string =>
 /** A new temporary directory. */
 export const workDir = (prefix: string): string => mkdtempSync(join(tmpdir(), prefix));
 
-/** The patchkit module bundle the command line writes (`patchkit bundle`), at `<dir>/bundle.json`. */
-export function writeBundle(dir: string): string {
+/** The module bundle the site ships (`buildModuleData`), written at `<dir>/bundle.json`; `extraRoots` adds module roots (generated oracles). */
+export function writeBundle(dir: string, extraRoots: string[] = []): string {
   const path = join(dir, 'bundle.json');
-  py('tools.patchkit.patchkit', 'bundle', '-o', path);
+  writeFileSync(path, JSON.stringify(buildModuleData(root, undefined, { extraRoots }).bundle));
   return path;
 }
 

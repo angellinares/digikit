@@ -1,6 +1,5 @@
-// The patch worker's core (`PatchKit`, patchkit-core.ts) over patchkit.wasm against the patchkit command line, the gallery bundle (its shape, and against the
-// command line's) and the shipped modules (`shipModules` packs them with the CLI). Skips when the wasm, a stock image or the CLI is absent. The rest
-// of the gallery's build step is gallery.test.ts.
+// The patch worker's core (`PatchKit`, patchkit-core.ts) over patchkit.wasm against the patchkit command line, the gallery bundle (its shape) and the shipped modules (`shipModules` packs them with the CLI).
+// Skips when the wasm, a stock image or the CLI is absent. The rest of the gallery's build step is gallery.test.ts.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
@@ -53,12 +52,6 @@ test('bundle carries the device knob models and the gallery JSON of typed module
   );
   for (const p of g.params.dt2 as { min: number; default: number; max: number; id: string }[])
     assert.ok(p.min <= p.default && p.default <= p.max, p.id);
-});
-
-test.skipIf(!existsSync(join(root, '.venv')))('bundle equals tools/patchkit/patchkit.py bundle', () => {
-  const out = join(workDir('gal-'), 'bundle.json');
-  py('tools.patchkit.patchkit', 'bundle', '-o', out);
-  assert.deepEqual(buildModuleData(root).bundle, JSON.parse(readFileSync(out, 'utf8')));
 });
 
 test('the shipped modules: the index describes them, the sources hold no build output', () => {

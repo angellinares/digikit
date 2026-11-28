@@ -1,6 +1,6 @@
 // Build step of the patch gallery: writes public/modules/bundle.json (what patchkit.wasm reads: ports + modules as
 // texts) from the committed ports and module roots. Never reads out/modules (generated oracles hold firmware
-// words). The bundle equals `tools/patchkit/patchkit.py bundle` (the node test compares them).
+// words). This is the one implementation of the module bundle: the site, `apps/web/tests` and the wasm tests build it with `buildModuleData`.
 //
 // The objects of content modules (every module but category "core") are build output, not committed: `patchkit build` (the Rust CLI, run through cargo) makes them
 // first (it needs the m68k-elf toolchain; nothing is built when they are current) and they are read from the cache out/cache/dko/<id>/<src12>/ (`patchkit build MODDIR... --paths` names the files).
@@ -108,11 +108,13 @@ const moduleDevices = (d) => [...(d.module.ports ?? []), ...Object.keys(d.target
 /**
  * `{bundle}` from the committed tree under `root` plus the built objects of the content modules. `offered`: only the ports of these devices go in, and the modules
  * that are for other devices only (the site passes its list: the browser patches only what the site offers; the device files stay whole, they identify a user's firmware).
- * Omitted: everything (the Python bundle's content, which a test compares).
+ * Omitted: everything.
+ * `extraRoots`: further module roots (absolute), for tests (a generated oracle under out/modules); never for the published page.
  * @param {string} [root]
  * @param {readonly string[]} [offered]
+ * @param {{ firmwareOnly?: boolean, extraRoots?: string[] }} [options]
  */
-export function buildModuleData(root = repoRoot, offered = undefined, { firmwareOnly = false } = {}) {
+export function buildModuleData(root = repoRoot, offered = undefined, { firmwareOnly = false, extraRoots = [] } = {}) {
   const ports = readdirSync(join(root, 'ports'))
     .filter((f) => f.endsWith('.toml') && (!offered || offered.includes(f.split('-')[0])))
     .sort()
@@ -121,7 +123,7 @@ export function buildModuleData(root = repoRoot, offered = undefined, { firmware
   // The published site leaves out the test fixtures: only the site's tests use them, and some need the Rust toolchain for ColdFire.
   const roots = ['modules', 'runtime', 'services'];
   if (!firmwareOnly && !process.env.DIGI_SITE_NO_FIXTURES) roots.push('tests/fixtures/modules');
-  const manifests = roots.flatMap((r) => walk(join(root, r), 'module.toml').sort(byParts));
+  const manifests = [...roots.map((r) => join(root, r)), ...extraRoots].flatMap((r) => walk(r, 'module.toml').sort(byParts));
   const parsed = manifests
     .map((file) => {
       const text = readFileSync(file, 'utf8');

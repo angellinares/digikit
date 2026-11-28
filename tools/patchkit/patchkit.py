@@ -10,7 +10,6 @@
     uv run python -m tools.patchkit.patchkit dko show FILE.dko.json [--relocs]   an object's arch, toolchain, sections, symbols, relocations
     uv run python -m tools.patchkit.patchkit needs [--json] FILE.dkm...   what a load of each file takes (arena, DSP area, rows), inferred from its contents
     uv run python -m tools.patchkit.patchkit pack MODULE --device dt2|dn2 [--trace] [-o OUT.dkm]  pack a run-time module (default out/patch/<name>-<device>.dkm; --trace builds it with DK_TRACE)
-    uv run python -m tools.patchkit.patchkit bundle [-o FILE] [--modules-dir DIR]  ports + modules as one JSON (what patchkit.wasm reads)
     uv run python -m tools.patchkit.patchkit inject [OUT.syx] [--hot]  load a patched image into the running emulator
     uv run python -m tools.patchkit.patchkit inject STOCK.syx --runtime [--patch-set NAME]  the emulator patches STOCK.syx itself
 
@@ -29,7 +28,6 @@ import os
 import re
 import subprocess
 import sys
-import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -214,60 +212,6 @@ def flag(args: list[str], name: str) -> str | None:
     )
 
 
-GALLERY = "build/gen/gallery.json"
-
-
-def bundle(extra: list[Path] | None = None) -> dict:
-    """Ports and modules as texts: the input of `pk_apply` in patchkit.wasm.
-
-    Only the committed module roots by default; `extra` roots (e.g. out/modules for generated
-    oracles) are for tests, never for the published page. Builds the content modules' objects first (they are cached in out/cache/dko).
-    """
-    ports = [p.read_text() for p in sorted((ROOT / "ports").glob("*.toml"))]
-    modules = []
-    roots = [*(ROOT / r for r in modroots.REPO_ROOTS), *(extra or [])]
-    manifests = [
-        (m, tomllib.loads(m.read_text()))
-        for r in roots
-        for m in sorted(r.rglob("module.toml"))
-    ]
-    # the objects of content modules are build output: build what is stale, then read them from the cache.
-    # Core objects are committed and only read: a build here would rewrite a stale one (`patchkit:objects-check` finds it).
-    committed = [ROOT / r for r in modroots.REPO_ROOTS]
-    content = [
-        str(m.parent)
-        for m, d in manifests
-        if any(r in m.parents for r in committed)
-        and d["module"].get("category") != "core"
-        and any(o.get("sources") for o in d.get("object", []))
-    ]
-    if content:
-        r = _build_cmd(["build", *content])
-        if r.returncode:
-            raise BuildError((r.stderr or r.stdout).strip().removeprefix("patchkit: "))
-    for m, d in manifests:
-        files = {
-            o["path"]: modroots.object_path(d, m.parent, o).read_text()
-            for o in d.get("object", [])
-        }
-        for r in d.get("registry", []):  # the permanent-number tables of frameworks
-            if r.get("index_table"):
-                files[r["index_table"]] = (m.parent / r["index_table"]).read_text()
-        gallery = (
-            m.parent / GALLERY
-        )  # `patchkit gen`: machines and parameters, for the page
-        if gallery.is_file():
-            files[GALLERY] = gallery.read_text()
-        modules.append({"manifest": m.read_text(), "files": files})
-    # the device files with a [modules] section: the knob models the typed module sections are lowered with
-    devices = []
-    for f in sorted((ROOT / "devices").glob("*.toml")):
-        text = f.read_text()
-        if "modules" in tomllib.loads(text):
-            devices.append(text)
-    return {"ports": ports, "modules": modules, "devices": devices}
-
-
 def sharc_listing(syx: Path, plan: dict) -> list[str]:
     """Disassemble the DSP sites of a plan from the patched image's boot stream."""
     from tools.patchkit.dsp_patch import Stream, section_blob
@@ -442,15 +386,6 @@ def main(argv: list[str]) -> int:
         args = args[1:]
     if cmd == "bin":
         print(binary())
-        return 0
-    if cmd == "bundle":
-        out = Path(flag(args, "-o") or ROOT / "out" / "patch" / "bundle.json")
-        out.parent.mkdir(parents=True, exist_ok=True)
-        extra = flag(args, "--modules-dir")
-        out.write_text(
-            json.dumps(bundle([Path(extra)] if extra else None), sort_keys=True)
-        )
-        print(out)
         return 0
     if cmd == "patch":
         return cmd_patch(args)
