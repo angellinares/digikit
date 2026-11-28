@@ -174,11 +174,7 @@ export const dkmodExportTarget = (id, hasPage, version) => ({
   executor: 'nx:run-commands',
   cache: true,
   dependsOn: ['patchkit:cli', ...(hasPage ? ['page-bundle'] : [])],
-  inputs: [
-    'default',
-    { dependentTasksOutputFiles: '**/*' },
-    { externalDependencies: [] },
-  ],
+  inputs: ['default', { dependentTasksOutputFiles: '**/*' }, { externalDependencies: [] }],
   outputs: [`{workspaceRoot}/out/patch/${id.replace(/\//g, '-')}-${version}.dkmod`],
   options: { command: `${PK} dkmod export ${id}`, cwd: '.' },
 });
