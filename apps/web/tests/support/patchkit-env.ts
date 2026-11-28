@@ -1,7 +1,7 @@
 // What the tests that compare patchkit.wasm (or another wasm) with the patchkit command line share: the repository root, the wasm, the stock images
 // and a Python module runner. The tests skip when the wasm, an image or the CLI is absent.
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -47,10 +47,19 @@ export const patchkit = (...args: string[]): string =>
 /** A new temporary directory. */
 export const workDir = (prefix: string): string => mkdtempSync(join(tmpdir(), prefix));
 
-/** The module bundle the site ships (`buildModuleData`), written at `<dir>/bundle.json`; `extraRoots` adds module roots (generated oracles). */
+/** The whole module bundle (every device, with the test fixtures) built by the Nx target `modules-bundle` (`gen-modules.mjs --test-bundle`); the tests only read it. */
+export const testBundlePath = join(root, 'dist/web-test/bundle.json');
+export const siteModulesDir = join(root, 'apps/web/public/modules');
+export const readTestBundle = (): any => {
+  if (!existsSync(testBundlePath)) throw new Error(`missing ${testBundlePath}: run nx run @digi/web:modules-bundle`);
+  return JSON.parse(readFileSync(testBundlePath, 'utf8'));
+};
+
+/** The module bundle at `<dir>/bundle.json`: a copy of the built one; with `extraRoots` (generated oracles) it is built here, since only the tests that use oracles need that. */
 export function writeBundle(dir: string, extraRoots: string[] = []): string {
   const path = join(dir, 'bundle.json');
-  writeFileSync(path, JSON.stringify(buildModuleData(root, undefined, { extraRoots }).bundle));
+  if (extraRoots.length) writeFileSync(path, JSON.stringify(buildModuleData(root, undefined, { extraRoots }).bundle));
+  else copyFileSync(testBundlePath, path);
   return path;
 }
 

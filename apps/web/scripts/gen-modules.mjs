@@ -10,7 +10,7 @@
 //
 // The objects of `core/*` modules are committed in the module and are only read here, never rebuilt. The browser never builds: patchkit.wasm packs from the bundle.
 //
-//   node scripts/gen-modules.mjs [--out DIR] [--workbench-preview [--real-packs]]
+//   node scripts/gen-modules.mjs [--out DIR] [--test-bundle FILE] [--workbench-preview [--real-packs]]
 import { readFileSync, readdirSync, writeFileSync, mkdirSync, existsSync, statSync, rmSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join, dirname, resolve, sep, relative } from 'node:path';
@@ -64,18 +64,18 @@ export function buildObjects(dirs, root = repoRoot) {
 function patchkit(args, { root = repoRoot } = {}) {
   const env = { ...process.env };
   delete env.PATCHKIT_MODULES; // only the committed roots go into the bundle
+  // DIGI_PATCHKIT: the prebuilt binary (the Nx target `modules-bundle` sets it from patchkit:cli); else cargo builds and runs it.
+  const [cmd, cmdArgs] = process.env.DIGI_PATCHKIT
+    ? [resolve(process.env.DIGI_PATCHKIT), ['--root', root, ...args]]
+    : ['cargo', ['run', '-q', '--release', '--offline', '-p', 'patchkit', '--', '--root', root, ...args]];
   try {
-    return execFileSync(
-      'cargo',
-      ['run', '-q', '--release', '--offline', '-p', 'patchkit', '--', '--root', root, ...args],
-      {
-        cwd: root,
-        env,
-        encoding: 'utf8',
-        stdio: 'pipe',
-        maxBuffer: 256 * 1024 * 1024,
-      },
-    );
+    return execFileSync(cmd, cmdArgs, {
+      cwd: root,
+      env,
+      encoding: 'utf8',
+      stdio: 'pipe',
+      maxBuffer: 256 * 1024 * 1024,
+    });
   } catch (e) {
     const err = new Error(
       String(e.stderr ?? e.message ?? e)
@@ -379,6 +379,13 @@ if (
   // The desktop installs these after a boot, including tools excluded from the public site.
   const defaults = preview ? new Set(deviceIds.flatMap((id) => devices.get(id).defaultModules)) : undefined;
   const index = shipModules(out, repoRoot, defaults, { simulated });
+  // The whole bundle (every device, with the test fixtures) that the wasm tests read instead of building it.
+  const t = process.argv.indexOf('--test-bundle');
+  if (t > 0) {
+    const file = resolve(process.argv[t + 1]);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, JSON.stringify(buildModuleData(repoRoot).bundle));
+  }
   console.log(`shipped: ${index.modules.map((m) => `${m.id} (${Object.keys(m.devices).join(',')})`).join(', ')}`);
   console.log(
     `modules: ${bundle.modules.length} modules, ${bundle.ports.length} ports, bundle ${statSync(join(out, 'bundle.json')).size} bytes`,
