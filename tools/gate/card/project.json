@@ -1,6 +1,7 @@
 {
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
   "name": "gate-card",
+  "implicitDependencies": ["digi-control"],
   "targets": {
     "card": {
       "executor": "nx:run-commands",
@@ -68,7 +69,7 @@
         "{workspaceRoot}/tools/sharc_dev/sharc_visa_tables.py",
         "{workspaceRoot}/tools/sharc_dev/sharcimm.py",
         "{workspaceRoot}/tools/sharc_dev/sharcldr.py",
-        { "dependentTasksOutputFiles": "**/*", "transitive": true },
+        { "dependentTasksOutputFiles": "dist/bytes/daemon-test-{dn2,dt2}.key", "transitive": false },
         { "runtime": "node tools/nx/device-inputs.mjs" },
         { "runtime": "node tools/nx/coupled-inputs.mjs" },
         { "env": "DIGI_FX_SWEEP" },
