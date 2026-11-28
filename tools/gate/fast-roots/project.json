@@ -18,9 +18,6 @@
       "{workspaceRoot}/runtime/core/fit/**",
       "{workspaceRoot}/runtime/core/sdk/**",
       "{workspaceRoot}/runtime/platform/rows/types.toml",
-      "{workspaceRoot}/packages/patchkit/Cargo.toml",
-      "{workspaceRoot}/packages/patchkit/build.rs",
-      "{workspaceRoot}/packages/patchkit/src/**",
       "{workspaceRoot}/devices/*.toml",
       "{workspaceRoot}/devices/*.json",
       "{workspaceRoot}/ports/fw/**/*.toml",
@@ -30,14 +27,19 @@
       "!{workspaceRoot}/{packages,modules,runtime,services,ports/bindings}/**/tests/**/*.rs"
     ]
   },
+  "implicitDependencies": ["digi-coupled", "patchkit"],
   "targets": {
     "fixtures": {
       "executor": "nx:run-commands",
       "description": "Builds the runtime fixtures of the fast-roots check when the store has no entry for their key, with the daemon from digi-control:daemons. A store hit takes about a second.",
       "cache": false,
       "parallelism": true,
-      "inputs": ["fixtureKey", "{workspaceRoot}/tools/devtools/fast_roots.py"],
-      "dependsOn": ["digi-control:daemons"],
+      "inputs": [
+        "fixtureKey",
+        "{workspaceRoot}/tools/devtools/fast_roots.py",
+        { "dependentTasksOutputFiles": "dist/bytes/images-*.sha256", "transitive": false }
+      ],
+      "dependsOn": ["digi-control:daemons", "patchkit:device-images"],
       "options": {
         "command": "node tools/devtools/emu-slot.mjs -- uv run python -m tools.devtools.fast_roots fixtures --device dn2,dt2",
         "cwd": "."
@@ -49,6 +51,7 @@
       "parallelism": true,
       "dependsOn": [
         "fixtures",
+        "patchkit:device-images",
         "digi-coupled:build",
         "digi-coupled:build-dt2"
       ],
@@ -86,6 +89,7 @@
         "{workspaceRoot}/packages/emulator/sharc-stats/**/*",
         "{workspaceRoot}/packages/emulator/sharc-gen/**/*",
         "{workspaceRoot}/packages/emulator/sharc-fast-cl/**/*",
+        "!{workspaceRoot}/packages/emulator/**/project.json",
         "!{workspaceRoot}/{packages,modules,runtime,services,ports/bindings}/**/{tests.rs,tests_*.rs,*_tests.rs,fake_*.rs}",
         "!{workspaceRoot}/{packages,modules,runtime,services,ports/bindings}/**/tests/**/*.rs",
         "{workspaceRoot}/tests/scenarios/dn2.json",
@@ -124,7 +128,8 @@
         "{workspaceRoot}/tools/sharc_dev/sharc_visa_tables.py",
         "{workspaceRoot}/tools/sharc_dev/sharcimm.py",
         "{workspaceRoot}/tools/sharc_dev/sharcldr.py",
-        { "dependentTasksOutputFiles": "**/*", "transitive": true },
+        { "dependentTasksOutputFiles": "dist/bytes/images-*.sha256", "transitive": false },
+        { "dependentTasksOutputFiles": "dist/coupled-*.json", "transitive": false },
         { "runtime": "node tools/nx/coupled-inputs.mjs" },
         { "env": "DIGI_FX_SWEEP" },
         { "env": "DIGI_FX_NO_AOT_SUBSET" },

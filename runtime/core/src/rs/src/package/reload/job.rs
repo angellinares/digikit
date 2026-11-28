@@ -23,8 +23,8 @@ pub trait Ops {
     /// `Loader::reload_abort`: the old module gets its tick and commands back; false when its `fini` ran. For a service record: every member gets them back, false when a member
     /// is down (or a restore of the closure waits).
     unsafe fn abort(&mut self, rec: usize) -> bool;
-    /// Was a menu object built for module record `rec` (for a service record: any consumer) since the refusal was read (`dkrt_menu_built`)? The drain lasts many UI passes, and a
-    /// menu built meanwhile points into the module's code, so the job asks again right before the teardown.
+    /// Is module record `rec` (for a service record: any consumer) held since the refusal was read (`dkrt_menu_built`: a SETTINGS page of the module opened)? The drain lasts many UI passes, and a
+    /// page opened meanwhile has rows in the module's code, so the job asks again right before the teardown.
     unsafe fn menu_built(&mut self, rec: usize) -> bool;
     /// `Rt::unload`: the manager takes the module and its consumers down.
     unsafe fn unload(&mut self, rec: usize) -> i32;

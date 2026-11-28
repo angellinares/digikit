@@ -13,8 +13,8 @@ pub struct Facts {
     pub upload_open: bool,
     /// A card transfer or a store job is in flight.
     pub card_busy: bool,
-    /// A menu object was built for the module (`dkrt_menu_built`: it called `dk_ui_menu_new`, or the DIGIKIT menu holds it while its SETTINGS page is open until `dkrt_menu_release`; the DIGIKIT menu's own menus count for no content module): the menu keeps
-    /// pointers into the module's code and data.
+    /// The DIGIKIT menu holds the module (`dkrt_menu_built`) while its SETTINGS page is open, until `dkrt_menu_release`: the page's rows point into the module's code and data. A menu the module built with
+    /// `dk_ui_menu_new` does not count: core/ui detaches it when the module unloads.
     pub menus: bool,
 }
 

@@ -124,8 +124,8 @@ pub(crate) unsafe fn notify_unload(owner: usize, base: u32, size: u32) {
     }
 }
 
-/// A menu object was built for the module that holds `code`, else `data` (`dkrt_menu_built`): that module has one more menu, so it is not unloaded or reloaded
-/// (`reload::refusal`). Neither address in a module (a menu of the firmware image, of the DIGIKIT menu): no effect. UI task.
+/// The module that holds `code`, else `data`, is held (`dkrt_menu_built`; the DIGIKIT menu calls it while the module's SETTINGS page is open): it has one more hold, so it is not unloaded or reloaded
+/// (`reload::refusal`). Neither address in a module: no effect. UI task. Menus built with `dk_ui_menu_new` are not reported: core/ui detaches them when the module unloads.
 #[no_mangle]
 pub unsafe extern "C" fn dkrt_menu_built(code: usize, data: usize) {
     if let Some(rec) = menu_owner(code, data) {

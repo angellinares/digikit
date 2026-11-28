@@ -2,6 +2,7 @@
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
   "name": "gate-dt2-tone",
   "description": "DT2 sample-card tone check (tools/emulator/dt2_sample_check).",
+  "implicitDependencies": ["digi-coupled"],
   "targets": {
     "dt2-tone": {
       "executor": "nx:run-commands",
@@ -39,6 +40,7 @@
         "{workspaceRoot}/packages/emulator/sharc-stats/**/*",
         "{workspaceRoot}/packages/emulator/sharc-gen/**/*",
         "{workspaceRoot}/packages/emulator/sharc-fast-cl/**/*",
+        "!{workspaceRoot}/packages/emulator/**/project.json",
         "!{workspaceRoot}/{packages,modules}/**/{tests.rs,tests_*.rs,*_tests.rs,fake_*.rs}",
         "!{workspaceRoot}/{packages,modules}/**/tests/**/*.rs",
         "{workspaceRoot}/tests/scenarios/dn2.json",
@@ -71,7 +73,7 @@
         "{workspaceRoot}/tools/sharc_dev/sharc_visa_tables.py",
         "{workspaceRoot}/tools/sharc_dev/sharcimm.py",
         "{workspaceRoot}/tools/sharc_dev/sharcldr.py",
-        { "dependentTasksOutputFiles": "**/*", "transitive": true },
+        { "dependentTasksOutputFiles": "dist/coupled-dt2.json", "transitive": false },
         { "runtime": "node tools/nx/coupled-inputs.mjs" },
         { "env": "DIGI_FX_SWEEP" },
         { "env": "DIGI_FX_NO_AOT_SUBSET" },

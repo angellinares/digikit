@@ -400,6 +400,8 @@ def repo_files(
 ) -> dict[str, Path]:
     """Files of the repository (tracked, or untracked and not ignored) that match GLOBS (default: SOURCE_GLOBS and RECIPE_FILES)."""
     specs = [f":(glob){g}" for g in (globs or (*SOURCE_GLOBS, *RECIPE_FILES))]
+    # The Nx project files of the crates are no build input (tools/nx/cargo.mjs NOT_COMPILED).
+    specs.append(":(exclude,glob)packages/**/project.json")
     done = subprocess.run(
         ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *specs],
         cwd=root, check=True, capture_output=True,

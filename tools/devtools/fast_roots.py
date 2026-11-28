@@ -341,14 +341,17 @@ def fixture_key(
     files: Mapping[str, pathlib.Path],
     gen_files: Mapping[str, pathlib.Path],
     state: str = "first-boot",
+    patched: str = "",
 ) -> str:
-    """sha256 over the fixture state, the stock firmware, the tracked input files and the generated core files (names and contents)."""
+    """sha256 over the fixture state, the stock firmware, the tracked input files, the generated core files (names and contents)
+    and the patched-image lines PATCHED (hashes of the image, plan and address map the patcher makes)."""
     record = {
         "version": 1,
         "state": state,
         "stock": stock_sha256,
         "files": sorted((name, sha256_file(p)) for name, p in files.items()),
         "gen": sorted((name, sha256_file(p)) for name, p in gen_files.items()),
+        "patched": patched,
     }
     text = json.dumps(record, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(text.encode()).hexdigest()
@@ -367,6 +370,23 @@ def tracked_files(
     return {n: root / n for n in names if (root / n).is_file()}
 
 
+def patched_image_lines(device: str) -> str:
+    """The lines of dist/bytes/images-<device>.sha256 (written by `patchkit:device-images`) for the stock image of the
+    fixture and its `emulator` patch set: the hashes of the image, plan and address map that `patchkit apply` makes. The
+    fixture follows these bytes, not the patchkit sources, so a patchkit edit that changes no byte rebuilds nothing."""
+    file = ROOT / "dist" / "bytes" / f"images-{device}.sha256"
+    if not file.is_file():
+        raise SystemExit(
+            f"fast_roots: {file} is missing: run `pnpm nx:pilot run patchkit:device-images`"
+        )
+    lines = [
+        ln for ln in file.read_text().splitlines() if ln.split()[1:2] == ["emulator"]
+    ]
+    if not lines:
+        raise SystemExit(f"fast_roots: {file} has no `emulator` patch set line")
+    return "\n".join(lines)
+
+
 def current_key(device: str, state: str = "first-boot") -> str:
     from tools.devtools import emud_key
     from tools.emulator import coupled
@@ -375,7 +395,9 @@ def current_key(device: str, state: str = "first-boot") -> str:
     if not stock.is_file():
         raise SystemExit(f"fast_roots: stock firmware {stock} is missing")
     gen = emud_key.tree_files(coupled.generated(device))
-    return fixture_key(sha256_file(stock), tracked_files(), gen, state)
+    return fixture_key(
+        sha256_file(stock), tracked_files(), gen, state, patched_image_lines(device)
+    )
 
 
 def fixture_store(device: str) -> pathlib.Path:
