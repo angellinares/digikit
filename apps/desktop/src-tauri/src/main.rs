@@ -13,6 +13,7 @@ use elektron_native_boot::Snapshot;
 mod analyzer;
 mod bulk_port;
 mod desktop_runtime;
+mod dsp_capture;
 mod dsp_quality;
 mod files_save;
 mod firmware;
@@ -690,6 +691,9 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(session::Mounts::default())
+        .manage(
+            dsp_capture::DspCapture::new(host.handle.clone()).expect("start DSP capture worker"),
+        )
         .manage(host)
         .manage(midi_port::MidiPort::default())
         .manage(bulk_port::BulkPort::default())
@@ -735,7 +739,10 @@ fn main() {
             analyzer::analyzer_open,
             analyzer::analyzer_read,
             analyzer::analyzer_close,
+            dsp_capture::dsp_capture_start,
+            dsp_capture::dsp_capture_finish,
             dsp_quality::dsp_quality_modules,
+            dsp_quality::dsp_quality_reports,
             dsp_quality::dsp_quality_run,
             emu_startup,
             emu_step,
@@ -789,6 +796,7 @@ fn main() {
     app.run(move |app, event| {
         if let tauri::RunEvent::Exit = event {
             use tauri::Manager;
+            app.state::<dsp_capture::DspCapture>().shutdown();
             app.state::<remote_audio::RemoteAudio>().shutdown();
             let _ = exit_handle.call("quit", serde_json::json!({}));
         }

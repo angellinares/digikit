@@ -1,4 +1,12 @@
-import { DkError, fileHashHex, fmtVersion, type DkEntry, type DkInfoFull, type Quick } from '@digi/dk-session';
+import {
+  DkError,
+  fileHashHex,
+  fmtVersion,
+  LegacyModulesReplyError,
+  type DkEntry,
+  type DkInfoFull,
+  type Quick,
+} from '@digi/dk-session';
 import { CAP } from '@digi/dk-session/gen_proto';
 import { afterEach, expect, test, vi } from 'vitest';
 import { createFirmwareApp } from '../src/firmware/app';
@@ -32,6 +40,7 @@ const info: DkInfoFull = {
 };
 
 const pkgAbsent = () => new DkError({ error: 'Package hook unavailable', kind: 'device', status: 'E_PROTO' });
+const legacyInfo = { ...info, safe_mode: false, caps: info.caps! | (1 << CAP.MODULE_SECTIONS) };
 const build = Uint8Array.of(1, 2, 3);
 const entry = (path: string, bytes: Uint8Array): DkEntry => ({ path, size: bytes.length, hash: fileHashHex(bytes) });
 
@@ -120,6 +129,16 @@ test('Files skips package reads on runtimes without the capabilities', async () 
   expect(snapshot.usage).toMatchObject({ free: info.free_bytes, total: null });
   expect(session.capacity).not.toHaveBeenCalled();
   expect(session.modules).not.toHaveBeenCalled();
+  expect(session.loadStates).not.toHaveBeenCalled();
+});
+
+test('Transfer offers repair for a stale system package outside safe mode', async () => {
+  const { app, session } = setupStore();
+  session.info.mockResolvedValue(legacyInfo);
+  session.modules.mockRejectedValue(new LegacyModulesReplyError());
+  const view = await app.backend.list(info.port, () => {});
+  expect(view).toMatchObject({ coreOnly: true, loaded: [] });
+  expect(session.capacity).not.toHaveBeenCalled();
   expect(session.loadStates).not.toHaveBeenCalled();
 });
 
@@ -278,6 +297,53 @@ test('core-only activation verifies before restarting and waits for module suppo
   expect(session.modules).toHaveBeenCalledTimes(3);
   expect(session.waitForBoot).not.toHaveBeenCalled();
   expect(session.retry).not.toHaveBeenCalled();
+});
+
+test.each([false, true])(
+  'a stale card package is verified and replaced before restart with repair=%s',
+  async (repair) => {
+    const { session, check, pkg } = setupActivation({ have: true });
+    session.info.mockResolvedValue(legacyInfo);
+    session.modules.mockRejectedValueOnce(new LegacyModulesReplyError());
+    session.verify.mockResolvedValueOnce(fileHashHex(Uint8Array.of(3, 2, 1)));
+
+    await expect(activateSystemPackage(session, pkg, { check, repair })).resolves.toBe(true);
+    expect(pkg.plan).toHaveBeenCalledExactlyOnceWith({ repair, moduleSupport: false, verifiedPackageOnCard: false });
+    expect(session.verify.mock.invocationCallOrder[0]).toBeLessThan(session.put.mock.invocationCallOrder[0]!);
+    expect(session.put.mock.invocationCallOrder[0]).toBeLessThan(session.verify.mock.invocationCallOrder[1]!);
+    expect(session.verify.mock.invocationCallOrder[1]).toBeLessThan(session.restart.mock.invocationCallOrder[0]!);
+    expect(session.restart.mock.invocationCallOrder[0]).toBeLessThan(session.modules.mock.invocationCallOrder[1]!);
+  },
+);
+
+test('confirmation waits until the stale package stops answering after restart', async () => {
+  const { session, check, pkg } = setupActivation();
+  session.info.mockResolvedValue(legacyInfo);
+  const stale = new LegacyModulesReplyError();
+  session.modules.mockRejectedValueOnce(stale).mockRejectedValueOnce(stale);
+  await expect(activateSystemPackage(session, pkg, { check })).resolves.toBe(true);
+  expect(session.restart).toHaveBeenCalledOnce();
+  expect(session.modules).toHaveBeenCalledTimes(3);
+});
+
+test('persistent legacy MODULES replies time out with the package recovery message', async () => {
+  const { session, check, pkg } = setupActivation();
+  session.info.mockResolvedValue(legacyInfo);
+  session.modules.mockRejectedValue(new LegacyModulesReplyError());
+  await expect(activateSystemPackage(session, pkg, { check })).rejects.toThrow(/Install the matching system package/);
+  expect(session.restart).toHaveBeenCalledOnce();
+  expect(await session.clock.now()).toBe(90_000);
+});
+
+test('a malformed MODULES reply stops activation before checking or writing the package', async () => {
+  const { session, check, pkg } = setupActivation();
+  const error = new DkError({ error: 'Malformed MODULES reply', kind: 'protocol' });
+  session.modules.mockRejectedValue(error);
+  await expect(activateSystemPackage(session, pkg, { check, repair: true })).rejects.toBe(error);
+  expect(session.list).not.toHaveBeenCalled();
+  expect(session.put).not.toHaveBeenCalled();
+  expect(session.retry).not.toHaveBeenCalled();
+  expect(session.restart).not.toHaveBeenCalled();
 });
 
 test('an identical healthy package is left alone; an identical core-only package needs explicit repair', async () => {

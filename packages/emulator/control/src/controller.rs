@@ -3610,10 +3610,10 @@ impl Actor {
                             .map(|()| json!({"capturing": path}))
                             .map_err(RpcError::io)
                     }
-                    "capture_stop" => {
-                        r.stop_pcm_capture();
-                        Ok(json!({"capturing": null}))
-                    }
+                    "capture_stop" => r
+                        .stop_pcm_capture()
+                        .map(|()| json!({"capturing": null}))
+                        .map_err(RpcError::io),
                     _ => Err(RpcError::bad_params(
                         "action is start, report, capture or capture_stop",
                     )),

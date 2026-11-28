@@ -267,7 +267,7 @@ fn start_capture_writes_pushed_samples_until_stopped() {
     assert_eq!(fields["pcm_capture_path"], path.display().to_string());
     assert_eq!(fields["pcm_capture_count"], 3);
     assert!(fields["pcm_capture_error"].is_null());
-    out.stop_capture();
+    out.stop_capture().unwrap();
     assert!(!out.report_fields().contains_key("pcm_capture_count"));
     let bytes = std::fs::read(&path).unwrap();
     std::fs::remove_file(&path).unwrap();
@@ -278,4 +278,21 @@ fn start_capture_writes_pushed_samples_until_stopped() {
             .flat_map(|v| v.to_le_bytes())
             .collect::<Vec<u8>>()
     );
+}
+
+#[test]
+fn stop_capture_reports_a_write_failure_and_clears_the_capture() {
+    let (mut out, _state) = fake_out(0.5);
+    let path = temp_capture_path("read_only.f32");
+    out.start_capture(&path).unwrap();
+    // A read-only handle fails the next write regardless of filesystem space.
+    let readonly = File::open(&path).unwrap();
+    out.pcm_capture.as_mut().unwrap().out = Some(CaptureOut::Raw(readonly));
+    out.push(&[0.5, -0.5]);
+
+    let error = out.stop_capture().unwrap_err();
+    assert!(error.starts_with("PCM capture write: "), "{error}");
+    assert!(!out.report_fields().contains_key("pcm_capture_path"));
+    out.stop_capture().unwrap();
+    std::fs::remove_file(path).unwrap();
 }

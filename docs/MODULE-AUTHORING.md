@@ -94,6 +94,15 @@ module's role. Use a held stab for motion or pitch, sparse hits for tails, or
 a sustained bass or lead phrase for a pitched machine. Choose material that
 makes the expected effect easy to hear. [ITU-R BS.1116](https://www.itu.int/rec/R-REC-BS.1116/en)
 
+The shared conformance inputs live in `packages/sharc-rig-kit/src/fx-baseline.toml` and
+`packages/sharc-rig-kit/src/machine-baseline.toml`. Put your module's stimuli and expectations
+in `tests/rig/*.toml`. Each `[[case.step]]` sets inputs for a number of 32-sample DSP blocks.
+Each `[[case.check]]` measures the captured output against a threshold, a reference table, or
+a PCM pin. A block range in a check selects the measurement window within the capture.
+**Run rig report** and `wb module quality` run both suites and include a default listening comparison.
+Use `tests/listening.toml` when a different scene or FX settings make the module easier to hear.
+[Quality report workflow](INSTRUMENTATION.md#report-a-modules-declarative-dsp-checks)
+
 - **Send FX.** Use the `send/percussion` example above with amount `0` for A
   and a representative active amount for B. Keep the device, source and DSP
   settings fixed. The 132 BPM scene sends syncopated hats over a dry kick

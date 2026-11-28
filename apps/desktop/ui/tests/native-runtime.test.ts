@@ -74,6 +74,64 @@ test('a load stages the file, loads it through the controller with the session t
   assert.equal(host.commands().at(-1), 'emu.stop');
 });
 
+test('restart lets the current capture clean up before replacing its running firmware', async () => {
+  vi.useFakeTimers();
+  const host = createFakeHost({ 'emu.startup': snapshot(1), 'emu.step': snapshot(2), 'rpc.call': {} });
+  const runtime = (await createNativeRuntime(host, () => {}))!;
+  let done!: () => void;
+  const released = new Promise<void>((resolve) => (done = resolve));
+  const token = runtime.captureSession!()!;
+  const detach = runtime.beforeCaptureSessionLeave!(token, () => released);
+  try {
+    const restarting = runtime.restart();
+    await vi.advanceTimersByTimeAsync(1);
+    assert.ok(host.commands().includes('emu.step'));
+    assert.deepEqual(host.argsOf('rpc.call'), []);
+    assert.equal(runtime.captureSession!(), undefined);
+
+    detach();
+    done();
+    await restarting;
+    assert.deepEqual(host.argsOf('rpc.call'), [['restart', {}, token + 1]]);
+    assert.equal(runtime.captureSession!(), token + 1);
+  } finally {
+    detach();
+    done();
+    runtime.dispose();
+    vi.useRealTimers();
+  }
+});
+
+test.each([false, true])('pause waits for capture cleanup and respects a quick resume (%s)', async (resume) => {
+  vi.useFakeTimers();
+  const host = createFakeHost({ 'emu.startup': snapshot(1), 'emu.step': snapshot(2) });
+  const runtime = (await createNativeRuntime(host, () => {}))!;
+  let done!: () => void;
+  const cleaned = new Promise<void>((resolve) => (done = resolve));
+  const release = vi.fn(() => cleaned);
+  const token = runtime.captureSession!()!;
+  const detach = runtime.beforeCaptureSessionLeave!(token, release);
+  try {
+    runtime.pause();
+    if (resume) runtime.resume();
+    await vi.advanceTimersByTimeAsync(1);
+    assert.equal(release.mock.calls.length, 1);
+    const steps = host.argsOf('emu.step').length;
+    assert.ok(steps > 0, 'the pump keeps stepping while the capture releases its key');
+
+    detach();
+    done();
+    await vi.advanceTimersByTimeAsync(1);
+    assert.equal(runtime.captureSession!(), resume ? token : undefined);
+    assert.equal(host.argsOf('emu.step').length > steps, resume);
+  } finally {
+    detach();
+    done();
+    runtime.dispose();
+    vi.useRealTimers();
+  }
+});
+
 test.each([false, true])(
   'disposal stops only after a pending firmware load settles (stop first: %s)',
   async (stopFirst) => {

@@ -14,6 +14,7 @@ import {
   onMount,
   untrack,
 } from 'solid-js';
+import { emulatedClock, type EmuStatus } from '@digi/dk-session';
 import CopyErrorButton from '@digi/workbench-core/ui/components/CopyErrorButton.tsx';
 import ModulePageView from '@digi/workbench-core/ui/module-ui/ModulePageView.tsx';
 import { hasModuleEntry } from '@digi/workbench-core/module-ui/module-page-tabs.ts';
@@ -31,6 +32,7 @@ import { defaultFaceplate, panels } from '@digi/workbench-core/data/faceplates.t
 import { registry } from '@digi/workbench-core/data/device-profiles.ts';
 import type { NativeAudioStatus } from '@digi/workbench-core/runtime/runtime.ts';
 import { bootingStatus } from './boot-core';
+import { createBootMonitor } from './boot-monitor';
 import { bumpCardRefresh, cardRefresh } from './card-state';
 import CardPanel from './CardPanel';
 import SessionMenu from './SessionMenu';
@@ -54,6 +56,7 @@ import { windowShown } from './log-follow-core';
 import type { DesktopApps } from './desktop-app';
 import WorkbenchDrawer from './WorkbenchDrawer';
 import DspPage from './dsp/DspPage';
+import type { AuditionTarget } from './dsp/Audition';
 import LogPanel from './LogPanel';
 import FirmwareSymbols from './FirmwareSymbols';
 import FirmwareCatalog, { type CatalogSelection } from './FirmwareCatalog';
@@ -227,6 +230,76 @@ export default function WorkbenchShell(
     targetOps(app.target, { pause: async () => firmware.pause(), resume: async () => firmware.resume(), reset }),
   );
   const isEmulator = () => selected().target.kind === 'emulator';
+  const targetBusy = createMemo(() => busy('target'));
+  const emulatorBusy = createMemo(() => busy('emulator') || !!booting());
+  const emulatorDspDisabled = createMemo(() => info()?.dsp?.enabled === false);
+  const safeBootWarning = createBootMonitor({
+    binding: selected,
+    enabled: () =>
+      !app.target.switching() &&
+      !app.target.libraryOnly() &&
+      !targetBusy() &&
+      !flashRunning(flashRun()) &&
+      (!isEmulator() || (emulatorLoaded() && !paused() && !emulatorBusy())),
+    generation: emulatorGeneration,
+    push: logWriter.logInputs,
+    shown: windowShown,
+  });
+  const audition = createMemo<AuditionTarget | string | undefined>(() => {
+    const warning = safeBootWarning();
+    if (warning) return warning;
+    const capture = props.host.dspCapture;
+    if (!capture) return;
+    if (app.target.switching() || targetBusy()) return 'Wait for the selected target to connect.';
+    const binding = selected();
+    if (binding.target.kind === 'none' || app.target.libraryOnly()) return 'Select an emulator or MIDI target.';
+    const saveWav = (bytes: Uint8Array, name: string) => props.host.fs.saveLog(bytes, name, 'file');
+    if (binding.target.kind === 'midi') {
+      const audio = props.host.ports.audio;
+      if (!audio) return 'USB audio capture is unavailable.';
+      return { binding, capture, saveWav, source: { kind: 'usb', inputs: () => audio.inputs() } };
+    }
+    emulatorGeneration();
+    if (!emulatorLoaded() || paused() || emulatorBusy()) return 'Start or resume the emulator.';
+    if (emulatorDspDisabled()) return 'Start the emulator with DSP enabled.';
+    const activeRuntime = runtime();
+    const session = activeRuntime?.captureSession?.();
+    if (session === undefined) return 'Emulator master PCM capture is unavailable.';
+    const check = () => {
+      binding.check();
+      if (emulatorBusy() || runtime() !== activeRuntime || activeRuntime?.captureSession?.() !== session)
+        throw new Error('The running emulator changed.');
+    };
+    return {
+      binding: {
+        ...binding,
+        check,
+        beforeLeave(release) {
+          check();
+          const detach = binding.beforeLeave(release);
+          try {
+            const detachRuntime = activeRuntime?.beforeCaptureSessionLeave?.(session, release);
+            return () => {
+              detachRuntime?.();
+              return detach();
+            };
+          } catch (error) {
+            detach();
+            throw error;
+          }
+        },
+      },
+      capture,
+      saveWav,
+      source: { kind: 'emulator', session },
+      playbackClock: (signal) =>
+        emulatedClock(async () => {
+          signal.throwIfAborted();
+          check();
+          return props.host.rpc.call<EmuStatus>('status', {}, session);
+        }),
+    };
+  });
   const connectionState = createMemo(() => app.connection.connection().state);
   const symbolSource = () =>
     app.target.switching() || busy('target') || (isEmulator() && !emulatorLoaded()) ? undefined : selected();
@@ -647,6 +720,13 @@ export default function WorkbenchShell(
               onReset={() => void runControl('reset')}
               onSaveDiagnostics={() => void saveDiagnostics()}
             />
+            <Show when={isEmulator() && safeBootWarning()}>
+              {(warning) => (
+                <p class="alert" role="status">
+                  {warning()}
+                </p>
+              )}
+            </Show>
             <div class="emu-row">
               <main
                 hidden={!isEmulator()}
@@ -726,6 +806,7 @@ export default function WorkbenchShell(
             active={page() === 'dsp'}
             fs={props.host.fs}
             rig={props.host.dspQuality}
+            audition={audition()}
             session={workspaceSession?.dspSession()}
             sessionBusy={workspaceSession?.disabled()}
             saveDsp={workspaceSession?.saveDsp}

@@ -574,7 +574,7 @@ export default function FilesPage(props: FilesPageProps): JSX.Element {
       </Show>
       <Show when={snap()?.coreOnly}>
         <p class="note">
-          The target is running in core-only mode.
+          Workbench cannot read module support on this target.
           <Show when={app.env.extras?.systemPackage}>
             {' '}
             Choose Transfer → Modules → Install system package to restore module support.

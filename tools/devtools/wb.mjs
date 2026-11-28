@@ -164,6 +164,8 @@ for (let i = 0; i < args.length; i++) {
   else if (a === '--ret') opts.ret = true;
   else if (a === '--emu' || a === '--restart' || a === '--reload') opts[a.slice(2)] = true;
   else if (a === '--since-boot') opts['since-boot'] = true;
+  else if (a === '--with-preview') opts['with-preview'] = true;
+  else if (a === '--progress') opts.progress = true;
   else if (a === '--allow-unidentified-firmware') opts['allow-unidentified-firmware'] = true;
   else if (a === '--start' || a === '--stop' || a === '--reset') opts.op = a.slice(2);
   else if (a.startsWith('--')) fail(`unknown option ${a}\n${usage}`);

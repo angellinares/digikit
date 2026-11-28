@@ -5,6 +5,7 @@
 // Two clients live here. `DkClient` wraps the wasm codec (the web page). `DkSession`, at the end of the file, is pure TypeScript:
 // the same framing and every command of the protocol (INFO, LIST, upload, DELETE, CLEAR, ABORT, MODULES, CAPACITY, READ, VERIFY, SELECT,
 // RESTART, LOG), with the numbers generated from sdk/sdk.toml (`gen_proto.ts`). The desktop app uses it (no wasm, no Python).
+import { parseBootReport, type DkBootReport } from './boot-report.ts';
 import { wireModuleSettings } from './module-settings.ts';
 import { wireModuleQueries } from './module-queries.ts';
 import { decodeModulesPage, OLD_MODULES } from './modules-reply.ts';
@@ -692,6 +693,8 @@ export interface DkInfoFull extends DkInfo {
   svc_abi: number | null;
   /** The firmware identity of the image as 16 hex digits (`CAP_FW_ID`): the first 8 bytes of the SHA-256 of the stock firmware, the `FW` item of its port file; null when the runtime does not report it. */
   fw_id: string | null;
+  /** The boot report when the resident core supplies it. */
+  boot?: DkBootReport;
 }
 
 /** The LOGCFG state: the default log level, the level of each module record (0xff: the default), and whether the debug module is loaded (it always answers 1). */
@@ -1328,6 +1331,7 @@ export class DkSession {
     let cardSectors: number | null = null;
     let cardState: number | null = null;
     let cardGuard: DkCardGuard | null = null;
+    let boot: DkBootReport | undefined;
     if (b.length >= at + 9 + 8 + 8) {
       runtime = u32(b, at + 9 + 8);
       caps = u32(b, at + 9 + 12);
@@ -1363,6 +1367,7 @@ export class DkSession {
             last_kind: refused ? (((classKind >>> 8) & 255) === 1 ? 'erase' : 'write') : null,
           };
         }
+        boot = parseBootReport(b.subarray(o + 24));
       }
     }
     const info: DkInfoFull = {
@@ -1376,6 +1381,7 @@ export class DkSession {
       card_sectors: cardSectors,
       card_state: cardState,
       card_guard: cardGuard,
+      ...(boot ? { boot } : {}),
       port,
       free_bytes: free,
       max_chunk: maxChunk,

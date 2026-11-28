@@ -1,11 +1,12 @@
 // The real Host: the only module that imports Tauri's `invoke` (a lint rule keeps it so). Bytes go as the raw request body with the
 // small arguments in headers, as the Rust commands take them (`tauri::ipc::Request`); the names and arguments follow the Rust signatures.
-import { invoke, isTauri } from '@tauri-apps/api/core';
+import { Channel, invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { SaveResult } from '@digi/module-ui';
 import { createSaveFiles } from './save-files';
 import { createFirmwareSymbols } from '../firmware-symbols';
 import { localStorageKeyValue } from '@digi/workbench-core/storage.ts';
+import type { DspQualityProgress } from '@digi/workbench-core/host/dsp-quality.ts';
 import type { EmuRpc, Host, SymbolImageMap, SymbolRelease } from '@digi/workbench-core/host/host.ts';
 
 const timeout = (ms: number) => ({ timeoutMs: Math.max(1, Math.round(ms)) });
@@ -71,9 +72,15 @@ export function createTauriHost(): Host {
       read: (id) => analyzerCall('analyzer_read', { id }),
       close: (id) => analyzerCall('analyzer_close', { id }),
     },
+    dspCapture: {
+      start: (source) => invoke('dsp_capture_start', { source }),
+      finish: (id, cancel) => invoke('dsp_capture_finish', { id, cancel }),
+    },
     dspQuality: {
       listModules: () => invoke('dsp_quality_modules'),
-      run: (module) => invoke('dsp_quality_run', { module }),
+      listReports: (module) => invoke('dsp_quality_reports', { module }),
+      run: (module, onProgress) =>
+        invoke('dsp_quality_run', { module, progress: new Channel<DspQualityProgress>(onProgress) }),
     },
     fs: {
       pickFolder: ({ start, title }) => invoke('local_pick_folder', { start, title }),

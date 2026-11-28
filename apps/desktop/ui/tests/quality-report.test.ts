@@ -87,12 +87,13 @@ test('uses the recorded window steps and leaves partial trailing windows out of 
   const comparison = {
     schema: 'dk.audio-compare/1',
     inputMatch: 'different',
+    pcm: { mode: 'as-recorded', identical: false },
     warnings: ['Renders target different devices.'],
     baseline: side(100, 30, 10, [-100, -20, -5]),
     candidate: side(200, 55, 20, [-76, -12]),
   };
   const { envelope: frame, notices } = parseComparisonEvidence(json(comparison));
-  expect(notices).toEqual(['Recorded inputs differ.', 'Renders target different devices.']);
+  expect(notices).toEqual(['Recorded inputs differ.', 'Renders target different devices.', 'The WAV samples differ.']);
   expect(frame).toBeDefined();
   if (!frame) return;
   expect(frame.duration).toBe(0.3);
@@ -104,6 +105,7 @@ test('uses the recorded window steps and leaves partial trailing windows out of 
   expect(summary.notices).toEqual([
     'Recorded inputs differ.',
     'Renders target different devices.',
+    'The WAV samples differ.',
     'RMS envelope · Comparison has invalid RMS windows.',
   ]);
 });

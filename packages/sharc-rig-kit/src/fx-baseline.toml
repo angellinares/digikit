@@ -1,0 +1,29 @@
+# Shared FX conformance inputs. Both runners expand this matrix against the
+# parameter count and knob ranges declared by the effect.
+[signals]
+inputs = ["silence", "dc", "square", "noise", "impulse", "sine", "ramp"]
+blocks = 24
+
+[parameters]
+inputs = ["noise", "square"]
+single_input = "noise"
+blocks = 24
+
+[modulation]
+input = "noise"
+blocks = 500
+seed = 0xfeed
+
+[[switching]]
+input = "noise"
+blocks = 300
+interval = 7
+
+[[switching]]
+input = "square"
+blocks = 60
+interval = 1
+
+[long]
+input = "noise"
+blocks = 2000

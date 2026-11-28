@@ -37,6 +37,7 @@ digi-coupled = { path = "../../../packages/emulator/coupled" }
 digi-control = { path = "../../../packages/emulator/control" }
 device-profile = { path = "../../../packages/emulator/device-profile" }
 patchkit = { path = "../../../packages/patchkit" }
+dsp-quality = { path = "../../../packages/dsp-quality" }
 dkmidi = { path = "../../../packages/dkmidi" }
 dkaudio = { path = "../../../packages/dkaudio" }
 dkbulk = { path = "../../../packages/dkbulk" }

@@ -670,7 +670,7 @@ export default function ModulesMode(props: {
       <Show when={coreOnly()}>
         <div class="err" role="status">
           <span class="msg">
-            The target is running in core-only mode.
+            Workbench cannot read module support on this target.
             <Show when={systemPackage}> Install the system package to restore module support.</Show>
           </span>
           <Show when={systemPackage}>
