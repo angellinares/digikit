@@ -28,6 +28,21 @@ export const py = (module: string, ...args: string[]): string =>
     maxBuffer: 1 << 28,
   });
 
+/** The prebuilt patchkit binary: `DIGI_PATCHKIT`, else dist/patchkit/patchkit (`nx run patchkit:cli`; the `test-wasm` target depends on it). */
+export const patchkitBinary = (): string => {
+  const binary = process.env.DIGI_PATCHKIT || join(root, 'dist/patchkit/patchkit');
+  if (!existsSync(binary)) throw new Error(`missing ${binary}: run nx run patchkit:cli`);
+  return binary;
+};
+
+/** Run `patchkit --root <repository> args...` and return its stdout. */
+export const patchkit = (...args: string[]): string =>
+  execFileSync(patchkitBinary(), ['--root', root, ...args], {
+    cwd: root,
+    encoding: 'utf8',
+    maxBuffer: 1 << 28,
+  });
+
 /** A new temporary directory. */
 export const workDir = (prefix: string): string => mkdtempSync(join(tmpdir(), prefix));
 

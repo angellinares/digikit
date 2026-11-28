@@ -77,7 +77,7 @@ const scratch = path.join(work, 'run');
 mkdirSync(scratch, { recursive: true });
 const dkmods = ids.map((id) => {
   const f = path.join(scratch, `${id.replace('/', '_')}.dkmod`);
-  execFileSync('uv', ['run', 'python', '-m', 'tools.patchkit.patchkit', 'dkmod', 'export', id, '-o', f], {
+  execFileSync(args.pk, ['--root', repo, 'dkmod', 'export', id, '-o', f], {
     cwd: repo,
     stdio: 'ignore',
   });

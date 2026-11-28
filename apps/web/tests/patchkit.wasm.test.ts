@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test, vi } from 'vitest';
-import { haveWasmAndImages as need, images, py, root, wasmPath, workDir, writeBundle } from './support/patchkit-env.ts';
+import { haveWasmAndImages as need, images, patchkit, py, root, wasmPath, workDir, writeBundle } from './support/patchkit-env.ts';
 
 // Most tests here run the patchkit command line with execFileSync (two full patches per image for core/fx).
 // Vitest checks the limit only after a synchronous call returns, so the project's 120 s limit failed a correct
@@ -321,8 +321,8 @@ test.skipIf(!existsSync(wasmPath))(
   async () => {
     const work = workDir('pk-dkmod-');
     const file = join(work, 'a.dkmod');
-    py('tools.patchkit.patchkit', 'dkmod', 'export', 'test/sine', '-o', file);
-    const cli = JSON.parse(py('tools.patchkit.patchkit', 'dkmod', 'read', file));
+    patchkit('dkmod', 'export', 'test/sine', '-o', file);
+    const cli = JSON.parse(patchkit('dkmod', 'read', file));
     const { x, put, text } = await load();
     const bytes = readFileSync(file);
     const [p, l] = put(bytes);
