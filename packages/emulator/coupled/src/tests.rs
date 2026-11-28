@@ -1,6 +1,8 @@
 //! `CoupledRuntime` over a fake companion: the runtime's calls into the companion and the output.
 //! The runtime needs a firmware image; the tests skip when none is found (`DT2_SYX`, else `firmware/`).
 use super::*;
+#[cfg(feature = "sharc")]
+use std::cell::Cell;
 use std::{any::Any, cell::RefCell, rc::Rc};
 
 #[derive(Default)]
@@ -188,7 +190,7 @@ fn a_device_without_a_second_cpu_gets_no_peer_companion() {
     let Some(emulator) = emulator() else {
         return;
     };
-    assert!(peer_companion::for_emulator(&emulator, true).is_none());
+    assert!(peer_companion::for_emulator(&emulator, true, false).is_none());
     // the swap to the responder is for devices that have a peer CPU
     let mut runtime = CoupledRuntime::with_emulator(emulator);
     assert!(!runtime.has_peer_cpu());
@@ -247,4 +249,30 @@ fn a_peer_with_audio_is_not_a_sharc_session_in_the_diagnostics() {
     assert_eq!(diagnostics["sharc_execution_connected"], false);
     assert_eq!(diagnostics["pcm_output_connected"], false);
     assert_eq!(diagnostics["native_audio"]["peer"], "coldfire");
+}
+
+/// One playback setting decides the player of both companions: a SHARC output and a peer output open a player for
+/// the same `playback` value and none for the other.
+#[cfg(feature = "sharc")]
+#[test]
+fn one_playback_setting_governs_the_sharc_and_the_peer_player() {
+    use crate::audio_out::PcmSink;
+    for playback in [true, false] {
+        let opened = |counter: &Rc<Cell<u32>>| {
+            let counter = Rc::clone(counter);
+            move || -> Result<Box<dyn PcmSink>, String> {
+                counter.set(counter.get() + 1);
+                Err("no device in the test".into())
+            }
+        };
+        let (sharc, peer) = (Rc::new(Cell::new(0)), Rc::new(Cell::new(0)));
+        let options = AudioOptions {
+            playback,
+            ..AudioOptions::default()
+        };
+        audio_out_from(&options, opened(&sharc));
+        peer_companion::audio_out_with(playback, opened(&peer), || None);
+        assert_eq!(sharc.get(), u32::from(playback));
+        assert_eq!(peer.get(), sharc.get(), "playback {playback}");
+    }
 }

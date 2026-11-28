@@ -861,6 +861,9 @@ def main(args: list[str] | None = None) -> None:
         args = [*args, "--mirror-dir", str(folder.resolve())]
     if force_cf and ("--coupled" in args or "--auto-coupled" in args):
         raise SystemExit("--cf-only cannot be combined with coupled audio options")
+    if force_cf and "--no-audio" not in args:
+        # ColdFire only: no player for any device (a peer CPU's voices included).
+        args = [*args, "--no-audio"]
     if (
         data
         and not data.has_dsp()
@@ -902,10 +905,6 @@ def main(args: list[str] | None = None) -> None:
     if build_only:
         print(binary)
         return
-    # Devices whose MAIN mixes the voices of a peer CPU play them (`[emulator.peer_audio]`); the other devices ignore it.
-    # Set for every desktop launch, not only when the launch device has a peer: the app switches devices after it starts.
-    if not daemon:
-        env.setdefault("DIGI_EMU_PEER_AUDIO", "0" if force_cf else "1")
     env.update(core_library_env(args, plan))
     if not daemon and data and data.has_dsp():
         env.update(pgo_env())

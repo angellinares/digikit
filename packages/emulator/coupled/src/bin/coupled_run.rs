@@ -1070,7 +1070,7 @@ fn cold_zero_runtime(
     pc_probe: Option<&elektron_native_boot::PcProbeSpec>,
 ) -> Result<CoupledRuntime, String> {
     let started = Instant::now();
-    let mut rt = CoupledRuntime::new_patched(syx, card, base)?;
+    let mut rt = CoupledRuntime::new_patched(syx, card, base, false)?;
     if let Some(spec) = pc_probe {
         rt.set_pc_probe(spec);
     }

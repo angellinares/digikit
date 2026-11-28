@@ -173,8 +173,7 @@ MAIN mixes the 8 voices of the peer itself; the emulator reads MAIN's output, so
 - Model (`[emulator.peer_audio]` in `devices/syntakt.toml`: channel 54, slots 5 and 3, 24 bits): at MAIN's doorbell edge (the frame
   handler, before the next tick) `capture_peer_audio` reads the second half named by the channel's TCD, so the PCM is what the DMA would send,
   32 stereo samples per frame, 48 kHz. `Emulator::take_pcm` hands it to `digi_coupled::cf_audio::CfAudio`, which uses the DSP session's own
-  output path (`pcm_play::PcmPlayer`, then the `live-audio` ring) and the same `audio_status` report. `DIGI_EMU_PEER_AUDIO=1` turns playback on
-  (the launcher sets it); `panel_drive` steps `pcmreset` and `wav:PATH` write a float WAV.
+  output path (`pcm_play::PcmPlayer`, then the `live-audio` ring) and the same `audio_status` report. The one playback setting of the audio options (`AudioOptions::playback`, on in the desktop, off with `--no-audio`, daemons and tests) turns playback on, as it does for the SHARC player; `panel_drive` steps `pcmreset` and `wav:PATH` write a float WAV.
 - Analog tracks have no output here: the analog voices are the board's, not MAIN's mix of the peer.
 - Proof (`syntakt-digital.wav`, 3.9 s, headless): trig 1 and PLAY give peak 0.185 and RMS 0.049; the same run without keys gives exact
   zero (2.9 s). The note is a kick: the spectrum of the loudest window peaks at 70 Hz and the envelope repeats every 1.75 s (16 steps at

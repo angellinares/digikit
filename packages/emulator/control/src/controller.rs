@@ -257,11 +257,12 @@ fn runtime_from(
     bytes: &[u8],
     image: Option<PathBuf>,
     audio: Option<&AudioOptions>,
+    host_playback: bool,
     synced: bool,
 ) -> Result<(Runtime, Option<ReadError>), String> {
     let (card, error) = card_for(image)?;
     let used_card = saved_overlay_applied(card.as_ref(), synced);
-    let mut runtime = Runtime::new(bytes, card, audio)?;
+    let mut runtime = Runtime::with_host_playback(bytes, card, audio, host_playback)?;
     if used_card {
         runtime.relax_fs_check();
     }
@@ -409,6 +410,10 @@ pub struct Config {
     /// real time), and a mouse click on the faceplate lasts seconds of emulated time: the firmware sees a long press, so SETTINGS opens
     /// nothing. The desktop app sets it; the daemon and the tests keep the full speed.
     pub pace_free: bool,
+    /// The host plays live audio (the desktop app; the daemon and the tests do not). A runtime built from `AudioOptions` follows
+    /// `AudioOptions::playback` (the desktop sets both from `--no-audio`); a runtime built without options, a device with no
+    /// SHARC+ profile, follows this, so every device's player (SHARC or peer CPU) has the one setting.
+    pub playback: bool,
     /// The +Drive folder the startup card (`firmware.load`'s `card`) was built from: `card.export` writes
     /// there, and with `sync` a quit does so too.
     pub card_folder: Option<CardSource>,
@@ -449,6 +454,7 @@ impl Config {
             events: Events::default(),
             on_quit: None,
             remember_card: false,
+            playback: false,
             pace_free: false,
             card_folder: None,
             mirror_dir: None,
@@ -832,6 +838,8 @@ struct Actor {
     /// `firmware.load {auto_no}`: press NO once the runtime it installs is ready.
     want_auto_no: bool,
     remember_card: bool,
+    /// `Config::playback`.
+    host_playback: bool,
     /// `Config::pace_free`.
     pace_free: bool,
     /// The wall clock and the emulated instruction count at the start of the current paced stretch (see `must_wait_for_clock`).
@@ -1004,6 +1012,7 @@ impl Actor {
             auto_no: false,
             want_auto_no: false,
             remember_card: config.remember_card,
+            host_playback: config.playback,
             pace_free: config.pace_free,
             pace_anchor: None,
             startup_card_folder: config.card_folder,
@@ -1657,7 +1666,13 @@ impl Actor {
                     audio.state = paths.dsp_state();
                 }
                 let synced = self.card_synced(Some(&paths.image));
-                match runtime_from(&bytes, Some(paths.image.clone()), audio.as_ref(), synced) {
+                match runtime_from(
+                    &bytes,
+                    Some(paths.image.clone()),
+                    audio.as_ref(),
+                    self.host_playback,
+                    synced,
+                ) {
                     Ok((runtime, error)) => {
                         self.audio = audio;
                         self.card_last = json!({
@@ -1670,8 +1685,13 @@ impl Actor {
                     }
                     // A cache that no longer boots: start without a card.
                     Err(_) => {
-                        let (runtime, error) =
-                            runtime_from(&bytes, None, self.audio.as_ref(), false)?;
+                        let (runtime, error) = runtime_from(
+                            &bytes,
+                            None,
+                            self.audio.as_ref(),
+                            self.host_playback,
+                            false,
+                        )?;
                         (runtime, error, None)
                     }
                 }
@@ -1681,6 +1701,7 @@ impl Actor {
                     &bytes,
                     image.clone(),
                     self.audio.as_ref(),
+                    self.host_playback,
                     self.card_synced(image.as_deref()),
                 )?;
                 (runtime, error, image)
@@ -1869,7 +1890,13 @@ impl Actor {
         );
         let image_changed = loaded.current != bytes;
         let synced = self.card_synced(image.as_deref());
-        let (runtime, error) = runtime_from(&bytes, image, self.audio.as_ref(), synced)?;
+        let (runtime, error) = runtime_from(
+            &bytes,
+            image,
+            self.audio.as_ref(),
+            self.host_playback,
+            synced,
+        )?;
         self.session = next_session;
         self.loaded = self.loaded.take().map(|mut l| {
             if image_changed {
@@ -4335,6 +4362,7 @@ impl Actor {
             &bytes,
             card.clone(),
             self.audio.as_ref(),
+            self.host_playback,
             self.card_synced(card.as_deref()),
         )
         .map_err(|e| RpcError::new(code::FIRMWARE_REJECTED, e))?;
@@ -4385,6 +4413,7 @@ impl Actor {
             &base_bytes,
             card.clone(),
             self.audio.as_ref(),
+            self.host_playback,
             self.card_synced(card.as_deref()),
         )
         .map_err(|e| RpcError::new(code::FIRMWARE_REJECTED, e))?;
@@ -4553,7 +4582,12 @@ impl Actor {
                 .map_err(&rejected)?;
         }
         let used_card = saved_overlay_applied(card_obj.as_ref(), self.card_synced(card.as_deref()));
-        let mut runtime = Runtime::new_patched(&bytes, card_obj, &base_sha).map_err(&rejected)?;
+        let playback = self
+            .audio
+            .as_ref()
+            .map_or(self.host_playback, |audio| audio.playback);
+        let mut runtime =
+            Runtime::new_patched(&bytes, card_obj, &base_sha, playback).map_err(&rejected)?;
         if zero {
             runtime.enable_zero_dsp_timing().map_err(&rejected)?;
         }
@@ -4608,8 +4642,8 @@ impl Actor {
                     // A fresh emulator for the cold start: a failed restore
                     // may have changed the state.
                     let (card_obj, new_error) = card_for(card.clone()).map_err(&rejected)?;
-                    runtime =
-                        Runtime::new_patched(&bytes, card_obj, &base_sha).map_err(&rejected)?;
+                    runtime = Runtime::new_patched(&bytes, card_obj, &base_sha, playback)
+                        .map_err(&rejected)?;
                     if zero {
                         runtime.enable_zero_dsp_timing().map_err(&rejected)?;
                     }
@@ -5690,8 +5724,13 @@ impl Actor {
             audio.snapshot = snapshot.clone();
             audio.state = dsp.clone();
         }
-        let (runtime, error) =
-            runtime_from(syx, Some(ready.paths.image.clone()), audio.as_ref(), sync)?;
+        let (runtime, error) = runtime_from(
+            syx,
+            Some(ready.paths.image.clone()),
+            audio.as_ref(),
+            self.host_playback,
+            sync,
+        )?;
         let has_audio = runtime.has_audio();
         if let Some(loaded) = self.loaded.as_mut() {
             loaded.card = Some(ready.paths.image.clone());
@@ -6177,7 +6216,10 @@ mod tests {
 
     #[test]
     fn a_running_peer_cpu_boots_cold_and_the_responder_keeps_the_cache() {
-        assert!(!boot_cache_applies(true, true), "peer CPU with the DSP choice on");
+        assert!(
+            !boot_cache_applies(true, true),
+            "peer CPU with the DSP choice on"
+        );
         assert!(boot_cache_applies(false, true), "responder");
         assert!(boot_cache_applies(true, false), "no peer CPU");
         assert!(boot_cache_applies(false, false));

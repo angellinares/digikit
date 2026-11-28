@@ -205,10 +205,6 @@
    "owner": "rust:packages/emulator",
    "purpose": "Seconds of PCM to capture for DIGI_EMU_PCM_F32LE (unset means unlimited)"
   },
-  "DIGI_EMU_PEER_AUDIO": {
-   "owner": "rust:packages/emulator",
-   "purpose": "1 plays the audio a device's MAIN mixes from its peer CPU ([emulator.peer_audio] in devices/*.toml); 0 or unset leaves it off. The workbench launcher sets 1 unless --cf-only."
-  },
   "DIGI_EMU_PGO": {
    "owner": "python:tests/emulator",
    "purpose": "0 turns off PGO in gate and launcher builds (flag)"

@@ -153,6 +153,18 @@ impl CoupledRuntime {
         card: Option<Card>,
         options: Option<&AudioOptions>,
     ) -> Result<Self, String> {
+        Self::with_host_playback(syx, card, options, false)
+    }
+    /// As [`new`](Self::new); `host_playback` is the playback setting when `options` name none (a device with no SHARC+
+    /// profile), so every device's player follows the one host setting.
+    pub fn with_host_playback(
+        syx: &[u8],
+        card: Option<Card>,
+        options: Option<&AudioOptions>,
+        host_playback: bool,
+    ) -> Result<Self, String> {
+        // The playback setting is the host's, not the profile's: read it before the profile check drops the options.
+        let playback = options.map_or(host_playback, |options| options.playback);
         let options = options.filter(|options| matches_automatic_profile(options, syx));
         if let Some(path) = options.and_then(|o| o.dsp_patch.as_deref()) {
             use sha2::{Digest, Sha256};
@@ -161,16 +173,22 @@ impl CoupledRuntime {
         }
         let mut runtime = Self::with_emulator(Emulator::new(syx, card)?);
         runtime.attach(options)?;
-        runtime.attach_peer(true);
+        runtime.attach_peer(true, playback);
         runtime.input_base = runtime.emulator.icount();
         Ok(runtime)
     }
     /// A runtime for a patched build of the firmware whose SHA-256 is
     /// `base_sha256` (`Emulator::new_patched`), without DSP audio: the
     /// ColdFire side boots cold from the patched MAIN.
-    pub fn new_patched(syx: &[u8], card: Option<Card>, base_sha256: &str) -> Result<Self, String> {
+    /// `playback` is the host's playback setting (`AudioOptions::playback`).
+    pub fn new_patched(
+        syx: &[u8],
+        card: Option<Card>,
+        base_sha256: &str,
+        playback: bool,
+    ) -> Result<Self, String> {
         let mut runtime = Self::with_emulator(Emulator::new_patched(syx, card, base_sha256)?);
-        runtime.attach_peer(true);
+        runtime.attach_peer(true, playback);
         runtime.input_base = runtime.emulator.icount();
         Ok(runtime)
     }
@@ -186,7 +204,7 @@ impl CoupledRuntime {
         options: &AudioOptions,
     ) -> Result<Self, String> {
         let mut runtime = Self::with_emulator(Emulator::new_patched(syx, card, base_sha256)?);
-        runtime.attach_peer(true);
+        runtime.attach_peer(true, options.playback);
         runtime.attach(Some(options))?;
         runtime.input_base = runtime.emulator.icount();
         Ok(runtime)
@@ -288,10 +306,12 @@ impl CoupledRuntime {
     /// The companion of a device whose second processor is a ColdFire (`[emulator] peer`): the peer CPU, or the mailbox
     /// responder when the device profile names it. Other devices keep the companion they have.
     /// `audio` false: the peer runs without audio output. Stock and patched builds both pass true: a patched image keeps the
-    /// peer's stock voices (and core/peer-audio adds digikit voices), so its output must play; live playback still needs
-    /// `DIGI_EMU_PEER_AUDIO` (the desktop launcher sets it, daemons and tests do not).
-    fn attach_peer(&mut self, audio: bool) {
-        if let Some((companion, out)) = peer_companion::for_emulator(&self.emulator, audio) {
+    /// peer's stock voices (and core/peer-audio adds digikit voices), so its output must play. `playback` is
+    /// `AudioOptions::playback`, the one setting that also opens the SHARC player (the desktop sets it, daemons and tests do not).
+    fn attach_peer(&mut self, audio: bool, playback: bool) {
+        if let Some((companion, out)) =
+            peer_companion::for_emulator(&self.emulator, audio, playback)
+        {
             self.companion = companion;
             self.out = out;
         }
@@ -479,6 +499,14 @@ fn audio_out_for(options: &AudioOptions) -> AudioOut {
     #[cfg(not(feature = "play"))]
     let open =
         || -> Result<Box<dyn PcmSink>, String> { Err("built without the play feature".into()) };
+    audio_out_from(options, open)
+}
+
+#[cfg(feature = "sharc")]
+fn audio_out_from(
+    options: &AudioOptions,
+    open: impl FnOnce() -> Result<Box<dyn PcmSink>, String>,
+) -> AudioOut {
     AudioOut::new(
         options.playback,
         pace_seconds(options.buffer_seconds),
