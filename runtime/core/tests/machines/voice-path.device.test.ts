@@ -29,7 +29,7 @@ const DYNAMIC_ROW: Partial<Record<Device, number>> = { dt2: 7, dn2: 5 };
 const PEER = { voiceTypes: 0x1f4, starts: 0x1f8 } as const;
 /** The note a trig key plays is the middle C of the machine contract's pitch word. */
 const MIDI = 60;
-const NOTE_MS = 280;
+const NOTE_MS = 450;
 
 interface Note {
   hz: number;
@@ -82,7 +82,7 @@ for (const device of selected) {
         await client.call('pcm.tap', { action: 'capture', path: wav });
         try {
           await expectProgress(session, `the note ${name}`, async () => {
-            await client.inputTap(session.key(peer ? `TRIG ${track}` : 'TRIG 1'), 60 * MS);
+            await client.inputTap(session.key(peer ? `TRIG ${track}` : 'TRIG 1'), 200 * MS);
             await stepWithProgress(client, NOTE_MS * MS);
           });
         } finally {
@@ -92,7 +92,7 @@ for (const device of selected) {
         await client.call('run.mode', { mode: 'free' });
       }
       const { samples, rate, channels } = parseFloatWav(fs.readFileSync(wav));
-      const { fp } = measure(samples, { rate, channels, windowFrames: 8192 });
+      const { fp } = measure(samples, { rate, channels, windowFrames: 4096 });
       return {
         hz: fp.periodic?.pitch.hz ?? 0,
         midi: fp.periodic?.pitch.midi ?? 0,
