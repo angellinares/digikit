@@ -17,6 +17,26 @@ The direct runner is integrated and proven on the emulator. Both drafts are appl
   - The USB stimulus path is wired but untested.
 - **Next session: USB only.** Turn the spike's draft test into the shared create, save and restore flow over `digikit/remote` (below). The user picks the free slot until occupancy can be read over USB. Then hand it to Em for hardware.
 
+### USB project flow (2026-11-29, uncommitted)
+
+- **Built:** `packages/workbench-core/src/audition/{project-panel,test-project}.ts`, wired into the guided runner, the UI (test slot, original slot, "I have saved my current project") and the fixture (`wb module fixture-test MODULE --device D --project-flow --test-slot 5`). A journal goes through the Host. The spike draft test is deleted. On both emulators the flow steps pass: save-original, preflight, create-new, save-test, A/B, restore with `PROJECT_LOADED`.
+- **The review found data-loss risks; fix them before any hardware run:**
+  1. A dialog left open by a timeout or abort gets YES from the next step: reset with NO×5 first, and stop on a missing `PROJECT_SAVED`.
+  2. The restore walks the LOAD list, loading other projects, and can load the wrong one; the original slot is unchecked.
+  3. A blind YES retry.
+  4. The journal is not tied to the unit.
+  5. CREATE NEW presses DOWN 128 times blind.
+  6. "Read from log" can be stale.
+
+  [Finding 160](../findings/160-project-flow-observability.md) gives what makes most of these closed-loop over USB:
+  - PEEK reads the transport, the current slot and the slot table with names;
+  - `VIEW_CHANGED` tells apart the list, the confirm dialog and the name editor, and an occupied save slot shows the confirm first.
+
+  Rebuild the panel steps on those reads. Refuse an occupied test slot from the slot table, read the original slot instead of
+  asking, check that the transport is stopped, answer NO to any unexpected confirm, and compute list positions from the slot table.
+- **Em's decision on restore:** Em loads the original project and Workbench verifies it with `PROJECT_LOADED(original)`; the journal stays until then. Revisit only if Em wants automation now that occupancy is readable.
+- **ASCEND tone-fit depends on timing ([C] corrects `d43dce2c7`):** at the default RATE (0.10 Hz) one sweep turn takes 10 s, so a 9.4 s window catches part of a turn, and the sideband amplitude follows the sweep phase. An extra 7 s wait drops 0.28 to 0.16 with no project flow, and the parameters are identical in both projects (read by peek). Fix: capture whole turns, about 20 s for 2 turns at the default rate (raise `dkaudio::LIMIT` from 10 s), with tone-fit windows of exactly 2 turns. Setting RATE on the device would need encoder writes: ASCEND has no wire settings, and DN2 has no parameter watch.
+
 ### Decisions by Em (2026-11-28)
 
 - **Test project: rehearse the USB flow.** The emulator card seeds an original saved project, an empty slot, the modules and the samples. The fixture then creates the test project with the same create, save, verify and restore code that USB uses, instead of booting a prebuilt test project.
