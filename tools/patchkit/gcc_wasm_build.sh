@@ -26,6 +26,22 @@ esac
 lock() { python3 -I -c 'import json,sys; v=json.load(open(sys.argv[1])); [v:=v[k] for k in sys.argv[2:]]; print(v)' "$LOCK" "$@"; }
 sha256_ok() { echo "$2  $1" | shasum -a 256 -c - >/dev/null || { echo "$1: sha256 differs from gcc-wasm.lock.json" >&2; exit 1; }; }
 BUILD=$(sh "$BU/config.guess")
+
+# Hermetic work dir: the steps below skip what already exists, so a changed recipe or pin must not meet old intermediates. The stamp hashes
+# the recipe files, the pins (the inputs of the Nx target `patchkit:gcc-wasm`) and the m68k identity (its gcc version, ld and libgcc, the host);
+# when it differs or is missing, every build product goes. dl/ stays: its archives are content-addressed (sha-verified on use).
+stamp_files=("$HERE/gcc_wasm_build.sh" "$HERE/gcc_wasm_pack.sh" "$HERE/gcc_wasm_shim.h" "$LOCK" "$HERE/toolchain/pins.toml" "$HERE/pk_toolchains.py" "$HERE/gcc_wasm_identity.mjs")
+STAMP=$({
+  for f in "${stamp_files[@]}"; do shasum -a 256 "$f"; done
+  "$M68K/m68k-elf-gcc" --version | head -1
+  shasum -a 256 "$M68K/../lib/libgcc-cf54418.a" "$M68K/m68k-elf-ld" "$M68K/m68k-elf-as"
+  echo "host $HOST_TAG"
+} | shasum -a 256 | cut -d' ' -f1)
+if [ "$(cat "$WORK/recipe.stamp" 2>/dev/null)" != "$STAMP" ]; then
+  echo "gcc_wasm_build: recipe, pins or native toolchain changed (or no stamp): wiping build products in $WORK (keeping dl/)" >&2
+  rm -rf "$WORK/out" "$WORK/prefix" "$WORK/bu" "$WORK/deps" "$WORK/gcc-b" "$WORK/gmp-b" "$WORK/mpfr-b" "$WORK/mpc-b" "$WORK/wasi-sdk" "$WORK/wrap" \
+    "$WORK/sarif-sink-nosock.cc" "$WORK/recipe.stamp"
+fi
 mkdir -p "$WORK/dl" "$WORK/out" "$WORK/prefix"
 
 fetch() { [ -s "$WORK/dl/$(basename "$1")" ] || curl -fsSL -o "$WORK/dl/$(basename "$1")" "$1"; }
@@ -123,4 +139,5 @@ fi
 # gcc's own freestanding headers (stdint.h, stddef.h, ...) are read by cc1 at run time: map them into the guest.
 cp "$M68K/../lib/libgcc-cf54418.a" "$WORK/out/"
 mkdir -p "$WORK/out/include" && cp "$M68K/../lib/gcc/m68k-elf/16.2.0/include/"*.h "$WORK/out/include/"
+echo "$STAMP" > "$WORK/recipe.stamp"
 ls -l "$WORK/out"
