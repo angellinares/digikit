@@ -24,13 +24,15 @@
       "!{workspaceRoot}/{packages,modules}/**/{tests.rs,tests_*.rs,*_tests.rs,fake_*.rs}",
       "!{workspaceRoot}/{packages,modules}/**/tests/**/*.rs",
       "{workspaceRoot}/config/emulator.json",
-      "{workspaceRoot}/devices/**/*",
-      "{workspaceRoot}/ports/*.toml",
+      "{workspaceRoot}/devices/digitakt-ii*.toml",
+      "{workspaceRoot}/devices/{calibration,cf-native}/**/*",
+      "{workspaceRoot}/devices/cycle-factors.json",
+      "{workspaceRoot}/ports/dt2-*.toml",
       "{workspaceRoot}/ports/fw/**/*",
+      "emulatorSubject",
       "jsToolchain",
       {
-        "dependentTasksOutputFiles": "**/*",
-        "transitive": true
+        "runtime": "node tools/nx/built-hashes.mjs dist/bytes/daemon-test-dt2.key"
       },
       {
         "runtime": "node tools/nx/device-inputs.mjs"

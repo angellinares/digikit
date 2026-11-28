@@ -33,6 +33,7 @@
       "{workspaceRoot}/packages/emulator/sharc-stats/**/*",
       "{workspaceRoot}/packages/emulator/sharc-gen/**/*",
       "{workspaceRoot}/packages/emulator/sharc-fast-cl/**/*",
+      "!{workspaceRoot}/packages/emulator/**/project.json",
       "{workspaceRoot}/tests/scenarios/dn2.json",
       "{workspaceRoot}/devices/*.toml",
       "{workspaceRoot}/sdk/sdk.toml",
@@ -79,7 +80,7 @@
       "inputs": [
         "fxDt2",
         "jsToolchain",
-        { "dependentTasksOutputFiles": "**/*", "transitive": true },
+        { "runtime": "node tools/nx/built-hashes.mjs dist/coupled-dt2.json" },
         { "runtime": "node tools/nx/coupled-inputs.mjs" },
         { "env": "DIGI_FX_SWEEP" },
         { "env": "DIGI_FX_NO_AOT_SUBSET" },
@@ -113,7 +114,7 @@
       "inputs": [
         "fxDt2",
         "jsToolchain",
-        { "dependentTasksOutputFiles": "**/*", "transitive": true },
+        { "runtime": "node tools/nx/built-hashes.mjs dist/coupled-dt2.json" },
         { "runtime": "node tools/nx/coupled-inputs.mjs" },
         { "env": "DIGI_FX_SWEEP" },
         { "env": "DIGI_FX_NO_AOT_SUBSET" },
@@ -143,7 +144,7 @@
       "inputs": [
         "fxDt2",
         "jsToolchain",
-        { "dependentTasksOutputFiles": "**/*", "transitive": true },
+        { "runtime": "node tools/nx/built-hashes.mjs dist/coupled-dt2.json" },
         { "runtime": "node tools/nx/coupled-inputs.mjs" },
         { "env": "DIGI_FX_SWEEP" },
         { "env": "DIGI_FX_NO_AOT_SUBSET" },

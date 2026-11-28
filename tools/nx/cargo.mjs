@@ -16,6 +16,11 @@ const NEEDS_PACKS = JSON.parse(
 
 const KINDS = ['dependencies', 'dev-dependencies', 'build-dependencies'];
 
+// The Nx project files of the crates are no build input: a target edit changes the task's own hash, never a binary. Without this
+// exclusion a `project.json` edit of a linked crate (patchkit, an emulator crate) selects every suite that consumes a build.
+// emud_key.py leaves the same files out of the daemon key.
+export const NOT_COMPILED = '!{workspaceRoot}/packages/**/project.json';
+
 // CLI builds into dist/ (gitignored). Copy then rename: a running process keeps the old file.
 const CLI = {
   patchkit: {
@@ -29,6 +34,7 @@ const CLI = {
       '^default',
       '{workspaceRoot}/config/test-source-patterns.json',
       '{workspaceRoot}/tools/nx/test-source.mjs',
+      NOT_COMPILED,
     ],
   },
   'plusdrive-format': {
@@ -186,6 +192,7 @@ const DAEMON_BUILD_SOURCES = [
   '{workspaceRoot}/packages/dksample/**/*',
   '{workspaceRoot}/packages/dkupload/**/*',
   '{workspaceRoot}/packages/patchkit/**/*',
+  NOT_COMPILED,
   '{workspaceRoot}/runtime/core/abi/{Cargo.toml,src/**/*}',
   '{workspaceRoot}/runtime/core/fit/{Cargo.toml,build.rs,src/**/*}',
   '{workspaceRoot}/runtime/core/sdk/{Cargo.toml,build.rs,src/**/*}',
@@ -281,6 +288,7 @@ const GATE = {
     build: {
       executor: 'nx:run-commands',
       cache: false,
+      inputs: ['default', '^default', NOT_COMPILED],
       parallelism: true, // cargo jobs are capped by CARGO_BUILD_JOBS so it can build beside device tests
       // dist/coupled-dn2.json holds the sha256 of the built binary: the cache key of the targets that run it.
       outputs: ['{workspaceRoot}/dist/coupled-dn2.json'],
@@ -293,6 +301,7 @@ const GATE = {
     'build-dt2': {
       executor: 'nx:run-commands',
       cache: false,
+      inputs: ['default', '^default', NOT_COMPILED],
       parallelism: true,
       outputs: ['{workspaceRoot}/dist/coupled-dt2.json'],
       options: {
