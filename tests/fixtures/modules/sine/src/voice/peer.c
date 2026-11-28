@@ -3,7 +3,8 @@
 
    Position-independent code, integer arithmetic only: no FPU, no table, no library call and no 64-bit type. The floats of the block are built from their bits.
    The frequency is 440 Hz * 2^((semitone - 69) / 12): the exponential is a Taylor series in Q28. The sine is a parabola with one correction step
-   (peak error 0.1 percent), from a phase of 24 bits per cycle. The voice ends (DK_DONE) on the first block after the gate went low. */
+   (peak error 0.1 percent), from a phase of 24 bits per cycle. The voice does not read the gate (a Syntakt trig releases it after about 30 ms): it plays
+   SINE_BLOCKS blocks of audio, then ends (DK_DONE). */
 #include <dk/gen/machine.h>
 #include <stddef.h>
 
@@ -17,14 +18,17 @@
 #endif
 #define INLINE static inline __attribute__((always_inline)) SINE_TEXT
 
+#define SINE_BLOCKS 1000 /* about 0.67 s at 48 kHz with 32 frames per block */
+
 typedef struct sine_state {
     uint32_t phase; /* 24 bits per cycle */
     uint32_t step;  /* phase added per sample */
+    uint32_t left;  /* blocks still to play */
 } sine_state;
 
 SINE_DATA const dk_machine_desc sn_desc = {
     .magic = DK_MAGIC,
-    .contract = DK_MACHINE_V1 | DK_MACHINE_GATE,
+    .contract = DK_MACHINE_V1,
     .n_params = 0,
     .voices = 8,
     .state_bytes = sizeof(sine_state),
@@ -85,6 +89,7 @@ SINE_TEXT int32_t sn_note_on(void *state, const dk_voice_in *in, const int32_t *
     (void)params;
     s->phase = 0;
     s->step = step_of(in->pitch);
+    s->left = SINE_BLOCKS;
     return 0;
 }
 
@@ -93,11 +98,12 @@ SINE_TEXT int32_t sn_render(void *state, const dk_voice_in *in, const int32_t *p
     sine_state *s = state;
     uint32_t *out = (uint32_t *)in->out;
     (void)params;
-    if (!in->gate) {
+    if (!s->left) {
         for (uint32_t i = 0; i < DK_BLOCK; ++i)
             out[i] = 0;
         return DK_DONE;
     }
+    --s->left;
     for (uint32_t i = 0; i < DK_BLOCK; ++i) {
         uint32_t u = (s->phase >> 8) & 0xffff; /* Q16 cycle */
         uint32_t h = u & 0x7fff;               /* Q15 position in the half cycle */
