@@ -184,6 +184,8 @@ export interface FirmwareHost {
   /** `dkprof.wasm`: address lookup and load table decoding (the Log pane's names). */
   dkprofWasm(): Promise<ArrayBuffer>;
   sampleWasm(): Promise<ArrayBuffer>;
+  /** A file of the WebAssembly module toolchain (`cc1.wasm`, ..., `toolchain.json`, `inputs.bin`: `patchkit:gcc-wasm-fetch`, `patchkit:gcc-wasm-inputs`); throws when the build has none. */
+  toolchainFile(name: string): Promise<ArrayBuffer>;
 }
 
 /** The emulator app shell: the firmware file, the launch, the build. The RPC to the running emulator is `rpc`. */

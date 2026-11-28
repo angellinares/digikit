@@ -1,6 +1,7 @@
 // `ModuleCompiler` on the WebAssembly toolchain, for the desktop app and the site: the build runs in a worker the app's `WorkerFactory` makes
 // (kind `compile`), from files its `WasmSource` gives (`gcc-wasm/*.wasm`, `gcc-wasm/inputs.bin`, `patchkit.wasm`). One worker serves every compile, one at a
 // time (a build takes about one gigabyte in a browser); a worker that fails is dropped and the next compile starts a new one.
+import { sha256Hex } from '../../runtime/local-inputs.ts';
 import { wasmModule, type WasmSource } from '../../wasm-source.ts';
 import type { WorkerFactory, WorkerPort } from '../../workers.ts';
 import { CompileError, type CompileResult, type ModuleCompiler } from '../module-compiler.ts';
@@ -20,7 +21,7 @@ export const toolFile = (tool: ToolName): string => `gcc-wasm/${tool}.wasm`;
 
 export interface WasmCompilerDeps {
   pin: ToolchainPin;
-  workers: WorkerFactory;
+  workers: WorkerFactory<'compile'>;
   wasm: WasmSource;
 }
 
@@ -142,5 +143,14 @@ export async function wasmModuleCompilerIfAvailable(
     return new WasmModuleCompiler({ ...deps, pin: { version: pin.version, sha256: pin.sha256 } });
   } catch {
     return undefined;
+  }
+}
+
+/** Names the SDK and runtime headers a build is made against: the hash of the inputs bundle (it keys the build cache); a fixed word where the app has none. */
+export async function toolchainInputsId(wasm: WasmSource): Promise<string> {
+  try {
+    return await sha256Hex(new Uint8Array(await wasm.bytes(INPUTS_FILE)));
+  } catch {
+    return 'no-inputs';
   }
 }

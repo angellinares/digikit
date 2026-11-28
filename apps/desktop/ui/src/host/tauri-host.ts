@@ -136,6 +136,7 @@ export function createTauriHost(): Host {
       patchkitWasm: () => invoke('patchkit_wasm'),
       dkprofWasm: () => invoke('dkprof_wasm'),
       sampleWasm: () => invoke('sample_wasm'),
+      toolchainFile: (name) => invoke('toolchain_file', { name }),
     },
     emu: {
       setSource: (path) => invoke('emu_set_source', { path }),

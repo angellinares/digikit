@@ -1,0 +1,144 @@
+// The Transfer library of an app on the library model (library.ts): the repository's built files (when the edition lists them), the `.dkm` and `.dkmod`
+// files the user imported, and the build of each package for the device. Transfer sees `TransferLibrary`: a list of files and their bytes. A package
+// is listed under its own path with the `.dkm` it compiled to as its bytes, so the pane, the compatibility checks and the install work as for any
+// built file and install transfers only the `.dkm`; the services and port files come from the repository's library as before.
+import type { BlobStore } from '../blob-store.ts';
+import { PORT_EXT, SERVICE_EXT } from '../modules/dktransfer.ts';
+import type { Needs } from '../modules/fit.ts';
+import type { LibraryFile, TransferLibrary } from '../transfer/env.ts';
+import type { DkmodReader } from './dkmod-reader.ts';
+import type { LibraryEntry } from './library-entry.ts';
+import { AlreadyInLibraryError, createLibrary, type Library } from './library.ts';
+import type { LibrarySource } from './library-source.ts';
+import type { ModuleCompiler } from './module-compiler.ts';
+import { transferLibrarySource } from './transfer-source.ts';
+
+export interface ModulesTransferDeps {
+  /** The app's library of built files, services and port files; resolves to undefined in an edition that lists no repository modules. Asked once. */
+  base: () => Promise<TransferLibrary | undefined>;
+  /** The files the user imported. */
+  imported: LibrarySource;
+  /** Where the build cache lives. */
+  blobs: BlobStore;
+  /** The `.dkmod` reader, the needs reader and the compiler; no compiler where the toolchain is not available. Asked once, at the first use. */
+  load: () => Promise<{ dkmod: DkmodReader; needsOf?: (file: Uint8Array) => Needs | null; compiler?: ModuleCompiler }>;
+  /** The versions of the runtime and the SDK that a build for the device is made against (they key the build cache). */
+  versions: (device: string) => Promise<{ runtimeVersion: string; sdkVersion: string }>;
+  /** The device ids a package is compiled for when it is imported. */
+  devices: string[];
+  /** A package that does not build for the device: what the app tells the user (a log entry). */
+  buildFailed: (device: string, entry: LibraryEntry, text: string) => void;
+}
+
+const isProvider = (path: string) => path.endsWith(SERVICE_EXT) || path.endsWith(PORT_EXT);
+
+export function modulesTransferLibrary(deps: ModulesTransferDeps): TransferLibrary {
+  /** The files each device's last scan of the repository's library gave: its services and port files come from there. */
+  const repoScans = new Map<string, LibraryFile[]>();
+  /** The bytes of the modules of the last list, by device and path. */
+  const bytes = new Map<string, Uint8Array>();
+  /** The packages already reported as not building (device and hash), so a list that is read again does not repeat the entry. */
+  const told = new Set<string>();
+  let base: TransferLibrary | undefined;
+  let ready: Promise<{ library: Library; compiler: ModuleCompiler | undefined }> | undefined;
+
+  const start = () => {
+    ready ??= (async () => {
+      base = await deps.base();
+      const { dkmod, needsOf, compiler } = await deps.load();
+      const sources: LibrarySource[] = [];
+      if (base) {
+        const repo = transferLibrarySource('repo', base);
+        sources.push({
+          ...repo,
+          scan: async (device) => {
+            const files = await repo.scan(device);
+            repoScans.set(device, files);
+            return files;
+          },
+        });
+      }
+      sources.push(deps.imported);
+      const library = createLibrary({
+        sources,
+        blobs: deps.blobs,
+        dkmod,
+        refuseKnown: { devices: deps.devices },
+        ...(compiler ? { compiler } : {}),
+        ...(needsOf ? { needsOf } : {}),
+      });
+      return { library, compiler };
+    })().catch((e) => {
+      ready = undefined; // tried again at the next use
+      throw e;
+    });
+    return ready;
+  };
+
+  /** The entries for the device, with the packages that do not build reported. */
+  async function entries(device: string, report: boolean): Promise<LibraryEntry[]> {
+    const { library } = await start();
+    const list = await library.list({ device, ...(await deps.versions(device)) });
+    if (report)
+      for (const e of list)
+        if (e.compatibility.kind === 'refused')
+          for (const r of e.compatibility.reasons)
+            if (r.why === 'compile' && !told.has(`${device}:${e.hash}`)) {
+              told.add(`${device}:${e.hash}`);
+              deps.buildFailed(device, e, r.text);
+            }
+    return list;
+  }
+
+  return {
+    async scan(device) {
+      const list = await entries(device, true);
+      const files = (repoScans.get(device) ?? []).filter((f) => isProvider(f.path));
+      for (const e of list) {
+        if (!e.module) continue; // a package that does not build, or is for another device
+        bytes.set(`${device}:${e.path}`, e.module.bytes);
+        files.push({ path: e.path, size: e.module.file_size });
+      }
+      return files;
+    },
+    async read(device, path) {
+      const have = bytes.get(`${device}:${path}`);
+      if (have) return have;
+      await start();
+      if (!base) throw new Error(`${path} is not in the library any more`);
+      return base.read(device, path);
+    },
+    async addFiles(files) {
+      const { library, compiler } = await start();
+      const lines: string[] = [];
+      for (const f of files) {
+        if (f.name.endsWith('.dkmod') && !compiler) {
+          lines.push(`${f.name} was not added: the module compiler is not available in this app`);
+          continue;
+        }
+        try {
+          const added = await library.importFile(f.data, f.name);
+          lines.push(`Added ${f.name} (${added.id} ${added.version}) to the list`);
+          if (added.kind === 'dkmod')
+            // compile for every device now: a package that does not build is told at import, and the builds are cached for the list
+            for (const device of deps.devices)
+              await entries(device, false).then((list) => report(list, f.name, device, lines));
+        } catch (e) {
+          if (!(e instanceof AlreadyInLibraryError)) throw e;
+          lines.push(e.message);
+        }
+      }
+      return lines;
+    },
+  };
+}
+
+/** The lines for a just imported package that does not build for `device`. */
+function report(list: LibraryEntry[], name: string, device: string, lines: string[]): void {
+  for (const e of list.filter(
+    (x) => x.kind === 'dkmod' && x.path.endsWith(`/${name}`) && x.compatibility.kind === 'refused',
+  ))
+    if (e.compatibility.kind === 'refused')
+      for (const r of e.compatibility.reasons)
+        if (r.why === 'compile') lines.push(`${name} does not build for ${device}: ${r.text}`);
+}

@@ -366,7 +366,7 @@
   "packages/workbench-core/tests/default-modules.test.ts": 9,
   "packages/workbench-core/tests/firmware-after-send.test.ts": 2,
   "packages/workbench-core/tests/firmware-core.test.ts": 21,
-  "packages/workbench-core/tests/library.test.ts": 16,
+  "packages/workbench-core/tests/library.test.ts": 19,
   "packages/workbench-core/tests/links.test.ts": 5,
   "packages/workbench-core/tests/module-loading.test.ts": 9,
   "packages/workbench-core/tests/node-host.test.ts": 8,

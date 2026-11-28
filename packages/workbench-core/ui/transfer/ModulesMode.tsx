@@ -189,9 +189,10 @@ export default function ModulesMode(props: {
   const addToList = () => env.library.addFiles;
   const addFiles = (files: File[]) =>
     run(addToList() ? 'Adding' : 'Uploading', async () => {
-      const picked = files.filter((f) => /\.dkm$/i.test(f.name));
+      // an app that keeps added files in its list also takes module packages (.dkmod)
+      const picked = files.filter((f) => (addToList() ? /\.dkmod?$/i : /\.dkm$/i).test(f.name));
       if (!picked.length) {
-        setError('Only .dkm files can be added.');
+        setError(addToList() ? 'Only .dkm and .dkmod files can be added.' : 'Only .dkm files can be added.');
         return;
       }
       const data = await Promise.all(
@@ -376,7 +377,7 @@ export default function ModulesMode(props: {
             <input
               ref={input}
               type="file"
-              accept=".dkm"
+              accept={addToList() ? '.dkm,.dkmod' : '.dkm'}
               multiple
               hidden
               onChange={(e) => {

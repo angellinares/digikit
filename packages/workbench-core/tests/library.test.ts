@@ -1,79 +1,13 @@
 // The library model (src/library): entries of built files and imported packages, their compatibility with a target, the build cache and import.
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { HEADER_BYTES, TABLE_MAGIC } from '@digi/dk-session';
 import { memoryBlobStore } from '../src/blob-store.ts';
-import type { DkmodInfo, DkmodReader } from '../src/library/dkmod-reader.ts';
 import { FakeCompiler } from '../src/library/fake-compiler.ts';
-import { createLibrary, type LibraryTarget } from '../src/library/library.ts';
+import { compiler, dkm, memory, pkg, reader } from './library-fixtures.ts';
+import { AlreadyInLibraryError, createLibrary, type LibraryTarget } from '../src/library/library.ts';
 import type { LibrarySource } from '../src/library/library-source.ts';
-import { nameHash, type RuntimeIdentity } from '../src/modules/services.ts';
+import { type RuntimeIdentity } from '../src/modules/services.ts';
 
-const u32 = (n: number) => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
-const u16 = (n: number) => [(n >>> 8) & 255, n & 255];
-
-/** A .dkm with a header, and (unless `table` is false) the header table of this runtime with the hard needs `needs` (service names). */
-function dkm(name: string, opts: { table?: boolean; needs?: string[]; salt?: number } = {}): Uint8Array {
-  const needs = opts.needs ?? [];
-  const entry = needs.length
-    ? [
-        ...u16(1),
-        ...u16(needs.length),
-        ...u32(12 * needs.length),
-        ...needs.flatMap((n) => [...u32(nameHash(n)), ...u32(0), ...u32(1)]),
-      ]
-    : [];
-  const table = [...u32(TABLE_MAGIC), ...u16(2), ...u16(needs.length ? 1 : 0), ...entry];
-  const withTable = opts.table !== false;
-  const f = new Uint8Array(HEADER_BYTES + (withTable ? table.length : 0));
-  f.set([0x44, 0x4b, 0x4d, 0x46]);
-  f.set(new TextEncoder().encode(name), 0x40);
-  const d = new DataView(f.buffer);
-  d.setUint32(0x34, 0x000102);
-  d.setUint32(8, f.length);
-  f[0x70] = opts.salt ?? 0;
-  if (withTable) {
-    d.setUint32(0x90, HEADER_BYTES);
-    d.setUint32(0x94, table.length);
-    f.set(table, HEADER_BYTES);
-  }
-  return f;
-}
-
-/** A `.dkmod` for the tests is the JSON of what the reader returns; a file that is not JSON is no package. */
-const pkg = (id: string, ports: string[] = ['dt2-1.17', 'dn2-1.12'], extra = ''): Uint8Array => {
-  const info: DkmodInfo = {
-    id,
-    version: '0.1.0',
-    author: 'em',
-    type: 'machine',
-    page_sha256: null,
-    files: [],
-    module_toml: `[module]\nid = "${id}"\nports = [${ports.map((p) => `"${p}"`).join(', ')}]\n${extra}`,
-  };
-  return new TextEncoder().encode(JSON.stringify(info));
-};
-const reader: DkmodReader = {
-  read(bytes) {
-    try {
-      return JSON.parse(new TextDecoder().decode(bytes)) as DkmodInfo;
-    } catch {
-      throw new Error('not a zip');
-    }
-  },
-};
-
-/** A source over a map of files, with `keep` and `remove`. */
-function memory(id: string, files: Record<string, Uint8Array> = {}): LibrarySource {
-  const m = new Map(Object.entries(files));
-  return {
-    id,
-    scan: async () => [...m].map(([path, b]) => ({ path, size: b.length })),
-    read: async (_d, path) => m.get(path)!,
-    keep: async (name, b) => (m.set(name, b), name),
-    remove: async (path) => void m.delete(path),
-  };
-}
 const readOnly: LibrarySource = { id: 'ro', scan: async () => [], read: async () => new Uint8Array() };
 
 const identity: RuntimeIdentity = { version: 0x010000, fingerprint: null, fw: null };
@@ -84,13 +18,6 @@ const target = (over: Partial<LibraryTarget> = {}): LibraryTarget => ({
   check: { identity, services: [], ports: [], runtimeServices: new Set() },
   ...over,
 });
-/** The compiler of the tests: the `.dkm` carries the package id; a package whose id has `bad` fails. */
-const compiler = (toolchainId = 'tc-1') =>
-  new FakeCompiler({
-    toolchainId,
-    build: (b, device) => dkm(reader.read(b).id, { salt: device.length }),
-    fail: (b) => (reader.read(b).id.includes('bad') ? 'error: no such symbol' : undefined),
-  });
 const verdict = async (lib: ReturnType<typeof createLibrary>, id: string, t = target()) =>
   (await lib.list(t)).find((e) => e.id === id)?.compatibility;
 const whys = (c: Awaited<ReturnType<typeof verdict>>) => (c?.kind === 'refused' ? c.reasons.map((r) => r.why) : []);
@@ -260,4 +187,30 @@ test('removing a package deletes its cached builds', async () => {
   await lib.importFile(pkg('em/y'), 'y.dkmod');
   await lib.list(target());
   assert.deepEqual(fake.calls, ['dt2', 'dt2'], 'the same package builds again after its removal');
+});
+
+test('with refuseKnown an import whose module id is in the library is refused and kept nowhere; another id is taken', async () => {
+  const added = memory('added');
+  const { keep: _keep, ...shipped } = memory('shipped', { 'dt2/x.dkm': dkm('em/x') }); // a source that takes no imports
+  const lib = createLibrary({
+    sources: [shipped, added],
+    blobs: memoryBlobStore(),
+    dkmod: reader,
+    refuseKnown: { devices: ['dt2', 'dn2'] },
+  });
+  await assert.rejects(
+    lib.importFile(pkg('em/x'), 'x.dkmod'),
+    /x\.dkmod was not added: em\/x is already in the library/,
+  );
+  await assert.rejects(
+    lib.importFile(dkm('em/x'), 'other.dkm'),
+    (e) => e instanceof AlreadyInLibraryError && e.id === 'em/x',
+  );
+  assert.deepEqual(await added.scan('dt2'), []);
+  await lib.importFile(pkg('em/y'), 'y.dkmod');
+  await assert.rejects(lib.importFile(pkg('em/y'), 'y2.dkmod'), /em\/y is already in the library/);
+  assert.deepEqual(
+    (await added.scan('dt2')).map((f) => f.path),
+    ['y.dkmod'],
+  );
 });

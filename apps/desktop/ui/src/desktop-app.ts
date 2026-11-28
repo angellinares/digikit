@@ -9,7 +9,9 @@ import { createSamplesApp } from './samples/app';
 import { createSamplesSlot } from './samples/slot';
 import { createSessionHub } from '@digi/workbench-core/transfer/session-core.ts';
 import { createEmulatorActions } from './emulator-actions';
-import { createDesktopEnv } from './desktop-env';
+import { createDesktopEnv, type ModuleBuildDeps } from './desktop-env';
+import { createCompileWorkers } from './workers';
+import { indexedDbBlobStore } from '@digi/workbench-core/blob-store.ts';
 import { createDesktopFirmwareEnv } from './desktop-firmware';
 import { createLogDrawer, type DrawerSelection, type LogReader, type LogWriter } from './log-state';
 import type { Host } from '@digi/workbench-core/host/host.ts';
@@ -27,6 +29,10 @@ export function createDesktopApps(
   host: Host,
   storage: KeyValue = localStorageKeyValue(),
   sessions = createSessionHub((transport, opts) => new DkSession(transport, { timeoutMs: 6000, ...opts })),
+  modules: ModuleBuildDeps = {
+    workers: createCompileWorkers(),
+    blobs: indexedDbBlobStore('digikit-desktop', 'module-builds'),
+  },
 ): DesktopApps {
   const tools = createLogDrawer(storage);
   const emulatorActions = createEmulatorActions();
@@ -44,7 +50,14 @@ export function createDesktopApps(
     writer: tools.logWriter,
   });
   app = createTransferApp(
-    createDesktopEnv(host, getApp, tools.logWriter, createSamplesSlot(samples), emulatorActions.reloadWithRuntime),
+    createDesktopEnv(
+      host,
+      getApp,
+      tools.logWriter,
+      createSamplesSlot(samples),
+      emulatorActions.reloadWithRuntime,
+      modules,
+    ),
     { storage, sessions },
   );
   return {

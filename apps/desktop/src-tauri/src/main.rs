@@ -25,6 +25,7 @@ mod remote_audio;
 mod session;
 mod session_menu;
 mod symbols;
+mod toolchain;
 use serde_json::Value;
 use std::sync::mpsc;
 use tauri::State;
@@ -769,6 +770,7 @@ fn main() {
             library::lib_read,
             library::lib_maps,
             library::sample_wasm,
+            toolchain::toolchain_file,
             library::patchkit_wasm,
             library::dkprof_wasm,
             local::local_pick_folder,

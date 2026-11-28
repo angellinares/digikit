@@ -317,6 +317,7 @@ function nodeFirmware(root: string, outDir: string | undefined): FirmwareHost {
     save: (bytes, name) => saveTo(outDir, 'firmware.save', bytes, name),
     patchkitWasm: () => wasm('patchkit.wasm'),
     sampleWasm: () => wasm('dksample.wasm'),
+    toolchainFile: unsupported('firmware.toolchainFile'),
     dkprofWasm: () => wasm('dkprof.wasm'),
   };
 }
