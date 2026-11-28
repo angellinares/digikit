@@ -71,7 +71,7 @@
         "{workspaceRoot}/tools/sharc_dev/sharc_visa_tables.py",
         "{workspaceRoot}/tools/sharc_dev/sharcimm.py",
         "{workspaceRoot}/tools/sharc_dev/sharcldr.py",
-        { "dependentTasksOutputFiles": "dist/coupled-dn2.json", "transitive": false },
+        { "dependentTasksOutputFiles": "dist/coupled-*.json", "transitive": false },
         { "runtime": "node tools/nx/coupled-inputs.mjs" },
         { "env": "DIGI_FX_SWEEP" },
         { "env": "DIGI_FX_NO_AOT_SUBSET" },

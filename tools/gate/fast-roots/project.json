@@ -37,7 +37,7 @@
       "inputs": [
         "fixtureKey",
         "{workspaceRoot}/tools/devtools/fast_roots.py",
-        { "dependentTasksOutputFiles": "dist/bytes/images-{dn2,dt2}.sha256", "transitive": false }
+        { "dependentTasksOutputFiles": "dist/bytes/images-*.sha256", "transitive": false }
       ],
       "dependsOn": ["digi-control:daemons", "patchkit:device-images"],
       "options": {
@@ -128,8 +128,8 @@
         "{workspaceRoot}/tools/sharc_dev/sharc_visa_tables.py",
         "{workspaceRoot}/tools/sharc_dev/sharcimm.py",
         "{workspaceRoot}/tools/sharc_dev/sharcldr.py",
-        { "dependentTasksOutputFiles": "dist/bytes/images-{dn2,dt2}.sha256", "transitive": false },
-        { "dependentTasksOutputFiles": "dist/coupled-{dn2,dt2}.json", "transitive": false },
+        { "dependentTasksOutputFiles": "dist/bytes/images-*.sha256", "transitive": false },
+        { "dependentTasksOutputFiles": "dist/coupled-*.json", "transitive": false },
         { "runtime": "node tools/nx/coupled-inputs.mjs" },
         { "env": "DIGI_FX_SWEEP" },
         { "env": "DIGI_FX_NO_AOT_SUBSET" },

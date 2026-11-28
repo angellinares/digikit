@@ -25,10 +25,9 @@
       "!{workspaceRoot}/{packages,modules}/**/{tests.rs,tests_*.rs,*_tests.rs,fake_*.rs}",
       "!{workspaceRoot}/{packages,modules}/**/tests/**/*.rs",
       "{workspaceRoot}/config/emulator.json",
-      "{workspaceRoot}/devices/digitakt-ii*.toml",
       "{workspaceRoot}/devices/{calibration,cf-native}/**/*",
       "{workspaceRoot}/devices/cycle-factors.json",
-      "{workspaceRoot}/ports/dt2-*.toml",
+      "stockDevice",
       "{workspaceRoot}/ports/fw/**/*",
       "{workspaceRoot}/Cargo.toml",
       "{workspaceRoot}/Cargo.lock",
@@ -43,10 +42,6 @@
       "{workspaceRoot}/sdk/sdk.toml",
       "{workspaceRoot}/runtime/core/abi.toml",
       "jsToolchain",
-      {
-        "dependentTasksOutputFiles": "dist/bytes/daemon-test-dt2.key",
-        "transitive": false
-      },
       {
         "runtime": "node tools/nx/device-inputs.mjs"
       },
