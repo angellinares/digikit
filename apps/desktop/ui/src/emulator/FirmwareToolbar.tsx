@@ -1,7 +1,7 @@
 import { firmwarePatchSetLabel, hasFirmwareRuntime } from '@digi/workbench-core/firmware/firmware-image.ts';
 import { Show, untrack, type JSX } from 'solid-js';
 import { deviceNameOf, registry } from '@digi/workbench-core/data/device-profiles.ts';
-import { audioProcessorLabel } from '../dsp-core';
+import { audioProcessorKind, audioProcessorLabel } from '../dsp-core';
 import DefaultModules from '@digi/workbench-core/ui/firmware/DefaultModules.tsx';
 import { CHART, FOLDER, Icon, MODULES, PAUSE, PLAY, RELOAD, RESTART } from '../icons';
 import type { createEmulatorFirmware } from './firmware';
@@ -71,8 +71,8 @@ export default function FirmwareToolbar(props: {
     const parts = fileLabel().split('/');
     return parts.length > 3 ? `…/${parts.slice(-3).join('/')}` : fileLabel();
   };
-  const processor = () =>
-    audioProcessorLabel(registry.ids.includes(props.device) ? registry.get(props.device) : undefined);
+  const deviceRecord = () => (registry.ids.includes(props.device) ? registry.get(props.device) : undefined);
+  const processor = () => audioProcessorLabel(deviceRecord());
   return (
     <header class="page-head emu-head" hidden={props.hidden}>
       <h2>Emulator</h2>
@@ -157,7 +157,7 @@ export default function FirmwareToolbar(props: {
         class="tag opt"
         title={
           dspHere()
-            ? `Run the ${processor()} at the next Open or Reload. Off: run the main CPU without it.`
+            ? `Run the ${processor()} (${audioProcessorKind(deviceRecord())}) at the next Open or Reload. Off: run the main CPU without it.`
             : `${deviceNameOf(props.device)} has no separate audio processor`
         }
       >

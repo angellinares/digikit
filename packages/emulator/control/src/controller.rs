@@ -4577,6 +4577,10 @@ impl Actor {
             }
             runtime.poke_ram(base, ram).map_err(&rejected)?;
         }
+        // A ready snapshot holds no running peer CPU, and its key (MAIN, card) does not name the peer mode: one saved in
+        // the responder mode, or by an earlier build, would restore a MAIN that already handed its peer program over, and the
+        // peer would never start (0.00x for ever). A running peer boots cold; the responder (DSP off) keeps the cache.
+        let cache = cache.filter(|_| boot_cache_applies(self.dsp, runtime.has_peer_cpu()));
         let cache_hit = start != "cold" && cache.as_ref().is_some_and(|p| p.is_file());
         if let Some(path) = &cache {
             report["cache_dir"] = path.display().to_string().into();
@@ -5753,6 +5757,12 @@ fn merge_overlay(
     sectors.into_values().collect()
 }
 
+/// Whether the ready-state snapshot cache of a patched MAIN applies: not to a device whose second CPU will run (the DSP choice
+/// is on and the runtime has a peer CPU), because a snapshot does not carry that CPU.
+fn boot_cache_applies(dsp: bool, has_peer_cpu: bool) -> bool {
+    !(dsp && has_peer_cpu)
+}
+
 /// Save a ready runtime's ColdFire snapshot; the path on success.
 fn save_cache(runtime: &mut Runtime, path: &Path) -> Result<Option<String>, RpcError> {
     let data = runtime
@@ -6163,7 +6173,15 @@ mod pace_tests {
 
 #[cfg(all(test, feature = "sharc"))]
 mod tests {
-    use super::{CfCore, patched_pair_key, require_peer};
+    use super::{CfCore, boot_cache_applies, patched_pair_key, require_peer};
+
+    #[test]
+    fn a_running_peer_cpu_boots_cold_and_the_responder_keeps_the_cache() {
+        assert!(!boot_cache_applies(true, true), "peer CPU with the DSP choice on");
+        assert!(boot_cache_applies(false, true), "responder");
+        assert!(boot_cache_applies(true, false), "no peer CPU");
+        assert!(boot_cache_applies(false, false));
+    }
 
     #[test]
     fn cf_profile_core_defaults_to_main_and_refuses_unknown_and_missing_peer() {
