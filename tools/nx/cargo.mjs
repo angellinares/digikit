@@ -6,6 +6,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join, normalize } from 'node:path';
 import { DependencyType } from '@nx/devkit';
 import { testSourceGlobs } from './test-source.mjs';
+import { RUST_PIN } from './toolchain-pins.mjs';
 import { read } from './toml.mjs';
 
 // The packs whose `needs` verdict tests read from dist/bytes/pack-verdicts.json (one list: tests/regression/runtime/needs-packs.json).
@@ -14,6 +15,11 @@ const NEEDS_PACKS = JSON.parse(
 ).modules;
 
 const KINDS = ['dependencies', 'dev-dependencies', 'build-dependencies'];
+
+// The Nx project files of the crates are no build input: a target edit changes the task's own hash, never a binary. Without this
+// exclusion a `project.json` edit of a linked crate (patchkit, an emulator crate) selects every suite that consumes a build.
+// emud_key.py leaves the same files out of the daemon key.
+export const NOT_COMPILED = '!{workspaceRoot}/packages/**/project.json';
 
 // CLI builds into dist/ (gitignored). Copy then rename: a running process keeps the old file.
 const CLI = {
@@ -28,6 +34,7 @@ const CLI = {
       '^default',
       '{workspaceRoot}/config/test-source-patterns.json',
       '{workspaceRoot}/tools/nx/test-source.mjs',
+      NOT_COMPILED,
     ],
   },
   'plusdrive-format': {
@@ -185,6 +192,7 @@ const DAEMON_BUILD_SOURCES = [
   '{workspaceRoot}/packages/dksample/**/*',
   '{workspaceRoot}/packages/dkupload/**/*',
   '{workspaceRoot}/packages/patchkit/**/*',
+  NOT_COMPILED,
   '{workspaceRoot}/runtime/core/abi/{Cargo.toml,src/**/*}',
   '{workspaceRoot}/runtime/core/fit/{Cargo.toml,build.rs,src/**/*}',
   '{workspaceRoot}/runtime/core/sdk/{Cargo.toml,build.rs,src/**/*}',
@@ -208,7 +216,7 @@ export const DAEMON_NODSP_EXTRA = [
   '{workspaceRoot}/Cargo.lock',
   '{workspaceRoot}/rust-toolchain*',
   '{workspaceRoot}/.cargo/**/*',
-  '{workspaceRoot}/mise.toml',
+  '{workspaceRoot}/tools/nx/toolchain-pins.mjs',
   '{workspaceRoot}/tools/nx/cargo.mjs',
   '{workspaceRoot}/tools/nx/rust-env.mjs',
   '{workspaceRoot}/devices/**/*',
@@ -261,7 +269,7 @@ const GATE = {
       parallelism: true,
       description:
         'Builds digi-emud without a SHARC core (the daemon of the devices with `[capabilities] dsp = "none"`, which boot cold) into dist/bin/digi-emud-nodsp: the binary the daemons target builds for them.',
-      inputs: ['default', '^default', RUST_ENV_NPM, ...DAEMON_NODSP_EXTRA],
+      inputs: ['default', '^default', RUST_ENV_NPM, ...DAEMON_NODSP_EXTRA, RUST_PIN],
       // the binary and its hash: the key of the device tests of the no-DSP halves (device-test-keys.mjs, instead of daemon-test-<device>.key)
       outputs: ['{workspaceRoot}/dist/bin/digi-emud-nodsp', '{workspaceRoot}/dist/bytes/daemon-nodsp.sha256'],
       options: {
@@ -280,6 +288,7 @@ const GATE = {
     build: {
       executor: 'nx:run-commands',
       cache: false,
+      inputs: ['default', '^default', NOT_COMPILED],
       parallelism: true, // cargo jobs are capped by CARGO_BUILD_JOBS so it can build beside device tests
       // dist/coupled-dn2.json holds the sha256 of the built binary: the cache key of the targets that run it.
       outputs: ['{workspaceRoot}/dist/coupled-dn2.json'],
@@ -292,6 +301,7 @@ const GATE = {
     'build-dt2': {
       executor: 'nx:run-commands',
       cache: false,
+      inputs: ['default', '^default', NOT_COMPILED],
       parallelism: true,
       outputs: ['{workspaceRoot}/dist/coupled-dt2.json'],
       options: {
