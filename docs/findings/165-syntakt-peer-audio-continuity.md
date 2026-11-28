@@ -48,8 +48,8 @@ With continuous audio the sine read 268.93 Hz, +47.7 cents.
 - Track 1's TUNE word (MAIN frame `0x80002000 + 2`, voice 0, table index 18) is `0x407a` in the default project from boot, with the stock machine too.
 - The peer host folds `TUNE - 0x4000` into pitch by design, so the pitch was right for the track.
 - Run-time machines had no TUNE knob on the Syntakt (`tune` unset in `[modules.knobs]`).
-- Stock TUNE row on Syntakt 1.42: row `0x9e` (158) of the parameter table at `0x4022d83c` (52-byte rows): owner 0, mirror 18, min `0x2800`, max `0x5800`, default `0x4000`, flag 1. Read once; needs a check against image bytes.
-- DT2 uses row `0xca`. On the Syntakt that is another row (owner 5, mirror 22).
+- Stock TUNE row on Syntakt 1.42: row `0x9e` (158) of the parameter table at `0x4022d83c` (52-byte rows): owner 0, mirror 18, min `0x2800`, max `0x5800`, default `0x4000`, flag 1. **[V]** Second agent read the image bytes (MAIN OS section, file offset = address - `0x40000400`): the table hash matches the `cf.param.data.descriptor_table` anchor, row 158 is `00000000 00000012 00002800 00005800 00004000 00000001`. The same shape (mirror 18, `0x2800..0x5800`, default `0x4000`, flag 1) is at rows 166, 174, 198, 206 and 214 for owners 1, 2, 5, 6 and 7.
+- DT2 uses row `0xca`. On the Syntakt that is another row (owner 5, mirror 22). **[V]** Row 202 reads `00000005 00000016 00000000 00007f00 00004000 00000000`.
 - Fix (`9ecf72cfb`): run-time machines get the stock TUNE row; `main_frame` is device data.
 
 ## Counters in status **[D]**
