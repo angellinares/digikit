@@ -100,6 +100,31 @@ export interface LibraryHost {
   readMaps(device: string): Promise<LibMaps>;
 }
 
+/** The folder of imported modules and whether the user chose it (`imported_folder`, imported.rs). */
+export interface ImportedFolder {
+  path: string;
+  /** False: the default folder below the app data folder. */
+  custom: boolean;
+}
+
+/** The `.dkm` and `.dkmod` files the user imported, in one folder on the computer (imported.rs). Names are plain file names. */
+export interface ImportedHost {
+  folder(): Promise<ImportedFolder>;
+  /** Uses the folder `path` (an existing folder) from now on, or the default again with null. */
+  setFolder(path: string | null): Promise<ImportedFolder>;
+  scan(): Promise<{ path: string; size: number }[]>;
+  read(name: string): Promise<ArrayBuffer>;
+  /** Copies a file into the folder (a file of the same name is replaced) and gives its name. */
+  keep(name: string, bytes: Uint8Array): Promise<string>;
+  remove(name: string): Promise<void>;
+}
+
+/** Which edition of the app runs (`app_edition`): a build feature, never a device. */
+export interface AppEdition {
+  /** The developer edition lists the repository's modules besides the imported ones. */
+  listsRepoModules: boolean;
+}
+
 /** The MIDI port the app opens through its Rust side (midir). One port at a time. */
 export interface MidiHost {
   ports(): Promise<string[]>;
@@ -273,6 +298,8 @@ export interface Host {
   };
   fs: FsHost;
   library: LibraryHost;
+  imported: ImportedHost;
+  edition(): Promise<AppEdition>;
   ports: PortsHost;
   firmware: FirmwareHost;
   emu: EmuHost;

@@ -26,6 +26,7 @@ const ANSWERS_NOTHING = new Set([
   'ports.bulk.openOutOnly',
   'ports.bulk.sendOutOnly',
   'ports.bulk.closeOutOnly',
+  'imported.remove',
   'shell.openCardFolder',
   'emu.stop',
   'emu.card.reset',
@@ -79,6 +80,15 @@ export function createFakeHost(replies: Record<string, Reply> = {}): FakeHost {
       read: leaf('library.read'),
       readMaps: leaf('library.readMaps'),
     },
+    imported: {
+      folder: leaf('imported.folder'),
+      setFolder: leaf('imported.setFolder'),
+      scan: leaf('imported.scan'),
+      read: leaf('imported.read'),
+      keep: leaf('imported.keep'),
+      remove: leaf('imported.remove'),
+    },
+    edition: leaf('edition'),
     ports: {
       audio: {
         inputs: leaf('ports.audio.inputs'),

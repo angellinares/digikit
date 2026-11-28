@@ -91,6 +91,15 @@ export function createTauriHost(): Host {
       read: (device, path) => invoke('lib_read', { device, path }),
       readMaps: (device) => invoke('lib_maps', { device }),
     },
+    imported: {
+      folder: () => invoke('imported_folder'),
+      setFolder: (path) => invoke('imported_set_folder', { path }),
+      scan: () => invoke('imported_scan'),
+      read: (name) => invoke('imported_read', { name }),
+      keep: (name, bytes) => invoke('imported_keep', bytes, { headers: { 'x-name': encodeURIComponent(name) } }),
+      remove: (name) => invoke('imported_remove', { name }),
+    },
+    edition: () => invoke('app_edition'),
     ports: {
       audio: {
         inputs: () => invoke('remote_audio_inputs'),

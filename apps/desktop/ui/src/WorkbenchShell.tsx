@@ -55,6 +55,7 @@ import type { DesktopApps } from './desktop-app';
 import WorkbenchDrawer from './WorkbenchDrawer';
 import DspPage from './dsp/DspPage';
 import LogPanel from './LogPanel';
+import ImportedFolderSetting from './ImportedFolderSetting';
 import FirmwareSymbols from './FirmwareSymbols';
 import FirmwareCatalog, { type CatalogSelection } from './FirmwareCatalog';
 import Segmented from '@digi/workbench-core/ui/components/Segmented.tsx';
@@ -804,6 +805,7 @@ export default function WorkbenchShell(
                 </select>
               </label>
             </section>
+            <ImportedFolderSetting host={props.host} />
             <Show when={props.host.symbols} keyed>
               {(symbols) => (
                 <FirmwareSymbols

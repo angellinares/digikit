@@ -23,6 +23,7 @@ import type {
   LibraryHost,
   LocalListing,
   MidiHost,
+  ImportedHost,
   ShellHost,
 } from '../host/host.ts';
 
@@ -357,6 +358,16 @@ const nodeEmu: EmuHost = {
   },
 };
 
+/** A command line has no folder of imported modules: it reads the repository's library. */
+const nodeImported: ImportedHost = {
+  folder: unsupported('imported.folder'),
+  setFolder: unsupported('imported.setFolder'),
+  scan: unsupported('imported.scan'),
+  read: unsupported('imported.read'),
+  keep: unsupported('imported.keep'),
+  remove: unsupported('imported.remove'),
+};
+
 const nodeShell: ShellHost = { openCardFolder: unsupported('shell.openCardFolder') };
 
 /** A Host for a command line. `close()` ends the control socket, if it was used. */
@@ -365,6 +376,8 @@ export function createNodeHost(options: NodeHostOptions): Host & { close(): void
   return {
     fs: nodeFs(options.outDir),
     library: nodeLibrary(options.root, options.libraryDir),
+    imported: nodeImported,
+    edition: async () => ({ listsRepoModules: true }),
     ports: { midi: nodeMidi(options.dkmidiBin), bulk: nodeBulk(options.dkbulkBin) },
     firmware: nodeFirmware(options.root, options.outDir),
     emu: nodeEmu,

@@ -16,6 +16,7 @@ mod desktop_runtime;
 mod dsp_quality;
 mod files_save;
 mod firmware;
+mod imported;
 mod library;
 mod local;
 mod log_save;
@@ -756,6 +757,13 @@ fn main() {
             symbols::catalog::symbols_catalog_frame,
             log_save::log_save,
             files_save::files_save_with_dialog,
+            imported::app_edition,
+            imported::imported_folder,
+            imported::imported_set_folder,
+            imported::imported_scan,
+            imported::imported_read,
+            imported::imported_keep,
+            imported::imported_remove,
             library::lib_scan,
             library::lib_build,
             library::lib_read,
