@@ -8,7 +8,8 @@
 #include "fw_operands.h"
 #include "fw_view.h"
 #include "module_views.h"
-#include "owner_handle.h"
+#include "owner_unload.h"
+#include "defer_queue.h"
 #include "poll.h"
 #include "screen_event.h"
 #include "std_fn.h"
@@ -26,7 +27,7 @@ static void mv_draw(uint8_t *view, uint8_t *bitmap)
 {
     ui_canvas_fw fw;
     dk_canvas c;
-    canvas_fw_for(&fw, bitmap);
+    ui_canvas_fw_for(&fw, bitmap);
     ui_canvas_bind(&c, &fw);
     ui_views_draw(&g_views, read_u32(view + VIEW_SLOT_AT), &c);
     ui_canvas_unbind();
@@ -76,7 +77,7 @@ static uint32_t fwv_push(void *fw, uint32_t slot, int overlay)
     (void)fw;
     if (!fw_screens())
         return 0;
-    uint8_t *blk = new_block(VIEW_OBJ_SIZE, &fw_confirm_cb_vt);
+    uint8_t *blk = ui_new_block(VIEW_OBJ_SIZE, &fw_confirm_cb_vt);
     if (!blk)
         return 0;
     uint8_t *obj = blk + 0x10;
@@ -84,9 +85,9 @@ static uint32_t fwv_push(void *fw, uint32_t slot, int overlay)
     own_view_vtable(obj);
     *(uint32_t *)(obj + VIEW_SLOT_AT) = slot;
     ((View *)obj)->opaque = overlay ? 0 : 1; /* before the push: the push runs the relayout */
-    fn f = make_fn(slot, 0, inv_view_detached);
+    fn f = ui_make_fn(slot, 0, inv_view_detached);
     ((void (*)(uint8_t *, fn *))vtable(obj)[VT_DETACH_ADD])(obj, &f);
-    return push_shared(blk) ? (uint32_t)obj : 0;
+    return ui_push_shared(blk) ? (uint32_t)obj : 0;
 }
 
 /* Flag the view for removal: slot 10 (close). [D] only flags; the sweep removes it. */
@@ -122,7 +123,7 @@ static const ui_view_fw g_view_fw = {0,         fwv_poll_start, fwv_push,
 dk_ui_view *dk_ui_view_open(dk_ui *ui, const dk_ui_view_desc *d)
 {
     if (!g_views.fw)
-        ui_views_init(&g_views, &g_view_fw, ui_poll_defer());
+        ui_views_init(&g_views, &g_view_fw, ui_defer_queue_get());
     return (dk_ui_view *)ui_views_open(&g_views, owner_of(ui), d);
 }
 

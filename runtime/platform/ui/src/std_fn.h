@@ -10,11 +10,11 @@ typedef struct fn {
 
 typedef uint32_t (*mgr_fn)(uint32_t *dest, const uint32_t *src, uint32_t op);
 
-uint32_t fn_manager(uint32_t *dest, const uint32_t *src, uint32_t op);
+uint32_t ui_fn_manager(uint32_t *dest, const uint32_t *src, uint32_t op);
 
-static inline fn make_fn(uint32_t w0, uint32_t w1, void *inv)
+static inline fn ui_make_fn(uint32_t w0, uint32_t w1, void *inv)
 {
-    fn f = {w0, w1, (uint32_t)fn_manager, (uint32_t)inv};
+    fn f = {w0, w1, (uint32_t)ui_fn_manager, (uint32_t)inv};
     return f;
 }
 

@@ -10,7 +10,7 @@ static void zero(void *p, uint32_t n)
         *b++ = 0;
 }
 
-uint8_t *fw_new(uint32_t n)
+uint8_t *ui_fw_new(uint32_t n)
 {
     uint8_t *p = dk_fw_mem_new(n);
     if (p)
@@ -29,9 +29,9 @@ static void init_block(uint8_t *blk, const uint8_t *cb_vt)
 }
 
 /* A make_shared block for an object of `obj_bytes` bytes: the 0x10 control block with `cb_vt`, the object at +0x10; zeroed, from the firmware heap. 0 when out of memory. */
-uint8_t *new_block(uint32_t obj_bytes, const uint8_t *cb_vt)
+uint8_t *ui_new_block(uint32_t obj_bytes, const uint8_t *cb_vt)
 {
-    uint8_t *blk = fw_new(0x10 + obj_bytes);
+    uint8_t *blk = ui_fw_new(0x10 + obj_bytes);
     if (blk)
         init_block(blk, cb_vt);
     return blk;
@@ -39,7 +39,7 @@ uint8_t *new_block(uint32_t obj_bytes, const uint8_t *cb_vt)
 
 /* Pushes the object of a block on the view manager (the shared_ptr is the block's object and the block); our count of 1 is released, the stack's copy keeps
    the view and the firmware frees it after its sweep. 1 when pushed. */
-int push_shared(uint8_t *blk)
+int ui_push_shared(uint8_t *blk)
 {
     shared_ptr sp = {(uint32_t)blk + 0x10, (uint32_t)blk};
     uint32_t ok = dk_fw_view_view_controller_push(view_manager(), &sp, 0);

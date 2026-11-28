@@ -13,7 +13,7 @@
 #include "fw_block.h"
 #include "fw_view.h"
 #include "label.h"
-#include "owner_handle.h"
+#include "owner_unload.h"
 #include "std_fn.h"
 
 #define MAX_CHOICE 32
@@ -43,7 +43,7 @@ static void inv_detach(const uint32_t *any)
 
 static void on_detach(uint8_t *view, uint32_t serial)
 {
-    fn f = make_fn(serial, 0, inv_detach);
+    fn f = ui_make_fn(serial, 0, inv_detach);
     ((void (*)(uint8_t *, fn *))vtable(view)[VT_DETACH_ADD])(view, &f);
 }
 
@@ -51,7 +51,7 @@ static void on_detach(uint8_t *view, uint32_t serial)
 static int show(uint8_t *blk, uint32_t serial)
 {
     on_detach(blk + 0x10, serial);
-    return push_shared(blk) ? 0 : -1;
+    return ui_push_shared(blk) ? 0 : -1;
 }
 
 int32_t dk_ui_confirm(dk_ui *ui, const char *title, const char *text, dk_ui_confirm_fn *done,
@@ -59,7 +59,7 @@ int32_t dk_ui_confirm(dk_ui *ui, const char *title, const char *text, dk_ui_conf
 {
     if (ui_dialog_is_open(&g_dialog))
         return -1;
-    uint8_t *blk = new_block(0x7c, &fw_confirm_cb_vt);
+    uint8_t *blk = ui_new_block(0x7c, &fw_confirm_cb_vt);
     if (!blk)
         return -1;
     char t[81], x[81];
@@ -69,7 +69,7 @@ int32_t dk_ui_confirm(dk_ui *ui, const char *title, const char *text, dk_ui_conf
     uint32_t st, sx;
     dk_fw_string_std_string_ctor(&st, t, &alloc);
     dk_fw_string_std_string_ctor(&sx, x, &alloc);
-    fn cb = make_fn(0, 0, inv_answer_bool);
+    fn cb = ui_make_fn(0, 0, inv_answer_bool);
     uint32_t serial = ++g_serial;
     dk_fw_window_confirm_ctor(blk + 0x10, &st, &sx, (const std_function *)&cb, 0);
     dk_fw_string_std_string_dtor(&sx);
@@ -110,8 +110,8 @@ int32_t dk_ui_choice_at(dk_ui *ui, const char *title, const char *const *items, 
 {
     if (ui_dialog_is_open(&g_dialog) || !items || n <= 0 || n > MAX_CHOICE)
         return -1;
-    uint8_t *blk = new_block(0xd8, &fw_choice_cb_vt);
-    uint32_t *strs = (uint32_t *)fw_new(4 * (uint32_t)n);
+    uint8_t *blk = ui_new_block(0xd8, &fw_choice_cb_vt);
+    uint32_t *strs = (uint32_t *)ui_fw_new(4 * (uint32_t)n);
     if (!blk || !strs)
         return -1;
     uint8_t alloc = 0;
@@ -130,7 +130,7 @@ int32_t dk_ui_choice_at(dk_ui *ui, const char *title, const char *const *items, 
     uint32_t st;
     cut(buf, DK_UI_ROW, title);
     dk_fw_string_std_string_ctor(&st, buf, &alloc);
-    fn cb = make_fn(0, 0, inv_answer);
+    fn cb = ui_make_fn(0, 0, inv_answer);
     uint32_t serial = ++g_serial;
     dk_fw_window_multichoice_ctor(blk + 0x10, vec, &st, (const std_function *)&cb, 1);
     *(uint32_t *)(blk + 0x10 + CHOICE_SELECTED) = (start >= 0 && start < n) ? (uint32_t)start : 0;

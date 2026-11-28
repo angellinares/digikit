@@ -5,6 +5,6 @@
 #include "canvas_map.h"
 
 /* Fills `fw` for the screen Bitmap of this frame. */
-void canvas_fw_for(ui_canvas_fw *fw, uint8_t *bitmap);
+void ui_canvas_fw_for(ui_canvas_fw *fw, uint8_t *bitmap);
 
 #endif

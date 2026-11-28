@@ -13,7 +13,7 @@
 #include "fw_view.h"
 #include "menu.h"
 #include "menu_unload.h"
-#include "owner_handle.h"
+#include "owner_unload.h"
 
 void ui_menu_invalidate(dk_ui_menu *m)
 {
@@ -37,7 +37,7 @@ static int build_menu(dk_ui_menu *m, const dk_ui_menu_desc *d)
     uint8_t *obj;
     dk_fw_string_std_string_ctor(&title, d->title ? d->title : "", &alloc);
     if (m->kind == K_LIST) {
-        obj = fw_new(POP_EXT_AT + 8);
+        obj = ui_fw_new(POP_EXT_AT + 8);
         if (!obj)
             goto fail;
         dk_fw_menu_popout_ctor(obj, d->name, 0x40, 0, 1, 1);
@@ -47,7 +47,7 @@ static int build_menu(dk_ui_menu *m, const dk_ui_menu_desc *d)
         m->obj = obj;
         if (!ui_list_vtable_own(obj))
             goto fail;
-        dk_ui_menu *pm = (dk_ui_menu *)fw_new(sizeof(dk_ui_menu));
+        dk_ui_menu *pm = (dk_ui_menu *)ui_fw_new(sizeof(dk_ui_menu));
         if (!pm)
             goto fail;
         pm->kind = K_PANEL;
@@ -56,7 +56,7 @@ static int build_menu(dk_ui_menu *m, const dk_ui_menu_desc *d)
         pm->owner = m;
         m->panel = pm;
     } else {
-        obj = fw_new(sizeof(VerticalMenuView));
+        obj = ui_fw_new(sizeof(VerticalMenuView));
         if (!obj)
             goto fail;
         dk_fw_menu_vertical_menu_view_ctor(obj, d->name, 8, &title, 0);
@@ -66,7 +66,7 @@ static int build_menu(dk_ui_menu *m, const dk_ui_menu_desc *d)
             goto fail;
     }
     dk_fw_string_std_string_dtor(&title);
-    m->sp = (shared_ptr *)fw_new(sizeof(shared_ptr));
+    m->sp = (shared_ptr *)ui_fw_new(sizeof(shared_ptr));
     if (!m->sp)
         return 0;
     dk_make_sp(m->sp, g_parent, obj + VIEW_AT);
@@ -88,11 +88,11 @@ dk_ui_menu *dk_ui_menu_new(dk_ui *ui, const dk_ui_menu_desc *d)
     if (owned && !ui_menu_unload_admit(owner))
         return 0;
     if (!g_parent) {
-        g_parent = fw_new(0xa0);
+        g_parent = ui_fw_new(0xa0);
         if (!g_parent)
             return 0;
     }
-    dk_ui_menu *m = (dk_ui_menu *)fw_new(sizeof(dk_ui_menu));
+    dk_ui_menu *m = (dk_ui_menu *)ui_fw_new(sizeof(dk_ui_menu));
     if (!m)
         return 0;
     m->d = d;

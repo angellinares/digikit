@@ -41,7 +41,7 @@ static int32_t fwc_text_width(int32_t font, const char *s)
 }
 
 /* Fills `fw` for the screen Bitmap of this frame: +4 width, +8 height (dk_fw_draw.h); the glyph box height of the font is FontData.height. */
-void canvas_fw_for(ui_canvas_fw *fw, uint8_t *bitmap)
+void ui_canvas_fw_for(ui_canvas_fw *fw, uint8_t *bitmap)
 {
     g_canvas_font[0] = vmv_font();
     g_canvas_font[1] = large_font(g_canvas_font[0]);

@@ -3,7 +3,7 @@
 
 static const uint32_t typeinfo_dummy = 0;
 
-uint32_t fn_manager(uint32_t *dest, const uint32_t *src, uint32_t op)
+uint32_t ui_fn_manager(uint32_t *dest, const uint32_t *src, uint32_t op)
 {
     switch (op) {
     case 0:

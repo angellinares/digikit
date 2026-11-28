@@ -57,7 +57,7 @@
 #include "../../../src/menu_list.c"
 #include "../../../src/menu.c"
 
-/* The owner handle of the core modules (owner_handle.c is not included: its unload observer reaches every owner of state of core/ui). */
+/* The owner handle of the core modules (owner_unload.c is not included: its unload observer reaches every owner of state of core/ui). */
 dk_ui *dk_ui_core_handle(void)
 {
     static int token;

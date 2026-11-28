@@ -9,7 +9,8 @@
 #include "fw_view.h"
 #include "label.h"
 #include "name_view.h"
-#include "owner_handle.h"
+#include "owner_unload.h"
+#include "defer_queue.h"
 #include "poll.h"
 #include "screen_event.h"
 #include "std_fn.h"
@@ -45,7 +46,7 @@ static int32_t fwt_push(void *fw, const dk_ui_text_input_desc *d, const char *in
     (void)fw;
     if (!fw_screens())
         return DK_E_CONTRACT;
-    uint8_t *blk = new_block(sizeof(NameView), &fw_name_cb_vt);
+    uint8_t *blk = ui_new_block(sizeof(NameView), &fw_name_cb_vt);
     if (!blk)
         return DK_E_NOMEM;
     uint8_t *obj = blk + 0x10;
@@ -56,15 +57,15 @@ static int32_t fwt_push(void *fw, const dk_ui_text_input_desc *d, const char *in
     dk_fw_string_std_string_ctor(&prompt, title, &alloc);
     dk_fw_string_std_string_ctor(&start, initial, &alloc);
     dk_fw_string_std_string_ctor(&fmt, "", &alloc);
-    fn done = make_fn(0, 0, inv_name_done);
+    fn done = ui_make_fn(0, 0, inv_name_done);
     dk_fw_window_name_ctor(obj, &prompt, &start, 0, (int32_t)d->max_len, 0, &fmt,
                            (const std_function *)&done);
     dk_fw_string_std_string_dtor(&fmt);
     dk_fw_string_std_string_dtor(&start);
     dk_fw_string_std_string_dtor(&prompt);
-    fn gone = make_fn(serial, 0, inv_name_detached);
+    fn gone = ui_make_fn(serial, 0, inv_name_detached);
     ((void (*)(uint8_t *, fn *))vtable(obj)[VT_DETACH_ADD])(obj, &gone);
-    return push_shared(blk) ? 0 : DK_E_NOMEM;
+    return ui_push_shared(blk) ? 0 : DK_E_NOMEM;
 }
 
 static void fwt_emit(void *fw, uint32_t kind, uint32_t flags, uintptr_t owner, uint32_t a)
@@ -79,7 +80,7 @@ int32_t dk_ui_text_input(dk_ui *ui, const dk_ui_text_input_desc *d)
 {
     if (!g_text.fw) {
         g_text.fw = &g_text_fw;
-        g_text.defer = ui_poll_defer();
+        g_text.defer = ui_defer_queue_get();
     }
     return ui_text_open(&g_text, owner_of(ui), d, NAME_SCREEN_MAX);
 }

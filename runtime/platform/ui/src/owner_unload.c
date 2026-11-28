@@ -1,14 +1,14 @@
-/* The dk_ui handle of a module, and what happens to its state when it unloads (owner_handle.h). */
+/* The dk_ui handle of a module, and what happens to its state when it unloads (owner_unload.h). */
 #include <dk/core/status.h>
 #include <dk/gen/imports.h>
 #include "dk_ui_core.h"
+#include "defer_queue.h"
 #include "dkrt.h"
 #include "dialog_windows.h"
 #include "menu_unload.h"
 #include "module_views.h"
 #include "name_view.h"
-#include "owner_handle.h"
-#include "poll.h"
+#include "owner_unload.h"
 #include "settings_list.h"
 #include "tick_timers.h"
 
@@ -22,7 +22,7 @@ static void ui_owner_gone(uint32_t owner)
     ui_module_views_drop_owner(key);
     ui_menu_unload_detach(key);
     ui_tick_drop_owner(key);
-    ui_poll_drop_owner(key);
+    ui_defer_queue_drop_owner(key);
     ui_name_view_drop_owner(key);
 }
 

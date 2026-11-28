@@ -15,9 +15,9 @@ extern const uint8_t fw_name_cb_vt __asm__("cf.window.site.name_cb_vptr_lit");
 void dk_make_sp(shared_ptr *out, uint8_t *parent, uint8_t *view);
 
 /* A zeroed block of the firmware heap; 0 when out of memory. */
-uint8_t *fw_new(uint32_t n);
-uint8_t *new_block(uint32_t obj_bytes, const uint8_t *cb_vt);
-int push_shared(uint8_t *blk);
+uint8_t *ui_fw_new(uint32_t n);
+uint8_t *ui_new_block(uint32_t obj_bytes, const uint8_t *cb_vt);
+int ui_push_shared(uint8_t *blk);
 
 static inline uint8_t *view_manager(void)
 {

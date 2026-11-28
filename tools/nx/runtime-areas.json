@@ -373,7 +373,7 @@
         "runtime/platform/ui/module.toml",
         "runtime/platform/ui/src/{shim.s,view-capture.s,keys/**}",
         "runtime/platform/ui/src/ui.c",
-        "runtime/platform/ui/src/{std_fn,fw_block,owner_handle,poll,tick_timers}.{c,h}",
+        "runtime/platform/ui/src/{std_fn,fw_block,owner_unload,poll,tick_timers}.{c,h}",
         "runtime/platform/ui/src/{fw_view,fw_operands,label,tick}.h"
       ],
       "tests": [
@@ -384,7 +384,7 @@
         "sdk-ui-zero-tests:*",
         "native-page-proof-tests:*"
       ],
-      "note": "the shared part of core/ui (manifest, hooks, generated objects, the std::function and heap block helpers, the owner handle, the poll and the timers): every consumer of the adapter; a concept's own files are in the platform-ui-* areas"
+      "note": "the shared part of core/ui (manifest, hooks, generated objects, the std::function and heap block helpers, the owner handle and unload dispatcher, the poll and the timers; src/ui.c is a kept deleted path: deleted in ui/split-by-concept, drop it when the selector classifies deleted files by their base path): every consumer of the adapter; a concept's own files are in the platform-ui-* areas"
     },
     "platform-ui-menus": {
       "globs": [
@@ -424,7 +424,7 @@
     },
     "platform-ui-views": {
       "globs": [
-        "runtime/platform/ui/src/{module_views,view_pool,canvas_fw,canvas_map,key_map,key_defer,name_view,text_input}.{c,h}",
+        "runtime/platform/ui/src/{module_views,view_pool,canvas_fw,canvas_map,key_map,key_defer,defer_queue,name_view,text_input}.{c,h}",
         "runtime/platform/ui/src/{panel_keys.c,screen_event.h}"
       ],
       "tests": [

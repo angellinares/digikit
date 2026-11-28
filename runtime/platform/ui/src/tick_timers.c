@@ -1,7 +1,7 @@
 /* dk_ui_tick (tick_timers.h). */
 #include <dk/platform/ui.h>
 #include "dkrt.h"
-#include "owner_handle.h"
+#include "owner_unload.h"
 #include "poll.h"
 #include "tick.h"
 #include "tick_timers.h"

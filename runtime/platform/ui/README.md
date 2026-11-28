@@ -43,8 +43,8 @@ One file (a `.c` and its `.h`) per concept; file-private state stays `static` in
 | Module views (`dk_ui_view_open/close`) and their canvas and keys | `module_views.{c,h}`, `view_pool.{c,h}`, `canvas_fw.{c,h}`, `canvas_map.{c,h}`, `key_map.{c,h}`, `panel_keys.c` |
 | Text input on the stock NameView | `name_view.{c,h}`, `text_input.{c,h}` (checks) |
 | Timers (`dk_ui_tick`) | `tick_timers.{c,h}`, `tick.h` (table logic) |
-| The per-pass poll and the key-release queue | `poll.{c,h}`, `key_defer.{c,h}` |
-| The `dk_ui` handle of an owner and the unload observer | `owner_handle.{c,h}` |
+| The per-pass poll and the key-release queue | `poll.{c,h}`, `defer_queue.{c,h}`, `key_defer.{c,h}` |
+| The `dk_ui` handle of an owner and the unload dispatcher | `owner_unload.{c,h}` |
 | Firmware helpers shared by the files: `std::function` storage, make_shared blocks, View object words, operands read from firmware code, label cut, screen log events | `std_fn.{c,h}`, `fw_block.{c,h}`, `fw_view.h`, `fw_operands.h`, `label.h`, `screen_event.h` |
 | Hook shim, view capture, per-device key ids | `shim.s`, `view-capture.s`, `keys/` |
 

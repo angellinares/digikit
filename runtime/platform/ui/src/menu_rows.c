@@ -56,7 +56,7 @@ static row *add_row(dk_ui_menu *m)
 {
     if (m->n == m->cap) {
         int cap = m->cap ? m->cap * 2 : LIST_ROWS;
-        row *r = (row *)fw_new((uint32_t)cap * sizeof(row));
+        row *r = (row *)ui_fw_new((uint32_t)cap * sizeof(row));
         if (!r)
             return 0;
         for (int i = 0; i < m->n; i++)
@@ -84,7 +84,7 @@ static uint8_t *make_item(const char *text, const fn *act, const fn *adj, const 
 {
     char label[DK_UI_LIST_TEXT];
     cut(label, label_size, text);
-    uint8_t *item = fw_new(sizeof(MenuItem));
+    uint8_t *item = ui_fw_new(sizeof(MenuItem));
     if (!item)
         return 0;
     dk_fw_menu_item_builder(item, label, (const std_function *)act, stock_icon(),
@@ -154,12 +154,12 @@ void ui_menu_add_item(dk_ui_menu *m, const char *text, int i, int with_value)
         value_label(label, text, &m->rows[i]);
         text = label;
     }
-    fn act = make_fn((uint32_t)m, (uint32_t)i, inv_act);
-    fn adj = make_fn(0, 0, 0);
+    fn act = ui_make_fn((uint32_t)m, (uint32_t)i, inv_act);
+    fn adj = ui_make_fn(0, 0, 0);
     adj.mgr = 0;
     if (with_value && m->rows[i].kind == R_VALUE)
-        adj = make_fn((uint32_t)m, (uint32_t)i, inv_adjust);
-    fn draw = make_fn((uint32_t)m, (uint32_t)i, inv_draw);
+        adj = ui_make_fn((uint32_t)m, (uint32_t)i, inv_adjust);
+    fn draw = ui_make_fn((uint32_t)m, (uint32_t)i, inv_draw);
     int list_text = m->kind == K_LIST && i < m->n && m->rows[i].kind == R_TEXT;
     uint8_t *item = make_item(text, &act, &adj, with_value && !in_list ? &draw : 0, 0,
                               list_text ? DK_UI_LIST_TEXT : DK_UI_ROW);
@@ -175,8 +175,8 @@ static void inv_stock(const uint32_t *any)
 
 void dk_ui_stock_row(uint8_t *stock_menu, const char *text, dk_ui_action_fn *fn_, void *ctx)
 {
-    fn act = make_fn((uint32_t)fn_, (uint32_t)ctx, inv_stock);
-    fn adj = make_fn(0, 0, 0);
+    fn act = ui_make_fn((uint32_t)fn_, (uint32_t)ctx, inv_stock);
+    fn adj = ui_make_fn(0, 0, 0);
     adj.mgr = 0;
     uint8_t *item = make_item(text, &act, &adj, 0, 1, DK_UI_ROW);
     if (item)
