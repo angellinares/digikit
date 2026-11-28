@@ -1,0 +1,56 @@
+name: gcc-wasm
+
+# Builds the module compiler as WebAssembly (cc1, as, ld, nm and objcopy as wasm32-wasip1 plus gcc's headers and the ColdFire libgcc) once, from
+# tools/patchkit/gcc_wasm_build.sh with the pins of tools/patchkit/gcc-wasm.lock.json. The result is a workflow artifact only: publishing it as a
+# release asset and committing its url and sha256 into the lock file is a separate, manual step. The site deploy, the desktop build and developer
+# machines never build gcc; they fetch the published asset by its pin (the `gcc-wasm:fetch` target).
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - tools/patchkit/gcc_wasm_build.sh
+      - tools/patchkit/gcc_wasm_pack.sh
+      - tools/patchkit/gcc_wasm_shim.h
+      - tools/patchkit/gcc-wasm.lock.json
+      - tools/patchkit/pk_toolchains.py
+      - tools/patchkit/toolchain/pins.toml
+      - .github/workflows/gcc-wasm.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gcc-wasm-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: sudo apt-get update && sudo apt-get install -y clang make flex bison texinfo xz-utils libgmp-dev libmpfr-dev libmpc-dev libisl-dev libzstd-dev
+      - uses: astral-sh/setup-uv@v10.3.3
+      # the native m68k-elf toolchain (binutils, gcc, libgcc for the ColdFire): gcc's configure probes its assembler, so the wasm cc1 needs it here
+      - uses: actions/cache/restore@v6.1.0
+        id: tools
+        with:
+          path: out/tools
+          key: tools-${{ runner.os }}-${{ hashFiles('tools/patchkit/toolchain/pins.toml', 'tools/patchkit/pk_toolchains.py') }}
+      - if: steps.tools.outputs.cache-hit != 'true'
+        run: uv run python -m tools.patchkit.pk_toolchains m68k
+      - if: steps.tools.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: out/tools
+          key: ${{ steps.tools.outputs.cache-primary-key }}
+      - name: Build the wasm tools
+        run: JOBS="$(nproc)" tools/patchkit/gcc_wasm_build.sh out/gcc-wasm
+      - name: Pack
+        run: tools/patchkit/gcc_wasm_pack.sh out/gcc-wasm out/gcc-wasm-release
+      - uses: actions/upload-artifact@v5.0.0
+        with:
+          name: gcc-wasm
+          path: out/gcc-wasm-release/*
+          if-no-files-found: error
