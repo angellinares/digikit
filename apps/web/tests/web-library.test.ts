@@ -67,6 +67,17 @@ test('added files join the list; one with the same module id replaces the shippe
   await assert.rejects(library.addFiles!([{ name: 'x.dkm', data: new Uint8Array(10) }]), /not a \.dkm/);
 });
 
+test('a .dkmod is refused with a message while the site cannot read packages, and the other files are still added', async () => {
+  const { library } = setup();
+  const lines = await library.addFiles!([
+    { name: 'pkg.dkmod', data: new Uint8Array(4) },
+    { name: 'mine.dkm', data: dkm('test/sine') },
+  ]);
+  assert.match(lines[0], /Importing \.dkmod files on the site is not supported yet/);
+  assert.match(lines[1], /Added mine\.dkm/);
+  assert.deepEqual((await library.scan('dt2')).map((f) => f.path), ['added/mine.dkm']);
+});
+
 test('the sources are known after a scan and read from the site', async () => {
   const { library, source } = setup();
   assert.deepEqual(source.files('test/sine'), []);

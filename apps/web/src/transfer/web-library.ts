@@ -153,6 +153,10 @@ export function createWebLibrary(
     async addFiles(files) {
       const lines: string[] = [];
       for (const f of files) {
+        if (!options.dkmod && f.name.endsWith('.dkmod')) {
+          lines.push(`${f.name} was not added: Importing .dkmod files on the site is not supported yet`);
+          continue;
+        }
         const r = await modules.importFile(f.data, f.name);
         lines.push(`Added ${f.name} (${r.id} ${r.version}) to the list`);
       }
