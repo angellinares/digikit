@@ -221,6 +221,22 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
         ],
       ]
     : undefined;
+  // The fan-out guard first: a change that selects too many device tests fails in seconds, before any Nx target runs.
+  if (ownedCommand && !explain) {
+    const guard = spawnSync(
+      'node',
+      [
+        'tools/nx/test-subset.mjs',
+        '--gate',
+        '--base',
+        process.env.DIGI_GATE_BASE,
+        '--guard',
+        ...(wide ? ['--wide'] : []),
+      ],
+      { stdio: 'inherit' },
+    );
+    if (guard.status !== 0) process.exit(guard.status ?? 1);
+  }
   for (const command of [...commands, ...(ownedCommand ? [ownedCommand] : [])]) {
     const isArea = command === ownedCommand;
     const [file, fileArgs] = isArea ? command : wrap(styled(command));

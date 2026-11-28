@@ -40,7 +40,11 @@ export const FAN_OUT_LIMIT = 25;
 export const fanOut = (tests, limit = FAN_OUT_LIMIT, shown = 5) => {
   if (tests.length <= limit) return undefined;
   const per = new Map();
-  for (const t of tests) for (const file of t.changed ?? []) per.set(file, (per.get(file) ?? 0) + 1);
+  // A test selected by a name (`named`) and no changed file counts for that name.
+  for (const t of tests) {
+    const by = t.changed?.length ? t.changed : (t.named ?? []).map((n) => `named ${n}`);
+    for (const file of by) per.set(file, (per.get(file) ?? 0) + 1);
+  }
   const top = [...per]
     .map(([file, selects]) => ({ file, selects }))
     .sort((a, b) => b.selects - a.selects || a.file.localeCompare(b.file));
@@ -187,10 +191,12 @@ export const skipText = (skipped) => {
 export const halvesOfDevices = (halves, devices) =>
   devices ? halves.filter((id) => devices.some((d) => id.endsWith(`--${d}`))) : halves;
 
-// Files changed since `base`: the tracked diff (committed and working tree), plus the untracked files unless `untracked` is false (the
-// gate and `test:plan`: an untracked build dir or scratch file must not select device tests). `git`: runs git in `root`.
+// Files changed since `base`, as `nx affected --base` sees them: the tracked diff of the working tree against the merge base of `base` and
+// HEAD (commits upstream of the merge base, such as a stale local main, do not count), plus the untracked files unless `untracked` is
+// false (the gate and `test:plan`: an untracked build dir or scratch file must not select device tests). `git`: runs git in `root`.
 export const changedFiles = (root, base, { untracked = true, git = defaultGit } = {}) => {
-  const tracked = git(root, 'diff', '--name-only', base);
+  const [mergeBase] = git(root, 'merge-base', base, 'HEAD');
+  const tracked = git(root, 'diff', '--name-only', mergeBase ?? base);
   const loose = git(root, 'ls-files', '--others', '--exclude-standard');
   return {
     files: [...new Set(untracked ? [...tracked, ...loose] : tracked)],
@@ -241,10 +247,13 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   const at = args.indexOf('--base');
   const base = at >= 0 ? args[at + 1] : gate ? (process.env.DIGI_GATE_BASE ?? 'main') : undefined;
   const wide = args.includes('--wide');
-  const flags = ['--run', '--why', '--gate', '--wide', '--', '--base'];
+  const guardOnly = args.includes('--guard');
+  const flags = ['--run', '--why', '--gate', '--wide', '--guard', '--', '--base'];
   const names = args.filter((a, i) => !flags.includes(a) && !(at >= 0 && i === at + 1));
   if ((!names.length && !base) || (at >= 0 && !base) || names.some((t) => t.startsWith('-'))) {
-    console.error('usage: mise run test:subset -- [<project...>] [--base REF] [--why] [--run] [--gate] [--wide]');
+    console.error(
+      'usage: mise run test:subset -- [<project...>] [--base REF] [--why] [--run] [--gate] [--wide] [--guard]',
+    );
     process.exit(2);
   }
   const root = resolve(fileURLToPath(import.meta.url), '../../..');
@@ -314,6 +323,17 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     );
     process.exit(2);
   }
+  // The fan-out guard runs before anything slow (`affected`, the Nx targets): `--guard` stops after it.
+  const wideRun = base && !wide ? fanOut(tests) : undefined;
+  if (wideRun) {
+    console.error(
+      `test:subset: ${wideRun.count} device test files selected (limit ${wideRun.limit}). Changed files that select the most:\n` +
+        wideRun.top.map((t) => `  ${t.file}: ${t.selects} files`).join('\n') +
+        '\ntest:subset: narrow the change or its inputs, or pass --wide (mise run test -- --wide) to run them all.',
+    );
+    if (run || guardOnly) process.exit(2);
+  }
+  if (guardOnly) process.exit(0);
   // The merge gate (`--gate`) runs gate-smoke and gate-pins itself with the other targets; a named subset adds them when affected selects them.
   const affected = base ? affectedTasks(base) : new Set();
   const fixed = gate ? [] : affectedFixed(base ?? process.env.DIGI_GATE_BASE ?? 'main');
@@ -370,15 +390,6 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
         ? `test:subset: skipped, selected by affected and left to the full tier (mise run test -- --all-affected or test:full): ${skipText(skipped)}`
         : 'test:subset: skipped: no affected device half left out',
     );
-  }
-  const wideRun = base && !wide ? fanOut(tests) : undefined;
-  if (wideRun) {
-    console.error(
-      `test:subset: ${wideRun.count} device test files selected (limit ${wideRun.limit}). Changed files that select the most:\n` +
-        wideRun.top.map((t) => `  ${t.file}: ${t.selects} files`).join('\n') +
-        '\ntest:subset: narrow the change or its inputs, or pass --wide (mise run test -- --wide) to run them all.',
-    );
-    if (run) process.exit(2);
   }
   const m = modeSummary(tests);
   console.log(
