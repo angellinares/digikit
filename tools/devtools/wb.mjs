@@ -219,8 +219,8 @@ function storageOf(id) {
   return device.storage;
 }
 
-/** The samples backend the device profile names (`[storage] samples`). */
-const kindOf = (id) => storageOf(id).samples;
+/** The samples backend the device profile names first (`[storage] samples` lists the locations; a command takes the first). */
+const kindOf = (id) => storageOf(id).samples[0];
 
 /**
  * The device's INFO and the samples backend its profile names. The device is identified through the stock MidiRpc Ping (dk-session `identifyDevice`),
