@@ -22,13 +22,32 @@ export function buildKey(p: BuildKeyParts): Promise<string> {
 export interface BuildCache {
   get(parts: BuildKeyParts): Promise<Uint8Array | undefined>;
   put(parts: BuildKeyParts, dkm: Uint8Array): Promise<void>;
+  /** Deletes every build of the package with this hash (its entry was removed). */
+  forget(dkmodHash: string): Promise<void>;
 }
 
 const PREFIX = 'dkm-build/';
+const INDEX = 'dkm-build-index/';
+const dec = new TextDecoder();
+const enc = new TextEncoder();
 
 export function createBuildCache(blobs: BlobStore): BuildCache {
+  // the keys of a package's builds are listed under its hash: the store cannot be enumerated
+  const keysOf = async (hash: string): Promise<string[]> => {
+    const raw = await blobs.get(INDEX + hash);
+    return raw ? (JSON.parse(dec.decode(raw)) as string[]) : [];
+  };
   return {
     get: async (parts) => blobs.get(PREFIX + (await buildKey(parts))),
-    put: async (parts, dkm) => blobs.put(PREFIX + (await buildKey(parts)), dkm),
+    async put(parts, dkm) {
+      const key = PREFIX + (await buildKey(parts));
+      await blobs.put(key, dkm);
+      const keys = await keysOf(parts.dkmodHash);
+      if (!keys.includes(key)) await blobs.put(INDEX + parts.dkmodHash, enc.encode(JSON.stringify([...keys, key])));
+    },
+    async forget(dkmodHash) {
+      for (const key of await keysOf(dkmodHash)) await blobs.delete(key);
+      await blobs.delete(INDEX + dkmodHash);
+    },
   };
 }

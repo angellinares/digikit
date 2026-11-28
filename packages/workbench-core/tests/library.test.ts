@@ -248,3 +248,16 @@ test('an imported file is listed and a removed one is gone', async () => {
     /cannot be removed/,
   );
 });
+
+test('removing a package deletes its cached builds', async () => {
+  const blobs = memoryBlobStore();
+  const fake = compiler();
+  const lib = createLibrary({ sources: [memory('added')], blobs, compiler: fake, dkmod: reader });
+  await lib.importFile(pkg('em/y'), 'y.dkmod');
+  const [entry] = await lib.list(target());
+  assert.equal(fake.calls.length, 1);
+  await lib.remove(entry!);
+  await lib.importFile(pkg('em/y'), 'y.dkmod');
+  await lib.list(target());
+  assert.deepEqual(fake.calls, ['dt2', 'dt2'], 'the same package builds again after its removal');
+});

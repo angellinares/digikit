@@ -35,8 +35,8 @@ export interface Library {
   list(target: LibraryTarget): Promise<LibraryEntry[]>;
   /** Keeps a `.dkm` or a `.dkmod` the user adds; throws a readable error for another file. */
   importFile(bytes: Uint8Array, name: string): Promise<ImportedFile>;
-  /** Removes an imported file from its source. */
-  remove(entry: Pick<LibraryEntry, 'source' | 'path'>): Promise<void>;
+  /** Removes an imported file from its source; a package's cached builds go with it. */
+  remove(entry: Pick<LibraryEntry, 'source' | 'path'> & { kind?: LibraryEntry['kind']; hash?: string }): Promise<void>;
 }
 
 export interface LibraryDeps {
@@ -176,10 +176,11 @@ export function createLibrary({ sources, blobs, compiler, dkmod, needsOf }: Libr
       return imported;
     },
 
-    async remove({ source, path }) {
+    async remove({ source, path, kind, hash }) {
       const s = sources.find((x) => x.id === source);
       if (!s?.remove) throw new Error(`The files of ${source} cannot be removed.`);
       await s.remove(path);
+      if (kind === 'dkmod' && hash) await cache.forget(hash);
     },
   };
 }
