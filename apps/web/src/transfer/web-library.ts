@@ -52,11 +52,16 @@ export interface Fetchers {
 
 const USER = 'added/';
 
-/** What the model of the library (workbench-core/src/library) needs besides the files; without them a `.dkmod` cannot be read or compiled here yet. */
+/** What the model of the library (workbench-core/src/library) needs besides the files; without a reader a `.dkmod` cannot be imported here. */
 export interface WebLibraryOptions {
   blobs?: BlobStore;
   dkmod?: DkmodReader;
   compiler?: ModuleCompiler;
+  /**
+   * The reader and the compiler, when they have to be loaded first (patchkit.wasm and the toolchain download on first use). Asked at the first
+   * `.dkmod` the user adds or the first list; resolves to undefined where the toolchain is not available: the site then refuses a `.dkmod` with a message.
+   */
+  load?: () => Promise<{ dkmod: DkmodReader; compiler: ModuleCompiler } | undefined>;
 }
 
 export function createWebLibrary(
@@ -132,12 +137,24 @@ export function createWebLibrary(
     },
   };
 
-  const modules = createLibrary({
-    sources: [shippedSource, addedSource],
-    blobs: options.blobs ?? memoryBlobStore(),
+  const deps = { sources: [shippedSource, addedSource], blobs: options.blobs ?? memoryBlobStore() };
+  const plain = createLibrary({
+    ...deps,
     ...(options.compiler ? { compiler: options.compiler } : {}),
     ...(options.dkmod ? { dkmod: options.dkmod } : {}),
   });
+  // with `load`: the library that can read and compile packages, once it is there (undefined: the plain one stays)
+  let loaded: Promise<Library | undefined> | undefined;
+  const full = (): Promise<Library | undefined> => {
+    if (!options.load) return Promise.resolve(undefined);
+    loaded ??= options.load().then((l) => (l ? createLibrary({ ...deps, ...l }) : undefined));
+    return loaded;
+  };
+  const modules: Library = {
+    list: async (target) => ((await full()) ?? plain).list(target),
+    importFile: async (bytes, name) => ((await full()) ?? plain).importFile(bytes, name),
+    remove: async (entry) => ((await full()) ?? plain).remove(entry),
+  };
 
   const library: TransferLibrary = {
     async scan(device): Promise<LibraryFile[]> {
@@ -153,7 +170,7 @@ export function createWebLibrary(
     async addFiles(files) {
       const lines: string[] = [];
       for (const f of files) {
-        if (!options.dkmod && f.name.endsWith('.dkmod')) {
+        if (f.name.endsWith('.dkmod') && !options.dkmod && !(await full())) {
           lines.push(`${f.name} was not added: Importing .dkmod files on the site is not supported yet`);
           continue;
         }

@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'vitest';
-import { createWebLibrary } from '../src/transfer/web-library.ts';
+import { FakeCompiler } from '@digi/workbench-core/library/fake-compiler.ts';
+import { createWebLibrary, type WebLibraryOptions } from '../src/transfer/web-library.ts';
 
 const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex');
 /** A .dkm header: magic, a name at 0x40 and a version at 0x34; the rest zero. */
@@ -27,17 +28,20 @@ const index = {
   ],
 };
 
-function setup(overrides: Record<string, Uint8Array> = {}) {
+function setup(overrides: Record<string, Uint8Array> = {}, options: WebLibraryOptions = {}) {
   const asked: string[] = [];
-  const lib = createWebLibrary({
-    bytes: async (p) => {
-      asked.push(p);
-      const b = overrides[p] ?? (p === 'dt2/sine.dkm' ? SINE : undefined);
-      if (!b) throw new Error(`${p}: 404`);
-      return b;
+  const lib = createWebLibrary(
+    {
+      bytes: async (p) => {
+        asked.push(p);
+        const b = overrides[p] ?? (p === 'dt2/sine.dkm' ? SINE : undefined);
+        if (!b) throw new Error(`${p}: 404`);
+        return b;
+      },
+      text: async (p) => (p === 'index.json' ? JSON.stringify(index) : `text of ${p}`),
     },
-    text: async (p) => (p === 'index.json' ? JSON.stringify(index) : `text of ${p}`),
-  });
+    options,
+  );
   return { ...lib, asked };
 }
 
@@ -87,4 +91,57 @@ test('the sources are known after a scan and read from the site', async () => {
   await library.scan('dt2');
   assert.deepEqual(source.files('test/sine'), ['module.toml', 'src/module.c']);
   assert.equal(await source.read('test/sine', 'src/module.c'), 'text of src/test/sine/src/module.c');
+});
+
+const PACKAGE = new TextEncoder().encode('a .dkmod');
+const reader = {
+  read: () => ({
+    id: 'em/demo',
+    version: '1.0.0',
+    author: 'em',
+    type: 'machine',
+    page_sha256: null,
+    files: [],
+    module_toml: '[module]\nid = "em/demo"\n',
+  }),
+};
+
+test('where the toolchain loads, a .dkmod is read and kept; the toolchain is loaded once', async () => {
+  let loads = 0;
+  const compiler = new FakeCompiler({ build: () => dkm('em/demo') });
+  const { library, modules } = setup(
+    {},
+    {
+      async load() {
+        loads++;
+        return { dkmod: reader, compiler };
+      },
+    },
+  );
+  const lines = await library.addFiles!([
+    { name: 'a.dkmod', data: PACKAGE },
+    { name: 'b.dkmod', data: PACKAGE },
+  ]);
+  assert.match(lines[0]!, /Added a\.dkmod \(em\/demo 1\.0\.0\)/);
+  assert.match(lines[1]!, /Added b\.dkmod/);
+  assert.equal(loads, 1);
+  const entries = await modules.list({ device: 'dt2', runtimeVersion: '1', sdkVersion: '1' });
+  assert.deepEqual(
+    entries.map((e) => [e.kind, e.id, e.path]).filter((e) => e[0] === 'dkmod'),
+    [
+      ['dkmod', 'em/demo', 'added/a.dkmod'],
+      ['dkmod', 'em/demo', 'added/b.dkmod'],
+    ],
+  );
+  assert.deepEqual(compiler.calls, ['dt2'], 'both packages are the same bytes: built once, then from the cache');
+});
+
+test('where the toolchain is not available, a .dkmod is refused with the message', async () => {
+  const { library } = setup({}, { load: async () => undefined });
+  const lines = await library.addFiles!([
+    { name: 'a.dkmod', data: PACKAGE },
+    { name: 'mine.dkm', data: dkm('test/sine') },
+  ]);
+  assert.match(lines[0]!, /Importing \.dkmod files on the site is not supported yet/);
+  assert.match(lines[1]!, /Added mine\.dkm/);
 });

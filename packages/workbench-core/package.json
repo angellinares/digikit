@@ -12,6 +12,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@bjorn3/browser_wasi_shim": "0.4.2",
     "@digi/control-client": "workspace:*",
     "@digi/devices": "workspace:*",
     "@digi/dk-session": "workspace:*",

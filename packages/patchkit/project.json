@@ -34,6 +34,22 @@
       "outputs": ["{workspaceRoot}/dist/gcc-wasm"],
       "options": { "command": "node tools/patchkit/gcc_wasm_fetch.mjs", "cwd": "." }
     },
+    "gcc-wasm-inputs": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "description": "The repository's side of the browser module build as one bundle (dist/gcc-wasm-inputs/inputs.bin): the include folders, sdk/src and sdk/dsp, and gcc's headers and the ColdFire libgcc from dist/gcc-wasm. An app ships it with its own SDK.",
+      "dependsOn": ["gcc-wasm-fetch"],
+      "inputs": [
+        "{workspaceRoot}/{ports/bindings/inc,ports/bindings/include,runtime/core/include,runtime/platform/ui/include,sdk/include,sdk/src,sdk/dsp}/**/*",
+        "{workspaceRoot}/tools/patchkit/gcc_wasm_inputs.mjs",
+        "{workspaceRoot}/packages/workbench-core/src/library/wasm/file-bundle.ts",
+        { "dependentTasksOutputFiles": "dist/gcc-wasm/**/*" },
+        { "runtime": "node -p 'process.version'" },
+        { "externalDependencies": [] }
+      ],
+      "outputs": ["{workspaceRoot}/dist/gcc-wasm-inputs"],
+      "options": { "command": "node tools/patchkit/gcc_wasm_inputs.mjs", "cwd": "." }
+    },
     "objects-check": {
       "executor": "nx:run-commands",
       "cache": false,

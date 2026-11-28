@@ -63,7 +63,7 @@
   "apps/web/tests/support/patchkit-env.ts": 6,
   "apps/web/tests/transfer.wasm.test.ts": 1,
   "apps/web/tests/web-firmware-env.test.ts": 5,
-  "apps/web/tests/web-library.test.ts": 16,
+  "apps/web/tests/web-library.test.ts": 18,
   "apps/web/tests/webmidi.test.ts": 3,
   "apps/web/tests/webusb-bulk.test.ts": 3,
   "config/emulator.json": 6,
