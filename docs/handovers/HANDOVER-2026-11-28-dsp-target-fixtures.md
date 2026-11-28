@@ -17,7 +17,14 @@ The direct runner is integrated and proven on the emulator. Both drafts are appl
   - The USB stimulus path is wired but untested.
 - **Next session: USB only.** Turn the spike's draft test into the shared create, save and restore flow over `digikit/remote` (below). The user picks the free slot until occupancy can be read over USB. Then hand it to Em for hardware.
 
-### USB project flow (2026-11-29, uncommitted)
+### USB project flow: committed in `ff1727822` (2026-11-29)
+
+The review findings below are fixed closed-loop on [finding 160](../findings/160-project-flow-observability.md). A second review found no data-loss risk, and
+its four follow-ups are fixed. ASCEND now fits two whole sweep turns (capture limit 24 s). Next: Em's hardware run. After that, a merge gate (first fix
+the pre-existing oxlint error in `apps/desktop/ui/src/dsp/Audition.tsx:93`, `components-return-once`, and check `module:check test/sine`). Open: sample-pool
+machines and the flow (`digikit/remote` STATE and `test/track-select` share 0x3e).
+
+### USB project flow (2026-11-29, history)
 
 - **Built:** `packages/workbench-core/src/audition/{project-panel,test-project}.ts`, wired into the guided runner, the UI (test slot, original slot, "I have saved my current project") and the fixture (`wb module fixture-test MODULE --device D --project-flow --test-slot 5`). A journal goes through the Host. The spike draft test is deleted. On both emulators the flow steps pass: save-original, preflight, create-new, save-test, A/B, restore with `PROJECT_LOADED`.
 - **The review found data-loss risks; fix them before any hardware run:**
