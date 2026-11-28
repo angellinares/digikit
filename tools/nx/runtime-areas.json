@@ -372,6 +372,7 @@
         "runtime/platform/ui/{build,include}/**",
         "runtime/platform/ui/module.toml",
         "runtime/platform/ui/src/{shim.s,view-capture.s,keys/**}",
+        "runtime/platform/ui/src/ui.c",
         "runtime/platform/ui/src/{std_fn,fw_block,owner_handle,poll,tick_timers}.{c,h}",
         "runtime/platform/ui/src/{fw_view,fw_operands,label,tick}.h"
       ],
