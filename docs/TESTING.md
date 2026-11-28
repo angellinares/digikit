@@ -691,9 +691,9 @@ uses (the same check as rule 5, without stopping an Nx daemon), `--prune`:
 - **Deletes a stray top-level `target/`**. Real builds go to
   `dist/native-target` (`node tools/nx/rust-env.mjs`); `.cargo/config.toml`
   points plain `cargo` there as well (`dist/native-target/plain`), and the
-  environment or `--target-dir` still win. `.nx/target/check-desktop-clean`,
-  written by the `apps/desktop/src-tauri` `check-desktop-clean` target, is
-  not touched.
+  environment or `--target-dir` still win. A stray `.nx/target/` (an old
+  `check-desktop-clean` build dir; that target now builds into
+  `dist/native-target/check-desktop-clean`) is deleted the same way.
 
 `--dry-run` prints each step with its size and deletes nothing; a lane in use is
 reported and skipped. The last line totals the space per category:

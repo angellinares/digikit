@@ -481,6 +481,10 @@
    "owner": "ts:packages/sharc-rig-kit",
    "purpose": "Path to the sharc-rig binary (default dist/bin/sharc-rig)"
   },
+  "DIGI_SNAPSHOT_MAX_GB": {
+   "owner": "rust:packages/emulator",
+   "purpose": "Size cap in GB of the daemon's snapshot store (least recently used entries are deleted after a new one is published; default 5, 0 for no cap)."
+  },
   "DIGI_SNAPSHOT_DIR": {
    "owner": "rust:packages/emulator",
    "purpose": "Directory of the daemon's boot snapshots (default: <run dir>/patched, private to the run dir); device tests set <git dir>/snap-cache/<daemon key>/<device>, shared by all worktrees."

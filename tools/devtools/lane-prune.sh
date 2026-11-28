@@ -10,7 +10,7 @@
 #   - cargo-sweep removes artifacts of dist/native-target unused for 7 days;
 #   - --trim-idle DAYS deletes dist/native-target whole when its newest build
 #     output is older than DAYS;
-#   - a stray top-level target/ is deleted (real builds go to dist/native-target).
+#   - a stray top-level target/ and .nx/target/ are deleted (real builds go to dist/native-target).
 # --dry-run prints each step with its size and deletes nothing. Portable to
 # bash 3.2 (macOS).
 set -euo pipefail
@@ -200,6 +200,13 @@ lane_hygiene() {
     stray_kb=$((stray_kb + kb))
     if [[ $dry == 1 ]]; then echo "  $name: would delete stray target/ ($(gb "$kb"))"
     else rm -rf "$lane/target"; echo "  $name: deleted stray target/ ($(gb "$kb"))"; fi
+  fi
+  # .nx/target held an old check-desktop-clean build; nothing writes there now.
+  if [[ -d $lane/.nx/target ]]; then
+    kb=$(size_kb "$lane/.nx/target")
+    stray_kb=$((stray_kb + kb))
+    if [[ $dry == 1 ]]; then echo "  $name: would delete stray .nx/target/ ($(gb "$kb"))"
+    else rm -rf "$lane/.nx/target"; echo "  $name: deleted stray .nx/target/ ($(gb "$kb"))"; fi
   fi
   nt=$lane/dist/native-target
   [[ -d $nt ]] || return 0
