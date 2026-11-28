@@ -744,6 +744,8 @@ fn main() {
             dsp_quality::dsp_quality_modules,
             dsp_quality::dsp_quality_reports,
             dsp_quality::dsp_quality_run,
+            dsp_quality::dsp_target_scenarios,
+            dsp_quality::target_fixture::dsp_target_fixture_run,
             emu_startup,
             emu_step,
             emu_tap,

@@ -263,6 +263,7 @@ export interface SymbolsHost {
 export interface DspQualityModule {
   id: string;
   name: string;
+  hasRigCases?: boolean;
 }
 
 export interface DspQualityReport {
@@ -279,6 +280,11 @@ export interface Host {
   dspQuality?: {
     listModules(): Promise<DspQualityModule[]>;
     listReports(module: string): Promise<DspQualityReport[]>;
+    listTargetScenarios?(module: string): Promise<{ name: string; text: string }[]>;
+    runTargetFixture?(
+      module: string,
+      device: string,
+    ): Promise<{ folder: string; outcome: 'pass' | 'fail'; detail?: string | null }>;
     run(module: string, onProgress?: (event: DspQualityProgress) => void): Promise<{ folder: string }>;
   };
   fs: FsHost;

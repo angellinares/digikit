@@ -1,5 +1,5 @@
 import type { Clock, DkInfoFull, DkSession } from '@digi/dk-session';
-import { sessionEffects } from '../calibration/effects';
+import { sessionEffects } from '../calibration/effects.ts';
 import type { TargetBinding } from '../transfer/target';
 
 export type CaptureSource = { kind: 'emulator'; session: number } | { kind: 'usb'; input: string };
@@ -39,12 +39,12 @@ export async function captureEffectTake(
   signal?: AbortSignal,
   playbackClock?: Clock,
 ): Promise<EffectTake> {
-  let leaving = false;
+  const leave = new AbortController();
+  const playback = signal ? AbortSignal.any([signal, leave.signal]) : leave.signal;
   let stop!: () => void;
   const stopped = new Promise<void>((resolve) => (stop = resolve));
   const check = () => {
-    if (leaving) throw new Error('The selected target changed.');
-    signal?.throwIfAborted();
+    playback.throwIfAborted();
     binding.check();
   };
   check();
@@ -53,7 +53,7 @@ export async function captureEffectTake(
   }
 
   const unbind = binding.beforeLeave(async () => {
-    leaving = true;
+    leave.abort(new Error('The selected target changed.'));
     stop();
     await take.catch(() => {});
   });
@@ -98,7 +98,7 @@ export async function captureEffectTake(
       check();
       // A failed key-down reply can still mean the device received it.
       try {
-        await session.remoteKey(key, true);
+        await session.remoteKey(key, true, { signal: playback, ms: 2000 });
         check();
         await pause(150);
         check();

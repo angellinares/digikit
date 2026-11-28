@@ -105,6 +105,8 @@ export interface DeviceRecord {
   midi?: MidiMap;
   /** Parameter kind to raw word mapping, by verified firmware port version. */
   parameterWatches?: Readonly<Record<string, Readonly<Record<string, ParameterWatchEntry>>>>;
+  /** Track Sound indices reserved for sends by the FX adapter on the acceptance firmware. */
+  fxSendWords?: readonly number[];
   firmware: readonly Firmware[];
   /** `[patch_sets]`: the module ids of each named set (`device`, `emulator`); empty when the file has none. */
   patchSets: Readonly<Record<string, readonly string[]>>;
@@ -387,6 +389,12 @@ export function parse(files: Readonly<Record<string, string>>): Registry {
     if (d.syx_id !== undefined) rec.syxId = need(file, '[device] syx_id', d.syx_id, isInt);
     const acc = acceptance(file, doc.acceptance, fw);
     if (acc) rec.acceptance = acc;
+    if (isTable(doc.fx) && doc.fx.send_indices !== undefined) {
+      const words = doc.fx.send_indices;
+      if (!Array.isArray(words) || words.some((word) => !isInt(word) || word < 0 || word > 255))
+        throw new Error(`devices/${file}: [fx] send_indices must be Sound indices from 0 to 255`);
+      rec.fxSendWords = words as number[];
+    }
     const mm = midiMap(file, doc.midi);
     if (mm) rec.midi = mm;
     const watches = parameterWatches(file, doc.parameter_watches, fw);

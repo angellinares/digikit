@@ -112,3 +112,27 @@ test('a device that does not answer ends as a timeout after the retries, not as 
   );
   assert.equal(t.sent, 3);
 });
+
+test('an abort before a queued encoder turn reaches the link sends no turn', async () => {
+  const transport = new SilentTransport();
+  const session = new DkSession(transport);
+  const run = new AbortController();
+  const pending = assert.rejects(session.info({ timeoutMs: 20 }), (error) => kindOf(error) === 'timeout');
+  const turning = assert.rejects(
+    session.remoteTurnOnce(1, 4, { signal: run.signal, ms: 20 }),
+    (error) => kindOf(error) === 'timeout',
+  );
+  run.abort();
+  await Promise.all([pending, turning]);
+  assert.equal(transport.sent, 1);
+});
+
+test('a scripted encoder turn with a lost reply does not repeat the relative edit', async () => {
+  const transport = new SilentTransport();
+  const session = new DkSession(transport, { retries: 2 });
+  await assert.rejects(
+    session.remoteTurnOnce(1, 4, { signal: new AbortController().signal, ms: 20 }),
+    (error) => kindOf(error) === 'timeout',
+  );
+  assert.equal(transport.sent, 1);
+});

@@ -47,8 +47,13 @@ mise run wb:cli -- module quality digikit/freqshift --emit json,html --out out/r
 
 1. Open the desktop Workbench and choose **DSP → Open report folder**. Select `out/runs/shift-quality`, which contains `quality.json`.
 2. Expand a rig case and check to see its observed and expected values. In **Listening comparisons**, press Play and switch between A and B at the same playback position. The runner exports a repeatable comparison with each report. Use `--comparison PATH/TO/comparison.json` to add a previous comparison. Keep `quality-media/` with the report for WAV playback and the RMS envelope.
-3. To generate fresh declarative rig evidence from a configured checkout, choose a machine or effect from the DSP module picker and click **Run rig report**. The picker lists source modules with `tests/rig/*.toml` cases. Use **Refresh modules** after adding one. The report opens even when its checks fail.
+3. To generate fresh declarative rig evidence from a configured checkout, choose a machine or effect from the DSP module picker and click **Run rig report**. The picker lists source machines and effects. Running a rig report requires `tests/rig/*.toml` cases. Use **Refresh modules** after adding one. The report opens even when its checks fail.
 4. To install a built module, choose **Install .dkm in Transfer** and select the package and target in Transfer.
+
+Choose **Emulator** and click **Run target test** in **Target fixture** to boot a private
+card with the selected module, capture its firmware-routed audio, and audition the resulting
+WAVs. The fixture uses the loaded emulator's device profile or the device you choose in DSP.
+See [target fixtures and USB target tests](MODULE-AUTHORING.md#test-a-module-in-an-emulator-fixture).
 
 Selecting a module opens its newest report under `out/runs` when you have no report open for it. Use **Report** to select an earlier run. **Open report folder** can import a report from anywhere, and a saved session can restore its selected report.
 

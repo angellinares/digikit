@@ -24,6 +24,7 @@ import type { TargetBinding } from '@digi/workbench-core/transfer/target.ts';
 import { SPECTRUM_FLOOR, dbfs } from '../analyzer/frame';
 import { auditionMedia } from './audition-media';
 import ComparisonAudio from './ComparisonAudio';
+import TargetTest from './TargetTest';
 import '../analyzer/analyzer-panel.css';
 
 const AnalyzerPlot = lazy(() => import('../analyzer/AnalyzerPlot'));
@@ -34,6 +35,7 @@ export interface AuditionTarget {
   capture: CaptureHost;
   playbackClock?(signal: AbortSignal): Clock;
   saveWav: FsHost['saveLog'];
+  listScenarios?(module: string): Promise<{ name: string; text: string }[]>;
 }
 
 const labels = ['A · Dry', 'B · Wet'] as const;
@@ -41,7 +43,7 @@ const message = (cause: unknown) => (cause instanceof Error ? cause.message : St
 const level = (value: number) => (value ? dbfs(value).toFixed(1) : '−∞');
 type Recording = { take: EffectTake; media: ReturnType<typeof auditionMedia> };
 
-export function createAuditionState(target: AuditionTarget, module: string) {
+export function createAuditionState(target: AuditionTarget, module: string, [busy, setBusy] = createSignal(false)) {
   const [inputId, setInputId] = createSignal('');
   const [prepared, setPrepared] = createSignal(false);
   const [dry, setDry] = createSignal<Recording>();
@@ -50,6 +52,12 @@ export function createAuditionState(target: AuditionTarget, module: string) {
     target,
     module,
     inputId,
+    busy,
+    beginOperation() {
+      if (busy()) return;
+      setBusy(true);
+      return () => setBusy(false);
+    },
     chooseInput(id: string) {
       if (id === inputId()) return;
       batch(() => {
@@ -70,10 +78,18 @@ export function createAuditionState(target: AuditionTarget, module: string) {
 
 type AuditionState = ReturnType<typeof createAuditionState>;
 
-export default function Audition(props: { state: AuditionState }) {
+export default function Audition(props: { state: AuditionState; showEmulatorTest?: boolean }) {
   const state = props.state;
   const source = state.target.source;
-  if (source.kind === 'emulator') return <Takes state={state} source={source} sourceLabel="Emulator master PCM" />;
+  if (source.kind === 'emulator')
+    return (
+      <Takes
+        state={state}
+        source={source}
+        sourceLabel="Emulator master PCM"
+        showEmulatorTest={props.showEmulatorTest}
+      />
+    );
 
   const [inputs, { refetch }] = createResource(async () => {
     try {
@@ -125,17 +141,24 @@ export default function Audition(props: { state: AuditionState }) {
   );
 }
 
-function Takes(props: { state: AuditionState; source: CaptureSource; sourceLabel: string }) {
+function Takes(props: {
+  state: AuditionState;
+  source: CaptureSource;
+  sourceLabel: string;
+  showEmulatorTest?: boolean;
+}) {
   const lifetime = new AbortController();
   onCleanup(() => lifetime.abort());
-  const { target, module, prepared, setPrepared, dry, setDry, wet, setWet } = props.state;
+  const { target, module, prepared, setPrepared, dry, setDry, wet, setWet, busy, beginOperation } = props.state;
   const [recording, setRecording] = createSignal<'dry' | 'wet'>();
   const [error, setError] = createSignal('');
 
   async function record(kind: 'dry' | 'wet') {
-    if (recording() || !prepared()) return;
+    if (!prepared()) return;
     const baseline = dry();
     if (kind === 'wet' && !baseline) return;
+    const release = beginOperation();
+    if (!release) return;
     setRecording(kind);
     setError('');
     try {
@@ -176,7 +199,10 @@ function Takes(props: { state: AuditionState; source: CaptureSource; sourceLabel
     } catch (cause) {
       if (!lifetime.signal.aborted) setError(message(cause));
     } finally {
-      if (!lifetime.signal.aborted) setRecording(undefined);
+      batch(() => {
+        setRecording(undefined);
+        release();
+      });
     }
   }
 
@@ -203,18 +229,18 @@ function Takes(props: { state: AuditionState; source: CaptureSource; sourceLabel
           <input
             type="checkbox"
             checked={prepared()}
-            disabled={!!recording()}
+            disabled={busy()}
             onChange={(event) => setPrepared(event.currentTarget.checked)}
           />
           Scratch project prepared, transport stopped, record off
         </label>
-        <button type="button" class="btn sm" disabled={!prepared() || !!recording()} onClick={() => void record('dry')}>
+        <button type="button" class="btn sm" disabled={!prepared() || busy()} onClick={() => void record('dry')}>
           Record Dry
         </button>
         <button
           type="button"
           class="btn sm"
-          disabled={!prepared() || !dry() || !!recording()}
+          disabled={!prepared() || !dry() || busy()}
           onClick={() => void record('wet')}
         >
           Record Wet
@@ -228,36 +254,60 @@ function Takes(props: { state: AuditionState; source: CaptureSource; sourceLabel
           </p>
         )}
       </Show>
-      <Show when={!recording() && dry()} keyed>
-        {(baseline) => (
-          <>
-            <p>
-              Send row {baseline.take.row} · Firmware {baseline.take.port} · ID {baseline.take.fw_id ?? 'unavailable'} ·
-              Image {baseline.take.image_id ?? 'unavailable'}
-            </p>
-            <dl class="dsp-sources">
-              <dt>{labels[0]}</dt>
-              <dd>
-                <TakeSummary recording={baseline} save={() => void save(baseline, 'dry')} />
-              </dd>
-              <Show when={wet()} keyed>
-                {(candidate) => (
-                  <>
-                    <dt>{labels[1]}</dt>
-                    <dd>
-                      <TakeSummary recording={candidate} save={() => void save(candidate, 'wet')} />
-                    </dd>
-                  </>
-                )}
-              </Show>
-            </dl>
-            <Show when={wet()} keyed fallback={<Playback dry={baseline} />}>
-              {(candidate) => <Playback dry={baseline} wet={candidate} />}
-            </Show>
-          </>
-        )}
+      <Show when={!busy()}>
+        <TakeReview dry={dry()} wet={wet()} save={(take, kind) => void save(take, kind)} />
+      </Show>
+      <Show when={props.source.kind === 'usb' || props.showEmulatorTest}>
+        <TargetTest
+          target={target}
+          source={props.source}
+          module={module}
+          busy={busy()}
+          beginOperation={beginOperation}
+          renderTakes={(takes) => (
+            <TakeReview
+              dry={takes.dry && { take: takes.dry, media: auditionMedia(takes.dry) }}
+              wet={takes.wet && { take: takes.wet, media: auditionMedia(takes.wet) }}
+              save={(take, kind) => void save(take, kind)}
+            />
+          )}
+        />
       </Show>
     </>
+  );
+}
+
+function TakeReview(props: { dry?: Recording; wet?: Recording; save(take: Recording, kind: 'dry' | 'wet'): void }) {
+  return (
+    <Show when={props.dry ?? props.wet} keyed>
+      {({ take }) => (
+        <>
+          <p>
+            Send row {take.row} · Firmware {take.port} · ID {take.fw_id ?? 'unavailable'} · Image{' '}
+            {take.image_id ?? 'unavailable'}
+          </p>
+          <dl class="dsp-sources">
+            <For each={['dry', 'wet'] as const}>
+              {(kind, index) => (
+                <Show when={props[kind]} keyed>
+                  {(recording) => (
+                    <>
+                      <dt>{labels[index()]}</dt>
+                      <dd>
+                        <TakeSummary recording={recording} save={() => props.save(recording, kind)} />
+                      </dd>
+                    </>
+                  )}
+                </Show>
+              )}
+            </For>
+          </dl>
+          <Show when={props.wet} keyed fallback={<Playback dry={props.dry} />}>
+            {(wet) => <Playback dry={props.dry} wet={wet} />}
+          </Show>
+        </>
+      )}
+    </Show>
   );
 }
 
@@ -277,22 +327,21 @@ function TakeSummary(props: { recording: Recording; save(): void }) {
   );
 }
 
-function Playback(props: { dry: Recording; wet?: Recording }) {
+function Playback(props: { dry?: Recording; wet?: Recording }) {
   const objectUrl = (recording: Recording) =>
     URL.createObjectURL(new Blob([recording.media.wav], { type: 'audio/wav' }));
-  const dry = objectUrl(props.dry);
+  const dry = props.dry ? objectUrl(props.dry) : undefined;
   const wet = props.wet ? objectUrl(props.wet) : undefined;
   onCleanup(() => {
-    URL.revokeObjectURL(dry);
+    if (dry) URL.revokeObjectURL(dry);
     if (wet) URL.revokeObjectURL(wet);
   });
   const [position, setPosition] = createSignal(0);
   const [plotError, setPlotError] = createSignal(false);
-  const traces = [props.dry.media.envelope, props.wet?.media.envelope] as const;
-  const frame = traces[1] && {
-    traces: [traces[0], traces[1]] as const,
-    duration: Math.max(traces[0].duration, traces[1].duration),
-  };
+  const first = props.dry?.media.envelope;
+  const second = props.wet?.media.envelope;
+  const frame = first &&
+    second && { traces: [first, second] as const, duration: Math.max(first.duration, second.duration) };
   return (
     <>
       <ComparisonAudio urls={[dry, wet]} labels={labels} position={setPosition} />

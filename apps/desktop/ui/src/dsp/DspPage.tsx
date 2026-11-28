@@ -1,8 +1,10 @@
 import { For, Show, batch, createEffect, createMemo, createResource, createSignal, on, onCleanup } from 'solid-js';
+import { deviceNameOf, registry } from '@digi/workbench-core/data/device-profiles.ts';
 import type { FsHost, Host } from '@digi/workbench-core/host/host.ts';
 import type { DspReportSource, SavedSession } from '@digi/workbench-core/host/session.ts';
 import { readQualityReport, type QualityReport } from './quality-report';
 import ComparisonView from './ComparisonView';
+import FixtureAudio from './FixtureAudio';
 import RigCaseList from './RigCaseList';
 import LiveRigReport from './LiveRigReport';
 import { createRigProgress, type RigProgress } from './rig-progress';
@@ -10,6 +12,11 @@ import Audition, { createAuditionState, type AuditionTarget } from './Audition';
 import './dsp-page.css';
 
 type OpenedReport = { root: string; folder?: string; report: QualityReport; sha256: string };
+
+const fixtureDevices = registry.devices.filter((profile) => profile.acceptance);
+type FixtureSelection = { module: string; device: string };
+type FixtureResult = FixtureSelection &
+  ({ folder: string; outcome: 'pass' | 'fail'; detail?: string | null } | { error: string });
 
 const sourceName = (path: string) => path.split(/[\\/]/).slice(-2).join('/');
 const reportFolder = (report: OpenedReport) => (report.folder ? `${report.root}/${report.folder}` : report.root);
@@ -33,6 +40,8 @@ export default function DspPage(props: {
   fs: Pick<FsHost, 'pickFolder' | 'read'> & Partial<Pick<FsHost, 'saveLog'>>;
   rig?: Host['dspQuality'];
   audition?: AuditionTarget | string;
+  fixtureEmulator?: boolean;
+  fixtureDevice?: string;
   session?: SavedSession;
   sessionBusy?: boolean;
   saveDsp?(module: string, source?: DspReportSource): Promise<void>;
@@ -54,13 +63,13 @@ export default function DspPage(props: {
       try {
         return { modules: await rig.listModules() };
       } catch (cause) {
-        return { error: `Could not load rig modules. ${cause instanceof Error ? cause.message : String(cause)}` };
+        return { error: `Could not load modules. ${cause instanceof Error ? cause.message : String(cause)}` };
       }
     },
   );
   const choices = () => catalog()?.modules ?? [];
-  const choiceAvailable = () => choices().some((choice) => choice.id === moduleId());
-  const canRun = () => !!props.rig && !catalog.loading && choiceAvailable();
+  const moduleChoice = () => choices().find((choice) => choice.id === moduleId());
+  const canRun = () => !!props.rig && !catalog.loading && !!moduleChoice() && moduleChoice()?.hasRigCases !== false;
   const otherChoices = createMemo(() => {
     const ids = new Set([...reports().keys(), props.session?.document.dsp?.module, moduleId()]);
     return [...ids].filter((id): id is string => !!id && !choices().some((choice) => choice.id === id));
@@ -90,11 +99,22 @@ export default function DspPage(props: {
     const current = opened();
     return current ? reportFolder(current) : '';
   };
+  const [chosenFixtureDevice, setChosenFixtureDevice] = createSignal('');
+  const [fixtureRun, setFixtureRun] = createSignal<FixtureSelection>();
+  const [fixtureResult, setFixtureResult] = createSignal<FixtureResult>();
+  const fixtureVisible = () => props.fixtureEmulator && !!props.rig?.runTargetFixture;
+  const loadedFixtureDevice = () => fixtureDevices.find(({ id }) => id === props.fixtureDevice);
+  const fixtureDevice = () => loadedFixtureDevice()?.id ?? chosenFixtureDevice();
+  const selectedFixtureResult = () => {
+    const result = fixtureResult();
+    if (result?.module === moduleId() && result.device === fixtureDevice()) return result;
+  };
+  const auditionBusy = createSignal(false);
   const audition = createMemo(
     on(
       () => [props.audition, moduleId(), props.session] as const,
       ([target, module]) =>
-        target && typeof target !== 'string' && module ? createAuditionState(target, module) : undefined,
+        target && typeof target !== 'string' && module ? createAuditionState(target, module, auditionBusy) : undefined,
     ),
   );
   const report = () => (selectedRun() ? undefined : opened()?.report);
@@ -226,6 +246,26 @@ export default function DspPage(props: {
   function openHistory(folder: string) {
     const module = moduleId();
     return perform('history', (current) => load(folder, () => current() && moduleId() === module, undefined, module));
+  }
+
+  async function runFixture() {
+    const rig = props.rig;
+    const module = moduleId();
+    const device = fixtureDevice();
+    if (!fixtureVisible() || !rig?.runTargetFixture || !module || !device || fixtureRun()) return;
+    const selection = { module, device };
+    batch(() => {
+      setFixtureRun(selection);
+      setFixtureResult(undefined);
+    });
+    try {
+      setFixtureResult({ ...selection, ...(await rig.runTargetFixture(module, device)) });
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : String(cause);
+      setFixtureResult({ ...selection, error: `Could not run the target fixture. ${message}` });
+    } finally {
+      setFixtureRun(undefined);
+    }
   }
 
   function openReport() {
@@ -400,7 +440,7 @@ export default function DspPage(props: {
         </Show>
         <Show when={props.rig}>
           <Show when={catalog.loading}>
-            <p role="status">Loading rig modules…</p>
+            <p role="status">Loading modules…</p>
           </Show>
           <Show when={!catalog.loading && catalog()?.error}>
             <p class="dsp-fail" role="alert">
@@ -408,7 +448,10 @@ export default function DspPage(props: {
             </p>
           </Show>
           <Show when={!catalog.loading && catalog()?.modules?.length === 0}>
-            <p role="status">No machines or effects with declarative rig checks found.</p>
+            <p role="status">No source machines or effects found.</p>
+          </Show>
+          <Show when={moduleChoice()?.hasRigCases === false}>
+            <p role="status">This module has no declarative rig cases.</p>
           </Show>
         </Show>
         <Show when={history.loading && moduleId()}>
@@ -438,6 +481,78 @@ export default function DspPage(props: {
             </p>
           )}
         </Show>
+        <Show when={fixtureVisible()}>
+          <section class="dsp-card" aria-label="Target fixture">
+            <h3>Target fixture</h3>
+            <p>Runs in a separate emulator using the device's acceptance firmware.</p>
+            <div class="dsp-actions dsp-run">
+              <Show
+                when={loadedFixtureDevice()}
+                fallback={
+                  <label>
+                    Device
+                    <select
+                      value={fixtureDevice()}
+                      onChange={(event) => setChosenFixtureDevice(event.currentTarget.value)}
+                    >
+                      <option value="" disabled selected={!fixtureDevice()}>
+                        Choose a device
+                      </option>
+                      <For each={fixtureDevices}>
+                        {({ id, name }) => (
+                          <option value={id} selected={fixtureDevice() === id}>
+                            {name}
+                          </option>
+                        )}
+                      </For>
+                    </select>
+                  </label>
+                }
+              >
+                {(profile) => <span>{profile().name}</span>}
+              </Show>
+              <button
+                type="button"
+                class="btn sm"
+                disabled={!moduleChoice() || !fixtureDevice() || !!fixtureRun()}
+                onClick={() => void runFixture()}
+              >
+                Run target test
+              </button>
+            </div>
+            <Show when={fixtureRun()}>
+              {(run) => (
+                <p role="status">
+                  Running {run().module} on {deviceNameOf(run().device)}…
+                </p>
+              )}
+            </Show>
+            <Show when={selectedFixtureResult()} keyed>
+              {(result) =>
+                'error' in result ? (
+                  <p class="dsp-fail" role="alert">
+                    {result.error}
+                  </p>
+                ) : (
+                  <>
+                    <p role="status">
+                      <strong class={`dsp-${result.outcome}`}>{result.outcome.toUpperCase()}</strong>
+                    </p>
+                    <Show when={result.detail}>
+                      <p class="dsp-fail" role="alert">
+                        {result.detail}
+                      </p>
+                    </Show>
+                    <p>
+                      Artifacts <code>{result.folder}</code>
+                    </p>
+                    <FixtureAudio fs={props.fs} folder={result.folder} passed={result.outcome === 'pass'} />
+                  </>
+                )
+              }
+            </Show>
+          </section>
+        </Show>
         <Show when={props.audition}>
           <section class="dsp-card" aria-label="Selected target audition">
             <h3>Selected target audition</h3>
@@ -446,7 +561,7 @@ export default function DspPage(props: {
               keyed
               fallback={<p>{typeof props.audition === 'string' ? props.audition : 'Choose a loaded send effect.'}</p>}
             >
-              {(state) => <Audition state={state} />}
+              {(state) => <Audition state={state} showEmulatorTest={!fixtureVisible()} />}
             </Show>
           </section>
         </Show>

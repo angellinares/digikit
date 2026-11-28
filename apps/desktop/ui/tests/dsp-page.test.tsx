@@ -263,8 +263,8 @@ test('the picker refreshes on opening, shows catalog failures, and runs the sele
   );
   expect(listModules).not.toHaveBeenCalled();
   setActive(true);
-  expect(root.textContent).toContain('Loading rig modules…');
-  await vi.waitFor(() => expect(root.textContent).toContain('No machines or effects'));
+  expect(root.textContent).toContain('Loading modules…');
+  await vi.waitFor(() => expect(root.textContent).toContain('No source machines or effects'));
   expect(button(root, 'Run rig report').disabled).toBe(true);
   setActive(false);
   setActive(true);
@@ -277,6 +277,43 @@ test('the picker refreshes on opening, shows catalog failures, and runs the sele
   expect(run).toHaveBeenCalledWith(module.id, expect.any(Function));
   dispose();
   root.remove();
+});
+
+test('runs a prepared fixture for a source module without declarative rig cases', async () => {
+  const module = { id: 'acme/new-machine', name: 'New Machine', hasRigCases: false };
+  const device = registry.devices.find(({ acceptance }) => acceptance)!.id;
+  const runTargetFixture = vi.fn().mockResolvedValue({
+    folder: '/fixture',
+    outcome: 'fail',
+    detail: 'Wet capture is silent.',
+  });
+  const root = document.createElement('div');
+  document.body.append(root);
+  const dispose = render(
+    () => (
+      <DspPage
+        active
+        fixtureEmulator
+        fixtureDevice={device}
+        fs={{ pickFolder, read: async () => new ArrayBuffer(0) }}
+        rig={{ listModules: async () => [module], listReports: async () => [], run: vi.fn(), runTargetFixture }}
+        openTransfer={() => {}}
+      />
+    ),
+    root,
+  );
+  try {
+    await vi.waitFor(() => expect(root.textContent).toContain(module.name));
+    selectModule(root, module.id);
+    expect(button(root, 'Run rig report').disabled).toBe(true);
+    button(root, 'Run target test').click();
+    await vi.waitFor(() => expect(root.textContent).toContain('Wet capture is silent.'));
+    expect(root.textContent).toContain('/fixture');
+    expect(runTargetFixture).toHaveBeenCalledWith(module.id, device);
+  } finally {
+    dispose();
+    root.remove();
+  }
 });
 
 test('a session saves a selection before a run and restores its report after a switch', async () => {

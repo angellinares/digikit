@@ -254,10 +254,11 @@ export default function WorkbenchShell(
     const binding = selected();
     if (binding.target.kind === 'none' || app.target.libraryOnly()) return 'Select an emulator or MIDI target.';
     const saveWav = (bytes: Uint8Array, name: string) => props.host.fs.saveLog(bytes, name, 'file');
+    const listScenarios = props.host.dspQuality?.listTargetScenarios;
     if (binding.target.kind === 'midi') {
       const audio = props.host.ports.audio;
       if (!audio) return 'USB audio capture is unavailable.';
-      return { binding, capture, saveWav, source: { kind: 'usb', inputs: () => audio.inputs() } };
+      return { binding, capture, saveWav, listScenarios, source: { kind: 'usb', inputs: () => audio.inputs() } };
     }
     emulatorGeneration();
     if (!emulatorLoaded() || paused() || emulatorBusy()) return 'Start or resume the emulator.';
@@ -291,6 +292,7 @@ export default function WorkbenchShell(
       },
       capture,
       saveWav,
+      listScenarios,
       source: { kind: 'emulator', session },
       playbackClock: (signal) =>
         emulatedClock(async () => {
@@ -807,6 +809,8 @@ export default function WorkbenchShell(
             fs={props.host.fs}
             rig={props.host.dspQuality}
             audition={audition()}
+            fixtureEmulator={isEmulator()}
+            fixtureDevice={emulatorLoaded() ? status()?.device : undefined}
             session={workspaceSession?.dspSession()}
             sessionBusy={workspaceSession?.disabled()}
             saveDsp={workspaceSession?.saveDsp}

@@ -79,6 +79,8 @@ export function createTauriHost(): Host {
     dspQuality: {
       listModules: () => invoke('dsp_quality_modules'),
       listReports: (module) => invoke('dsp_quality_reports', { module }),
+      listTargetScenarios: (module) => invoke('dsp_target_scenarios', { module }),
+      runTargetFixture: (module, device) => invoke('dsp_target_fixture_run', { module, device }),
       run: (module, onProgress) =>
         invoke('dsp_quality_run', { module, progress: new Channel<DspQualityProgress>(onProgress) }),
     },

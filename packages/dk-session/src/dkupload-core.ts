@@ -2009,13 +2009,13 @@ export class DkSession {
     return { enabled: b[0] === 1, format: b[1]!, turnLimit: b[2]! };
   }
   /** REMOTE_KEY: press (`down`) or release the key with the device file's panel code. */
-  async remoteKey(code: number, down: boolean): Promise<void> {
-    await this.ok(SERVICE_CMD.REMOTE_KEY, 'remote key', Uint8Array.of(code, down ? 1 : 0));
+  async remoteKey(code: number, down: boolean, quick: Quick = false): Promise<void> {
+    await this.ok(SERVICE_CMD.REMOTE_KEY, 'remote key', Uint8Array.of(code, down ? 1 : 0), quick);
   }
   /** REMOTE_TURN: one request; the reply is the delta the device took (at most the state's `turnLimit`), the caller sends the rest again. */
-  async remoteTurnOnce(encoder: number, delta: number): Promise<number> {
+  async remoteTurnOnce(encoder: number, delta: number, quick: Quick = false): Promise<number> {
     const part = Math.max(-127, Math.min(127, delta));
-    const b = await this.ok(SERVICE_CMD.REMOTE_TURN, 'remote turn', Uint8Array.of(encoder, part & 255));
+    const b = await this.ok(SERVICE_CMD.REMOTE_TURN, 'remote turn', Uint8Array.of(encoder, part & 255), quick);
     return b[0]! > 127 ? b[0]! - 256 : b[0]!;
   }
   /** REMOTE_TURN for a whole delta: sends the rest again after `paceMs` until it is taken. */

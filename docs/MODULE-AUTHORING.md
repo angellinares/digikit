@@ -174,6 +174,71 @@ selected, choose **Save to session** to keep the report with that session.
 Keep the shared conformance result and listening notes with the report.
 [Report a module's declarative DSP checks](INSTRUMENTATION.md#report-a-modules-declarative-dsp-checks)
 
+### Test a module in an emulator fixture
+
+In desktop Workbench, choose **Emulator**, select the module in **DSP**, and click
+**Run target test** under **Target fixture**. If an emulator is unloaded, choose the
+device profile there. The fixture boots an isolated sparse card with the module and
+its dependencies, then sets up Track 1. Workbench plays the two captured WAVs in the
+fixture panel and displays the report folder.
+
+Send effects use the same source and change its send from zero to the test amount.
+A master effect compares the same source across two boots, with the effect active in
+one. Machines compare a known probe machine with the selected module's first machine.
+A machine that declares the `sample-pool` conformance fixture gets a deterministic sample.
+Every fixture checks that both takes have finite stereo audio within peak bounds.
+Effects also check that the aligned RMS envelopes differ. A send module can override
+the default send scenario with one version 1 TOML file in `tests/target/`.
+
+From a configured checkout with the acceptance firmware and its [emulator ready inputs](DEVELOPMENT.md#ready-states), run:
+
+```sh
+mise run wb:cli -- module fixture-test digikit/ascend --device dn2 \
+  --out out/runs/ascend-target-fixture --progress
+```
+
+The output directory contains `target-test.json` and the completed WAV takes.
+Sample-pool fixtures also require the sample converter from `mise run wasm:dksample`.
+For a physical target, use the live send test below with a scratch project and USB audio.
+
+### Test a send effect on a prepared target
+
+Load the effect as the only active send on the target. Load the current debug module and enable Remote Control. Use a stopped scratch
+project with recording off and one repeatable sound on Track 1. Open Track 1's
+FX send page and confirm the effect is on encoder A. Keep the project and sound
+the same for both recordings. The `--prepared` flag confirms this panel setup.
+
+In Workbench, choose the target and the effect under **DSP**. Select the module scenario in
+**Selected target audition**, use the default send test, or open a TOML file with **Open script…**. Confirm the panel setup
+and click **Run target test**. The report shows the observed send amounts and audio checks. Use
+**Save target report** and the WAV controls to keep the evidence.
+
+Module scenarios are discovered in `tests/target/*.toml`. Version 1 verifies the send route, sets a
+dry send of zero, captures dry, sets a positive send, captures wet, and checks the two takes.
+The audio checks measure peak level and the difference between aligned stereo RMS envelopes.
+Use a repeatable sound with an audible send effect. The report includes the original send and
+the result of restoring it while the target remains bound.
+
+Use the included ASCEND scenario or supply another target scenario TOML. For an
+already running emulator daemon with DSP audio, supply its run directory.
+
+```sh
+mise run wb:cli -- module target-test modules/fx/digikit/ascend/tests/target/ascend-send.toml \
+  --out out/runs/target-test-emu --emu --run-dir out/native/run --prepared
+```
+
+For hardware, supply the MIDI port and the USB audio input ID or exact name.
+Use `mise run wb:cli -- audio reference inputs` to list audio inputs.
+
+```sh
+mise run wb:cli -- module target-test modules/fx/digikit/ascend/tests/target/ascend-send.toml \
+  --out out/runs/target-test-usb --port "Digitakt II" --audio-input INPUT_ID --prepared
+```
+
+The command writes `target-test.json` and each completed `dry.wav` or `wet.wav`
+to a new output directory. A failed step exits nonzero and keeps earlier
+completed recordings. Use `--progress` to show completed steps and `--format json` to print the report to stdout.
+
 ### Instrument and check in Workbench
 
 Use ordinary function labels and no extra instrumentation for hotspot or

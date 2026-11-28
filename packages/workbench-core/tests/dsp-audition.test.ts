@@ -225,7 +225,7 @@ test('a failed key press still sends key-up and preserves the playback error whe
   f.session.remoteKey.mockRejectedValueOnce(failure).mockRejectedValueOnce(new Error('key-up failed'));
   f.capture.finish.mockRejectedValueOnce(new Error('close failed'));
   await expect(f.start()).rejects.toBe(failure);
-  expect(f.session.remoteKey.mock.calls).toEqual([
+  expect(f.session.remoteKey.mock.calls.map(([key, down]) => [key, down])).toEqual([
     [25, true],
     [25, false],
   ]);

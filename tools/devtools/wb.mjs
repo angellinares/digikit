@@ -19,6 +19,7 @@
 //     node tools/devtools/wb.mjs [--format json|text] addrmap lookup ADDR... | module analyse DKM DKO | profile report FILE | profile record --seconds N --out FILE [--cpu cf|sharc]
 //     mise run wb:cli -- module render MODULE --device ID --case GROUP/NAME [--emit wav,json] --out DIR
 //     mise run wb:cli -- module quality MODULE --out DIR [--comparison FILE ...]
+//     mise run wb:cli -- module target-test SCRIPT --out DIR (--emu --run-dir DIR | --port PORT --audio-input INPUT) --prepared [--format json] [--progress]
 //     mise run wb:cli -- audio compare BASELINE CANDIDATE --out DIR
 //
 //     node tools/devtools/wb.mjs profile calibrate fit --device D.json --model E.json --out cal.json | profile calibrate report cal.json   (offline; wb_prof.mjs)
@@ -162,7 +163,7 @@ for (let i = 0; i < args.length; i++) {
   } else if (a === '--help' || a === '-h') opts.help = true;
   else if (a === '--trace') opts.trace = true;
   else if (a === '--ret') opts.ret = true;
-  else if (a === '--emu' || a === '--restart' || a === '--reload') opts[a.slice(2)] = true;
+  else if (a === '--emu' || a === '--restart' || a === '--reload' || a === '--prepared') opts[a.slice(2)] = true;
   else if (a === '--since-boot') opts['since-boot'] = true;
   else if (a === '--with-preview') opts['with-preview'] = true;
   else if (a === '--progress') opts.progress = true;
@@ -252,17 +253,54 @@ const REFERENCE_RUN = REFERENCE && words[2] === 'run';
 const REFERENCE_INSPECT = REFERENCE && words[2] === 'inspect';
 const REFERENCE_PROJECT = REFERENCE && words[2] === 'prepare-project';
 const REFERENCE_INPUTS = REFERENCE && words[2] === 'inputs';
+const FIXTURE_TEST = words[0] === 'module' && words[1] === 'fixture-test';
+const fixtureTestUsage = 'wb module fixture-test MODULE --device DEVICE --out DIR [--format json] [--progress]';
+const TARGET_TEST = words[0] === 'module' && words[1] === 'target-test';
+const targetTestUsage =
+  'wb module target-test SCRIPT --out DIR (--emu --run-dir DIR | --port PORT --audio-input INPUT) --prepared [--format json] [--progress]';
 const AUDIO = words[0] === 'audio' || (words[0] === 'module' && ['render', 'quality'].includes(words[1]));
 if (opts.help) {
-  if (!AUDIO) console.log(usage);
+  if (!AUDIO && !TARGET_TEST) console.log(usage);
   if (!words.length || words[0] === 'profile') console.log('wb profile report FILE [--format json]');
   if (!words.length || words[0] === 'session') console.log('wb session inspect FOLDER_OR_SESSION_JSON [--format json]');
-  if (AUDIO || !words.length || words[0] === 'module') console.log((await import('./wb_audio.mjs')).audioUsage);
+  if (AUDIO || !words.length || (words[0] === 'module' && !TARGET_TEST))
+    console.log((await import('./wb_audio.mjs')).audioUsage);
+  if (!words.length || words[0] === 'module') {
+    console.log(fixtureTestUsage);
+    console.log(targetTestUsage);
+  }
   if (AUDIO || !words.length) console.log((await import('./wb_reference.ts')).referenceUsage);
   process.exit(0);
 }
 if (REFERENCE_PROJECT && !opts.emu && (!explicitMidiPort || !opts.port.trim()))
   fail('prepare-project on hardware requires --port PORT.');
+if (FIXTURE_TEST) {
+  if (
+    words.length !== 3 ||
+    !opts.device ||
+    !opts.out?.trim() ||
+    opts.emu ||
+    explicitMidiPort ||
+    opts['run-dir'] !== undefined ||
+    opts['audio-input'] !== undefined ||
+    opts.prepared
+  )
+    fail(fixtureTestUsage);
+  if (opts.format !== undefined && !['json', 'text'].includes(opts.format)) fail('--format is json or text');
+}
+if (TARGET_TEST) {
+  if (words.length !== 3 || !opts.out?.trim()) fail(targetTestUsage);
+  if (!opts.prepared)
+    fail(
+      '--prepared confirms a stopped scratch project, recording off, Track 1 FX send page visible, the effect on encoder A, and the same test sound for both takes.',
+    );
+  if (opts.emu) {
+    if (!opts['run-dir']?.trim() || explicitMidiPort || opts['audio-input'] !== undefined) fail(targetTestUsage);
+  } else if (!explicitMidiPort || !opts.port.trim() || !opts['audio-input']?.trim() || opts['run-dir'] !== undefined) {
+    fail(targetTestUsage);
+  }
+  if (opts.format !== undefined && !['json', 'text'].includes(opts.format)) fail('--format is json or text');
+}
 const deviceCommand =
   words.length > 0 &&
   (!OFFLINE.includes(words[0]) ||
@@ -270,6 +308,7 @@ const deviceCommand =
     CALIBRATE ||
     REFERENCE_RUN ||
     REFERENCE_INSPECT ||
+    TARGET_TEST ||
     (REFERENCE_PROJECT && !opts.emu));
 const prepTasks = REFERENCE_INPUTS
   ? ['dkaudio:build']
@@ -282,9 +321,13 @@ const prepTasks = REFERENCE_INPUTS
           ...(existsSync(path.join(root, 'apps/web/public/dksample.wasm')) ? [] : ['wasm:dksample']),
           ...(opts.emu ? [] : REFERENCE_RUN ? ['dkmidi:build', 'dkaudio:build'] : ['dkmidi:build']),
         ]
-      : deviceCommand
-        ? ['wb:device-inputs']
-        : [];
+      : TARGET_TEST
+        ? opts.emu
+          ? []
+          : ['dkmidi:build', 'dkaudio:build']
+        : deviceCommand
+          ? ['wb:device-inputs']
+          : [];
 for (const prepTask of process.env.DIGI_WB_MISE === '1' ? prepTasks : []) {
   // Do not start device builds for an offline report. Keep tool output off JSON stdout.
   const prep = spawnSync('mise', ['run', prepTask], { cwd: root, stdio: ['ignore', 2, 2] });
@@ -298,6 +341,7 @@ if (deviceCommand && !opts.emu && !existsSync(opts.bin))
 function connect(timeoutMs = 60000) {
   // a calibration run also sends notes and control changes: `--raw` lets the bridge pass them (it drops them otherwise)
   const child = spawn(opts.bin, ['open', opts.port, ...(CALIBRATE || REFERENCE_RUN ? ['--raw'] : [])], {
+    detached: TARGET_TEST, // Keep MIDI alive for key-up and restoration during a terminal interrupt.
     stdio: ['pipe', 'pipe', 'inherit'],
   });
   const exited = new Promise((resolve) => child.on('exit', resolve));
@@ -334,7 +378,7 @@ function connect(timeoutMs = 60000) {
 }
 
 /** The running emulator of `--run-dir` (default out/native/run) as the link: the same SysEx session over its control socket (the emulator runs in real time). */
-async function connectEmu() {
+async function connectEmu(timeoutMs = 60000) {
   const { connect: connectControl, readSocket } = await import('../../packages/control-client/src/index.ts');
   const runDir = path.resolve(root, opts['run-dir'] ?? 'out/native/run');
   const sock = readSocket(runDir);
@@ -343,7 +387,7 @@ async function connectEmu() {
   const transport = new EmuUsbTransport(client.call.bind(client));
   // the emulator's clock and probe, as the test harness builds them (tests/regression/runtime/waits.ts): a request lost while the guest resets ends after 2 s of emulated time, not after the 60 s timeout
   const clock = emulatedClock(() => client.call('status'));
-  const session = new DkSession(transport, { timeoutMs: 60000, clock, emulatedProbe: emulatedProbe(clock) });
+  const session = new DkSession(transport, { timeoutMs, clock, emulatedProbe: emulatedProbe(clock) });
   return {
     session,
     transport,
@@ -578,6 +622,31 @@ if (SPANS) {
       if (!existsSync(wasm)) throw new Error('Missing dksample.wasm (run mise run wasm:dksample).');
       return uploadBackend(session, 'stock-rpc', undefined, await loadSample());
     },
+  });
+} else if (FIXTURE_TEST) {
+  const { fixtureTestCommand } = await import('./wb_fixture_test.ts');
+  status = await fixtureTestCommand({
+    root,
+    devices,
+    module: rest[0],
+    device: opts.device,
+    out: opts.out,
+    format: opts.format,
+    progress: opts.progress,
+  });
+} else if (TARGET_TEST) {
+  const { targetTestCommand } = await import('./wb_target_test.ts');
+  status = await targetTestCommand({
+    script: rest[0],
+    out: opts.out,
+    format: opts.format,
+    progress: opts.progress,
+    root,
+    devices,
+    target: opts.emu ? { kind: 'emulator' } : { kind: 'midi', port: opts.port },
+    audioInput: opts['audio-input'],
+    audioBin: opts['audio-bin'],
+    connect: () => (opts.emu ? connectEmu(4000) : Promise.resolve(connect(4000))),
   });
 } else if (AUDIO) {
   const { audioCommand } = await import('./wb_audio.mjs');

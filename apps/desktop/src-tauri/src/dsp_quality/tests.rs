@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn catalog_finds_named_rig_modules_without_building_their_objects() {
+fn catalog_distinguishes_rig_and_fixture_only_modules_without_building() {
     let checkout = tempfile::tempdir().unwrap();
     let root = checkout.path();
     for (id, name, kind, case) in [
@@ -31,11 +31,18 @@ fn catalog_finds_named_rig_modules_without_building_their_objects() {
         [
             DspQualityModule {
                 id: "acme/z".into(),
-                name: "Delay".into()
+                name: "Delay".into(),
+                has_rig_cases: true,
+            },
+            DspQualityModule {
+                id: "acme/no-rig".into(),
+                name: "Source Only".into(),
+                has_rig_cases: false
             },
             DspQualityModule {
                 id: "acme/a".into(),
-                name: "Zither".into()
+                name: "Zither".into(),
+                has_rig_cases: true
             },
         ]
     );

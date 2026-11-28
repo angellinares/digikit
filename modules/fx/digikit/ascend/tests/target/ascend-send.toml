@@ -1,0 +1,31 @@
+version = 1
+name = "ASCEND send on Track 1"
+module = "digikit/ascend"
+
+[[steps]]
+action = "verify-effect"
+route = "send"
+
+[[steps]]
+action = "set-send"
+track = 1
+value = 0
+
+[[steps]]
+action = "capture"
+take = "dry"
+
+[[steps]]
+action = "set-send"
+track = 1
+value = 112
+
+[[steps]]
+action = "capture"
+take = "wet"
+
+[[steps]]
+action = "check-audio"
+min_peak_dbfs = -48
+max_peak_dbfs = -0.2
+min_difference_db = -64

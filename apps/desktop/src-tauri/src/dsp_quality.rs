@@ -11,6 +11,8 @@ use tauri::ipc::Channel;
 
 use dsp_quality::Progress as RigProgress;
 
+pub(crate) mod target_fixture;
+
 const RUNS: &str = "out/runs";
 const REPORT_LIMIT: u64 = 4 * 1024 * 1024;
 
@@ -20,9 +22,11 @@ pub struct DspQualityRun {
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct DspQualityModule {
     id: String,
     name: String,
+    has_rig_cases: bool,
 }
 
 #[derive(Serialize)]
@@ -54,12 +58,11 @@ fn modules(root: &Path) -> Result<Vec<DspQualityModule>, String> {
             continue;
         }
         let dir = module.dir.join("tests/rig");
-        if has_rig_cases(&dir).map_err(|e| format!("{}: {e}", dir.display()))? {
-            choices.push(DspQualityModule {
-                id: info.id,
-                name: info.name,
-            });
-        }
+        choices.push(DspQualityModule {
+            id: info.id,
+            name: info.name,
+            has_rig_cases: has_rig_cases(&dir).map_err(|e| format!("{}: {e}", dir.display()))?,
+        });
     }
     choices.sort_by_cached_key(|module| (module.name.to_lowercase(), module.id.clone()));
     Ok(choices)
@@ -78,6 +81,71 @@ fn has_rig_cases(dir: &Path) -> io::Result<bool> {
         }
     }
     Ok(false)
+}
+
+#[derive(Serialize)]
+pub struct DspTargetScenario {
+    name: String,
+    text: String,
+}
+
+#[tauri::command]
+pub async fn dsp_target_scenarios(module: String) -> Result<Vec<DspTargetScenario>, String> {
+    if !valid_module_id(&module) {
+        return Err("Choose a lowercase module ID in author/name form.".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let root = digi_control::runtime_patch::find_root(None)?;
+        let library = library_with(&root, &LibrarySource::default(), false, Some(&[]))
+            .map_err(|e| e.to_string())?;
+        let Some(module) = library.get(&module) else {
+            return Ok(Vec::new());
+        };
+        target_scenarios(&module.dir.join("tests/target"))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+fn target_scenarios(dir: &Path) -> Result<Vec<DspTargetScenario>, String> {
+    const SCRIPT_LIMIT: u64 = 64 * 1024;
+    const SCRIPT_COUNT: usize = 32;
+    let entries = match fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(format!("{}: {error}", dir.display())),
+    };
+    let read = move || -> io::Result<Vec<DspTargetScenario>> {
+        let mut scenarios = Vec::new();
+        for entry in entries {
+            let entry = entry?;
+            if !entry.file_type()?.is_file()
+                || !entry
+                    .path()
+                    .extension()
+                    .is_some_and(|extension| extension == "toml")
+            {
+                continue;
+            }
+            if scenarios.len() >= SCRIPT_COUNT {
+                return Err(io::Error::other("Too many target scenarios"));
+            }
+            let mut text = String::new();
+            File::open(entry.path())?
+                .take(SCRIPT_LIMIT + 1)
+                .read_to_string(&mut text)?;
+            if text.len() as u64 > SCRIPT_LIMIT {
+                return Err(io::Error::other("Target scenario exceeds 64 KiB"));
+            }
+            scenarios.push(DspTargetScenario {
+                name: entry.file_name().to_string_lossy().into_owned(),
+                text,
+            });
+        }
+        scenarios.sort_by(|a, b| a.name.cmp(&b.name));
+        Ok(scenarios)
+    };
+    read().map_err(|error| format!("{}: {error}", dir.display()))
 }
 
 #[tauri::command]
