@@ -3,7 +3,7 @@ name: gcc-wasm
 # Builds the module compiler as WebAssembly (cc1, as, ld, nm and objcopy as wasm32-wasip1 plus gcc's headers and the ColdFire libgcc) once, from
 # tools/patchkit/gcc_wasm_build.sh with the pins of tools/patchkit/gcc-wasm.lock.json. The result is a workflow artifact only: publishing it as a
 # release asset and committing its url and sha256 into the lock file is a separate, manual step. The site deploy, the desktop build and developer
-# machines never build gcc; they fetch the published asset by its pin (the `gcc-wasm:fetch` target).
+# machines never build gcc; they fetch the published asset by its pin (the `patchkit:gcc-wasm-fetch` target).
 
 on:
   workflow_dispatch:
@@ -47,6 +47,21 @@ jobs:
           key: ${{ steps.tools.outputs.cache-primary-key }}
       - name: Build the wasm tools
         run: JOBS="$(nproc)" tools/patchkit/gcc_wasm_build.sh out/gcc-wasm
+      - name: Show the failing logs
+        if: failure()
+        run: |
+          ls -l out/tools/m68k-elf/bin 2>&1 | head -20 || true
+          for f in out/gcc-wasm/gcc-b/cfg.log out/gcc-wasm/gcc-b/make.log; do
+            echo "=== $f"; tail -n 80 "$f" 2>&1 || true
+          done
+          grep -n "m68k-elf-as\|checking assembler\|configure: error" out/gcc-wasm/gcc-b/cfg.log 2>&1 | head -30 || true
+      - name: Upload the build logs
+        if: failure()
+        uses: actions/upload-artifact@v5.0.0
+        with:
+          name: gcc-wasm-logs
+          path: out/gcc-wasm/**/*.log
+          if-no-files-found: ignore
       - name: Pack
         run: tools/patchkit/gcc_wasm_pack.sh out/gcc-wasm out/gcc-wasm-release
       - uses: actions/upload-artifact@v5.0.0
