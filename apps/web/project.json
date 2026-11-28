@@ -172,7 +172,6 @@
         "{projectRoot}/package.json",
         "{projectRoot}/tsconfig.json",
         "{workspaceRoot}/tests/fixtures/modules/c-demo/**/*",
-        "{workspaceRoot}/out/patch/test-c-demo-0.1.0.dkmod",
         "{workspaceRoot}/packages/workbench-core/src/**/*",
         "{workspaceRoot}/packages/workbench-core/package.json",
         {
@@ -181,6 +180,9 @@
         },
         {
           "dependentTasksOutputFiles": "dist/gcc-wasm-inputs/**/*"
+        },
+        {
+          "dependentTasksOutputFiles": "out/patch/test-c-demo-0.1.0.dkmod"
         },
         {
           "dependentTasksOutputFiles": "dist/modules/**/c-demo.dkm"

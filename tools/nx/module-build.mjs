@@ -168,11 +168,18 @@ export const pageBundleTarget = (root, id) => ({
 });
 
 // `.dkmod` export of a module: the patchkit binary packs the module folder (and the page bundle of a module with `workbench/index.tsx`, built first).
-// `mise run module:export -- ID [-o FILE]` runs it; arguments after `--` reach the binary. Not cached: the output path is the caller's.
-export const dkmodExportTarget = (id, hasPage) => ({
+// `mise run module:export -- ID [-o FILE]` runs it; arguments after `--` reach the binary. The declared output is the file patchkit writes without
+// `-o` (out/patch/ID-VERSION.dkmod, `export` in packages/patchkit/src/dkmod/cli.rs); an `-o` run is another task hash (the arguments are part of it).
+export const dkmodExportTarget = (id, hasPage, version) => ({
   executor: 'nx:run-commands',
-  cache: false,
+  cache: true,
   dependsOn: ['patchkit:cli', ...(hasPage ? ['page-bundle'] : [])],
+  inputs: [
+    'default',
+    { dependentTasksOutputFiles: '**/*' },
+    { externalDependencies: [] },
+  ],
+  outputs: [`{workspaceRoot}/out/patch/${id.replace(/\//g, '-')}-${version}.dkmod`],
   options: { command: `${PK} dkmod export ${id}`, cwd: '.' },
 });
 
