@@ -15,7 +15,9 @@ if (status.status !== 0) {
 }
 const info = JSON.parse(status.stdout);
 if (!info.m68k_elf_gcc || !info.libgcc_cf54418) {
-  process.stderr.write('gcc-wasm-identity: the native m68k toolchain is not built: uv run python -m tools.patchkit.pk_toolchains m68k\n');
+  process.stderr.write(
+    'gcc-wasm-identity: the native m68k toolchain is not built: uv run python -m tools.patchkit.pk_toolchains m68k\n',
+  );
   process.exit(1);
 }
 const libgcc = createHash('sha256').update(fs.readFileSync(info.libgcc_cf54418)).digest('hex');
