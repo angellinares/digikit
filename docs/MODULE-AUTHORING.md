@@ -1173,7 +1173,7 @@ mise run module:import -- FILE.dkmod --dir ~/my-modules  # unpack into ~/my-modu
 ```
 
 A `.dkmod` is a deterministic zip. It holds the module folder without `build/` and without OS junk files. Entries are sorted and share one time
-stamp. A top-level `package.toml` lists id, version, author, type and the SHA-256 of every file. Two exports of one tree are byte-identical.
+stamp. A top-level `package.toml` lists id, version, author, type and the SHA-256 of every file. Two exports of one tree are byte-identical. Packing, unpacking and reading live in patchkit (`patchkit dkmod export|import|read`, `packages/patchkit/src/dkmod/`). A module with a Workbench page (`workbench/index.tsx`) also carries its prebuilt page bundle `page/index.js` (listed in `[files]` and as `[page] sha256`), built by the module's `page-bundle` target; `module:export` runs it first.
 A `.dkmod` holds no SDK code: it builds against the SDK of the machine that imports it (the packer links the SDK components the module calls). Build it again after an SDK update.
 
 `import` checks every hash. It refuses extra or missing files, the author `core`, the type `framework` and an id that is already known. `--replace`

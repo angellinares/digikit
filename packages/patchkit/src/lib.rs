@@ -33,6 +33,7 @@ pub mod catalog_check;
 pub mod coverage_cli;
 pub mod dkm;
 pub mod dkm_identity;
+pub mod dkmod;
 pub mod dkmdsp;
 pub mod dkmsynth;
 pub mod dko;

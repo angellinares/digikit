@@ -3525,6 +3525,7 @@ dependencies = [
  "dkupload",
  "dt2-firmware-loader",
  "emmc-card",
+ "flate2",
  "machine",
  "midir",
  "object",

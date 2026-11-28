@@ -10,6 +10,7 @@
     uv run python -m tools.patchkit.patchkit dko show FILE.dko.json [--relocs]   an object's arch, toolchain, sections, symbols, relocations
     uv run python -m tools.patchkit.patchkit needs [--json] FILE.dkm...   what a load of each file takes (arena, DSP area, rows), inferred from its contents
     uv run python -m tools.patchkit.patchkit pack MODULE --device dt2|dn2 [--trace] [-o OUT.dkm]  pack a run-time module (default out/patch/<name>-<device>.dkm; --trace builds it with DK_TRACE)
+    uv run python -m tools.patchkit.patchkit dkmod export ID [-o FILE] | import FILE [--dir DIR] [--replace] | read FILE   `.dkmod` source packages (mise run module:export)
     uv run python -m tools.patchkit.patchkit bundle [-o FILE] [--modules-dir DIR]  ports + modules as one JSON (what patchkit.wasm reads)
     uv run python -m tools.patchkit.patchkit inject [OUT.syx] [--hot]  load a patched image into the running emulator
     uv run python -m tools.patchkit.patchkit inject STOCK.syx --runtime [--patch-set NAME]  the emulator patches STOCK.syx itself
@@ -433,6 +434,19 @@ def cmd_inject(args: list[str]) -> int:
     return client_main(rest)
 
 
+def cmd_dkmod(args: list[str]) -> int:
+    """`patchkit dkmod export|import|read`; an export of a module with a Workbench page builds its page bundle first."""
+    if args[:1] == ["export"] and "--page" not in args:
+        mid = next((a for a in args[1:] if not a.startswith("-")), None)
+        if mid and (modroots.module_dir(mid) / "workbench" / "index.tsx").is_file():
+            r = subprocess.run(
+                ["pnpm", "nx:pilot", "run", f"{mid}:page-bundle"], cwd=ROOT
+            )
+            if r.returncode:
+                return r.returncode
+    return run(["dkmod", *args]).returncode
+
+
 def main(argv: list[str]) -> int:
     if not argv:
         print(__doc__)
@@ -460,6 +474,8 @@ def main(argv: list[str]) -> int:
         return cmd_inject(args)
     if cmd == "pack":
         return cmd_pack(args)
+    if cmd == "dkmod":
+        return cmd_dkmod(args)
     if cmd in ("build", "dko", "cf-link", "sharc"):
         r = _build_cmd([cmd, *args])
         sys.stdout.write(r.stdout)

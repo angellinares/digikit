@@ -270,6 +270,17 @@ pub unsafe extern "C" fn pk_needs(dkm: *const u8, dkm_len: usize) -> i32 {
     set(crate::dkm::needs_json(dkm).map(|j| (vec![], j.to_string())))
 }
 
+/// Open a `.dkmod` (every check of `dkmod::Dkmod::read`): JSON `{id, version, author, type, page_sha256, files: [{path, sha256, size}], module_toml}` in
+/// `pk_plan_*`, or the reason in `pk_err_*` (1).
+///
+/// # Safety
+/// The range must be readable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn pk_dkmod_read(dkmod: *const u8, dkmod_len: usize) -> i32 {
+    let dkmod = unsafe { slice(dkmod, dkmod_len) };
+    set(crate::dkmod::Dkmod::read(dkmod).map(|d| (vec![], d.summary_json())))
+}
+
 /// The key rules of a `.dkm` (`keys_check_json` in dkm.rs): JSON `{repeat, shared, missing}` in `pk_plan_*`, or the reason in `pk_err_*` (1). `other_len` 0 means no other file
 /// (`shared` and `missing` are null).
 ///

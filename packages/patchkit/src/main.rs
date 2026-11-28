@@ -90,6 +90,10 @@ const USAGE: &str = "usage: patchkit [--root DIR] COMMAND ...
                                          --define NAME[=V] selects an #ifdef of the DSP sources (needs --out; the stored objects
                                          stay). --status prints {module: \"unchanged\"|\"needs build\"} as JSON and builds nothing.
                                          --paths prints {module: {object path: stored file}} for the sources now and builds nothing.
+  dkmod   export ID [-o FILE] [--page FILE] | import FILE [--dir DIR] [--replace] | read FILE   the module's `.dkmod` source package (docs/MODULE-AUTHORING.md):
+                                         export packs the folder without build/ deterministically (default out/patch/<id>-<version>.dkmod; a module with workbench/index.tsx also
+                                         packs its page bundle, dist/module-pages/<id>/index.js or --page); import checks every sha256 and refuses author core, type framework and a known
+                                         id without --replace (default target: the first PATCHKIT_MODULES folder); read prints the package as JSON
   workbench-ts MODDIR [--write|--check]  the TypeScript settings file MODDIR/workbench/gen/settings.ts from MODDIR/workbench.toml, and from
                                          MODDIR/workbench/*.proto the protobuf-es files <name>_pb.js and .d.ts and <name>.methods there
                                          (needs node): printed, written (--write; refuses a removed or reordered method), or checked
@@ -343,6 +347,8 @@ fn run(a: Args) -> Result<()> {
         "dko" => build_cli::dko(rest)?,
         #[cfg(not(target_arch = "wasm32"))]
         "workbench-ts" => workbench_cli::run(&a.root, rest)?,
+        #[cfg(not(target_arch = "wasm32"))]
+        "dkmod" => patchkit::dkmod::run(&a.root, rest)?,
         "owners" => {
             patchkit::owners::run(rest)?;
         }
