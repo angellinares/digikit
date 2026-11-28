@@ -60,7 +60,9 @@ const again = mkdtempSync(join(tmpdir(), 'build-page-'));
 try {
   await buildInto(again);
   if (!readFileSync(join(outDir, 'index.js')).equals(readFileSync(join(again, 'index.js')))) {
-    console.error(`build-page: ${moddir}: two builds of the page differ; the bundle must be deterministic (no timestamps, random ids or unordered output)`);
+    console.error(
+      `build-page: ${moddir}: two builds of the page differ; the bundle must be deterministic (no timestamps, random ids or unordered output)`,
+    );
     process.exit(1);
   }
 } finally {

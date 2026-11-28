@@ -123,7 +123,9 @@ export function buildModuleData(root = repoRoot, offered = undefined, { firmware
   // The published site leaves out the test fixtures: only the site's tests use them, and some need the Rust toolchain for ColdFire.
   const roots = ['modules', 'runtime', 'services'];
   if (!firmwareOnly && !process.env.DIGI_SITE_NO_FIXTURES) roots.push('tests/fixtures/modules');
-  const manifests = [...roots.map((r) => join(root, r)), ...extraRoots].flatMap((r) => walk(r, 'module.toml').sort(byParts));
+  const manifests = [...roots.map((r) => join(root, r)), ...extraRoots].flatMap((r) =>
+    walk(r, 'module.toml').sort(byParts),
+  );
   const parsed = manifests
     .map((file) => {
       const text = readFileSync(file, 'utf8');

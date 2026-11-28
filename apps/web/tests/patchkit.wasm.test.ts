@@ -4,7 +4,16 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test, vi } from 'vitest';
-import { haveWasmAndImages as need, images, patchkit, py, root, wasmPath, workDir, writeBundle } from './support/patchkit-env.ts';
+import {
+  haveWasmAndImages as need,
+  images,
+  patchkit,
+  py,
+  root,
+  wasmPath,
+  workDir,
+  writeBundle,
+} from './support/patchkit-env.ts';
 
 // Most tests here run the patchkit command line with execFileSync (two full patches per image for core/fx).
 // Vitest checks the limit only after a synchronous call returns, so the project's 120 s limit failed a correct
@@ -142,16 +151,7 @@ test.skipIf(!need)(
       const out = join(work, `${dev}-dynreg.syx`);
       const plan = join(work, `${dev}-dynreg.plan.json`);
       // the CLI prints what it added
-      const said = patchkit('apply',
-        '--firmware',
-        images[dev],
-        '--modules',
-        'core/rows',
-        '-o',
-        out,
-        '--plan',
-        plan,
-      );
+      const said = patchkit('apply', '--firmware', images[dev], '--modules', 'core/rows', '-o', out, '--plan', plan);
       // core/rows is the one module that reserves the rows: only the expansion it needs is added
       assert.match(said, /applied core\/expansion@[\d.]+, core\/rows@[\d.]+ to /);
       const [fp, fl] = put(readFileSync(images[dev]));
@@ -198,16 +198,7 @@ test.skipIf(!need)(
     const { x, put, get, text } = await load();
     const out = join(work, 'dt2-rd.syx');
     const plan = join(work, 'dt2-rd.plan.json');
-    patchkit('apply',
-      '--firmware',
-      images.dt2,
-      '--modules',
-      'test/registry-demo',
-      '-o',
-      out,
-      '--plan',
-      plan,
-    );
+    patchkit('apply', '--firmware', images.dt2, '--modules', 'test/registry-demo', '-o', out, '--plan', plan);
     const [fp, fl] = put(readFileSync(images.dt2));
     const [bp, bl] = put(bundle);
     const [ip, il] = put(Buffer.from('test/registry-demo'));

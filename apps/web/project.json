@@ -82,10 +82,7 @@
     },
     "test-wasm": {
       "description": "Tests that load the real public/*.wasm or run the patchkit binary (dist/patchkit/patchkit, built by patchkit:cli): the Vitest project web-wasm (tests/*.wasm.test.ts).",
-      "dependsOn": [
-        "patchkit-wasm",
-        { "projects": ["patchkit"], "target": "cli" }
-      ],
+      "dependsOn": ["patchkit-wasm", { "projects": ["patchkit"], "target": "cli" }],
       "inputs": [
         "{projectRoot}/src/**/*",
         "{projectRoot}/scripts/**/*",

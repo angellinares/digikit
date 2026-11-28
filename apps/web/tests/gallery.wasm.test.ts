@@ -10,7 +10,17 @@ import { buildModuleData, shipModules } from '../scripts/gen-modules.mjs';
 import { isShipped, shippedDevices } from '../src/data/shipped.mjs';
 import { SITE_DEVICES } from '../src/data/site-devices.mjs';
 import { PatchKit } from '@digi/workbench-core/patch/patchkit-core.ts';
-import { firmwareDir, haveWasmAndImages as have, images, manifestFiles, patchkit, readBytes, root, wasmPath, workDir } from './support/patchkit-env.ts';
+import {
+  firmwareDir,
+  haveWasmAndImages as have,
+  images,
+  manifestFiles,
+  patchkit,
+  readBytes,
+  root,
+  wasmPath,
+  workDir,
+} from './support/patchkit-env.ts';
 
 test('bundle lists the committed modules and ports', () => {
   const { bundle } = buildModuleData(root);
