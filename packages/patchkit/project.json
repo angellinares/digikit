@@ -45,7 +45,7 @@
         "{workspaceRoot}/Cargo.lock",
         "{workspaceRoot}/.cargo/**/*",
         "{workspaceRoot}/rust-toolchain*",
-        "{workspaceRoot}/mise.toml",
+        { "runtime": "node tools/nx/toolchain-pins.mjs rust" },
         {
           "dependentTasksOutputFiles": "**/*",
           "transitive": true
