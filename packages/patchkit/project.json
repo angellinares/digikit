@@ -20,6 +20,20 @@
         "cwd": "."
       }
     },
+    "gcc-wasm-fetch": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "description": "The WebAssembly module toolchain (cc1, as, ld, nm, objcopy, gcc's headers, the ColdFire libgcc) in dist/gcc-wasm/: the release asset that tools/patchkit/gcc-wasm.lock.json pins, downloaded and checked by its sha256. Nothing is built here (the gcc-wasm workflow builds the asset). DIGI_GCC_WASM_DIR=PATH uses a local build (the out/ folder of gcc_wasm_build.sh) instead until the asset is published.",
+      "inputs": [
+        "{workspaceRoot}/tools/patchkit/gcc-wasm.lock.json",
+        "{workspaceRoot}/tools/patchkit/gcc_wasm_fetch.mjs",
+        { "env": "DIGI_GCC_WASM_DIR" },
+        { "runtime": "node tools/patchkit/gcc_wasm_fetch.mjs --key" },
+        { "externalDependencies": [] }
+      ],
+      "outputs": ["{workspaceRoot}/dist/gcc-wasm"],
+      "options": { "command": "node tools/patchkit/gcc_wasm_fetch.mjs", "cwd": "." }
+    },
     "objects-check": {
       "executor": "nx:run-commands",
       "cache": false,

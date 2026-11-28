@@ -401,6 +401,14 @@ pnpm dev                                # the gallery at /patch: patch in the br
 [docs/PATCHING.md](PATCHING.md). Manifest reference: [modules/README.md](../modules/README.md). Facts behind it: [findings 01](findings/01-container-and-patching.md),
 [02](findings/02-machines-and-parameters.md) and [21](findings/21-patchkit-core.md).
 
+## The WebAssembly module toolchain
+
+The desktop app and the site compile an imported `.dkmod` with the module toolchain as WebAssembly ([plan](plans/module-distribution.md), [finding 160](findings/160-browser-module-compile.md)): `cc1`, `as`, `ld`, `nm` and `objcopy` as wasm32-wasip1, gcc's freestanding headers and the ColdFire libgcc. Nobody builds gcc on a developer machine, in the site deploy or in the desktop build.
+
+- Build it once: run the `gcc-wasm` workflow (Actions, `workflow_dispatch`; it also runs when its recipe files change on a push). It builds the native m68k toolchain inside the workflow, runs `tools/patchkit/gcc_wasm_build.sh` with the pins of `tools/patchkit/gcc-wasm.lock.json` (wasi-sdk per host, gmp, mpfr, mpc, all by sha256) and uploads `gcc-wasm-<version>.tar.gz` and its `.sha256` as a workflow artifact. The same script builds on macOS arm64 locally (`tools/patchkit/gcc_wasm_build.sh WORKDIR`, about 7 minutes with warm sources; `gcc_wasm_pack.sh WORKDIR OUTDIR` packs the result).
+- Publish it: attaching the tarball to a release and writing its url and sha256 into `asset` of the lock file is a manual step; until then `asset` is empty.
+- Use it: `pnpm nx:pilot run patchkit:gcc-wasm-fetch` downloads the pinned asset, checks the sha256 and unpacks it into `dist/gcc-wasm/` (cached on the lock file). While the asset is unpublished, `DIGI_GCC_WASM_DIR=PATH pnpm nx:pilot run patchkit:gcc-wasm-fetch` copies a local build instead (the `out/` folder of `gcc_wasm_build.sh`); `dist/gcc-wasm/toolchain.json` names the version and hash the compiler keys its build cache on.
+
 ## Module loop
 
 1. Create the module: `mise run module:new -- KIND AUTHOR/NAME [--dir DIR]` (`KIND` is `machine`, `fx` or `tool`). Guide: docs/MODULE-AUTHORING.md.
