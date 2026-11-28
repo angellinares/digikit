@@ -30,8 +30,12 @@ pub async fn dsp_fixture_prepare(
     state: State<'_, Fixtures>,
     module: String,
     device: String,
+    project_flow: Option<bool>,
 ) -> Result<FixtureInfo, String> {
-    blocking(state, move |f| f.prepare(module, device)).await
+    blocking(state, move |f| {
+        f.prepare(module, device, project_flow.unwrap_or(false))
+    })
+    .await
 }
 
 #[tauri::command]

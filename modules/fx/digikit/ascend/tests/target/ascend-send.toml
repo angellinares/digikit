@@ -2,14 +2,14 @@ version = 1
 name = "ASCEND send on Track 1"
 module = "digikit/ascend"
 
-# A steady tone: MIDI note 90 on Track 1 (440 * 2^(21/12) = 1479.98 Hz), AMP HOLD = NOTE, held 9 s, captured 9.7 s after the note-on (a capture is at most 10 s, with 180 ms before the note).
+# A steady tone: MIDI note 90 on Track 1 (440 * 2^(21/12) = 1479.98 Hz), AMP HOLD = NOTE, held 21 s, captured 22 s after the note-on (a capture is at most 24 s, with 180 ms before the note).
 # The sustained probe is test/sine-hold (the default of a stimulus).
 [stimulus]
 note = 90
 velocity = 100
 hold = true
-gate_ms = 9000
-capture_ms = 9700
+gate_ms = 21000
+capture_ms = 22000
 
 [[steps]]
 action = "verify-effect"
@@ -50,7 +50,7 @@ channel = "both"
 min = 0.00398
 max = 0.97724
 
-# ASCEND moves notches, so the wet take differs from the dry one in time. The tone-fit window is 9.4 s (a turn of the default sweep takes 10 s, the most a capture holds):
+# ASCEND moves notches, so the wet take differs from the dry one in time. The tone-fit window is 20 s, two whole turns of the default sweep (a turn takes 10 s), so it does not depend on the sweep phase and the tone does not leak into the sideband bins:
 # RATE 0.10 Hz at DIR +63 (the module's defaults) shifts the return up by 0.10 Hz. Amplitudes are ratios to the dry take's tone at f = 1479.9777 Hz.
 [[steps]]
 action = "check"
@@ -68,12 +68,12 @@ take = "wet"
 kind = "tone-fit"
 onset = "auto"
 channel = "left"
-blocks = [300, 14400]           # 9.4 s
+blocks = [300, 30300]          # 20 s
 freq = 1480.0777                # f + 0.10 Hz: the chosen sideband is present
-amp = 0.26                      # measured 0.28 and 0.24 on the two devices
+amp = 0.18                      # measured 0.183 and 0.173 (two sweep phases) and 0.180 on the two acceptance devices
 relative_to = "dry"
 reference_freq = 1479.9777      # the dry take has the tone at f only
-tol = 0.06
+tol = 0.04
 
 [[steps]]
 action = "check"
@@ -81,9 +81,9 @@ take = "wet"
 kind = "tone-fit"
 onset = "auto"
 channel = "left"
-blocks = [300, 14400]
+blocks = [300, 30300]          # 20 s
 freq = 1479.8777                # f - 0.10 Hz: the other sideband is suppressed
-amp = 0.0                       # measured 0.08 and 0.04: mostly the direct tone leaking into a 9.4 s window
+amp = 0.0                       # measured 0.006 on both acceptance devices and both sweep phases
 relative_to = "dry"
 reference_freq = 1479.9777      # the dry take has the tone at f only
-tol = 0.10
+tol = 0.03

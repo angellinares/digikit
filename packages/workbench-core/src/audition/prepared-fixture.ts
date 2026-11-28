@@ -1,4 +1,4 @@
-import type { Registry } from '@digi/devices';
+import type { DeviceRecord, Registry } from '@digi/devices';
 import type { CheckTakes } from '../host/target-fixture.ts';
 import { RuntimeEvents, waitClock, type DkSession, type MidiSink } from '@digi/dk-session';
 import { sessionEffects } from '../calibration/effects.ts';
@@ -7,7 +7,16 @@ import type { CaptureHost, CaptureSource, EffectTake } from './capture.ts';
 import { runEffectTargetTest, type EffectTargetTestResult } from './effect-target-test.ts';
 import { defaultSendScenario, defaultTargetChecks, type TargetScenario, type TargetTake } from './target-scenario.ts';
 import type { FixturePanel } from './fixture-panel.ts';
+import { projectPanelFor, slotOf } from './project-panel.ts';
 import { stimulusPlayer, type StimulusPlayer } from './stimulus.ts';
+import {
+  memoryJournal,
+  TestProject,
+  unitOf,
+  type StageRunner,
+  type TestProjectJournal,
+  type TestProjectReport,
+} from './test-project.ts';
 
 export const PREPARED_FIXTURE_PROBE = 'test/sine';
 
@@ -37,6 +46,11 @@ export interface PreparedFixtureOptions {
   signal: AbortSignal;
   onProgress?: (line: string) => void;
   withSession<T>(phase: 'selected' | 'baseline', run: (link: PreparedFixtureSession) => Promise<T>): Promise<T>;
+  /**
+   * Rehearse the USB project flow on the private card (it carries digikit/remote and digikit/project-manager): the fresh boot project is saved in slot 1 as the
+   * original, then the test project is created and saved in `testSlot` (0-based), and after the test the original is loaded again.
+   */
+  project?: { testSlot: number; journal?: TestProjectJournal };
   stageSamplePool?: (session: DkSession) => Promise<object>;
   /** Called inside the phase, before it closes, when the phase fails or its send test fails (for example to keep the screen). Errors are ignored. */
   onFailure?: (link: PreparedFixtureSession, phase: 'selected' | 'baseline') => Promise<void>;
@@ -62,6 +76,7 @@ export interface PreparedFixtureReport {
   steps: PreparedFixtureStep[];
   takes?: Partial<Record<TargetTake, NoteTake | EffectTake>>;
   restoration?: EffectTargetTestResult['restoration'];
+  project?: TestProjectReport;
   error?: string;
 }
 
@@ -108,6 +123,55 @@ async function captureNote(
     if (!complete) await capture.finish(id, true).catch(() => {});
   }
   return { pcm: await capture.finish(id, false), sampleRate: 48_000 };
+}
+
+/** The fixture-only part of the project flow: the fresh boot project becomes the original in slot 1, then the test project is made. */
+async function startProject(
+  link: PreparedFixtureSession,
+  info: { fw_id?: string | null; image_id?: string | null; card_sectors?: number | null },
+  project: NonNullable<PreparedFixtureOptions['project']>,
+  configure: () => Promise<object>,
+  context: {
+    profile: DeviceRecord;
+    module: string;
+    signal: AbortSignal;
+    step: StageRunner;
+    report: PreparedFixtureReport;
+  },
+) {
+  const { profile, module, signal, step, report } = context;
+  const panel = await projectPanelFor(link.session, profile, signal);
+  // The fresh boot project becomes the user's original: saved in slot 1, which makes it the device's current project.
+  await step('project-save-original', async () => ({ slot: slotOf(await panel.saveAs(0)) }));
+  const test = new TestProject(
+    {
+      session: link.session,
+      panel,
+      restorePanel: panel.withSignal(undefined),
+      journal: project.journal ?? memoryJournal(),
+      device: { id: profile.id, identity: `${info.fw_id}/${info.image_id}`, unit: unitOf(info) },
+      // The emulator knows its slots: the rehearsal loads the original with the same panel code that the user's load is checked by.
+      restore: 'panel',
+      stage: step,
+    },
+    { module, testSlot: project.testSlot, unsavedConfirmed: true },
+  );
+  report.project = test.report;
+  try {
+    await test.setup(async () => void (await configure()));
+  } catch (error) {
+    await test.restore();
+    await panel.close().catch(() => {});
+    throw error;
+  }
+  return {
+    async restore(): Promise<string | undefined> {
+      await test.restore();
+      await panel.close().catch(() => {});
+      const { restoration } = test.report;
+      return restoration.outcome === 'fail' ? `The original project was not restored. ${restoration.error}` : undefined;
+    },
+  };
 }
 
 export async function runPreparedFixture(options: PreparedFixtureOptions): Promise<PreparedFixtureReport> {
@@ -178,59 +242,80 @@ export async function runPreparedFixture(options: PreparedFixtureOptions): Promi
       const { session } = link;
       const info = await session.info();
       if (info.safe_mode) throw new Error('The fixture boot entered safe mode.');
-      await step('prepare-probe-machine', () => setMachine(session, probe));
-      const take = (takeKind: TargetTake) =>
-        step(`capture-${takeKind}`, () => captureNote(link, panel.trigger, signal, stimulusOf(link)), false);
-      if (kind === 'machine') {
-        takes.dry = await take('dry');
-        await step('select-machine', () => setMachine(session, module));
-        if (samplePool) {
-          const storage = profile.storage?.samples;
-          if (storage !== 'stock-rpc' && storage !== 'digikit') throw new Error('No compatible sample pool backend.');
-          if (!stageSamplePool) throw new Error('No sample pool fixture is available.');
-          await step('prepare-sample-pool', () => stageSamplePool(session));
-        }
-        takes.wet = await take('wet');
-        return false;
-      }
-      const effect = await step('verify-effect-route', () => sessionEffects(session)(module, 'default'));
-      if (effect.route === 'master') {
-        takes.wet = await take('wet');
-        return true;
-      }
-      await step('open-track-send-page', async () => {
-        if (panel.amp === undefined || panel.fx === undefined)
-          throw new Error('The fixture panel needs AMP and FX keys.');
-        for (const key of [panel.amp, panel.fx, panel.fx]) {
-          signal.throwIfAborted();
-          await link.button(key, true);
-          try {
-            await waitClock(session.clock, 20, { hangMs: 20_000 });
-          } finally {
-            await link.button(key, false);
+      const prepareProbe = () => step('prepare-probe-machine', () => setMachine(session, probe));
+      const flow =
+        options.project &&
+        (await startProject(link, info, options.project, prepareProbe, {
+          profile,
+          module,
+          signal,
+          step,
+          report: result,
+        }));
+      if (!flow) await prepareProbe();
+      let failed = false;
+      try {
+        const take = (takeKind: TargetTake) =>
+          step(`capture-${takeKind}`, () => captureNote(link, panel.trigger, signal, stimulusOf(link)), false);
+        if (kind === 'machine') {
+          takes.dry = await take('dry');
+          await step('select-machine', () => setMachine(session, module));
+          if (samplePool) {
+            const storage = profile.storage?.samples;
+            if (storage !== 'stock-rpc' && storage !== 'digikit') throw new Error('No compatible sample pool backend.');
+            if (!stageSamplePool) throw new Error('No sample pool fixture is available.');
+            await step('prepare-sample-pool', () => stageSamplePool(session));
           }
-          await waitClock(session.clock, 350, { hangMs: 20_000 });
+          takes.wet = await take('wet');
+          return false;
         }
-        return { track: 1 };
-      });
-      send = await runEffectTargetTest(scenario!, {
-        binding: {
-          target: { kind: 'emulator' },
-          check: () => {},
-          beforeLeave: () => () => true,
-          session: async () => session,
-        },
-        capture: link.capture,
-        source: link.source,
-        devices,
-        checkTakes: options.checkTakes,
-        controls: () => panel,
-        midi: link.midi,
-        signal,
-        onStep: ({ step, outcome, error }) =>
-          onProgress?.(`${step.action} ${outcome.toUpperCase()}${error ? ' · ' + error : ''}`),
-      });
-      return false;
+        const effect = await step('verify-effect-route', () => sessionEffects(session)(module, 'default'));
+        if (effect.route === 'master') {
+          takes.wet = await take('wet');
+          return true;
+        }
+        await step('open-track-send-page', async () => {
+          if (panel.amp === undefined || panel.fx === undefined)
+            throw new Error('The fixture panel needs AMP and FX keys.');
+          for (const key of [panel.amp, panel.fx, panel.fx]) {
+            signal.throwIfAborted();
+            await link.button(key, true);
+            try {
+              await waitClock(session.clock, 20, { hangMs: 20_000 });
+            } finally {
+              await link.button(key, false);
+            }
+            await waitClock(session.clock, 350, { hangMs: 20_000 });
+          }
+          return { track: 1 };
+        });
+        send = await runEffectTargetTest(scenario!, {
+          binding: {
+            target: { kind: 'emulator' },
+            check: () => {},
+            beforeLeave: () => () => true,
+            session: async () => session,
+          },
+          capture: link.capture,
+          source: link.source,
+          devices,
+          checkTakes: options.checkTakes,
+          controls: () => panel,
+          midi: link.midi,
+          signal,
+          onStep: ({ step, outcome, error }) =>
+            onProgress?.(`${step.action} ${outcome.toUpperCase()}${error ? ' · ' + error : ''}`),
+        });
+        return false;
+      } catch (error) {
+        failed = true;
+        throw error;
+      } finally {
+        // The original project is loaded again whatever happened; a restoration that fails is a failure of the run.
+        const lost = await flow?.restore();
+        // oxlint-disable-next-line no-unsafe-finally -- only a clean run reports the restoration; a failed one keeps its own error
+        if (lost && !failed) throw new Error(lost);
+      }
     });
 
     if (needsMasterBaseline) {

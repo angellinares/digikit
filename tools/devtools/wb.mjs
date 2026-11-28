@@ -151,6 +151,7 @@ for (let i = 0; i < args.length; i++) {
       '--audio-input',
       '--audio-bin',
       '--firmware',
+      '--test-slot',
     ].includes(a)
   ) {
     if (i + 1 >= args.length) fail(`${a} needs a value`);
@@ -167,6 +168,7 @@ for (let i = 0; i < args.length; i++) {
   else if (a === '--since-boot') opts['since-boot'] = true;
   else if (a === '--with-preview') opts['with-preview'] = true;
   else if (a === '--progress') opts.progress = true;
+  else if (a === '--project-flow') opts['project-flow'] = true;
   else if (a === '--allow-unidentified-firmware') opts['allow-unidentified-firmware'] = true;
   else if (a === '--start' || a === '--stop' || a === '--reset') opts.op = a.slice(2);
   else if (a.startsWith('--')) fail(`unknown option ${a}\n${usage}`);
@@ -259,7 +261,8 @@ const REFERENCE_INSPECT = REFERENCE && words[2] === 'inspect';
 const REFERENCE_PROJECT = REFERENCE && words[2] === 'prepare-project';
 const REFERENCE_INPUTS = REFERENCE && words[2] === 'inputs';
 const FIXTURE_TEST = words[0] === 'module' && words[1] === 'fixture-test';
-const fixtureTestUsage = 'wb module fixture-test MODULE --device DEVICE --out DIR [--format json] [--progress]';
+const fixtureTestUsage =
+  'wb module fixture-test MODULE --device DEVICE --out DIR [--format json] [--progress] [--project-flow --test-slot N]';
 const TARGET_TEST = words[0] === 'module' && words[1] === 'target-test';
 const targetTestUsage =
   'wb module target-test SCRIPT --out DIR (--emu --run-dir DIR | --port PORT --audio-input INPUT) --prepared [--format json] [--progress]';
@@ -292,6 +295,10 @@ if (FIXTURE_TEST) {
   )
     fail(fixtureTestUsage);
   if (opts.format !== undefined && !['json', 'text'].includes(opts.format)) fail('--format is json or text');
+  if (!!opts['project-flow'] !== (opts['test-slot'] !== undefined))
+    fail('--project-flow and --test-slot N go together.');
+  if (opts['test-slot'] !== undefined && !/^(?:[2-9]|[1-9]\d|1[01]\d|12[0-8])$/.test(opts['test-slot']))
+    fail('--test-slot is a project slot from 2 to 128 (slot 1 is the original of the rehearsal).');
 }
 if (TARGET_TEST) {
   if (words.length !== 3 || !opts.out?.trim()) fail(targetTestUsage);
@@ -639,6 +646,7 @@ if (SPANS) {
     out: opts.out,
     format: opts.format,
     progress: opts.progress,
+    testSlot: opts['test-slot'] === undefined ? undefined : Number(opts['test-slot']) - 1,
   });
 } else if (TARGET_TEST) {
   const { targetTestCommand } = await import('./wb_target_test.ts');

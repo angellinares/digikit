@@ -31,20 +31,20 @@ export function stimulusPlayer(
       if (stimulus.hold) await out.cc(channel, hold!, HOLD_NOTE);
     },
     async play(pause) {
-      let failed = false;
+      // The note-off is always sent; when both fail, the first error is the one reported.
+      let failure: unknown;
       try {
         await out.note(channel, stimulus.note, stimulus.velocity);
         await pause(stimulus.gate_ms);
       } catch (error) {
-        failed = true;
-        throw error;
-      } finally {
-        try {
-          await out.noteOff(channel, stimulus.note);
-        } catch (error) {
-          if (!failed) throw error;
-        }
+        failure = error;
       }
+      try {
+        await out.noteOff(channel, stimulus.note);
+      } catch (error) {
+        failure ??= error;
+      }
+      if (failure !== undefined) throw failure;
       await pause(stimulus.capture_ms - stimulus.gate_ms);
     },
   };

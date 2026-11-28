@@ -9,6 +9,7 @@ export type {
   Level,
   MidiMap,
   MidiParam,
+  ProjectFlowFacts,
   Registry,
   SlotStorage,
   Storage,

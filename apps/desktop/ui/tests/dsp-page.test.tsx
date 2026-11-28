@@ -11,6 +11,7 @@ import { createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
 import DspPage from '../src/dsp/DspPage';
 import ComparisonAudio from '../src/dsp/ComparisonAudio';
+import { memoryJournal } from '@digi/workbench-core/audition/test-project.ts';
 import type { AuditionTarget } from '../src/dsp/Audition';
 
 const pickFolder = vi.fn<() => Promise<string | null>>();
@@ -176,6 +177,7 @@ test('audition requires explicit USB audio, retains dry while preparing wet, and
     source: { kind: 'usb', inputs: async () => [{ id: 'host-usb-id', name: 'USB stereo' }] },
     capture: { start, finish: finishing },
     saveWav,
+    journal: memoryJournal(),
   };
   const [active, setActive] = createSignal(true);
   const [audition, setAudition] = createSignal(target);

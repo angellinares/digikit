@@ -9,7 +9,7 @@ use crate::InputSink;
 use cpal::{FromSample, Sample};
 
 pub const RATE: u32 = 48_000;
-pub const LIMIT: Duration = Duration::from_secs(10);
+pub const LIMIT: Duration = Duration::from_secs(24);
 
 struct Pcm {
     samples: Vec<f32>,

@@ -48,6 +48,8 @@ pub(crate) struct Spec {
     pub(crate) version: String,
     pub(crate) kind: FixtureKind,
     pub(crate) sample_pool: bool,
+    /// The selected phase also loads `digikit/remote` and `digikit/project-manager`, for the project flow of a target test.
+    pub(crate) project_flow: bool,
     pub(crate) probe: String,
     pub(crate) stock: PathBuf,
     pub(crate) stock_sha: String,

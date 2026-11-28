@@ -20,6 +20,7 @@ impl Fixture {
         root: Option<&Path>,
         module: String,
         device: String,
+        project_flow: bool,
     ) -> Result<Self, String> {
         if !valid_module_id(&module) {
             return Err("Choose a lowercase module ID in author/name form.".into());
@@ -146,6 +147,7 @@ impl Fixture {
                 version: acceptance.firmware.clone(),
                 kind,
                 sample_pool,
+                project_flow,
                 probe,
                 stock,
                 stock_sha: firmware.sha256.clone(),

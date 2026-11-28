@@ -57,7 +57,8 @@ export function takeCheckRequest(
 }
 
 export interface TargetFixtureHost {
-  prepare(module: string, device: string): Promise<PreparedTargetFixture>;
+  /** `projectFlow`: the card also carries digikit/remote and digikit/project-manager, for the project flow of a target test. */
+  prepare(module: string, device: string, options?: { projectFlow?: boolean }): Promise<PreparedTargetFixture>;
   /** Boot and settle one phase. May take minutes. */
   open(run: string, phase: FixturePhase): Promise<void>;
   rpc<T = unknown>(run: string, method: FixtureRpcMethod, params?: Record<string, unknown>): Promise<T>;

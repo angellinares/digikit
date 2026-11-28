@@ -26,6 +26,8 @@ export interface HostFixtureOptions {
   panel(device: string): FixturePanelSource | undefined;
   module: string;
   device: string;
+  /** Rehearse the project flow of the USB target test on the private card: the 0-based slot the test project is saved in. */
+  project?: { testSlot: number };
   signal?: AbortSignal;
   onProgress?: (line: string) => void;
   /** `dksample.wasm`, read only for a module that needs the sample pool. */
@@ -51,7 +53,7 @@ function outcomeDetail(report: PreparedFixtureReport): string | undefined {
 /** Run a prepared target fixture on a private native emulator and publish its takes and report into the run's folder. */
 export async function runHostFixture(options: HostFixtureOptions): Promise<TargetFixtureOutcome> {
   const { port, devices, module, device, onProgress } = options;
-  const prepared = await port.prepare(module, device);
+  const prepared = await port.prepare(module, device, { projectFlow: options.project !== undefined });
   const { run } = prepared;
 
   const stop = new AbortController();
@@ -80,6 +82,7 @@ export async function runHostFixture(options: HostFixtureOptions): Promise<Targe
         kind: prepared.kind,
         samplePool: prepared.samplePool,
         probe: prepared.probe,
+        project: options.project,
         panel,
         checkTakes: port.checkTakes,
         scenario: () => (prepared.sendScript ? parseTargetScenario(prepared.sendScript) : defaultSendScenario(module)),

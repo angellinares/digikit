@@ -57,6 +57,7 @@ import { windowShown } from './log-follow-core';
 import type { DesktopApps } from './desktop-app';
 import WorkbenchDrawer from './WorkbenchDrawer';
 import DspPage from './dsp/DspPage';
+import { keyValueJournal } from '@digi/workbench-core/audition/test-project.ts';
 import type { AuditionTarget } from './dsp/Audition';
 import LogPanel from './LogPanel';
 import FirmwareSymbols from './FirmwareSymbols';
@@ -246,6 +247,7 @@ export default function WorkbenchShell(
     push: logWriter.logInputs,
     shown: windowShown,
   });
+  const journal = keyValueJournal(app.storage);
   const audition = createMemo<AuditionTarget | string | undefined>(() => {
     const warning = safeBootWarning();
     if (warning) return warning;
@@ -266,6 +268,7 @@ export default function WorkbenchShell(
         saveWav,
         listScenarios,
         checkTakes,
+        journal,
         midi: props.host.ports.midi,
         source: { kind: 'usb', inputs: () => audio.inputs() },
       };
@@ -304,6 +307,7 @@ export default function WorkbenchShell(
       saveWav,
       listScenarios,
       checkTakes,
+      journal,
       midi: emuMidiSink((method, params) => props.host.rpc.call(method, params ?? {}, session)),
       source: { kind: 'emulator', session },
       playbackClock: (signal) =>

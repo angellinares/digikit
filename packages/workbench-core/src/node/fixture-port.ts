@@ -127,7 +127,8 @@ export function spawnFixtureBridge(options: FixtureLaunch): FixtureBridge {
   };
 
   return {
-    prepare: (module, device) => call<PreparedTargetFixture>('prepare', { module, device }),
+    prepare: (module, device, options) =>
+      call<PreparedTargetFixture>('prepare', { module, device, project_flow: options?.projectFlow === true }),
     open: async (run, phase: FixturePhase) => void (await call('open', { run, phase })),
     rpc: <T>(run: string, method: FixtureRpcMethod, params?: Record<string, unknown>) =>
       call<T>('rpc', { run, method, ...(params ? { params } : {}) }),
@@ -169,11 +170,11 @@ export function lazyFixturePort(launcher: FixtureLauncher): FixtureBridge {
     return current.bridge;
   };
   return {
-    async prepare(module, device) {
+    async prepare(module, device, options) {
       // A binary that died is replaced here; runs of the dead one are gone with it.
       if (current && (current.device !== device || current.bridge.exited())) await this.shutdown();
       current ??= { device, bridge: spawnFixtureBridge(launcher(device)) };
-      return current.bridge.prepare(module, device);
+      return current.bridge.prepare(module, device, options);
     },
     open: async (run, phase) => live().open(run, phase),
     rpc: async (run, method, params) => live().rpc(run, method, params),

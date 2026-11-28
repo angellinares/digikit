@@ -77,7 +77,9 @@ export async function stageSamplePool({ wasm, session, storage, signal }: Sample
   const add = new Uint8Array([handle, 0x61, ...new TextEncoder().encode(path)]);
   const added = await request(change, add, 'add');
   if (added.byteLength !== 4 || added.getInt32(0) !== slot) {
-    throw new Error(`Sample-pool fixture did not take slot ${slot}.`);
+    throw new Error(
+      `Sample-pool fixture did not take slot ${slot}${added.byteLength >= 4 ? ` (the pool answered ${added.getInt32(0)} in ${added.byteLength} bytes)` : ` (the reply has ${added.byteLength} bytes)`}.`,
+    );
   }
 
   const loaded = await poll(

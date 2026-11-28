@@ -21,6 +21,7 @@ import { panels } from '@digi/workbench-core/data/faceplates.ts';
 import type { FsHost, RemoteAudioHost } from '@digi/workbench-core/host/host.ts';
 import type { CheckTakes } from '@digi/workbench-core/host/target-fixture.ts';
 import type { Clock, MidiSink } from '@digi/dk-session';
+import type { TestProjectJournal } from '@digi/workbench-core/audition/test-project.ts';
 import type { TargetBinding } from '@digi/workbench-core/transfer/target.ts';
 import { SPECTRUM_FLOOR, dbfs } from '../analyzer/frame';
 import { auditionMedia } from './audition-media';
@@ -39,6 +40,8 @@ export interface AuditionTarget {
   listScenarios?(module: string): Promise<{ name: string; text: string }[]>;
   /** The native checks of a target test's `check` steps; absent where the host has no `dsp-quality`. */
   checkTakes?: CheckTakes;
+  /** Where the target test records the project it will restore. */
+  journal: TestProjectJournal;
   /** The target's MIDI input, for the notes of a target scenario's `[stimulus]`. */
   midi?: MidiSink;
 }

@@ -17,9 +17,11 @@ fn to_value(value: impl serde::Serialize) -> Result<Value, String> {
 /// Run one method (blocking) with its params object.
 pub fn handle_request(fixtures: &Fixtures, method: &str, params: &Value) -> Result<Value, String> {
     match method {
-        "prepare" => {
-            to_value(fixtures.prepare(field(params, "module")?, field(params, "device")?)?)
-        }
+        "prepare" => to_value(fixtures.prepare(
+            field(params, "module")?,
+            field(params, "device")?,
+            params["project_flow"].as_bool().unwrap_or(false),
+        )?),
         "open" => {
             let phase: FixturePhase = field(params, "phase")?;
             fixtures.open(&field::<String>(params, "run")?, phase)?;

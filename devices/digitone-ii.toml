@@ -296,6 +296,14 @@ list_next_off = 0
 list_prev_off = 4
 node_view_off = 8
 
+# The stock project flow that the Workbench target test drives over USB (see devices/digitakt-ii.toml [project_flow] and finding 160). **[D]**, measured on the emulator.
+[project_flow."1.12"]
+transport_words = [0x42c5b918, 0x42c5b994]
+current_slot_byte = 0x405ce899
+mmcfs_pointer = 0x44648940
+slot_table = { offset = 0x10, count = 129, stride = 0x1c, name_offset = 8, name_length = 16 }
+views = { main = 0x402008e8, settings = 0x401ec864, project = 0x401ec718, list = 0x401ec284, name_editor = 0x40206f78, confirm = 0x4020671c, progress = [0x4020734c, 0x40207294] }
+
 # What patchkit needs of this device: the container and section limits of a port (written into ports/*.toml by
 # tools/patchkit/port_resolve.py; docs/findings/01 "NOR flash map") and the DSP L2 range the free-region search runs in.
 [patch]

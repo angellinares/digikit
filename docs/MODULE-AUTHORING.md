@@ -205,17 +205,23 @@ release build on demand, `tools/devtools/fixture_launch.ts`) and drives it over 
 `failure.oled`, the screen at the failure. The core reserves its own folder under `out/runs/dsp-target-*`; `--out` receives a copy of that folder
 and must be empty or absent.
 Sample-pool fixtures also require the sample converter from `mise run wasm:dksample`.
-For a physical target, use the live send test below with a scratch project and USB audio.
+`--project-flow --test-slot N` rehearses the project flow of the physical test on the private card (it also carries `digikit/remote` and
+`digikit/project-manager`): the fresh boot project is saved in slot 1 as the original, the test project is created and saved in slot N (2 to 128),
+and after the test the original is loaded again. The report lists these steps and the restoration.
+For a physical target, use the live send test below with USB audio.
 
 ### Test a send effect on a prepared target
 
-Load the effect as the only active send on the target. Load the current debug module and enable Remote Control. Use a stopped scratch
-project with recording off and one repeatable sound on Track 1. Open Track 1's
-FX send page and confirm the effect is on encoder A. Keep the project and sound
-the same for both recordings. The `--prepared` flag confirms this panel setup.
+Load the effect as the only active send on the target. Load the current debug module, `digikit/project-manager` and enable Remote Control.
+Save your current project: the test creates a new project, so unsaved changes are not kept, and the device does not report them.
+In Workbench the test creates its own test project in the slot you choose (an empty one: it is overwritten), opens Track 1's FX send page,
+and loads your original project again at the end. The journal of the run is kept until the original is loaded again, so an interrupted run
+offers **Restore original project N now** at the next start. The `wb ... target-test --prepared` command still takes a project you prepared
+(stopped, recording off, Track 1's FX send page open with the effect on encoder A, one repeatable sound).
 
 In Workbench, choose the target and the effect under **DSP**. Select the module scenario in
-**Selected target audition**, use the default send test, or open a TOML file with **Open script…**. Confirm the panel setup
+**Selected target audition**, use the default send test, or open a TOML file with **Open script…**. Enter the test slot and the slot
+of your original project (**Read from log** fills it from the runtime log when the log has one), tick **I have saved my current project**
 and click **Run target test**. The report shows the observed send amounts and audio checks. Use
 **Save target report** and the WAV controls to keep the evidence.
 

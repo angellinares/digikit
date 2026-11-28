@@ -60,3 +60,18 @@ The flow can check these closed-loop, with no data change:
 - the save and load results (`PROJECT_SAVED` and `PROJECT_LOADED`).
 
 These are still not observed directly: the exact cursor row (computed from the slot table) and the text of the confirm dialog.
+
+## In the flow (2026-11-29)
+
+The addresses above are the device files' `[project_flow."<version>"]` tables (`packages/devices` `projectFlow`; DN2 1.12 and DT2 1.17). The DT2 view
+classes were confirmed by the emulator rehearsal (`wb module fixture-test ... --project-flow`). Code: `project-state.ts` (PEEK and view reads),
+`project-panel.ts` (each key checked by the top view, list rows from the slot table, an unexpected confirm answered NO), `test-project.ts` (preflight,
+journal, restore). The top view is read from the observer's live snapshot (`DkSession.viewObserver`), not from `VIEW_CHANGED`.
+
+- **Unit identity [D]:** INFO has no serial number, uid or card id. The journal holds `image <image_id> card <sectors>` and the occupied slots with their
+  names; a pending restore needs the same image and card and every recorded project still in its slot under its name. Two cloned cards with the same
+  project names are not told apart.
+- **Restore on USB:** Workbench asks the user to load the original project and waits for `PROJECT_LOADED(original)` and the current slot byte (15 minutes,
+  cancellable). The emulator rehearsal loads it with the panel code and answers the one "unsaved changes" confirm of a disposable test project with YES.
+- **[O]** A machine module that stages a sample pool (`digikit/shot`) cannot run the project flow yet: the flow's card carries `digikit/remote`, whose STATE
+  (0x3e) collides with the command that `test/track-select` uses for the pool (0x3e), so the pool add answers 3 bytes.

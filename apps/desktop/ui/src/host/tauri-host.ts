@@ -86,7 +86,8 @@ export function createTauriHost(): Host {
       listTargetScenarios: (module) => invoke('dsp_target_scenarios', { module }),
       checkTakes,
       targetFixture: {
-        prepare: (module, device) => invoke('dsp_fixture_prepare', { module, device }),
+        prepare: (module, device, options) =>
+          invoke('dsp_fixture_prepare', { module, device, projectFlow: options?.projectFlow === true }),
         open: (run, phase) => invoke('dsp_fixture_open', { run, phase }),
         rpc: (run, method, params = {}) => invoke('dsp_fixture_rpc', { run, method, params }),
         captureStart: (run) => invoke('dsp_fixture_capture_start', { run }),

@@ -89,12 +89,18 @@ impl Fixtures {
         op(&mut state)
     }
 
-    pub fn prepare(&self, module: String, device: String) -> Result<FixtureInfo, String> {
+    /// `project_flow`: the selected phase's card also carries the modules of the project flow (remote keys and the project service).
+    pub fn prepare(
+        &self,
+        module: String,
+        device: String,
+        project_flow: bool,
+    ) -> Result<FixtureInfo, String> {
         if self.with(|slot| Ok(slot.is_some()))? {
             return Err("A target fixture is already running.".to_string());
         }
         // The scan and folder reservation run without the lock; a concurrent prepare is refused below.
-        let fixture = Fixture::prepare(self.root.as_deref(), module, device)?;
+        let fixture = Fixture::prepare(self.root.as_deref(), module, device, project_flow)?;
         let info = fixture.info.clone();
         let mut slot = self.shared.lock().map_err(|e| e.to_string())?;
         if slot.is_some() {

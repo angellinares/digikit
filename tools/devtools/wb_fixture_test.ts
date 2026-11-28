@@ -17,6 +17,8 @@ interface Command {
   out: string;
   format?: string;
   progress?: boolean;
+  /** 0-based: rehearse the project flow with the test project saved in this slot. */
+  testSlot?: number;
 }
 
 function panelSource(root: string, devices: Registry, deviceId: string): FixturePanelSource | undefined {
@@ -50,6 +52,7 @@ export async function fixtureTestCommand(options: Command) {
       panel: (id) => panelSource(root, devices, id),
       module,
       device,
+      project: options.testSlot === undefined ? undefined : { testSlot: options.testSlot },
       signal: abort.signal,
       onProgress: progress ? (line) => console.error(line) : undefined,
       sampleWasm: async () => {

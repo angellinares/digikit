@@ -20,6 +20,15 @@ import type { TargetBinding } from '../transfer/target';
 import { captureEffectTake, type CaptureHost, type CaptureSource } from './capture.ts';
 import { stimulusPlayer } from './stimulus.ts';
 import type { TargetScenario } from './target-scenario';
+import { projectPanelFor } from './project-panel.ts';
+import {
+  TestProject,
+  unitOf,
+  type TestProjectDeps,
+  type TestProjectJournal,
+  type TestProjectPlan,
+  type TestProjectReport,
+} from './test-project.ts';
 import { runTargetTest, type TargetTestOptions, type TargetTestResult } from './target-test.ts';
 
 export interface EffectTargetTestOptions extends TargetTestOptions {
@@ -33,9 +42,19 @@ export interface EffectTargetTestOptions extends TargetTestOptions {
   playbackClock?: Clock;
   /** Where the scenario's `[stimulus]` notes go: the target's MIDI input (the emulator's `midi.usb.in`, or the host's MIDI port). */
   midi?: MidiSink;
+  /** Sets up its own test project on the target and loads the original again afterwards (instead of a scratch project the user prepared). */
+  project?: {
+    plan: Omit<TestProjectPlan, 'module'>;
+    journal: TestProjectJournal;
+    /** What the user is asked to do while the flow waits for them (loading the original project on a device); undefined when the wait is over. */
+    onNotice?: TestProjectDeps['onNotice'];
+    /** Ends the wait for the user to load the original project; the journal stays and the restore can be made later. */
+    cancelRestore?: AbortSignal;
+  };
 }
 
 export type EffectTargetTestResult = TargetTestResult & {
+  project?: TestProjectReport;
   target: { device: string; os: string; firmware: string | null; image: string | null; source: CaptureSource };
   restoration: { initial: number; observed?: number; error?: string };
 };
@@ -94,75 +113,115 @@ export async function runEffectTargetTest(
     };
     const stimulus = scenario.stimulus ? stimulusPlayer(scenario.stimulus, profile.midi, midi) : undefined;
     const clock = playbackClock ?? session.clock;
-    return withParameterObserver(session, events, key, async (raw, generation) => {
-      const initial = sendValue(raw);
-      const restoration: EffectTargetTestResult['restoration'] = { initial };
-      const watch = watchSend(session, events, key, generation, panel.sendEncoder, clock);
-      let requested = initial;
-      let started = false;
-      let result: TargetTestResult;
-      try {
-        result = await runTargetTest(
-          scenario,
-          {
-            checkTakes,
-            verifyEffect: async () => effect,
-            setSend: async (_track, value) => {
-              await checkRoute();
-              started = true;
-              const observed = await watch.set(value, check, runSignal);
-              requested = value;
-              return { observed, evidence: { track: 1, row: effect.row } };
+    const measure = () =>
+      withParameterObserver(session, events, key, async (raw, generation) => {
+        const initial = sendValue(raw);
+        const restoration: EffectTargetTestResult['restoration'] = { initial };
+        const watch = watchSend(session, events, key, generation, panel.sendEncoder, clock);
+        let requested = initial;
+        let started = false;
+        let result: TargetTestResult;
+        try {
+          result = await runTargetTest(
+            scenario,
+            {
+              checkTakes,
+              verifyEffect: async () => effect,
+              setSend: async (_track, value) => {
+                await checkRoute();
+                started = true;
+                const observed = await watch.set(value, check, runSignal);
+                requested = value;
+                return { observed, evidence: { track: 1, row: effect.row } };
+              },
+              capture: async (module) => {
+                await checkRoute();
+                if ((await watch.read()) !== requested)
+                  throw new Error('The confirmed send amount changed before capture.');
+                check();
+                const take = await captureEffectTake(
+                  binding,
+                  capture,
+                  source,
+                  module,
+                  () => panel.trigger,
+                  runSignal,
+                  playbackClock,
+                  stimulus,
+                );
+                check();
+                if ((await watch.read()) !== requested)
+                  throw new Error('The confirmed send amount changed during capture.');
+                if (take.fw_id !== info.fw_id || take.image_id !== info.image_id || take.row !== effect.row)
+                  throw new Error('The running firmware or FX row changed during the target test.');
+                return take;
+              },
             },
-            capture: async (module) => {
-              await checkRoute();
-              if ((await watch.read()) !== requested)
-                throw new Error('The confirmed send amount changed before capture.');
-              check();
-              const take = await captureEffectTake(
-                binding,
-                capture,
-                source,
-                module,
-                () => panel.trigger,
-                runSignal,
-                playbackClock,
-                stimulus,
-              );
-              check();
-              if ((await watch.read()) !== requested)
-                throw new Error('The confirmed send amount changed during capture.');
-              if (take.fw_id !== info.fw_id || take.image_id !== info.image_id || take.row !== effect.row)
-                throw new Error('The running firmware or FX row changed during the target test.');
-              return take;
-            },
-          },
-          { signal: runSignal, onStep },
-        );
-      } finally {
-        if (started) {
-          try {
-            // Never send the restoration turn once the old target has begun leaving.
-            await checkRoute(binding.check);
-            const current = await watch.read();
-            if (current !== initial) {
-              const restore = watchSend(session, events, key, generation, panel.sendEncoder, session.clock);
-              restoration.observed = await restore.set(initial, binding.check, leaving.signal);
-            } else {
-              restoration.observed = current;
+            { signal: runSignal, onStep },
+          );
+        } finally {
+          if (started) {
+            try {
+              // Never send the restoration turn once the old target has begun leaving.
+              await checkRoute(binding.check);
+              const current = await watch.read();
+              if (current !== initial) {
+                const restore = watchSend(session, events, key, generation, panel.sendEncoder, session.clock);
+                restoration.observed = await restore.set(initial, binding.check, leaving.signal);
+              } else {
+                restoration.observed = current;
+              }
+            } catch (cause) {
+              restoration.error = cause instanceof Error ? cause.message : String(cause);
             }
-          } catch (cause) {
-            restoration.error = cause instanceof Error ? cause.message : String(cause);
           }
         }
-      }
-      return {
-        ...result,
-        outcome: restoration.error ? 'fail' : result.outcome,
-        target: { device: profile.id, os, firmware: info.fw_id, image: info.image_id, source },
-        restoration,
-      };
-    });
+        return {
+          ...result,
+          outcome: restoration.error ? 'fail' : result.outcome,
+          target: { device: profile.id, os, firmware: info.fw_id, image: info.image_id, source },
+          restoration,
+        };
+      });
+    if (!options.project) return measure();
+    // The route is device-wide: the effect verified above is the one the new project runs.
+    const projectPanel = await projectPanelFor(session, profile, runSignal);
+    const project = new TestProject(
+      {
+        session,
+        panel: projectPanel,
+        restorePanel: projectPanel.withSignal(
+          options.project.cancelRestore
+            ? AbortSignal.any([leaving.signal, options.project.cancelRestore])
+            : leaving.signal,
+        ),
+        journal: options.project.journal,
+        device: { id: profile.id, identity: `${info.fw_id}/${info.image_id}`, unit: unitOf(info) },
+        // On a device the user loads the original; the emulator knows its slots and loads it itself.
+        restore: binding.target.kind === 'emulator' ? 'panel' : 'user',
+        onNotice: options.project.onNotice,
+      },
+      { ...options.project.plan, module: scenario.module },
+    );
+    let result: EffectTargetTestResult | undefined;
+    let failure: unknown;
+    try {
+      await project.setup();
+      await projectPanel.openTrackSendPage();
+      result = await measure();
+    } catch (cause) {
+      failure = cause;
+    }
+    await project.restore();
+    await projectPanel.close().catch(() => {});
+    const { restoration: restored } = project.report;
+    if (failure) {
+      const reason = failure instanceof Error ? failure.message : String(failure);
+      throw restored.outcome === 'fail'
+        ? new Error(`${reason} The original project was not restored. ${restored.error}`)
+        : failure;
+    }
+    return { ...result!, outcome: restored.outcome === 'fail' ? 'fail' : result!.outcome, project: project.report };
   });
   try {
     return await work;
