@@ -361,11 +361,15 @@ run = "uv run python -m tools.patchkit.patchkit pack"
 description = "Build the stale objects and pack a run-time module as a .dkm in one command: mise run module:pack -- <author/name> --device dt2 [--trace] [-o FILE] (default out/patch/<name>-<device>.dkm; --trace defines DK_TRACE for the module's C and DSP sources and sets the trace bit)"
 
 ["module:export"]
-run = "uv run python -m tools.patchkit.pk_package export"
-description = "Export a module as a deterministic .dkmod: mise run module:export -- ID [-o FILE] (no build/, package.toml with sha256 per file)"
+usage = '''
+arg "<id>" help="module id (author/name)"
+arg "[options]..." help="patchkit dkmod export options: -o FILE" var=#true
+'''
+run = 'pnpm nx:pilot run "${usage_id}:dkmod-export" --output-style=stream -- ${usage_options:-}'
+description = "Export a module as a deterministic .dkmod: mise run module:export -- ID [-o FILE] (no build/, package.toml with sha256 per file; a module with workbench/index.tsx also packs its page bundle, built first by its page-bundle target)"
 
 ["module:import"]
-run = "uv run python -m tools.patchkit.pk_package import"
+run = "pnpm nx:pilot run patchkit:cli --output-style=stream && dist/patchkit/patchkit --root . dkmod import"
 description = "Import a .dkmod: mise run module:import -- FILE [--dir DIR] [--replace] (checks every sha256, refuses author core and type framework, refuses a known id without --replace; default target: the first PATCHKIT_MODULES folder)"
 
 ["dk:dev"]

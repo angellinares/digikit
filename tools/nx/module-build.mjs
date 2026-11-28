@@ -147,6 +147,35 @@ export const workbenchTsCheckTarget = (root) => ({
   options: { command: `${PK} workbench-ts ${root} --check`, cwd: '.' },
 });
 
+// The page bundle of a module with `workbench/index.tsx`: one deterministic ES module (packages/module-ui/scripts/build-page.mjs) in dist/module-pages/<id>/,
+// which `patchkit dkmod export` packs and the site publishes. Inputs: the module's own sources and manifest, the script, and the packages Vite and the Solid
+// compiler read; `solid-js`, `@digi/module-ui` and the protobuf runtime stay external, so their sources are no input.
+export const pageBundleTarget = (root, id) => ({
+  executor: 'nx:run-commands',
+  cache: true,
+  inputs: [
+    `{workspaceRoot}/${root}/module.toml`,
+    `{workspaceRoot}/${root}/workbench/**/*`,
+    '{workspaceRoot}/packages/module-ui/scripts/build-page.mjs',
+    'jsToolchain',
+    { externalDependencies: ['vite', 'vite-plugin-solid'] },
+  ],
+  outputs: [`{workspaceRoot}/dist/module-pages/${id}`],
+  options: {
+    command: `node packages/module-ui/scripts/build-page.mjs ${root} dist/module-pages/${id}`,
+    cwd: '.',
+  },
+});
+
+// `.dkmod` export of a module: the patchkit binary packs the module folder (and the page bundle of a module with `workbench/index.tsx`, built first).
+// `mise run module:export -- ID [-o FILE]` runs it; arguments after `--` reach the binary. Not cached: the output path is the caller's.
+export const dkmodExportTarget = (id, hasPage) => ({
+  executor: 'nx:run-commands',
+  cache: false,
+  dependsOn: ['patchkit:cli', ...(hasPage ? ['page-bundle'] : [])],
+  options: { command: `${PK} dkmod export ${id}`, cwd: '.' },
+});
+
 // Returns undefined when no record names an alias with a known source module.
 export const packAliasesTarget = (workspaceRoot, byId, recs) => {
   const aliasCmds = [];

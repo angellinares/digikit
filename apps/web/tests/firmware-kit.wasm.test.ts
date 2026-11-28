@@ -9,7 +9,7 @@ import { PatchKit } from '@digi/workbench-core/patch/patchkit-core.ts';
 import {
   haveWasmAndImages as need,
   images,
-  py,
+  patchkit,
   readBytes,
   wasmPath,
   workDir,
@@ -26,7 +26,7 @@ test.skipIf(!need)(
       const stock = readFileSync(path);
       for (const restore of [false, true]) {
         const out = join(work, `${name}${restore ? '-restore' : ''}.syx`);
-        py('tools.patchkit.patchkit', 'flash', path, '--dry-run', '--save', out, ...(restore ? ['--restore'] : []));
+        patchkit('flash', path, '--dry-run', '--save', out, ...(restore ? ['--restore'] : []));
         const cli = readFileSync(out);
         const p = kit.prepare(new Uint8Array(stock), restore);
         assert.equal(

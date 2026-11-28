@@ -16,7 +16,14 @@ import {
   isFixture,
   subjectsOf,
 } from './module-manifests.mjs';
-import { buildObjectsTarget, packTarget, packAliasesTarget, workbenchTsCheckTarget } from './module-build.mjs';
+import {
+  buildObjectsTarget,
+  packTarget,
+  packAliasesTarget,
+  pageBundleTarget,
+  dkmodExportTarget,
+  workbenchTsCheckTarget,
+} from './module-build.mjs';
 import { packSourceInputs } from './pack-inputs.mjs';
 import {
   deviceTargets,
@@ -158,15 +165,29 @@ export const createNodesV2 = [
       const hasQueries =
         existsSync(join(ctx.workspaceRoot, root, 'workbench')) &&
         readdirSync(join(ctx.workspaceRoot, root, 'workbench')).some((f) => f.endsWith('.proto'));
+      // The lint dependencies of the module's own checks: `lint` of a module with a Workbench declaration carries the generated-file check,
+      // and that of a module with a page builds its page bundle (the bundle command fails when two builds differ).
+      const lintDeps = [];
       if (existsSync(join(ctx.workspaceRoot, root, 'workbench.toml')) || hasQueries) {
         targets['workbench-ts-check'] = workbenchTsCheckTarget(root);
-        // Nx lets the project's own `lint` replace a target of this plugin, so such a lint must list the check itself.
+        lintDeps.push('workbench-ts-check');
+      }
+      const hasPage = existsSync(join(ctx.workspaceRoot, root, 'workbench/index.tsx'));
+      if (hasPage) {
+        targets['page-bundle'] = pageBundleTarget(root, m.id);
+        lintDeps.push('page-bundle');
+      }
+      targets['dkmod-export'] = dkmodExportTarget(m.id, hasPage);
+      if (lintDeps.length) {
+        // Nx lets the project's own `lint` replace a target of this plugin, so such a lint must list the checks itself.
         const own = projectFiles.find(([f]) => dirname(f) === root)?.[1].targets?.lint;
-        if (!own) targets.lint = { executor: 'nx:noop', cache: false, dependsOn: ['workbench-ts-check'] };
-        else if (!own.dependsOn?.includes('workbench-ts-check'))
-          throw new Error(
-            `${root}/project.json: its lint target must list workbench-ts-check in dependsOn (the module has a workbench.toml or a workbench/*.proto)`,
-          );
+        if (!own) targets.lint = { executor: 'nx:noop', cache: false, dependsOn: lintDeps };
+        else
+          for (const dep of lintDeps)
+            if (!own.dependsOn?.includes(dep))
+              throw new Error(
+                `${root}/project.json: its lint target must list ${dep} in dependsOn (the module has ${dep === 'page-bundle' ? 'workbench/index.tsx' : 'a workbench.toml or a workbench/*.proto'})`,
+              );
       }
       const aliasesTarget = packAliasesTarget(ctx.workspaceRoot, byId, recs);
       if (aliasesTarget) targets['pack-aliases'] = aliasesTarget;

@@ -8,7 +8,6 @@ import {
   HEADER_BYTES,
   H_ROLE,
   RUNTIME_SERVICE_NAMES,
-  TABLE_MAGIC,
   fileHashHex,
   fmtVersion,
   hasCap,
@@ -18,7 +17,7 @@ import {
   type ModuleStateName,
 } from '@digi/dk-session';
 import { LOAD_STATUS, STATUS } from '@digi/dk-session/gen_proto';
-import { KIND_FOLDER, groupOf, modulePath, tableVersionOk, type Group } from './module-path.ts';
+import { KIND_FOLDER, groupOf, modulePath, type Group } from './module-path.ts';
 import { systemPackageReads } from '../runtime/system-package.ts';
 import type { StoreUsage } from '../target-ops/store.ts';
 import { usageOf } from '../target-ops/store.ts';
@@ -40,6 +39,15 @@ import {
   type ServiceRefusal,
 } from './services.ts';
 import type { DkEntry, DkInfoFull, DkModule } from '@digi/dk-session';
+import {
+  OLDER_RUNTIME_TEXT,
+  checkCardFile,
+  checkModules,
+  hasHeaderTable,
+  serviceRefusalOf,
+  type Compatibility,
+  type CompatibilityTarget,
+} from '../library/compatibility.ts';
 
 /** One row of the list: a built module (`id` set) or a card file that matches none (`id` null). */
 export interface TransferRow {
@@ -150,22 +158,12 @@ export interface LibraryModule extends HeaderInfo {
   hash: string;
   file_size: number;
   bytes: Uint8Array;
+  /** Whether the target accepts the module (library/compatibility.ts); set when the view is built against a target. */
+  compatibility?: Compatibility;
 }
 
 const MAGIC = [0x44, 0x4b, 0x4d, 0x46]; // "DKMF"
-/** What to tell a person about a file with no header table or another table version: it was built for an older runtime (the loader's E_CONTRACT). */
-export const OLDER_RUNTIME_TEXT = 'module built for an older runtime: rebuild it';
-
-/** Whether the bytes (the header and the table behind it, as `groupOf` reads them) carry the header table of this runtime; false means `OLDER_RUNTIME_TEXT`. */
-export function hasHeaderTable(f: Uint8Array): boolean {
-  if (f.length < HEADER_BYTES) return false;
-  const v = new DataView(f.buffer, f.byteOffset, f.length);
-  const off = v.getUint32(0x90);
-  const size = v.getUint32(0x94);
-  return (
-    size >= 8 && off + size <= f.length && v.getUint32(off) === TABLE_MAGIC && tableVersionOk(v.getUint16(off + 4))
-  );
-}
+export { OLDER_RUNTIME_TEXT, hasHeaderTable };
 
 /** The header fields of a .dkm (its first 0xa0 bytes, or the whole file for the group); null when the bytes are not one. A port file (role 2) is not a module or a service: null. */
 export function headerInfo(h: Uint8Array): HeaderInfo | null {
@@ -381,6 +379,8 @@ export function mergeView(
       ...whyNot(m.path, loaded.includes(m.name)),
       ...cardServices(m.path),
     };
+    const refusal = serviceRefusalOf(m.compatibility);
+    if (refusal) row.service_refusal = refusal;
     row.warnings = [...(m.path_error ? [m.path_error] : []), ...fitWarnings(row, cap)];
     row.fits = cap === null ? null : row.warnings.length === 0;
     if (sv) {
@@ -413,7 +413,7 @@ export function mergeView(
       ...whyNot(c.path, h ? loaded.includes(h.name) : false),
       ...cardServices(c.path),
       // a file without the header table of this runtime was built for an older one
-      ...(h && !hasHeaderTable(headers[c.path]!) ? { warnings: [OLDER_RUNTIME_TEXT] } : {}),
+      ...(h && checkCardFile(headers[c.path]!).kind === 'refused' ? { warnings: [OLDER_RUNTIME_TEXT] } : {}),
       ...(sv && isForOtherFirmware(sv, c.path)
         ? { for_firmware: sv.portFw![c.path]! }
         : sv && isProvider(c.path) && sv.provides[c.path] !== undefined
@@ -800,20 +800,20 @@ export async function buildView(
       runtimeServices: deps?.runtimeServices,
     };
   }
+  // the model decides what each library module may do on this target (library/compatibility.ts)
+  let checked = library;
   if (deps) {
-    refused = resolveServices(
-      library.map((m) => ({ id: m.id, needs: readNeeds(m.bytes) })),
-      deps.services,
-      deps.runtimeIdentity(info),
-      deps.runtimeServices,
-      deps.ports,
-    ).refused;
+    const target: CompatibilityTarget = {
+      identity: deps.runtimeIdentity(info),
+      services: deps.services,
+      ports: deps.ports,
+      runtimeServices: deps.runtimeServices,
+    };
+    const compat = checkModules(library, target);
+    checked = library.map((m) => ({ ...m, compatibility: compat.get(m.id) }));
+    refused = checked.flatMap((m) => serviceRefusalOf(m.compatibility) ?? []);
   }
-  const merged = mergeView(library, card, loaded, cap, headers, states, sv);
-  for (const r of refused) {
-    const row = merged.modules.find((m) => m.id === r.module);
-    if (row) row.service_refusal = r;
-  }
+  const merged = mergeView(checked, card, loaded, cap, headers, states, sv);
   const usage = usageOf(everything, storeFree(info, cap));
   return {
     ...identity,

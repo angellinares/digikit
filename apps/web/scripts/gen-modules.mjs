@@ -1,6 +1,6 @@
 // Build step of the patch gallery: writes public/modules/bundle.json (what patchkit.wasm reads: ports + modules as
 // texts) from the committed ports and module roots. Never reads out/modules (generated oracles hold firmware
-// words). The bundle equals `tools/patchkit/patchkit.py bundle` (the node test compares them).
+// words). This is the one implementation of the module bundle: the site, `apps/web/tests` and the wasm tests build it with `buildModuleData`.
 //
 // The objects of content modules (every module but category "core") are build output, not committed: `patchkit build` (the Rust CLI, run through cargo) makes them
 // first (it needs the m68k-elf toolchain; nothing is built when they are current) and they are read from the cache out/cache/dko/<id>/<src12>/ (`patchkit build MODDIR... --paths` names the files).
@@ -10,7 +10,7 @@
 //
 // The objects of `core/*` modules are committed in the module and are only read here, never rebuilt. The browser never builds: patchkit.wasm packs from the bundle.
 //
-//   node scripts/gen-modules.mjs [--out DIR] [--workbench-preview [--real-packs]]
+//   node scripts/gen-modules.mjs [--out DIR] [--test-bundle FILE] [--workbench-preview [--real-packs]]
 import { readFileSync, readdirSync, writeFileSync, mkdirSync, existsSync, statSync, rmSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join, dirname, resolve, sep, relative } from 'node:path';
@@ -64,18 +64,18 @@ export function buildObjects(dirs, root = repoRoot) {
 function patchkit(args, { root = repoRoot } = {}) {
   const env = { ...process.env };
   delete env.PATCHKIT_MODULES; // only the committed roots go into the bundle
+  // DIGI_PATCHKIT: the prebuilt binary (the Nx target `modules-bundle` sets it from patchkit:cli); else cargo builds and runs it.
+  const [cmd, cmdArgs] = process.env.DIGI_PATCHKIT
+    ? [resolve(process.env.DIGI_PATCHKIT), ['--root', root, ...args]]
+    : ['cargo', ['run', '-q', '--release', '--offline', '-p', 'patchkit', '--', '--root', root, ...args]];
   try {
-    return execFileSync(
-      'cargo',
-      ['run', '-q', '--release', '--offline', '-p', 'patchkit', '--', '--root', root, ...args],
-      {
-        cwd: root,
-        env,
-        encoding: 'utf8',
-        stdio: 'pipe',
-        maxBuffer: 256 * 1024 * 1024,
-      },
-    );
+    return execFileSync(cmd, cmdArgs, {
+      cwd: root,
+      env,
+      encoding: 'utf8',
+      stdio: 'pipe',
+      maxBuffer: 256 * 1024 * 1024,
+    });
   } catch (e) {
     const err = new Error(
       String(e.stderr ?? e.message ?? e)
@@ -108,11 +108,13 @@ const moduleDevices = (d) => [...(d.module.ports ?? []), ...Object.keys(d.target
 /**
  * `{bundle}` from the committed tree under `root` plus the built objects of the content modules. `offered`: only the ports of these devices go in, and the modules
  * that are for other devices only (the site passes its list: the browser patches only what the site offers; the device files stay whole, they identify a user's firmware).
- * Omitted: everything (the Python bundle's content, which a test compares).
+ * Omitted: everything.
+ * `extraRoots`: further module roots (absolute), for tests (a generated oracle under out/modules); never for the published page.
  * @param {string} [root]
  * @param {readonly string[]} [offered]
+ * @param {{ firmwareOnly?: boolean, extraRoots?: string[] }} [options]
  */
-export function buildModuleData(root = repoRoot, offered = undefined, { firmwareOnly = false } = {}) {
+export function buildModuleData(root = repoRoot, offered = undefined, { firmwareOnly = false, extraRoots = [] } = {}) {
   const ports = readdirSync(join(root, 'ports'))
     .filter((f) => f.endsWith('.toml') && (!offered || offered.includes(f.split('-')[0])))
     .sort()
@@ -121,7 +123,9 @@ export function buildModuleData(root = repoRoot, offered = undefined, { firmware
   // The published site leaves out the test fixtures: only the site's tests use them, and some need the Rust toolchain for ColdFire.
   const roots = ['modules', 'runtime', 'services'];
   if (!firmwareOnly && !process.env.DIGI_SITE_NO_FIXTURES) roots.push('tests/fixtures/modules');
-  const manifests = roots.flatMap((r) => walk(join(root, r), 'module.toml').sort(byParts));
+  const manifests = [...roots.map((r) => join(root, r)), ...extraRoots].flatMap((r) =>
+    walk(r, 'module.toml').sort(byParts),
+  );
   const parsed = manifests
     .map((file) => {
       const text = readFileSync(file, 'utf8');
@@ -375,6 +379,13 @@ if (
   // The desktop installs these after a boot, including tools excluded from the public site.
   const defaults = preview ? new Set(deviceIds.flatMap((id) => devices.get(id).defaultModules)) : undefined;
   const index = shipModules(out, repoRoot, defaults, { simulated });
+  // The whole bundle (every device, with the test fixtures) that the wasm tests read instead of building it.
+  const t = process.argv.indexOf('--test-bundle');
+  if (t > 0) {
+    const file = resolve(process.argv[t + 1]);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, JSON.stringify(buildModuleData(repoRoot).bundle));
+  }
   console.log(`shipped: ${index.modules.map((m) => `${m.id} (${Object.keys(m.devices).join(',')})`).join(', ')}`);
   console.log(
     `modules: ${bundle.modules.length} modules, ${bundle.ports.length} ports, bundle ${statSync(join(out, 'bundle.json')).size} bytes`,

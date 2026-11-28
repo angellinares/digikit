@@ -831,8 +831,7 @@ browser DSP audio (separate sharc-jit plan) when chosen.
 
 - Build step `apps/web/scripts/gen-modules.mjs` (run by `predev` and `prebuild`) writes
   `public/modules/index.json` (cards: id, name, category, status, summary, targets, requires, conflicts, claims,
-  `gallery/README.md` as data blocks, never HTML) and `public/modules/bundle.json` (ports and modules as texts, equal
-  to `tools/patchkit/patchkit.py bundle`). Committed `modules/` and `devices/ports/` only; both outputs are gitignored. The
+  `gallery/README.md` as data blocks, never HTML) and `public/modules/bundle.json` (ports and modules as texts, built by `buildModuleData`). Committed `modules/` and `devices/ports/` only; both outputs are gitignored. The
   build guard now also rejects `.syx`, `.snap` and `.mstate` files.
 - `patchkit.wasm` gained one export, `pk_check` (per-module compatibility with an image, `wasm.rs`). The worker
   (`src/patch/patch-worker.ts`, wrapper `patchkit-core.ts` shared with the node tests) checks, applies in

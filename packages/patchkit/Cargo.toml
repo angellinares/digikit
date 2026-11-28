@@ -28,6 +28,8 @@ dkupload = { path = "../dkupload" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
+# The zip container of a `.dkmod` (pure Rust deflate: builds for wasm32).
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 toml = "0.9.12"
 # `patchkit build`: reads the ELF objects of the ColdFire toolchain. Read-only, no_std features: builds for wasm32.
 object = { version = "0.37", default-features = false, features = ["read_core", "elf"] }

@@ -34,6 +34,7 @@ pub mod coverage_cli;
 pub mod dkm;
 pub mod dkm_identity;
 pub mod dkmdsp;
+pub mod dkmod;
 pub mod dkmsynth;
 pub mod dko;
 pub mod dsp;
