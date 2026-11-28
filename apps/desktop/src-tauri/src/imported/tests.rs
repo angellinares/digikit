@@ -32,6 +32,24 @@ fn a_name_that_leaves_the_folder_is_refused_everywhere() {
 }
 
 #[test]
+fn a_name_with_a_folder_is_refused_even_when_that_folder_exists() {
+    let root = scratch("subfolder");
+    let dir = root.join("modules");
+    std::fs::create_dir_all(dir.join("sub")).unwrap();
+    std::fs::write(dir.join("sub/x.dkm"), b"INNER").unwrap();
+    std::fs::write(root.join("up.dkm"), b"OUTER").unwrap();
+    assert!(read(&dir, "sub/x.dkm").is_err());
+    assert!(read(&dir, "../up.dkm").is_err());
+    assert!(keep(&dir, "sub/y.dkm", b"x").is_err());
+    assert!(keep(&dir, "../w.dkm", b"x").is_err());
+    assert!(remove(&dir, "sub/x.dkm").is_err());
+    assert!(!dir.join("sub/y.dkm").exists());
+    assert!(!root.join("w.dkm").exists());
+    assert!(dir.join("sub/x.dkm").exists());
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
 fn a_file_is_copied_in_listed_read_and_removed_and_a_missing_folder_is_empty() {
     let root = scratch("files");
     let dir = root.join("modules");
@@ -81,6 +99,7 @@ fn the_folder_is_the_default_until_the_user_chooses_one_and_again_after_use_defa
 
     assert!(set_folder(&data, Some(Path::new("relative/dir"))).is_err());
     assert!(set_folder(&data, Some(&data.join("missing"))).is_err());
+    std::fs::write(chosen_dir.join("a.dkm"), b"DKM").unwrap();
     assert!(set_folder(&data, Some(&chosen_dir.join("a.dkm"))).is_err());
     assert_eq!(folder(&data), set, "a refused folder changes nothing");
 

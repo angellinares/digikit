@@ -59,6 +59,9 @@ mod tests {
             toolchain_path(root, "inputs.bin").unwrap(),
             Path::new("/repo/dist/gcc-wasm-inputs/inputs.bin")
         );
+        for (name, rel) in FILES {
+            assert_eq!(toolchain_path(root, name).unwrap(), root.join(rel));
+        }
         for bad in [
             "../cc1.wasm",
             "dist/gcc-wasm/cc1.wasm",
