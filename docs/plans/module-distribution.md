@@ -31,3 +31,4 @@ Agreed 2026-11-28 (second round, after [finding 160](../findings/160-browser-mod
 - **[O]** Which runtime versions a published `.dkm` supports, and how the site picks among builds.
 - **[O]** Browser compile of modules with `workbench.toml` (generated headers) is not covered by finding 160 yet, nor browsers other than Chromium.
 - **[O]** Whether the page bundle in a `.dkmod` is trusted as shipped or rebuilt from its source on import in the developer edition.
+- **[O]** The host must also serve `@bufbuild/protobuf/codegenv2` and `@bufbuild/protobuf/wkt` (besides `@bufbuild/protobuf`, `solid-js` and `@digi/module-ui`) to page bundles: the generated Workbench code imports them and the page build leaves them external.
