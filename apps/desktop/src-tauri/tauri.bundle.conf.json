@@ -1,0 +1,12 @@
+{
+  "build": {
+    "beforeBuildCommand": "pnpm nx:pilot run patchkit:gcc-wasm-inputs && pnpm --filter @digi/desktop run build:ui"
+  },
+  "bundle": {
+    "resources": {
+      "../../../dist/gcc-wasm/*.wasm": "gcc-wasm/",
+      "../../../dist/gcc-wasm/toolchain.json": "gcc-wasm/toolchain.json",
+      "../../../dist/gcc-wasm-inputs/inputs.bin": "gcc-wasm/inputs.bin"
+    }
+  }
+}
