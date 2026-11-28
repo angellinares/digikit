@@ -6,12 +6,14 @@ call is a generated anchor (`ports/bindings/include/dk_fw_*.h`). The host fake o
 
 - The `dk_ui_*` functions are plain global symbols (`dk_ui_open(ctx, &ui)` gives a module its handle; `dk_ui_menu_*` work on a menu; `dk_ui_menu_new`, `dk_ui_confirm`, `dk_ui_choice`, `dk_ui_toast` and `dk_ui_tick` take the handle first). A content module calls them as imports (`[[import]]` of `sdk/sdk.toml`, `requires = "core/ui"`): the runtime's loader links them by name, and hands out a stub that returns the failure value when this module is not in the image (docs/ARCHITECTURE.md). `host/tests/remote.rs` runs `digikit/remote`'s settings page on the host fake.
 - A plain menu and a text page are the firmware's `VerticalMenuView`; a `DK_UI_LIST` is a `MenuWithPopoutSideBarsView` (the PRESET MANAGER's
-  base) with the right panel as the side panel. Each is built once and kept for the session through a `shared_ptr` this module owns, so the
-  firmware never frees it.
+  base) with the right panel as the side panel. Each is built once through a `shared_ptr` this module owns, so the
+  firmware never frees it. A menu built for a content module is recorded with its owner (`src/menu_owners.{h,c}`, host-tested in `host/tests/menu_owners.rs`, at most 48): when the owner
+  unloads, the menu is detached (closed if open, descriptor, callbacks and value pointers dropped, submenu rows to it removed, logged once as `MENU` action 2); the view and its
+  `shared_ptr` stay in the firmware heap until a later stage releases them. `dk_ui_menu_new` does not report to the runtime's reload refusal; only an open DIGIKIT settings page holds a module.
 - `DK_UI_WIDE` (flag 4) builds a menu page as the list view without check marks or side panel: a full-width title bar (about 28 characters; the firmware cuts a longer title at its start with `..`) and full-width rows. `core/digikit-menu` sets it for module settings pages. A toggle or value row of a list or a wide page carries its value in its label (`TOGGLE            ON`, `VALUE              064`), because the list view does not give the item's draw function the row's origin; a change fills the list again.
 - Rows are stock `MenuItem`s. Their `std::function`s keep two words (the menu and the row number) in the function's own storage: no heap
   per row. The row data lives in an array of the menu that a refill rewrites.
-- The View vtable of a text page and of a list is a copy in module RAM: paint (slot 4) hides the cursor bar of a text page and draws the
+- The View vtable of a text page and of a list is a copy in core/ui's own RAM (one per kind, written once; never in a content module): paint (slot 4) hides the cursor bar of a text page and draws the
   empty text of a list; key (slot 2) of a list adds RIGHT (side panel), YES (check mark) and the `back` callback, and sends the rest to the
   stock handler.
 - Dialogs are `make_shared` blocks built by hand and pushed on the Brain's view manager; the firmware frees them. One at a time.

@@ -3,15 +3,15 @@
  * The same source runs on every device that has the digikit menu: the device's facts come from the device file and every firmware call is a generated anchor (dk_fw_*.h).
  *
  * Views. A plain menu or text page is a stock VerticalMenuView, a DK_UI_LIST is a stock MenuWithPopoutSideBarsView (a list with a
- * title bar, check marks and a right side panel). Each is built once, in the firmware heap, and kept for the session through a
- * shared_ptr<View> this module owns (dk_make_sp), so the firmware never frees it. The view stack only holds copies.
+ * title bar, check marks and a right side panel). Each is built once, in the firmware heap, through a
+ * shared_ptr<View> this module owns (dk_make_sp), so the firmware never frees it; when the owning content module unloads the menu is detached (menu_owners.h) and left in the heap. The view stack only holds copies.
  *
  * Rows are stock MenuItems. Their std::functions keep two words in the function's own storage (the menu and the row number), so
  * a copy copies two words, a destroy does nothing and nothing is allocated per row. The row data (callback, context, value
  * pointer, limits) is in an array owned by the menu; a refill rewrites it.
  *
  * Own vtables. The View sub-object of a view reaches its paint and key handler through the View vtable, whose entries are
- * thunks that branch to the real function. A list and a text page get a copy of that vtable (module RAM, written once) with
+ * thunks that branch to the real function. A list and a text page get a copy of that vtable (core/ui's own RAM, one per kind, written once) with
  * slot 4 (paint) and, for a list, slot 2 (key) replaced; the replacement calls the stock thunk for everything it does not handle.
  *
  * Dialogs. ConfirmWindow and MultiChoiceWindow are make_shared blocks built by hand (0x10 control block, then the object), pushed
@@ -32,6 +32,7 @@
 #include "settings_rows.h"
 #include "dialog_slot.h"
 #include "view_pool.h"
+#include "menu_owners.h"
 #include "canvas_map.h"
 #include "text_input.h"
 #include "key_defer.h"
@@ -66,6 +67,10 @@ void dk_make_sp(shared_ptr *out, uint8_t *parent, uint8_t *view);
 #define VT_KEY 2
 #define VT_DETACH_ADD 16
 #define VT_CLOSE 10
+#define UI_MENU_DETACHED                                                                           \
+    2 /* DK_LOG_MENU action: the owner of a menu unloaded; the menu was cut off from it and its firmware view stays in the heap (arg: the owner handle) */
+#define UI_MENU_CAP                                                                                \
+    3 /* DK_LOG_MENU action: dk_ui_menu_new refused a menu because UI_MENU_SLOTS menus of unloadable owners exist (said once; arg: the owner handle) */
 /* The key ids of the firmware's key events (the id at +0xc of the event): the device's `[input.keys]` (YES, LEVEL_PUSH as the second YES, NO, RIGHT) and `[input.key_flags]`, in the per-device object src/keys/<dev>.s. */
 extern const uint32_t dk_ui_view_keys[6];
 #define KEY_YES (dk_ui_view_keys[0])
@@ -528,9 +533,10 @@ static void ui_value(dk_ui_menu *m, const char *text, int *value, int min, int m
 
 static uint32_t g_text_vt[VT_WORDS];
 static uint32_t g_list_vt[VT_WORDS];
-static uint32_t g_text_stock_paint;
-static uint32_t g_list_stock_paint;
-static uint32_t g_list_stock_key;
+/* the stock handlers: words of the firmware vtable (32 bits on the device); uintptr_t so that the host test can point them at a fake */
+static uintptr_t g_text_stock_paint;
+static uintptr_t g_list_stock_paint;
+static uintptr_t g_list_stock_key;
 
 /* The stock View vtable slots 2 and 4 of these views are thunks that start with `moveq #-0x38,d0` (0x70c8). */
 static int is_thunk(uint32_t addr)
@@ -629,7 +635,7 @@ static uint32_t list_key(uint8_t *view, uint8_t *ev)
 }
 
 /* Copies the View vtable of `obj` into `copy` and replaces slot 4 (and slot 2 when key is not 0). 0 when a slot is not the thunk. */
-static int own_vtable(uint8_t *obj, uint32_t *copy, uint32_t *stock_paint, uint32_t *stock_key,
+static int own_vtable(uint8_t *obj, uint32_t *copy, uintptr_t *stock_paint, uintptr_t *stock_key,
                       void *paint, void *key)
 {
     uint32_t *old = *(uint32_t **)(obj + VIEW_AT);
@@ -701,11 +707,33 @@ fail:
     return 0;
 }
 
+static uintptr_t owner_of(dk_ui *ui);
+static ui_menu_owners g_menu_owners;
+static int g_menu_cap_told;
+
+/* A menu cannot be recorded because the table is full: said once, as the other menu events are. */
+static void menu_cap_tell(uintptr_t owner)
+{
+    uint32_t args[5] = {UI_MENU_CAP, (uint32_t)owner, 0, 0, 0};
+    if (g_menu_cap_told)
+        return;
+    g_menu_cap_told = 1;
+    dk_log_event(DK_LOG_MENU, 0, args);
+}
+
 dk_ui_menu *dk_ui_menu_new(dk_ui *ui, const dk_ui_menu_desc *d)
 {
-    (void)ui;
+    uintptr_t owner = owner_of(ui);
+    /* the menus of the core modules never unload: they are not recorded */
+    int owned = ui != dk_ui_core_handle();
     if (!d)
         return 0;
+    if (owned && !owner)
+        return 0;
+    if (owned && !ui_menu_owners_has_room(&g_menu_owners)) {
+        menu_cap_tell(owner);
+        return 0;
+    }
     if (!g_parent) {
         g_parent = fw_new(0xa0);
         if (!g_parent)
@@ -720,15 +748,16 @@ dk_ui_menu *dk_ui_menu_new(dk_ui *ui, const dk_ui_menu_desc *d)
                                                    : K_MENU;
     if (!build_menu(m, d))
         return 0; /* the partly built objects stay: the firmware heap is not given back */
-    /* the menu keeps d, its fill and its arg: the runtime does not unload or reload the module that owns them */
-    dkrt_menu_built((uintptr_t)d->fill, (uintptr_t)d);
+    /* the menu keeps d, its fill and its arg until its owner unloads: menu_detach cuts them off then */
+    if (owned)
+        ui_menu_owners_record(&g_menu_owners, m, owner);
     return m;
 }
 
 /* Fill again: the selection stays on the same row number when it can, or goes to the top (`top`). */
 static void refill(dk_ui_menu *m, int top)
 {
-    if (m->filling)
+    if (m->filling || !m->d)
         return;
     int sel = top ? 0 : (int)((CompactVerticalMenuView *)m->obj)->selected;
     dk_fw_menu_clear_items(m->obj);
@@ -1087,8 +1116,61 @@ int32_t dk_ui_tick(dk_ui *ui, dk_ui_tick_fn *fn, void *arg, uint32_t period_ms)
 /* ---- module views, SETTINGS rows, text input ---------------------------------------------------------------------------
    The logic is in settings_rows.c, view_pool.c, canvas_map.c and text_input.c (host-tested). This section is the glue to the firmware. */
 
+/* ---- menus of an unloading owner ---------------------------------------------------------------------------------------
+   The table and its rules are in menu_owners.c (host-tested); these are the calls it makes on the menu objects. */
+
+static void menu_ops_close(void *unused, void *menu)
+{
+    (void)unused;
+    ui_close((dk_ui_menu *)menu);
+}
+
+/* Nothing of the module is reachable from the menu or its rows any more: the descriptor is dropped, so no callback of it runs, and every row is dropped, so the firmware's
+   items (their std::functions still point at the menu and a row number) find no row to act on or to draw. */
+static void cut_rows(dk_ui_menu *m)
+{
+    for (int i = 0; i < m->n; i++) {
+        m->rows[i].fn = 0;
+        m->rows[i].ctx = 0;
+        m->rows[i].value = 0;
+        m->rows[i].sub = 0;
+    }
+    m->n = 0;
+    m->d = 0;
+}
+
+static void menu_ops_cut(void *unused, void *menu)
+{
+    dk_ui_menu *m = (dk_ui_menu *)menu;
+    (void)unused;
+    if (m->panel)
+        cut_rows(m->panel);
+    cut_rows(m);
+}
+
+static void menu_ops_unlink(void *unused, void *menu, void *gone)
+{
+    dk_ui_menu *m = (dk_ui_menu *)menu;
+    (void)unused;
+    for (int i = 0; i < m->n; i++)
+        if (m->rows[i].kind == R_SUBMENU && m->rows[i].sub == (dk_ui_menu *)gone)
+            m->rows[i].sub = 0; /* the row stays (it is a firmware item) and opens nothing */
+}
+
+/* The view and its shared_ptr stay in the firmware heap (they are not given back yet): said once per menu. */
+static void menu_ops_leaked(void *unused, uintptr_t owner, void *menu)
+{
+    uint32_t args[5] = {UI_MENU_DETACHED, (uint32_t)owner, 0, 0, 0};
+    (void)unused;
+    (void)menu;
+    dk_log_event(DK_LOG_MENU, 0, args);
+}
+
+static const ui_menu_ops g_menu_ops = {0, menu_ops_close, menu_ops_cut, menu_ops_unlink,
+                                       menu_ops_leaked};
+
 /* Called by the runtime (dkrt_unload_observer_add) with the owner id of a module or service file that is unloaded, after its fini and before its memory is freed: the
-   record's views, SETTINGS rows and timers go. The owner key is the handle value (owner id + 1). */
+   record's views, menus (detached), SETTINGS rows and timers go. The owner key is the handle value (owner id + 1). */
 static void ui_owner_gone(uint32_t owner)
 {
     uintptr_t key = (uintptr_t)owner + 1;
@@ -1097,6 +1179,7 @@ static void ui_owner_gone(uint32_t owner)
         poll_start(); /* the stock list still shows the owner's row: the next pass builds it again */
     ui_dialog_drop_owner(&g_dialog, key);
     ui_views_close_owner(&g_views, key);
+    ui_menu_owners_detach(&g_menu_owners, key);
     ui_ticks_remove_owner(&g_ticks, key);
     ui_defer_drop_owner(&g_defer, key);
     ui_text_drop_owner(&g_text, key);
@@ -1108,6 +1191,7 @@ static int observe_unloads(void)
     static int done;
     if (done)
         return 0;
+    ui_menu_owners_init(&g_menu_owners, &g_menu_ops);
     if (dkrt_unload_observer_add((uintptr_t)ui_owner_gone) != 0)
         return -1;
     done = 1;
