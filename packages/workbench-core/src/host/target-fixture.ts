@@ -11,6 +11,8 @@ export interface PreparedTargetFixture {
   kind: 'machine' | 'fx';
   os: string;
   samplePool: boolean;
+  /** The machine that plays the probe takes, when the scenario names one or declares a stimulus (`test/sine` otherwise). */
+  probe?: string;
   /** The text of the module's `tests/target` scenario, when it has one. */
   sendScript?: string;
 }

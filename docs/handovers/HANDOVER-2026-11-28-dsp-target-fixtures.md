@@ -10,6 +10,13 @@ The direct runner is integrated and proven on the emulator. Both drafts are appl
 - **Checks run.** `cargo check`/`test`/`fmt` for dsp-fixture and digiemu-desktop; `@digi/workbench-core` and `@digi/desktop` test-host, typecheck and check:ui; prettier and oxlint on touched files. No merge gate yet. The device-literals baseline already differs at HEAD and needs `--write` with the commit. Coordinate a gate slot with the testing-coordinator session first.
 - **Known low items.** `publish.rs` `write_new` is create_new followed by a write (a failed write leaves a partial file; same as the old CLI). The app needs `DIGI_SHARC_CORE_LIB_<DEV>`, which `mise run workbench` (`native_emu.py` `core_library_env`) provides; `prepare` fails early with a message otherwise.
 
+- **Later the same day (committed).** Target scenarios use the rig's check vocabulary, evaluated natively by `dsp-quality` (`7253c95a0`). They can also declare a `[stimulus]`, played as a MIDI note on Track 1 with AMP HOLD and a long gate. The probe for it is the thin fixture `test/sine-hold` (no 2 s end). ASCEND's sideband `tone-fit` passes on a 9 s tone: present 0.28/0.24 of dry and opposite 0.08/0.04 on DN2/DT2 (`out/runs/ascend-sustain-final-{dn2,dt2}`). The capture limit is 10 s (`dkaudio::LIMIT`). Plan: [audio-qa](../plans/audio-qa.md). Its layers beyond these checks are parked until Em asks.
+- **Open.**
+  - `mise run module:check test/sine` (and `test/sine-hold`) fails in its commit stage, with the module stuck in `DSP_LOADING`. This tree has the failure for the unchanged `test/sine`, so it is not caused by the stimulus work; investigate before the merge gate.
+  - `runtime/core/tests/live.device.test.ts` keeps its own AMP CC table; the registry now has `amp_hold` and `amp_decay`.
+  - The USB stimulus path is wired but untested.
+- **Next session: USB only.** Turn the spike's draft test into the shared create, save and restore flow over `digikit/remote` (below). The user picks the free slot until occupancy can be read over USB. Then hand it to Em for hardware.
+
 ### Decisions by Em (2026-11-28)
 
 - **Test project: rehearse the USB flow.** The emulator card seeds an original saved project, an empty slot, the modules and the samples. The fixture then creates the test project with the same create, save, verify and restore code that USB uses, instead of booting a prebuilt test project.
@@ -25,6 +32,19 @@ The direct runner is integrated and proven on the emulator. Both drafts are appl
   - CREATE NEW on a populated card: proven only on an empty card (`panel_script.py:178`). After CREATE NEW, `PROJECT_LOADED` carries no slot.
   - A transport-state read (force stop by remote STOP).
   - The journal itself.
+- **Spike result (2026-11-28, DN2 1.12 and DT2 1.17, draft test `services/project/tests/remote-project.device.test.ts`, uncommitted, both halves pass, still has console.log and writes frames to `out/spike/`):**
+  - **CREATE NEW over remote: yes.** Key sequence:
+    1. SETTINGS(8), YES(10), UP(11) x2, YES opens LOAD PROJECT, with the cursor on the current slot (list: 001, 002 … CREATE NEW).
+    2. DOWN(14) to CREATE NEW, then YES.
+    3. NO(12) x5 to leave.
+    4. `saveProjectAs` on a remote `Ui` (`from: 0`, since the lists open on slot 0 when no slot is current).
+
+    `PROJECT_LOADED` args `[-1, 0, 0, …]` prove a new empty project is current. `PROJECT_SAVED [slot, …]` and `projects/NNN-NEW PROJECT.dkp` prove the save.
+  - **Free slot over USB: no.** A stock-saved slot without a `.dkp` still shows as occupied in the stock lists. Occupancy appears only on screen (YES on an occupied slot shows "OVERWRITE '<name>'? Y/N"). The `.dkp` list is only a lower bound on occupied slots. The smallest new seam is a USB read of the stock slot table, or an event or command on occupancy; until then, the user picks the slot.
+  - **Card setup:**
+    - The card needs `core/input`.
+    - Use `digikit/project-manager` to bring in the project service.
+    - Do not use `test/project-user`: it registers 0x38 and collides with remote KEY.
 - **Next:** drive the stock flows over `digikit/remote` from the shared workload (one code path for emulator and USB), prove it on a disposable emulator card with a saved original project and an empty slot (wrong slot, save/load failure, stopped transport via fakes), then hand it to Em for USB.
 
 Continue in `~/src/digi/digitakt2` on `work/shared-dsp-quality`. The last feature commit is `1e231d45c` (Run reusable DSP fixtures on emulator targets). Its base `c40beb172` shares the native offline rig between CLI and Workbench. The original scope and verification plan are in [Shared DSP quality](../plans/shared-dsp-quality.md).

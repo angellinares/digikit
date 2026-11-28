@@ -1,0 +1,87 @@
+{
+  "machines": [
+    {
+      "devices": {
+        "dn2": {
+          "clone_of": 0,
+          "knobs": [
+            null,
+            {
+              "param": "level",
+              "slot": 26
+            }
+          ],
+          "level": 10,
+          "name": "SineHold",
+          "own_dsp": true,
+          "page": {
+            "name": "SNH",
+            "title": "SineHold"
+          },
+          "position": null,
+          "short": "SNH",
+          "type": null
+        },
+        "dt2": {
+          "clone_of": 0,
+          "knobs": [
+            {
+              "slot": 0,
+              "stock": 202
+            },
+            {
+              "param": "level",
+              "slot": 1
+            },
+            null,
+            null,
+            null,
+            null,
+            null,
+            {
+              "slot": 7,
+              "stock": 209
+            }
+          ],
+          "level": 10,
+          "name": "SineHold",
+          "own_dsp": false,
+          "page": null,
+          "position": null,
+          "short": "SNH",
+          "type": null
+        }
+      },
+      "id": "sine_hold",
+      "name": "SineHold",
+      "short": "SNH"
+    }
+  ],
+  "module": "test/sine-hold",
+  "params": {
+    "dn2": [
+      {
+        "default": 32512,
+        "id": "level",
+        "max": 32512,
+        "min": 0,
+        "name": "Level",
+        "short": "LEVEL",
+        "slot": 26,
+        "template": 213
+      }
+    ],
+    "dt2": [
+      {
+        "default": 32512,
+        "id": "level",
+        "max": 32512,
+        "min": 0,
+        "name": "Level",
+        "short": "LEVEL",
+        "slot": 1,
+        "template": 204
+      }
+    ]
+  }
+}

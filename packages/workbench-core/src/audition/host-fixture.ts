@@ -1,5 +1,5 @@
 import type { Registry } from '@digi/devices';
-import { DkSession, emulatedClock, emulatedProbe } from '@digi/dk-session';
+import { DkSession, emulatedClock, emulatedProbe, emuMidiSink } from '@digi/dk-session';
 import { EmuUsbTransport } from '../host/emu-transport.ts';
 import type {
   FixtureRpcMethod,
@@ -79,6 +79,7 @@ export async function runHostFixture(options: HostFixtureOptions): Promise<Targe
         module,
         kind: prepared.kind,
         samplePool: prepared.samplePool,
+        probe: prepared.probe,
         panel,
         checkTakes: port.checkTakes,
         scenario: () => (prepared.sendScript ? parseTargetScenario(prepared.sendScript) : defaultSendScenario(module)),
@@ -109,6 +110,7 @@ export async function runHostFixture(options: HostFixtureOptions): Promise<Targe
                 capture,
                 source: { kind: 'emulator', session: 0 },
                 button: (code, down) => call('input.button', { code, down }),
+                midi: emuMidiSink(call),
               });
             } finally {
               session.cancelPending();

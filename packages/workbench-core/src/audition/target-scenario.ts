@@ -12,7 +12,7 @@ type Capture = { action: 'capture'; take: TargetTake };
 /**
  * A check of the rig's declarative vocabulary (docs/TESTING.md "Sound checks") on a captured take, evaluated natively by `dsp-quality`:
  * `kind` and its fields as in `tests/rig/*.toml`, plus `take` (which take), `other` (a second take, for `differs` and `band-change`),
- * `relative_to` (a take: `tone-fit` `amp` and `tol` are ratios to that take's tone at the same frequency), `onset` (`capture`, the default,
+ * `relative_to` (a take: `tone-fit` `amp` and `tol` are ratios to that take's tone at `reference_freq`, default the check's `freq`), `onset` (`capture`, the default,
  * or `auto`: from the first frame above 0.1 % of the take's peak) and `channel` (`left`, the default, `right`, `mid`, or `both` for the
  * level kinds). Blocks are 32 frames, counted from the onset.
  */
@@ -37,12 +37,31 @@ const RIG_ONLY_KINDS = [
   'matches-table',
 ];
 
+/**
+ * `[stimulus]`: a sustained probe in place of the 150 ms trigger tap. Both takes play `note` (MIDI note, 0 to 127) at `velocity` (1 to 127, default 100)
+ * on Track 1 over MIDI: the note-on, `gate_ms` of emulated time, the note-off, and the capture runs `capture_ms` (default `gate_ms` + 1500) after the
+ * note-on. `hold` (default false) sets AMP HOLD to NOTE first, so the stock envelope keeps the voice at full level while the key is down.
+ * `machine` names the probe machine of the fixture card (default `test/sine-hold`, which sounds until its note-off; `test/sine` ends after 2 s).
+ */
+export interface TargetStimulus {
+  note: number;
+  velocity: number;
+  gate_ms: number;
+  capture_ms: number;
+  hold: boolean;
+  machine?: string;
+}
+
 export interface TargetScenario {
   version: 1;
   name: string;
   module: string;
+  /** Absent: the take is one tap of the trigger key (150 ms). */
+  stimulus?: TargetStimulus;
   steps: readonly TargetStep[];
 }
+
+export const STIMULUS_GATE_LIMIT_MS = 60_000;
 
 const peakAt = (dbfs: number) => 10 ** (dbfs / 20);
 
@@ -119,6 +138,35 @@ function checkStep(raw: Record<string, unknown>, where: string): CheckStep {
   return { ...raw, action: 'check', kind, take };
 }
 
+function integer(raw: Record<string, unknown>, key: string, min: number, max: number, fallback?: number): number {
+  const value = raw[key] ?? fallback;
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < min || value > max) {
+    throw new Error(`Stimulus ${key} must be an integer between ${min} and ${max}.`);
+  }
+  return value;
+}
+
+function stimulus(value: unknown): TargetStimulus {
+  const raw = table(value, 'Stimulus');
+  fields(raw, ['note', 'velocity', 'gate_ms', 'capture_ms', 'hold', 'machine'], 'Stimulus');
+  const gate_ms = integer(raw, 'gate_ms', 1, STIMULUS_GATE_LIMIT_MS);
+  const capture_ms = integer(raw, 'capture_ms', gate_ms, STIMULUS_GATE_LIMIT_MS * 2, gate_ms + 1500);
+  const hold = raw.hold ?? false;
+  if (typeof hold !== 'boolean') throw new Error('Stimulus hold must be true or false.');
+  const machine = raw.machine;
+  if (machine !== undefined && (typeof machine !== 'string' || !/^[a-z0-9_-]+\/[a-z0-9_-]+$/i.test(machine))) {
+    throw new Error('Stimulus machine must be an author/name module ID.');
+  }
+  return {
+    note: integer(raw, 'note', 0, 127),
+    velocity: integer(raw, 'velocity', 1, 127, 100),
+    gate_ms,
+    capture_ms,
+    hold,
+    ...(machine === undefined ? {} : { machine }),
+  };
+}
+
 function step(value: unknown, index: number): TargetStep {
   const where = `Step ${index + 1}`;
   const raw = table(value, where);
@@ -148,7 +196,7 @@ function step(value: unknown, index: number): TargetStep {
 /** Validate and copy the whole scenario before any target operation can run. */
 export function validateTargetScenario(value: unknown): TargetScenario {
   const raw = table(value, 'Target scenario');
-  fields(raw, ['version', 'name', 'module', 'steps'], 'Target scenario');
+  fields(raw, ['version', 'name', 'module', 'stimulus', 'steps'], 'Target scenario');
   if (raw.version !== 1) throw new Error('Target scenario version must be 1.');
   if (typeof raw.name !== 'string' || raw.name.trim() === '') throw new Error('Target scenario needs a name.');
   if (typeof raw.module !== 'string' || !/^[a-z0-9_-]+\/[a-z0-9_-]+$/i.test(raw.module) || raw.module.length > 31) {
@@ -175,7 +223,13 @@ export function validateTargetScenario(value: unknown): TargetScenario {
       'Target scenario must verify the effect, set send to 0, capture dry, set a positive send, capture wet, then `check` steps.',
     );
   }
-  return { version: raw.version, name: raw.name, module: raw.module, steps };
+  return {
+    version: raw.version,
+    name: raw.name,
+    module: raw.module,
+    ...(raw.stimulus === undefined ? {} : { stimulus: stimulus(raw.stimulus) }),
+    steps,
+  };
 }
 
 export function parseTargetScenario(text: string): TargetScenario {

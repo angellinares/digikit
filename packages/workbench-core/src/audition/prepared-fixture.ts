@@ -1,12 +1,13 @@
 import type { Registry } from '@digi/devices';
 import type { CheckTakes } from '../host/target-fixture.ts';
-import { RuntimeEvents, waitClock, type DkSession } from '@digi/dk-session';
+import { RuntimeEvents, waitClock, type DkSession, type MidiSink } from '@digi/dk-session';
 import { sessionEffects } from '../calibration/effects.ts';
 import { sessionSetup } from '../calibration/rigsetup.ts';
 import type { CaptureHost, CaptureSource, EffectTake } from './capture.ts';
 import { runEffectTargetTest, type EffectTargetTestResult } from './effect-target-test.ts';
 import { defaultSendScenario, defaultTargetChecks, type TargetScenario, type TargetTake } from './target-scenario.ts';
 import type { FixturePanel } from './fixture-panel.ts';
+import { stimulusPlayer, type StimulusPlayer } from './stimulus.ts';
 
 export const PREPARED_FIXTURE_PROBE = 'test/sine';
 
@@ -15,6 +16,8 @@ export interface PreparedFixtureSession {
   capture: CaptureHost;
   source: Extract<CaptureSource, { kind: 'emulator' }>;
   button(code: number, down: boolean): Promise<unknown>;
+  /** The target's MIDI input, for a scenario's `[stimulus]`. */
+  midi: MidiSink;
   /** The OLED frame, for a failure diagnostic. */
   framebuffer?(): Promise<Uint8Array | undefined>;
 }
@@ -26,6 +29,8 @@ export interface PreparedFixtureOptions {
   kind: 'fx' | 'machine';
   samplePool: boolean;
   panel: FixturePanel;
+  /** The machine that plays the probe takes (`PREPARED_FIXTURE_PROBE` when absent): a scenario with a `[stimulus]` needs one that sustains. */
+  probe?: string;
   scenario?: () => TargetScenario;
   /** Evaluates the checks of the scenario, or the default ones, on the takes (the native `dsp-quality`). */
   checkTakes: CheckTakes;
@@ -69,24 +74,34 @@ async function setMachine(session: DkSession, machine: string) {
   return { track: 1, machine };
 }
 
-async function captureNote(link: PreparedFixtureSession, trigger: number, signal: AbortSignal): Promise<NoteTake> {
+async function captureNote(
+  link: PreparedFixtureSession,
+  trigger: number,
+  signal: AbortSignal,
+  stimulus?: StimulusPlayer,
+): Promise<NoteTake> {
   const { capture, session, source } = link;
   const wait = async (ms: number) => {
     signal.throwIfAborted();
     await waitClock(session.clock, ms, { hangMs: 20_000 });
     signal.throwIfAborted();
   };
+  await stimulus?.prepare();
   const id = await capture.start(source);
   let complete = false;
   try {
     await wait(180);
-    try {
-      await link.button(trigger, true);
-      await wait(150);
-    } finally {
-      await link.button(trigger, false);
+    if (stimulus) {
+      await stimulus.play(wait);
+    } else {
+      try {
+        await link.button(trigger, true);
+        await wait(150);
+      } finally {
+        await link.button(trigger, false);
+      }
+      await wait(1450);
     }
-    await wait(1450);
     complete = true;
   } finally {
     // Best effort: the failure that stopped the take is the one to report.
@@ -97,6 +112,7 @@ async function captureNote(link: PreparedFixtureSession, trigger: number, signal
 
 export async function runPreparedFixture(options: PreparedFixtureOptions): Promise<PreparedFixtureReport> {
   const { devices, device, module, kind, samplePool, panel, signal, onProgress, stageSamplePool } = options;
+  const probe = options.probe ?? PREPARED_FIXTURE_PROBE;
   const profile = devices.devices.find(({ id }) => id === device);
   if (!profile?.acceptance) throw new Error('Select a device with an acceptance firmware profile.');
   const os = profile.acceptance.firmware;
@@ -135,6 +151,9 @@ export async function runPreparedFixture(options: PreparedFixtureOptions): Promi
   }
 
   let send: EffectTargetTestResult | undefined;
+  let scenario: TargetScenario | undefined;
+  const stimulusOf = (link: PreparedFixtureSession) =>
+    scenario?.stimulus ? stimulusPlayer(scenario.stimulus, profile.midi, link.midi) : undefined;
   const diagnose = async (link: PreparedFixtureSession, phase: 'selected' | 'baseline') => {
     try {
       await options.onFailure?.(link, phase);
@@ -152,14 +171,16 @@ export async function runPreparedFixture(options: PreparedFixtureOptions): Promi
       }
     });
   try {
+    if (kind === 'fx') scenario = options.scenario?.() ?? defaultSendScenario(module);
+    if (scenario && scenario.module !== module) throw new Error('The target scenario names a different module.');
     onProgress?.(`Booting a private ${device} ${os} fixture`);
     const needsMasterBaseline = await withSession('selected', async (link) => {
       const { session } = link;
       const info = await session.info();
       if (info.safe_mode) throw new Error('The fixture boot entered safe mode.');
-      await step('prepare-probe-machine', () => setMachine(session, PREPARED_FIXTURE_PROBE));
+      await step('prepare-probe-machine', () => setMachine(session, probe));
       const take = (takeKind: TargetTake) =>
-        step(`capture-${takeKind}`, () => captureNote(link, panel.trigger, signal), false);
+        step(`capture-${takeKind}`, () => captureNote(link, panel.trigger, signal, stimulusOf(link)), false);
       if (kind === 'machine') {
         takes.dry = await take('dry');
         await step('select-machine', () => setMachine(session, module));
@@ -192,9 +213,7 @@ export async function runPreparedFixture(options: PreparedFixtureOptions): Promi
         }
         return { track: 1 };
       });
-      const scenario = options.scenario?.() ?? defaultSendScenario(module);
-      if (scenario.module !== module) throw new Error('The target scenario names a different module.');
-      send = await runEffectTargetTest(scenario, {
+      send = await runEffectTargetTest(scenario!, {
         binding: {
           target: { kind: 'emulator' },
           check: () => {},
@@ -206,6 +225,7 @@ export async function runPreparedFixture(options: PreparedFixtureOptions): Promi
         devices,
         checkTakes: options.checkTakes,
         controls: () => panel,
+        midi: link.midi,
         signal,
         onStep: ({ step, outcome, error }) =>
           onProgress?.(`${step.action} ${outcome.toUpperCase()}${error ? ' · ' + error : ''}`),
@@ -216,8 +236,8 @@ export async function runPreparedFixture(options: PreparedFixtureOptions): Promi
     if (needsMasterBaseline) {
       onProgress?.(`Booting a private ${device} baseline fixture`);
       await withSession('baseline', async (link) => {
-        await step('prepare-baseline-machine', () => setMachine(link.session, PREPARED_FIXTURE_PROBE));
-        takes.dry = await step('capture-dry', () => captureNote(link, panel.trigger, signal), false);
+        await step('prepare-baseline-machine', () => setMachine(link.session, probe));
+        takes.dry = await step('capture-dry', () => captureNote(link, panel.trigger, signal, stimulusOf(link)), false);
       });
     }
 

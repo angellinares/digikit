@@ -1,6 +1,7 @@
 import type { Clock, DkInfoFull, DkSession } from '@digi/dk-session';
 import { sessionEffects } from '../calibration/effects.ts';
 import type { TargetBinding } from '../transfer/target';
+import type { StimulusPlayer } from './stimulus.ts';
 
 export type CaptureSource = { kind: 'emulator'; session: number } | { kind: 'usb'; input: string };
 
@@ -29,7 +30,10 @@ export interface EffectTake {
   row: number;
 }
 
-/** Capture one trigger in a stopped scratch project, with the send amount already set by the operator. */
+/**
+ * Capture one trigger in a stopped scratch project, with the send amount already set by the operator. With a `stimulus` the take is its MIDI note
+ * (note-on to `captureMs` later) instead of a tap of the trigger key.
+ */
 export async function captureEffectTake(
   binding: CaptureBinding,
   capture: CaptureHost,
@@ -38,6 +42,7 @@ export async function captureEffectTake(
   resolveTrigger: (info: DkInfoFull, name: string) => number | undefined,
   signal?: AbortSignal,
   playbackClock?: Clock,
+  stimulus?: StimulusPlayer,
 ): Promise<EffectTake> {
   const leave = new AbortController();
   const playback = signal ? AbortSignal.any([signal, leave.signal]) : leave.signal;
@@ -71,8 +76,8 @@ export async function captureEffectTake(
     const remote = await session.remoteState();
     check();
     if (!remote.enabled) throw new Error('Enable Remote Control on the selected target to record an audition.');
-    const key = resolveTrigger(info, 'TRIG 1');
-    if (typeof key !== 'number' || !Number.isInteger(key) || key < 0 || key > 127) {
+    const key = stimulus ? undefined : resolveTrigger(info, 'TRIG 1');
+    if (!stimulus && (typeof key !== 'number' || !Number.isInteger(key) || key < 0 || key > 127)) {
       throw new Error('TRIG 1 is unavailable on the selected target.');
     }
     check();
@@ -81,7 +86,7 @@ export async function captureEffectTake(
     const pause = (ms: number) => Promise.race([clock.pauseEmulated?.(ms, 4_000) ?? clock.pause(ms), stopped]);
     const releaseKey = async () => {
       try {
-        await session.remoteKey(key, false);
+        await session.remoteKey(key!, false);
       } catch (error) {
         try {
           await session.remoteRelease();
@@ -91,29 +96,35 @@ export async function captureEffectTake(
         throw error;
       }
     };
+    await stimulus?.prepare();
     const id = await capture.start(source);
     try {
       check();
       await pause(180);
       check();
-      // A failed key-down reply can still mean the device received it.
-      try {
-        await session.remoteKey(key, true, { signal: playback, ms: 2000 });
+      if (stimulus) {
+        await stimulus.play(pause);
         check();
-        await pause(150);
-        check();
-      } catch (error) {
+      } else {
+        // A failed key-down reply can still mean the device received it.
         try {
-          await releaseKey();
-        } catch {
-          // Keep the playback error if the release also fails.
+          await session.remoteKey(key!, true, { signal: playback, ms: 2000 });
+          check();
+          await pause(150);
+          check();
+        } catch (error) {
+          try {
+            await releaseKey();
+          } catch {
+            // Keep the playback error if the release also fails.
+          }
+          throw error;
         }
-        throw error;
+        await releaseKey();
+        check();
+        await pause(1450);
+        check();
       }
-      await releaseKey();
-      check();
-      await pause(1450);
-      check();
     } catch (error) {
       try {
         await capture.finish(id, true);

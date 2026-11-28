@@ -10,6 +10,7 @@ import {
   withParameterObserver,
   type Clock,
   type DkSession,
+  type MidiSink,
   type ParameterKey,
 } from '@digi/dk-session';
 import type { Registry } from '@digi/devices';
@@ -17,6 +18,7 @@ import type { CheckTakes } from '../host/target-fixture.ts';
 import { sessionEffects } from '../calibration/effects.ts';
 import type { TargetBinding } from '../transfer/target';
 import { captureEffectTake, type CaptureHost, type CaptureSource } from './capture.ts';
+import { stimulusPlayer } from './stimulus.ts';
 import type { TargetScenario } from './target-scenario';
 import { runTargetTest, type TargetTestOptions, type TargetTestResult } from './target-test.ts';
 
@@ -29,6 +31,8 @@ export interface EffectTargetTestOptions extends TargetTestOptions {
   checkTakes: CheckTakes;
   controls(deviceId: string): { trigger: number; sendEncoder: number } | undefined;
   playbackClock?: Clock;
+  /** Where the scenario's `[stimulus]` notes go: the target's MIDI input (the emulator's `midi.usb.in`, or the host's MIDI port). */
+  midi?: MidiSink;
 }
 
 export type EffectTargetTestResult = TargetTestResult & {
@@ -40,7 +44,7 @@ export async function runEffectTargetTest(
   scenario: TargetScenario,
   options: EffectTargetTestOptions,
 ): Promise<EffectTargetTestResult> {
-  const { binding, capture, source, devices, controls, signal, playbackClock, onStep, checkTakes } = options;
+  const { binding, capture, source, devices, controls, signal, playbackClock, onStep, checkTakes, midi } = options;
   const leaving = new AbortController();
   const runSignal = signal ? AbortSignal.any([signal, leaving.signal]) : leaving.signal;
   const check = () => {
@@ -88,6 +92,7 @@ export async function runEffectTargetTest(
     const checkRoute = async (guard = check) => {
       if ((await verify(guard)).row !== effect.row) throw new Error('The active FX send row changed.');
     };
+    const stimulus = scenario.stimulus ? stimulusPlayer(scenario.stimulus, profile.midi, midi) : undefined;
     const clock = playbackClock ?? session.clock;
     return withParameterObserver(session, events, key, async (raw, generation) => {
       const initial = sendValue(raw);
@@ -122,6 +127,7 @@ export async function runEffectTargetTest(
                 () => panel.trigger,
                 runSignal,
                 playbackClock,
+                stimulus,
               );
               check();
               if ((await watch.read()) !== requested)

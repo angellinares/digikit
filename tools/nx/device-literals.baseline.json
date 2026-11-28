@@ -732,6 +732,8 @@
   "tests/fixtures/modules/sharc-probe/build/gen/gallery.json": 2,
   "tests/fixtures/modules/sharc-probe/module.toml": 2,
   "tests/fixtures/modules/shortcut-demo/module.toml": 2,
+  "tests/fixtures/modules/sine-hold/build/gen/gallery.json": 4,
+  "tests/fixtures/modules/sine-hold/module.toml": 4,
   "tests/fixtures/modules/sine/README.md": 3,
   "tests/fixtures/modules/sine/build/gen/gallery.json": 4,
   "tests/fixtures/modules/sine/module.toml": 4,

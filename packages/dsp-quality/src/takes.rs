@@ -190,7 +190,17 @@ fn evaluate(
     };
     let other = text(&spec, "other").map(str::to_string);
     let relative_to = text(&spec, "relative_to").map(str::to_string);
-    for key in ["take", "channel", "onset", "other", "relative_to", "action"] {
+    // the frequency at which the reference take's tone is fitted (default: the checked `freq`, for a tone in both takes)
+    let reference_freq = spec.get("reference_freq").cloned();
+    for key in [
+        "take",
+        "channel",
+        "onset",
+        "other",
+        "relative_to",
+        "reference_freq",
+        "action",
+    ] {
         spec.remove(key);
     }
 
@@ -222,9 +232,14 @@ fn evaluate(
         _ => {
             if kind == "tone-fit" {
                 if let Some(name) = &relative_to {
-                    // `amp` and `tol` are ratios to the fitted amplitude of the same tone in the reference take
+                    // `amp` and `tol` are ratios to the fitted amplitude of the tone at `reference_freq` (default `freq`) in the reference take
                     let reference = signal_of(takes, name, &channel, auto)?;
-                    let fit = json!({ "kind": "tone-fit", "freq": spec.get("freq"), "amp": 0.0, "tol": 1e9 });
+                    let fit = json!({
+                        "kind": "tone-fit",
+                        "freq": reference_freq.as_ref().or(spec.get("freq")),
+                        "amp": 0.0,
+                        "tol": 1e9
+                    });
                     let scale =
                         evaluate_signal_check(fit, &reference.samples)?["observed"]["amplitude"]
                             .as_f64()

@@ -14,7 +14,7 @@ import {
   onMount,
   untrack,
 } from 'solid-js';
-import { emulatedClock, type EmuStatus } from '@digi/dk-session';
+import { emulatedClock, emuMidiSink, type EmuStatus } from '@digi/dk-session';
 import CopyErrorButton from '@digi/workbench-core/ui/components/CopyErrorButton.tsx';
 import ModulePageView from '@digi/workbench-core/ui/module-ui/ModulePageView.tsx';
 import { hasModuleEntry } from '@digi/workbench-core/module-ui/module-page-tabs.ts';
@@ -266,6 +266,7 @@ export default function WorkbenchShell(
         saveWav,
         listScenarios,
         checkTakes,
+        midi: props.host.ports.midi,
         source: { kind: 'usb', inputs: () => audio.inputs() },
       };
     }
@@ -303,6 +304,7 @@ export default function WorkbenchShell(
       saveWav,
       listScenarios,
       checkTakes,
+      midi: emuMidiSink((method, params) => props.host.rpc.call(method, params ?? {}, session)),
       source: { kind: 'emulator', session },
       playbackClock: (signal) =>
         emulatedClock(async () => {

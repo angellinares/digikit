@@ -134,6 +134,7 @@ export default function TargetTest(props: {
         source: props.source,
         devices: registry,
         checkTakes,
+        midi: props.target.midi,
         controls: (device) => {
           const panel = panels[device];
           const trigger = panel?.keys.find((key) => key.style === 'trig' && key.legend === '1')?.code;

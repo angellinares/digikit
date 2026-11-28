@@ -26,6 +26,8 @@ pub struct FixtureInfo {
     pub(crate) kind: FixtureKind,
     pub(crate) os: String,
     pub(crate) sample_pool: bool,
+    /// The machine that plays the probe take (`test/sine` unless the scenario declares a stimulus).
+    pub(crate) probe: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) send_script: Option<String>,
 }
@@ -46,6 +48,7 @@ pub(crate) struct Spec {
     pub(crate) version: String,
     pub(crate) kind: FixtureKind,
     pub(crate) sample_pool: bool,
+    pub(crate) probe: String,
     pub(crate) stock: PathBuf,
     pub(crate) stock_sha: String,
     pub(crate) audio: AudioOptions,

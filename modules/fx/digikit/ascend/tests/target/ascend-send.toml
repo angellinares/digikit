@@ -2,6 +2,15 @@ version = 1
 name = "ASCEND send on Track 1"
 module = "digikit/ascend"
 
+# A steady tone: MIDI note 90 on Track 1 (440 * 2^(21/12) = 1479.98 Hz), AMP HOLD = NOTE, held 9 s, captured 9.7 s after the note-on (a capture is at most 10 s, with 180 ms before the note).
+# The sustained probe is test/sine-hold (the default of a stimulus).
+[stimulus]
+note = 90
+velocity = 100
+hold = true
+gate_ms = 9000
+capture_ms = 9700
+
 [[steps]]
 action = "verify-effect"
 route = "send"
@@ -41,10 +50,8 @@ channel = "both"
 min = 0.00398
 max = 0.97724
 
-# ASCEND moves notches, so the wet take differs from the dry one in time.
-# Needs a sustained probe: a sine of known frequency F0 held >= 9 s, captured >= 10 s (8 s window = two turns of the 0.25 Hz rate).
-# F0 = 1500 Hz in the rig; the fixture's test/sine pitch and level are open. Amplitudes are ratios to the dry take's F0 tone.
-# RATE_HZ is ASCEND's default rate at the panel's value; SEND_RATIO is calibrated once from a numeric report.
+# ASCEND moves notches, so the wet take differs from the dry one in time. The tone-fit window is 9.4 s (a turn of the default sweep takes 10 s, the most a capture holds):
+# RATE 0.10 Hz at DIR +63 (the module's defaults) shifts the return up by 0.10 Hz. Amplitudes are ratios to the dry take's tone at f = 1479.9777 Hz.
 [[steps]]
 action = "check"
 take = "wet"
@@ -61,11 +68,12 @@ take = "wet"
 kind = "tone-fit"
 onset = "auto"
 channel = "left"
-blocks = [300, 12300]           # 8 s, as in tests/rig/ascend.toml
-freq = 1500.25                  # F0 + RATE_HZ: the chosen sideband is present
-amp = 0.5                       # SEND_RATIO, to calibrate
+blocks = [300, 14400]           # 9.4 s
+freq = 1480.0777                # f + 0.10 Hz: the chosen sideband is present
+amp = 0.26                      # measured 0.28 and 0.24 on the two devices
 relative_to = "dry"
-tol = 0.1
+reference_freq = 1479.9777      # the dry take has the tone at f only
+tol = 0.06
 
 [[steps]]
 action = "check"
@@ -73,8 +81,9 @@ take = "wet"
 kind = "tone-fit"
 onset = "auto"
 channel = "left"
-blocks = [300, 12300]
-freq = 1499.75                  # F0 - RATE_HZ: the other sideband is suppressed
-amp = 0.0
+blocks = [300, 14400]
+freq = 1479.8777                # f - 0.10 Hz: the other sideband is suppressed
+amp = 0.0                       # measured 0.08 and 0.04: mostly the direct tone leaking into a 9.4 s window
 relative_to = "dry"
-tol = 0.05
+reference_freq = 1479.9777      # the dry take has the tone at f only
+tol = 0.10

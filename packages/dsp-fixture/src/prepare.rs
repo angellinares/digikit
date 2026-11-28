@@ -11,7 +11,7 @@ use patchkit::module::{LibrarySource, Module, ModuleKind, library_with};
 use crate::card::read_stock;
 use crate::checkout::{runs_directory, valid_module_id};
 use crate::fixture::Fixture;
-use crate::scenario::target_scenarios;
+use crate::scenario::{scenario_probe, target_scenarios};
 use crate::slot::Slot;
 use crate::spec::{FixtureInfo, FixtureKind, Spec};
 
@@ -121,6 +121,7 @@ impl Fixture {
         } else {
             None
         };
+        let probe = scenario_probe(send_script.as_deref())?;
 
         let folder = reserve_folder(&root)?;
         let run = folder
@@ -135,6 +136,7 @@ impl Fixture {
                 kind,
                 os: acceptance.firmware.clone(),
                 sample_pool,
+                probe: probe.clone(),
                 send_script,
             },
             spec: Arc::new(Spec {
@@ -144,6 +146,7 @@ impl Fixture {
                 version: acceptance.firmware.clone(),
                 kind,
                 sample_pool,
+                probe,
                 stock,
                 stock_sha: firmware.sha256.clone(),
                 audio,

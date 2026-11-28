@@ -83,3 +83,31 @@ fn a_moving_notch_varies_in_time_more_than_a_static_one() {
         "static {fixed} dB, swept {swept} dB"
     );
 }
+
+#[test]
+fn a_sideband_is_a_ratio_to_the_dry_tone_at_the_reference_frequency() {
+    // dry: 1 kHz at 0.5; wet: the same tone and a sideband 0.1 Hz above at 0.25, over a whole turn (10 s)
+    let tone = |a: f64, hz: f64| {
+        (0..480_000)
+            .map(move |i| (a * (std::f64::consts::TAU * hz * i as f64 / 48_000.0).sin()) as f32)
+    };
+    let dry: Vec<f32> = tone(0.5, 1000.0).collect();
+    let wet: Vec<f32> = tone(0.5, 1000.0)
+        .zip(tone(0.25, 1000.1))
+        .map(|(a, b)| a + b)
+        .collect();
+    let takes = BTreeMap::from([
+        ("wet".to_string(), stereo(&wet)),
+        ("dry".to_string(), stereo(&dry)),
+    ]);
+    let sideband = |reference: Option<f64>| {
+        let mut spec = json!({"take": "wet", "kind": "tone-fit", "relative_to": "dry", "freq": 1000.1, "amp": 0.5, "tol": 0.02});
+        if let Some(hz) = reference {
+            spec["reference_freq"] = json!(hz);
+        }
+        check_takes(&[spec], &takes).remove(0)
+    };
+    assert!(sideband(Some(1000.0)).pass);
+    // fitted at its own frequency the dry take has no tone to compare with
+    assert!(!sideband(None).pass);
+}

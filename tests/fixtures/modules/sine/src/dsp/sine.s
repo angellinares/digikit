@@ -8,6 +8,11 @@
 
 #include "dk_machine.inc"
 
+// The voice ends after SN_LIMIT samples (2 s); a variant sets it before including this file (test/sine-hold).
+#ifndef SN_LIMIT
+#define SN_LIMIT 96000
+#endif
+
 .SECTION/PM seg_pmco;
 .GLOBAL _sn_render;
 .GLOBAL _sn_note_on;
@@ -73,7 +78,7 @@ _sn_render:
         IF GE F13 = PASS F3;
 _sn_samples: DM(I0, M6) = R2;
     DM(0, I3) = R13;
-    R0 = 96000;
+    R0 = SN_LIMIT;
     COMP(R5, R0);
     IF GE JUMP _sn_done;
     R0 = DK_OK;

@@ -20,7 +20,7 @@ import { deviceOfInfoPort, registry } from '@digi/workbench-core/data/device-pro
 import { panels } from '@digi/workbench-core/data/faceplates.ts';
 import type { FsHost, RemoteAudioHost } from '@digi/workbench-core/host/host.ts';
 import type { CheckTakes } from '@digi/workbench-core/host/target-fixture.ts';
-import type { Clock } from '@digi/dk-session';
+import type { Clock, MidiSink } from '@digi/dk-session';
 import type { TargetBinding } from '@digi/workbench-core/transfer/target.ts';
 import { SPECTRUM_FLOOR, dbfs } from '../analyzer/frame';
 import { auditionMedia } from './audition-media';
@@ -39,6 +39,8 @@ export interface AuditionTarget {
   listScenarios?(module: string): Promise<{ name: string; text: string }[]>;
   /** The native checks of a target test's `check` steps; absent where the host has no `dsp-quality`. */
   checkTakes?: CheckTakes;
+  /** The target's MIDI input, for the notes of a target scenario's `[stimulus]`. */
+  midi?: MidiSink;
 }
 
 const labels = ['A · Dry', 'B · Wet'] as const;

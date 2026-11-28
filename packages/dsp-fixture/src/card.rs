@@ -9,7 +9,6 @@ use patchkit::fixture_card::stage_fixture_folder;
 use crate::slot::cancelled;
 use crate::spec::{FixtureKind, FixturePhase, Spec};
 
-const PROBE: &str = "test/sine";
 const DEBUG: &str = "digikit/debug";
 const REMOTE: &str = "digikit/remote";
 const TRACK_SELECT: &str = "test/track-select";
@@ -34,8 +33,8 @@ pub(crate) fn build_card(
     if spec.kind == FixtureKind::Fx {
         modules.push((REMOTE, true));
     }
-    if spec.module != PROBE {
-        modules.push((PROBE, true));
+    if spec.module != spec.probe {
+        modules.push((spec.probe.as_str(), true));
     }
     if spec.sample_pool {
         modules.push((TRACK_SELECT, true));
