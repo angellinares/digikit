@@ -21,6 +21,7 @@ import {
   packTarget,
   packAliasesTarget,
   pageBundleTarget,
+  dkmodExportTarget,
   workbenchTsCheckTarget,
 } from './module-build.mjs';
 import { packSourceInputs } from './pack-inputs.mjs';
@@ -171,10 +172,12 @@ export const createNodesV2 = [
         targets['workbench-ts-check'] = workbenchTsCheckTarget(root);
         lintDeps.push('workbench-ts-check');
       }
-      if (existsSync(join(ctx.workspaceRoot, root, 'workbench/index.tsx'))) {
+      const hasPage = existsSync(join(ctx.workspaceRoot, root, 'workbench/index.tsx'));
+      if (hasPage) {
         targets['page-bundle'] = pageBundleTarget(root, m.id);
         lintDeps.push('page-bundle');
       }
+      targets['dkmod-export'] = dkmodExportTarget(m.id, hasPage);
       if (lintDeps.length) {
         // Nx lets the project's own `lint` replace a target of this plugin, so such a lint must list the checks itself.
         const own = projectFiles.find(([f]) => dirname(f) === root)?.[1].targets?.lint;

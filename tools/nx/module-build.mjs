@@ -167,6 +167,15 @@ export const pageBundleTarget = (root, id) => ({
   },
 });
 
+// `.dkmod` export of a module: the patchkit binary packs the module folder (and the page bundle of a module with `workbench/index.tsx`, built first).
+// `mise run module:export -- ID [-o FILE]` runs it; arguments after `--` reach the binary. Not cached: the output path is the caller's.
+export const dkmodExportTarget = (id, hasPage) => ({
+  executor: 'nx:run-commands',
+  cache: false,
+  dependsOn: ['patchkit:cli', ...(hasPage ? ['page-bundle'] : [])],
+  options: { command: `${PK} dkmod export ${id}`, cwd: '.' },
+});
+
 // Returns undefined when no record names an alias with a known source module.
 export const packAliasesTarget = (workspaceRoot, byId, recs) => {
   const aliasCmds = [];
