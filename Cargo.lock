@@ -1479,6 +1479,7 @@ dependencies = [
  "digi-control",
  "digi-coupled",
  "dkaudio",
+ "dsp-quality",
  "libc",
  "patchkit",
  "serde",

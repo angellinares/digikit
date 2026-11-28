@@ -14,6 +14,7 @@ vi.mock('../src/calibration/rigsetup.ts', () => ({ sessionSetup: () => async () 
 vi.mock('../src/calibration/effects.ts', () => ({ sessionEffects: () => async () => ({ route: 'master' }) }));
 
 const device = registry.devices.find(({ acceptance }) => acceptance)!.id;
+const checkTakes = async (checks: readonly object[]) => checks.map(() => ({ pass: true, evidence: {} }));
 const pcm = () => new Float32Array(48_000 * 2).fill(0.25).buffer;
 
 function link(): PreparedFixtureSession {
@@ -36,6 +37,7 @@ describe('runPreparedFixture', () => {
       kind: 'fx',
       samplePool: false,
       panel: { trigger: 1, sendEncoder: 2 },
+      checkTakes,
       signal: new AbortController().signal,
       withSession: async (phase, run) => (phases.push(phase), run(link())),
     });
@@ -54,6 +56,7 @@ describe('runPreparedFixture', () => {
       kind: 'machine',
       samplePool: false,
       panel: { trigger: 1, sendEncoder: 2 },
+      checkTakes,
       signal: new AbortController().signal,
       onFailure: hook,
       withSession: async (_phase, run) => {

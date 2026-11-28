@@ -737,6 +737,7 @@ fn main() {
             dsp_quality::target_fixture::dsp_fixture_publish_screen,
             dsp_quality::target_fixture::dsp_fixture_close,
             dsp_quality::target_fixture::dsp_fixture_release,
+            dsp_quality::target_fixture::dsp_check_takes,
             emu_startup,
             emu_step,
             emu_tap,

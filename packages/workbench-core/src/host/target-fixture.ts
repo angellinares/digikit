@@ -15,6 +15,45 @@ export interface PreparedTargetFixture {
   sendScript?: string;
 }
 
+/** A stereo float32 little-endian capture at 48 kHz, as the capture hosts return it. */
+export interface CheckableTake {
+  pcm: ArrayBuffer;
+  sampleRate: number;
+}
+
+/** One check of the rig's declarative vocabulary on named takes: `kind` and its fields plus `take`, `other`, `relative_to`, `onset` and `channel`. */
+export type TakeCheckSpec = Record<string, unknown> & { kind: string; take: string };
+
+export interface TakeCheckResult {
+  pass: boolean;
+  /** Every number measured. */
+  evidence: Record<string, unknown>;
+  error?: string | null;
+}
+
+/** Evaluate checks on takes natively (`dsp-quality`), stateless: an emulator take and a USB take are checked the same way. One result per check, in order. */
+export type CheckTakes = (
+  checks: readonly TakeCheckSpec[],
+  takes: Readonly<Record<string, CheckableTake | undefined>>,
+) => Promise<TakeCheckResult[]>;
+
+/** The request body of the native `check_takes`: `{checks, takes: {name: {rate, pcm_b64}}}`. */
+export function takeCheckRequest(
+  checks: readonly TakeCheckSpec[],
+  takes: Readonly<Record<string, CheckableTake | undefined>>,
+): { checks: readonly TakeCheckSpec[]; takes: Record<string, { rate: number; pcm_b64: string }> } {
+  const encoded: Record<string, { rate: number; pcm_b64: string }> = {};
+  for (const [name, take] of Object.entries(takes)) {
+    if (!take) continue;
+    const { pcm, sampleRate } = take;
+    const bytes = new Uint8Array(pcm);
+    let binary = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    encoded[name] = { rate: sampleRate, pcm_b64: btoa(binary) };
+  }
+  return { checks, takes: encoded };
+}
+
 export interface TargetFixtureHost {
   prepare(module: string, device: string): Promise<PreparedTargetFixture>;
   /** Boot and settle one phase. May take minutes. */
@@ -32,6 +71,7 @@ export interface TargetFixtureHost {
   /** Idempotent. */
   close(run: string): Promise<void>;
   release(run: string): Promise<{ folder: string }>;
+  checkTakes: CheckTakes;
 }
 
 export interface TargetFixtureOutcome {

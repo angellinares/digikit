@@ -65,6 +65,7 @@ pub fn handle_request(fixtures: &Fixtures, method: &str, params: &Value) -> Resu
         "publish_screen" => Ok(json!(
             fixtures.publish_screen(&field::<String>(params, "run")?)?
         )),
+        "check_takes" => crate::check_takes::check_takes_json(params),
         "close" => {
             fixtures.close(&field::<String>(params, "run")?)?;
             Ok(Value::Null)

@@ -3,11 +3,12 @@
 // finishes its requests and releases its run, then it is killed after a bounded wait.
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createInterface } from 'node:readline';
-import type {
-  FixturePhase,
-  FixtureRpcMethod,
-  PreparedTargetFixture,
-  TargetFixtureHost,
+import {
+  takeCheckRequest,
+  type FixturePhase,
+  type FixtureRpcMethod,
+  type PreparedTargetFixture,
+  type TargetFixtureHost,
 } from '../host/target-fixture.ts';
 
 const STDERR_TAIL = 4000;
@@ -142,6 +143,7 @@ export function spawnFixtureBridge(options: FixtureLaunch): FixtureBridge {
     publishScreen: (run) => call<string>('publish_screen', { run }),
     close: async (run) => void (await call('close', { run })),
     release: (run) => call<{ folder: string; pending?: boolean }>('release', { run }),
+    checkTakes: (checks, takes) => call('check_takes', takeCheckRequest(checks, takes)),
     exited: () => exited !== undefined,
     shutdown: async () => {
       exitCode ??= (async () => {
@@ -156,11 +158,12 @@ export function spawnFixtureBridge(options: FixtureLaunch): FixtureBridge {
 }
 
 /** What a host needs to start the binary for a device: the command, its environment (the SHARC core library of that device) and folder. */
-export type FixtureLauncher = (device: string) => FixtureLaunch;
+/** `device` is undefined for a check of takes, which needs no emulator core. */
+export type FixtureLauncher = (device?: string) => FixtureLaunch;
 
 /** The port that starts the binary at the first `prepare` (and again when the device changes); `shutdown()` ends it. */
 export function lazyFixturePort(launcher: FixtureLauncher): FixtureBridge {
-  let current: { device: string; bridge: FixtureBridge } | undefined;
+  let current: { device: string | undefined; bridge: FixtureBridge } | undefined;
   const live = (): FixtureBridge => {
     if (!current) throw new Error('The fixture binary has not been started: call prepare first.');
     return current.bridge;
@@ -181,6 +184,12 @@ export function lazyFixturePort(launcher: FixtureLauncher): FixtureBridge {
     publishScreen: async (run) => live().publishScreen(run),
     close: async (run) => live().close(run),
     release: async (run) => live().release(run),
+    async checkTakes(checks, takes) {
+      // Stateless: no run and no device, so the binary may start for the check alone (a later `prepare` for a device replaces it).
+      if (current?.bridge.exited()) await this.shutdown();
+      current ??= { device: undefined, bridge: spawnFixtureBridge(launcher(undefined)) };
+      return current.bridge.checkTakes(checks, takes);
+    },
     exited: () => current?.bridge.exited() ?? true,
     async shutdown() {
       const old = current;

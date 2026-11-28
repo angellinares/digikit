@@ -48,6 +48,7 @@ function fakePort(
     publishScreen: async (runId) => (calls.push('screen'), publishScreen(runId)),
     close: async () => void calls.push('close'),
     release: async () => (calls.push('release'), { folder: '/out/r1' }),
+    checkTakes: async (checks) => checks.map(() => ({ pass: true, evidence: {} })),
   };
   return { port, calls, published, json: () => json };
 }

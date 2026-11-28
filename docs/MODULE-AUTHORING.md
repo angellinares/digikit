@@ -186,9 +186,10 @@ Send effects use the same source and change its send from zero to the test amoun
 A master effect compares the same source across two boots, with the effect active in
 one. Machines compare a known probe machine with the selected module's first machine.
 A machine that declares the `sample-pool` conformance fixture gets a deterministic sample.
-Every fixture checks that both takes have finite stereo audio within peak bounds.
-Effects also check that the aligned RMS envelopes differ. A send module can override
-the default send scenario with one version 1 TOML file in `tests/target/`.
+Without authored checks, every fixture checks that both takes peak between -60 and -0.2 dBFS.
+Effects also check that the wet take audibly differs from the dry one (`band-change`: level, spectral or time-varying
+change of at least 1 dB). A send module can override the default send scenario with one version 1 TOML file in
+`tests/target/`.
 
 From a configured checkout with the acceptance firmware and its [emulator ready inputs](DEVELOPMENT.md#ready-states), run:
 
@@ -219,8 +220,20 @@ and click **Run target test**. The report shows the observed send amounts and au
 **Save target report** and the WAV controls to keep the evidence.
 
 Module scenarios are discovered in `tests/target/*.toml`. Version 1 verifies the send route, sets a
-dry send of zero, captures dry, sets a positive send, captures wet, and checks the two takes.
-The audio checks measure peak level and the difference between aligned stereo RMS envelopes.
+dry send of zero, captures dry, sets a positive send, captures wet, and then runs `check` steps on the two takes.
+A `check` step is a check of the rig's vocabulary ([Sound checks](TESTING.md#sound-checks-testsrigtoml): `kind` and its fields), evaluated
+natively by `packages/dsp-quality` for the desktop app, `wb` and USB takes alike, with these fields in addition:
+`take` (`dry` or `wet`), `other` (the second take of `differs` and `band-change`), `relative_to` (a take: the `amp` and `tol` of a
+`tone-fit` are ratios to that take's tone at the same frequency), `onset` (`capture`, the default, or `auto`: the take counts from
+the first frame above 0.1 % of its peak) and `channel` (`left`, the default, `right`, `mid`; `both` for `rms`, `peak`, `dc`,
+`no-clip` and `finite`). Blocks are 32 frames from the onset. A take supports `rms`, `peak`, `dc`, `no-clip`, `finite`, `decay-time`,
+`pitch-hz` (`method = "crossings"`), `tone`, `tone-stable`, `tone-fit`, `silent-after`, `differs` and `band-change`; kinds that need the
+rig (`instructions`, state words, `cursor`, `master-equals-*`, `scales-input`, `same-as`, `matches-table`) are refused.
+`band-change` compares the take with `other` in 64 log-spaced bands over windows of `window_frames` (8192): `level_delta_db`,
+`spectral_change_db` (the gain-compensated change of the largest band, and the mean over bands) and `time_variation_db` (the standard
+deviation over time of the per-band difference: a moving notch shows here, a static filter or a gain does not). Bounds:
+`min_level_delta_db`, `max_level_delta_db`, `min_abs_level_delta_db`, `min_spectral_change_db`, `min_time_variation_db` (all must hold)
+and `any_of`, a table of the same bounds of which one must hold. Every number measured is in the step's evidence.
 Use a repeatable sound with an audible send effect. The report includes the original send and
 the result of restoring it while the target remains bound.
 

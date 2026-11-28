@@ -7,6 +7,7 @@ import { createSaveFiles } from './save-files';
 import { createFirmwareSymbols } from '../firmware-symbols';
 import { localStorageKeyValue } from '@digi/workbench-core/storage.ts';
 import type { DspQualityProgress } from '@digi/workbench-core/host/dsp-quality.ts';
+import { takeCheckRequest, type CheckTakes } from '@digi/workbench-core/host/target-fixture.ts';
 import type { EmuRpc, Host, SymbolImageMap, SymbolRelease } from '@digi/workbench-core/host/host.ts';
 
 const timeout = (ms: number) => ({ timeoutMs: Math.max(1, Math.round(ms)) });
@@ -27,6 +28,9 @@ export function createTauriHost(): Host {
     );
     return result;
   }
+  // The checks and the takes go as one raw JSON body (the takes base64); the native side evaluates them with no run.
+  const checkTakes: CheckTakes = (checks, takes) =>
+    invoke('dsp_check_takes', new TextEncoder().encode(JSON.stringify(takeCheckRequest(checks, takes))));
   // Catalog requests stay ordered across tab unmounts so an older request cannot replace the active frame.
   let catalogTail = Promise.resolve();
   let sessionMenuTail = Promise.resolve();
@@ -80,6 +84,7 @@ export function createTauriHost(): Host {
       listModules: () => invoke('dsp_quality_modules'),
       listReports: (module) => invoke('dsp_quality_reports', { module }),
       listTargetScenarios: (module) => invoke('dsp_target_scenarios', { module }),
+      checkTakes,
       targetFixture: {
         prepare: (module, device) => invoke('dsp_fixture_prepare', { module, device }),
         open: (run, phase) => invoke('dsp_fixture_open', { run, phase }),
@@ -95,6 +100,7 @@ export function createTauriHost(): Host {
         publishScreen: (run) => invoke('dsp_fixture_publish_screen', { run }),
         close: (run) => invoke('dsp_fixture_close', { run }),
         release: (run) => invoke('dsp_fixture_release', { run }),
+        checkTakes,
       },
       run: (module, onProgress) =>
         invoke('dsp_quality_run', { module, progress: new Channel<DspQualityProgress>(onProgress) }),

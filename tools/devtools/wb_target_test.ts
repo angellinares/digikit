@@ -14,6 +14,7 @@ import {
 } from '../../packages/workbench-core/src/audition/fixture-panel.ts';
 import { shapeTargetReport } from '../../packages/workbench-core/src/audition/fixture-report.ts';
 import { stereoPcmWav } from '../../packages/workbench-core/src/audition/wav.ts';
+import type { CheckTakes } from '../../packages/workbench-core/src/host/target-fixture.ts';
 import type { Target } from '../../packages/workbench-core/src/transfer/target.ts';
 import { emulatorAudio, usbAudio } from './reference_capture.ts';
 
@@ -29,6 +30,8 @@ interface Command {
   target: Exclude<Target, { kind: 'none' }>;
   audioInput?: string;
   audioBin: string;
+  /** The native checks (`Host.dspQuality.checkTakes`). */
+  checkTakes: CheckTakes;
   connect(): Promise<{ session: DkSession; call?: EmuRpcCall; close(): Promise<void> }>;
 }
 
@@ -116,6 +119,7 @@ export async function targetTestCommand({
   target,
   audioInput,
   audioBin,
+  checkTakes,
   connect,
 }: Command) {
   let reservation: string | undefined;
@@ -156,6 +160,7 @@ export async function targetTestCommand({
         capture,
         source,
         devices,
+        checkTakes,
         controls: (deviceId) => panelControls(root, devices, deviceId),
         signal: abort.signal,
         onStep: progress

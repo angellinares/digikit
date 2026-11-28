@@ -120,3 +120,18 @@ pub async fn dsp_fixture_release(
 ) -> Result<ReleaseInfo, String> {
     blocking(state, move |f| f.release(&run)).await
 }
+
+/// Check declarative sound checks on named takes (no run needed, so a USB capture works too). The raw body is the JSON
+/// `{"checks": [..], "takes": {name: {"rate": 48000, "pcm_b64": ".."}}}` of `dsp_fixture::check_takes_json`; the reply is one
+/// `{pass, evidence, error}` per check.
+#[tauri::command]
+pub async fn dsp_check_takes(request: tauri::ipc::Request<'_>) -> Result<Value, String> {
+    let data = body(&request)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let request: Value =
+            serde_json::from_slice(&data).map_err(|e| format!("check request: {e}"))?;
+        dsp_fixture::check_takes_json(&request)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}

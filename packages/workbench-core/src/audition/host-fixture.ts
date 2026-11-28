@@ -80,6 +80,7 @@ export async function runHostFixture(options: HostFixtureOptions): Promise<Targe
         kind: prepared.kind,
         samplePool: prepared.samplePool,
         panel,
+        checkTakes: port.checkTakes,
         scenario: () => (prepared.sendScript ? parseTargetScenario(prepared.sendScript) : defaultSendScenario(module)),
         signal,
         onProgress,

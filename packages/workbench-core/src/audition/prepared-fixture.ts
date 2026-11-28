@@ -1,17 +1,12 @@
 import type { Registry } from '@digi/devices';
+import type { CheckTakes } from '../host/target-fixture.ts';
 import { RuntimeEvents, waitClock, type DkSession } from '@digi/dk-session';
 import { sessionEffects } from '../calibration/effects.ts';
 import { sessionSetup } from '../calibration/rigsetup.ts';
 import type { CaptureHost, CaptureSource, EffectTake } from './capture.ts';
 import { runEffectTargetTest, type EffectTargetTestResult } from './effect-target-test.ts';
-import {
-  DEFAULT_TARGET_AUDIO_CHECK,
-  defaultSendScenario,
-  type TargetScenario,
-  type TargetTake,
-} from './target-scenario.ts';
+import { defaultSendScenario, defaultTargetChecks, type TargetScenario, type TargetTake } from './target-scenario.ts';
 import type { FixturePanel } from './fixture-panel.ts';
-import { checkFixtureAudio } from './target-test.ts';
 
 export const PREPARED_FIXTURE_PROBE = 'test/sine';
 
@@ -32,6 +27,8 @@ export interface PreparedFixtureOptions {
   samplePool: boolean;
   panel: FixturePanel;
   scenario?: () => TargetScenario;
+  /** Evaluates the checks of the scenario, or the default ones, on the takes (the native `dsp-quality`). */
+  checkTakes: CheckTakes;
   signal: AbortSignal;
   onProgress?: (line: string) => void;
   withSession<T>(phase: 'selected' | 'baseline', run: (link: PreparedFixtureSession) => Promise<T>): Promise<T>;
@@ -207,6 +204,7 @@ export async function runPreparedFixture(options: PreparedFixtureOptions): Promi
         capture: link.capture,
         source: link.source,
         devices,
+        checkTakes: options.checkTakes,
         controls: () => panel,
         signal,
         onStep: ({ step, outcome, error }) =>
@@ -226,12 +224,18 @@ export async function runPreparedFixture(options: PreparedFixtureOptions): Promi
     if (!send) {
       const { dry, wet } = takes;
       if (!dry || !wet) throw new Error('The target fixture did not complete both captures.');
-      await step('check-audio', async (report) => {
-        const { evidence, error } = checkFixtureAudio(DEFAULT_TARGET_AUDIO_CHECK, dry, wet, kind === 'fx');
-        report.evidence = evidence;
-        if (error) throw new Error(error);
-        return evidence;
-      });
+      let failure: string | undefined;
+      for (const { action: _action, ...spec } of defaultTargetChecks(kind === 'fx')) {
+        // Every default check reports; the first failure ends the run after the last.
+        await step(`check-${spec.kind}-${spec.take}`, async (report) => {
+          const [outcome] = await options.checkTakes([spec], { dry, wet });
+          if (!outcome) throw new Error('The check returned no result.');
+          report.evidence = outcome.evidence;
+          if (!outcome.pass) throw new Error(outcome.error ?? 'The check failed.');
+          return outcome.evidence;
+        }).catch((error) => (failure ??= message(error)));
+      }
+      if (failure !== undefined) throw new Error(failure);
     }
   } catch (error) {
     result.outcome = 'fail';

@@ -5,6 +5,7 @@ mod base64;
 mod boot;
 mod capture;
 mod card;
+mod check_takes;
 mod checkout;
 mod fixture;
 mod fixtures;
@@ -17,6 +18,7 @@ mod slot;
 mod spec;
 
 pub use capture::EmulatorCapture;
+pub use check_takes::check_takes_json;
 pub use checkout::{REPORT_LIMIT, require_directory, runs_directory, valid_module_id};
 pub use fixtures::Fixtures;
 pub use protocol::handle_request;

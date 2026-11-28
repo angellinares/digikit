@@ -207,9 +207,9 @@ const host = createNodeHost({
   dkmidiBin: opts.bin,
   dkbulkBin: opts['bulk-bin'],
   libraryDir: opts.library ? path.resolve(opts.library) : undefined,
-  // the native fixture core of `module fixture-test`: built and started at its first use
+  // the native fixture core of `module fixture-test` and the native checks of `module target-test`: built and started at its first use
   dspFixture:
-    words[0] === 'module' && words[1] === 'fixture-test'
+    words[0] === 'module' && (words[1] === 'fixture-test' || words[1] === 'target-test')
       ? (await import('./fixture_launch.ts')).fixtureLauncher()
       : undefined,
 });
@@ -649,6 +649,7 @@ if (SPANS) {
     progress: opts.progress,
     root,
     devices,
+    checkTakes: host.dspQuality.checkTakes,
     target: opts.emu ? { kind: 'emulator' } : { kind: 'midi', port: opts.port },
     audioInput: opts['audio-input'],
     audioBin: opts['audio-bin'],

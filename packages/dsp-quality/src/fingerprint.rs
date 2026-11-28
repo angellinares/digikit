@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use measurements::measure;
+pub(crate) use measurements::{BANDS, band_centers, band_levels};
 
 #[derive(Deserialize)]
 struct PinVersion {

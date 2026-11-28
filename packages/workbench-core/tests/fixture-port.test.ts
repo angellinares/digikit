@@ -98,12 +98,12 @@ describe('lazy fixture port', () => {
       starts++;
       return { command: [process.execPath, script], closeWaitMs: 2000, callTimeoutMs: 300 };
     });
-    await port.prepare('acme/gain', 'dn2');
+    await port.prepare('acme/gain', 'dev-a');
     await expect(send('hang')).rejects.toThrow(/did not answer/);
     await expect(send('die')).rejects.toThrow(/code 3/);
     await expect(send('fast')).rejects.toThrow(/exited/);
     expect(port.exited()).toBe(true);
-    expect((await port.prepare('acme/gain', 'dn2')).run).toBe('r');
+    expect((await port.prepare('acme/gain', 'dev-a')).run).toBe('r');
     expect(starts).toBe(2);
     expect(await send('fast')).toBe('fast');
     await port.shutdown();
@@ -120,15 +120,15 @@ describe('NodeHost target fixture', () => {
     const host = createNodeHost({
       root: dir,
       dspFixture: (device) => {
-        devices.push(device);
+        devices.push(device!);
         return { command: [process.execPath, script], closeWaitMs: 2000 };
       },
     });
     const port = host.dspQuality!.targetFixture!;
     expect(devices).toEqual([]);
     await expect(port.open('r', 'selected')).rejects.toThrow(/prepare/);
-    expect((await port.prepare('acme/gain', 'dn2')).run).toBe('r');
-    expect(devices).toEqual(['dn2']);
+    expect((await port.prepare('acme/gain', 'dev-a')).run).toBe('r');
+    expect(devices).toEqual(['dev-a']);
     await host.close();
   });
 });

@@ -24,8 +24,57 @@ value = 112
 action = "capture"
 take = "wet"
 
+# Both takes are audible and below clipping (-48 and -0.2 dBFS).
 [[steps]]
-action = "check-audio"
-min_peak_dbfs = -48
-max_peak_dbfs = -0.2
-min_difference_db = -64
+action = "check"
+take = "dry"
+kind = "peak"
+channel = "both"
+min = 0.00398
+max = 0.97724
+
+[[steps]]
+action = "check"
+take = "wet"
+kind = "peak"
+channel = "both"
+min = 0.00398
+max = 0.97724
+
+# ASCEND moves notches, so the wet take differs from the dry one in time.
+# Needs a sustained probe: a sine of known frequency F0 held >= 9 s, captured >= 10 s (8 s window = two turns of the 0.25 Hz rate).
+# F0 = 1500 Hz in the rig; the fixture's test/sine pitch and level are open. Amplitudes are ratios to the dry take's F0 tone.
+# RATE_HZ is ASCEND's default rate at the panel's value; SEND_RATIO is calibrated once from a numeric report.
+[[steps]]
+action = "check"
+take = "wet"
+kind = "band-change"
+other = "dry"
+onset = "auto"
+channel = "mid"
+window_frames = 16384
+min_time_variation_db = 1.0     # moving notches; ascend-final-1 (inaudible) measured 0.10
+
+[[steps]]
+action = "check"
+take = "wet"
+kind = "tone-fit"
+onset = "auto"
+channel = "left"
+blocks = [300, 12300]           # 8 s, as in tests/rig/ascend.toml
+freq = 1500.25                  # F0 + RATE_HZ: the chosen sideband is present
+amp = 0.5                       # SEND_RATIO, to calibrate
+relative_to = "dry"
+tol = 0.1
+
+[[steps]]
+action = "check"
+take = "wet"
+kind = "tone-fit"
+onset = "auto"
+channel = "left"
+blocks = [300, 12300]
+freq = 1499.75                  # F0 - RATE_HZ: the other sideband is suppressed
+amp = 0.0
+relative_to = "dry"
+tol = 0.05

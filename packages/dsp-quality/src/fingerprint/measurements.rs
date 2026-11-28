@@ -3,13 +3,12 @@ use crate::{listening::RATE, spectrum::hann_power};
 use super::{Fingerprint, Periodic, Pitch};
 
 const FLOOR: f64 = -200.0;
-const BANDS: usize = 64;
+pub(crate) const BANDS: usize = 64;
 const BAND_LO: f64 = 40.0;
 const BAND_HI: f64 = 22_000.0;
 
 pub(super) fn measure(samples: &[f32]) -> Fingerprint {
     let wave_window = RATE as usize / 100;
-    let ratio = (BAND_HI / BAND_LO).powf(1.0 / BANDS as f64);
     Fingerprint {
         rate: RATE,
         channels: 1,
@@ -24,10 +23,14 @@ pub(super) fn measure(samples: &[f32]) -> Fingerprint {
             .chunks_exact(wave_window)
             .map(|win| rounded(db20(rms(win)), 100.0))
             .collect(),
-        band_hz: (0..BANDS)
-            .map(|i| rounded(BAND_LO * ratio.powf(i as f64 + 0.5), 10.0))
+        band_hz: band_centers()
+            .into_iter()
+            .map(|hz| rounded(hz, 10.0))
             .collect(),
-        band_db: bands(samples, ratio),
+        band_db: band_levels(samples)
+            .into_iter()
+            .map(|db| rounded(db, 100.0))
+            .collect(),
         periodic: periodic(samples),
         block: Some(32),
         block_rms: Some(
@@ -48,8 +51,10 @@ pub(super) fn measure(samples: &[f32]) -> Fingerprint {
     }
 }
 
-fn bands(samples: &[f32], ratio: f64) -> Vec<f64> {
+/// Band powers of the Hann-windowed signal (zero padded to 65536 points) over the 64 log-spaced bands, in dB (floor -200), unrounded.
+pub(crate) fn band_levels(samples: &[f32]) -> Vec<f64> {
     const SIZE: usize = 65_536;
+    let ratio = (BAND_HI / BAND_LO).powf(1.0 / BANDS as f64);
     let (power, norm) = hann_power(&samples[..samples.len().min(SIZE)], SIZE);
     let norm = if norm > 0.0 { norm } else { 1.0 };
     let mut bands = [0.0; BANDS];
@@ -62,7 +67,15 @@ fn bands(samples: &[f32], ratio: f64) -> Vec<f64> {
     }
     bands
         .into_iter()
-        .map(|p| rounded((10.0 * p.log10()).max(FLOOR), 100.0))
+        .map(|p| (10.0 * p.log10()).max(FLOOR))
+        .collect()
+}
+
+/// The geometric centre of each band, Hz.
+pub(crate) fn band_centers() -> Vec<f64> {
+    let ratio = (BAND_HI / BAND_LO).powf(1.0 / BANDS as f64);
+    (0..BANDS)
+        .map(|i| BAND_LO * ratio.powf(i as f64 + 0.5))
         .collect()
 }
 

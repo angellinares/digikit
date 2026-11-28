@@ -282,6 +282,7 @@ export interface Host {
     listReports(module: string): Promise<DspQualityReport[]>;
     listTargetScenarios?(module: string): Promise<{ name: string; text: string }[]>;
     targetFixture?: import('./target-fixture.ts').TargetFixtureHost;
+    checkTakes: import('./target-fixture.ts').CheckTakes;
     run(module: string, onProgress?: (event: DspQualityProgress) => void): Promise<{ folder: string }>;
   };
   fs: FsHost;

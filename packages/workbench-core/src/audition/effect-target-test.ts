@@ -13,6 +13,7 @@ import {
   type ParameterKey,
 } from '@digi/dk-session';
 import type { Registry } from '@digi/devices';
+import type { CheckTakes } from '../host/target-fixture.ts';
 import { sessionEffects } from '../calibration/effects.ts';
 import type { TargetBinding } from '../transfer/target';
 import { captureEffectTake, type CaptureHost, type CaptureSource } from './capture.ts';
@@ -24,6 +25,8 @@ export interface EffectTargetTestOptions extends TargetTestOptions {
   capture: CaptureHost;
   source: CaptureSource;
   devices: Registry;
+  /** Evaluates the scenario's `check` steps natively (`Host.dspQuality.checkTakes`). */
+  checkTakes: CheckTakes;
   controls(deviceId: string): { trigger: number; sendEncoder: number } | undefined;
   playbackClock?: Clock;
 }
@@ -37,7 +40,7 @@ export async function runEffectTargetTest(
   scenario: TargetScenario,
   options: EffectTargetTestOptions,
 ): Promise<EffectTargetTestResult> {
-  const { binding, capture, source, devices, controls, signal, playbackClock, onStep } = options;
+  const { binding, capture, source, devices, controls, signal, playbackClock, onStep, checkTakes } = options;
   const leaving = new AbortController();
   const runSignal = signal ? AbortSignal.any([signal, leaving.signal]) : leaving.signal;
   const check = () => {
@@ -97,6 +100,7 @@ export async function runEffectTargetTest(
         result = await runTargetTest(
           scenario,
           {
+            checkTakes,
             verifyEffect: async () => effect,
             setSend: async (_track, value) => {
               await checkRoute();

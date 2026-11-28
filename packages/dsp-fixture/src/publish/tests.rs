@@ -4,7 +4,7 @@ fn reserved() -> Reservation {
     Reservation {
         folder: PathBuf::new(),
         module: "acme/gain".into(),
-        device: "dn2".into(),
+        device: "dev-a".into(),
     }
 }
 
@@ -32,11 +32,13 @@ fn wav_is_a_float_stereo_file() {
 
 #[test]
 fn report_must_belong_to_the_fixture() {
-    let good = br#"{"schema":"dk.target-test/1","module":"acme/gain","target":{"device":"dn2"}}"#;
+    let good = br#"{"schema":"dk.target-test/1","module":"acme/gain","target":{"device":"dev-a"}}"#;
     assert!(check_report(good, &reserved()).is_ok());
-    let other = br#"{"schema":"dk.target-test/1","module":"acme/other","target":{"device":"dn2"}}"#;
+    let other =
+        br#"{"schema":"dk.target-test/1","module":"acme/other","target":{"device":"dev-a"}}"#;
     assert!(check_report(other, &reserved()).is_err());
-    let device = br#"{"schema":"dk.target-test/1","module":"acme/gain","target":{"device":"dt2"}}"#;
+    let device =
+        br#"{"schema":"dk.target-test/1","module":"acme/gain","target":{"device":"dev-b"}}"#;
     assert!(check_report(device, &reserved()).is_err());
     assert!(check_report(b"{", &reserved()).is_err());
 }

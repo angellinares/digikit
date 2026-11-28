@@ -76,6 +76,7 @@ impl Fixture {
 
         let ready = root.join(&acceptance.ready_dir);
         let audio = AudioOptions {
+            // The ready set names its DSP image file so on every device (not a device branch).
             image: ready.join("digi-audio-dn2-image.bin"),
             state: ready.join("digi-audio-m5.snap.dsp"),
             snapshot: ready.join("digi-audio-m5.snap"),

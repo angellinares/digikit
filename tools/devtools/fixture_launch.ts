@@ -69,6 +69,6 @@ export function fixtureLauncher(env: NodeJS.ProcessEnv = process.env): FixtureLa
   return (device) => ({
     command: [resolveFixtureBinary(env)],
     cwd: ROOT,
-    env: { ...env, ...fixtureCoreEnv(device, env) },
+    env: { ...env, ...(device ? fixtureCoreEnv(device, env) : {}) },
   });
 }

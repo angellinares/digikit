@@ -8,14 +8,34 @@ export type TargetTake = (typeof TARGET_TAKES)[number];
 type VerifyEffect = { action: 'verify-effect'; route: 'send' };
 type SetSend = { action: 'set-send'; track: 1; value: number };
 type Capture = { action: 'capture'; take: TargetTake };
-export type CheckAudio = {
-  action: 'check-audio';
-  min_peak_dbfs: number;
-  max_peak_dbfs: number;
-  min_difference_db: number;
-};
 
-export type TargetStep = VerifyEffect | SetSend | Capture | CheckAudio;
+/**
+ * A check of the rig's declarative vocabulary (docs/TESTING.md "Sound checks") on a captured take, evaluated natively by `dsp-quality`:
+ * `kind` and its fields as in `tests/rig/*.toml`, plus `take` (which take), `other` (a second take, for `differs` and `band-change`),
+ * `relative_to` (a take: `tone-fit` `amp` and `tol` are ratios to that take's tone at the same frequency), `onset` (`capture`, the default,
+ * or `auto`: from the first frame above 0.1 % of the take's peak) and `channel` (`left`, the default, `right`, `mid`, or `both` for the
+ * level kinds). Blocks are 32 frames, counted from the onset.
+ */
+export type CheckStep = Record<string, unknown> & { action: 'check'; kind: string; take: TargetTake };
+
+export type TargetStep = VerifyEffect | SetSend | Capture | CheckStep;
+
+/** Kinds that need the rig's instrumentation, state or reference tables: refused here before any target operation (`dsp-quality` refuses them too). */
+const RIG_ONLY_KINDS = [
+  'instructions',
+  'state-word',
+  'state-untouched-beyond',
+  'cursor',
+  'voice-active',
+  'voice-ends',
+  'sample-at',
+  'description',
+  'master-equals-input',
+  'master-equals-scratch',
+  'scales-input',
+  'same-as',
+  'matches-table',
+];
 
 export interface TargetScenario {
   version: 1;
@@ -24,12 +44,35 @@ export interface TargetScenario {
   steps: readonly TargetStep[];
 }
 
-export const DEFAULT_TARGET_AUDIO_CHECK: Readonly<CheckAudio> = {
-  action: 'check-audio',
-  min_peak_dbfs: -60,
-  max_peak_dbfs: -0.2,
-  min_difference_db: -68,
-};
+const peakAt = (dbfs: number) => 10 ** (dbfs / 20);
+
+/** Without authored checks: both takes peak within -60 and -0.2 dBFS, and the wet take audibly differs from the dry one (level, spectrum or its change in time by 1 dB). */
+export function defaultTargetChecks(requireDifference: boolean): CheckStep[] {
+  const peak = (take: TargetTake): CheckStep => ({
+    action: 'check',
+    kind: 'peak',
+    take,
+    channel: 'both',
+    min: peakAt(-60),
+    max: peakAt(-0.2),
+  });
+  return [
+    peak('dry'),
+    peak('wet'),
+    ...(requireDifference
+      ? [
+          {
+            action: 'check' as const,
+            kind: 'band-change',
+            take: 'wet' as const,
+            other: 'dry',
+            onset: 'auto',
+            any_of: { min_abs_level_delta_db: 1, min_spectral_change_db: 1, min_time_variation_db: 1 },
+          },
+        ]
+      : []),
+  ];
+}
 
 export function defaultSendScenario(module: string): TargetScenario {
   return {
@@ -42,7 +85,7 @@ export function defaultSendScenario(module: string): TargetScenario {
       { action: 'capture', take: 'dry' },
       { action: 'set-send', track: 1, value: 112 },
       { action: 'capture', take: 'wet' },
-      DEFAULT_TARGET_AUDIO_CHECK,
+      ...defaultTargetChecks(true),
     ],
   };
 }
@@ -57,11 +100,23 @@ function fields(value: Record<string, unknown>, known: readonly string[], where:
   if (unknown !== undefined) throw new Error(`${where} has an unknown field "${unknown}".`);
 }
 
-function dbfs(value: unknown, key: string, where: string): number {
-  if (typeof value !== 'number' || !Number.isFinite(value) || value < -120 || value > 0) {
-    throw new Error(`${where} ${key} must be between -120 and 0 dBFS.`);
-  }
+function takeName(raw: Record<string, unknown>, key: string, where: string, required: boolean): TargetTake | undefined {
+  const value = raw[key];
+  if (value === undefined && !required) return undefined;
+  if (value !== 'dry' && value !== 'wet') throw new Error(`${where} ${key} must be "dry" or "wet".`);
   return value;
+}
+
+function checkStep(raw: Record<string, unknown>, where: string): CheckStep {
+  const kind = raw.kind;
+  if (typeof kind !== 'string' || kind === '') throw new Error(`${where} needs a check kind.`);
+  if (RIG_ONLY_KINDS.includes(kind)) throw new Error(`${where} kind "${kind}" needs the rig and cannot check a take.`);
+  const take = takeName(raw, 'take', where, true)!;
+  takeName(raw, 'other', where, false);
+  takeName(raw, 'relative_to', where, false);
+  const bad = Object.entries(raw).find(([, value]) => typeof value === 'number' && !Number.isFinite(value));
+  if (bad) throw new Error(`${where} ${bad[0]} must be a finite number.`);
+  return { ...raw, action: 'check', kind, take };
 }
 
 function step(value: unknown, index: number): TargetStep {
@@ -83,18 +138,8 @@ function step(value: unknown, index: number): TargetStep {
       fields(raw, ['action', 'take'], where);
       if (raw.take !== 'dry' && raw.take !== 'wet') throw new Error(`${where} take must be "dry" or "wet".`);
       return { action: raw.action, take: raw.take };
-    case 'check-audio': {
-      fields(raw, ['action', 'min_peak_dbfs', 'max_peak_dbfs', 'min_difference_db'], where);
-      const minPeak = dbfs(raw.min_peak_dbfs, 'min_peak_dbfs', where);
-      const maxPeak = dbfs(raw.max_peak_dbfs, 'max_peak_dbfs', where);
-      if (minPeak > maxPeak) throw new Error(`${where} min_peak_dbfs must be at most max_peak_dbfs.`);
-      return {
-        action: raw.action,
-        min_peak_dbfs: minPeak,
-        max_peak_dbfs: maxPeak,
-        min_difference_db: dbfs(raw.min_difference_db, 'min_difference_db', where),
-      };
-    }
+    case 'check':
+      return checkStep(raw, where);
     default:
       throw new Error(`${where} must have a supported action.`);
   }
@@ -109,9 +154,11 @@ export function validateTargetScenario(value: unknown): TargetScenario {
   if (typeof raw.module !== 'string' || !/^[a-z0-9_-]+\/[a-z0-9_-]+$/i.test(raw.module) || raw.module.length > 31) {
     throw new Error('Target scenario module must be an author/name ID of at most 31 bytes.');
   }
-  if (!Array.isArray(raw.steps) || raw.steps.length !== 6) throw new Error('Target scenario must have six [[steps]].');
+  if (!Array.isArray(raw.steps) || raw.steps.length < 6) {
+    throw new Error('Target scenario must have five [[steps]] and then at least one `check`.');
+  }
   const steps = Array.from(raw.steps, step);
-  const [verify, drySend, dry, wetSend, wet, check] = steps;
+  const [verify, drySend, dry, wetSend, wet] = steps;
   if (
     verify.action !== 'verify-effect' ||
     drySend.action !== 'set-send' ||
@@ -122,10 +169,10 @@ export function validateTargetScenario(value: unknown): TargetScenario {
     wetSend.value === 0 ||
     wet.action !== 'capture' ||
     wet.take !== 'wet' ||
-    check.action !== 'check-audio'
+    steps.slice(5).some((later) => later.action !== 'check')
   ) {
     throw new Error(
-      'Target scenario must verify the effect, set send to 0, capture dry, set a positive send, capture wet, then check audio.',
+      'Target scenario must verify the effect, set send to 0, capture dry, set a positive send, capture wet, then `check` steps.',
     );
   }
   return { version: raw.version, name: raw.name, module: raw.module, steps };

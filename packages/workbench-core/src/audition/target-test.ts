@@ -1,11 +1,6 @@
 import type { CaptureSource, EffectTake } from './capture.ts';
-import {
-  validateTargetScenario,
-  type CheckAudio,
-  type TargetScenario,
-  type TargetStep,
-  type TargetTake,
-} from './target-scenario.ts';
+import type { CheckTakes } from '../host/target-fixture.ts';
+import { validateTargetScenario, type TargetScenario, type TargetStep, type TargetTake } from './target-scenario.ts';
 
 type Evidence = Record<string, unknown>;
 
@@ -13,6 +8,8 @@ export interface TargetTestOperations {
   verifyEffect(module: string): Promise<{ route?: string; row: number; module?: string }>;
   setSend(track: 1, value: number): Promise<{ observed: number; evidence?: Evidence }>;
   capture(module: string): Promise<EffectTake>;
+  /** Evaluates a scenario's `check` steps on the captured takes (the native `dsp-quality`). */
+  checkTakes: CheckTakes;
 }
 
 export interface TargetTestStepResult {
@@ -44,102 +41,6 @@ function sameSource(first: CaptureSource, second: CaptureSource): boolean {
     : second.kind === 'emulator' && second.session === first.session;
 }
 
-type Envelope = [number, number];
-
-const WINDOW_MS = 10;
-const HOP_MS = 2;
-const CAPTURE_JITTER_MS = 100;
-
-function measure(take: Pick<EffectTake, 'pcm' | 'sampleRate'>): { peak: number; envelope: Envelope[] } {
-  const pcm = new DataView(take.pcm);
-  if (take.sampleRate !== 48_000 || !pcm.byteLength || pcm.byteLength % 8 !== 0) {
-    throw new Error('Expected a nonempty 48 kHz stereo PCM capture.');
-  }
-
-  const frames = pcm.byteLength / 8;
-  const window = (take.sampleRate * WINDOW_MS) / 1000;
-  const hop = (take.sampleRate * HOP_MS) / 1000;
-  const envelope: Envelope[] = [];
-  let peak = 0;
-  let leftEnergy = 0;
-  let rightEnergy = 0;
-  for (let frame = 0; frame < frames + window - hop; frame++) {
-    if (frame < frames) {
-      const left = pcm.getFloat32(frame * 8, true);
-      const right = pcm.getFloat32(frame * 8 + 4, true);
-      if (!Number.isFinite(left) || !Number.isFinite(right)) {
-        throw new Error('Capture contains a non-finite PCM sample.');
-      }
-      peak = Math.max(peak, Math.abs(left), Math.abs(right));
-      leftEnergy += left * left;
-      rightEnergy += right * right;
-    }
-    if (frame >= window) {
-      leftEnergy -= pcm.getFloat32((frame - window) * 8, true) ** 2;
-      rightEnergy -= pcm.getFloat32((frame - window) * 8 + 4, true) ** 2;
-    }
-    if ((frame + 1) % hop === 0) {
-      envelope.push([Math.sqrt(Math.max(0, leftEnergy) / window), Math.sqrt(Math.max(0, rightEnergy) / window)]);
-    }
-  }
-  return { peak, envelope };
-}
-
-/** Compare stereo RMS envelopes while allowing up to 100 ms of capture start jitter. */
-function envelopeDifference(dry: Envelope[], wet: Envelope[]): number {
-  const silence: Envelope = [0, 0];
-  let leastEnergy = Infinity;
-  const shifts = CAPTURE_JITTER_MS / HOP_MS;
-  for (let shift = -shifts; shift <= shifts; shift++) {
-    let energy = 0;
-    for (let i = Math.min(0, shift); i < Math.max(dry.length, wet.length + shift); i++) {
-      const [dryLeft, dryRight] = dry[i] ?? silence;
-      const [wetLeft, wetRight] = wet[i - shift] ?? silence;
-      energy += (dryLeft - wetLeft) ** 2 + (dryRight - wetRight) ** 2;
-    }
-    leastEnergy = Math.min(leastEnergy, energy);
-  }
-  return Math.sqrt(leastEnergy / (2 * Math.max(dry.length, wet.length)));
-}
-
-function dbfs(amplitude: number): number | null {
-  return amplitude === 0 ? null : 20 * Math.log10(amplitude);
-}
-
-function checkLevels(
-  step: CheckAudio,
-  dry: ReturnType<typeof measure>,
-  wet: ReturnType<typeof measure>,
-  compare = true,
-) {
-  const dryPeak = dbfs(dry.peak);
-  const wetPeak = dbfs(wet.peak);
-  const difference = dbfs(envelopeDifference(dry.envelope, wet.envelope));
-  const evidence = { dry_peak_dbfs: dryPeak, wet_peak_dbfs: wetPeak, difference_dbfs: difference };
-  for (const [label, peak] of [
-    ['Dry', dryPeak],
-    ['Wet', wetPeak],
-  ] as const) {
-    if (peak === null || peak < step.min_peak_dbfs || peak > step.max_peak_dbfs) {
-      return { evidence, error: `${label} peak is outside ${step.min_peak_dbfs} to ${step.max_peak_dbfs} dBFS.` };
-    }
-  }
-  if (compare && (difference === null || difference < step.min_difference_db)) {
-    return { evidence, error: `Dry/wet difference is below ${step.min_difference_db} dBFS.` };
-  }
-  return { evidence };
-}
-
-/** Evaluate a prepared fixture capture with the same measurements as a selected-target script. */
-export function checkFixtureAudio(
-  bounds: CheckAudio,
-  dry: Pick<EffectTake, 'pcm' | 'sampleRate'>,
-  wet: Pick<EffectTake, 'pcm' | 'sampleRate'>,
-  requireDifference: boolean,
-) {
-  return checkLevels(bounds, measure(dry), measure(wet), requireDifference);
-}
-
 export async function runTargetTest(
   input: TargetScenario,
   operations: TargetTestOperations,
@@ -147,7 +48,6 @@ export async function runTargetTest(
 ): Promise<TargetTestResult> {
   const { name, module, steps } = validateTargetScenario(input);
   const result: TargetTestResult = { schema: 'dk.target-test/1', module, name, outcome: 'pass', steps: [] };
-  const captures: Partial<Record<TargetTake, ReturnType<typeof measure>>> = {};
   let row: number | undefined;
   const check = () => options.signal?.throwIfAborted();
 
@@ -190,18 +90,20 @@ export async function runTargetTest(
           ) {
             throw new Error('The capture target, firmware, or audio source changed between takes.');
           }
-          captures[step.take] = measure(take);
           result.takes ??= {};
           result.takes[step.take] = take;
           const { pcm, ...evidence } = take;
           report.evidence = { ...evidence, frames: pcm.byteLength / 8 };
           break;
         }
-        case 'check-audio': {
-          if (!captures.dry || !captures.wet) throw new Error('Dry and wet captures are required.');
-          const { evidence, error } = checkLevels(step, captures.dry, captures.wet);
-          report.evidence = evidence;
-          if (error) throw new Error(error);
+        case 'check': {
+          const { action: _action, ...spec } = step;
+          const takes = result.takes ?? {};
+          const [outcome] = await operations.checkTakes([spec], takes);
+          check();
+          if (!outcome) throw new Error('The check returned no result.');
+          report.evidence = outcome.evidence;
+          if (!outcome.pass) throw new Error(outcome.error ?? 'The check failed.');
           break;
         }
       }
@@ -212,7 +114,8 @@ export async function runTargetTest(
     }
     result.steps.push(report);
     options.onStep?.(report);
-    if (report.outcome === 'fail') break;
+    // A failed check does not hide the checks after it; any other failed step ends the run.
+    if (report.outcome === 'fail' && step.action !== 'check') break;
   }
   return result;
 }

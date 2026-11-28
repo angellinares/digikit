@@ -19,6 +19,7 @@ import {
 import { deviceOfInfoPort, registry } from '@digi/workbench-core/data/device-profiles.ts';
 import { panels } from '@digi/workbench-core/data/faceplates.ts';
 import type { FsHost, RemoteAudioHost } from '@digi/workbench-core/host/host.ts';
+import type { CheckTakes } from '@digi/workbench-core/host/target-fixture.ts';
 import type { Clock } from '@digi/dk-session';
 import type { TargetBinding } from '@digi/workbench-core/transfer/target.ts';
 import { SPECTRUM_FLOOR, dbfs } from '../analyzer/frame';
@@ -36,6 +37,8 @@ export interface AuditionTarget {
   playbackClock?(signal: AbortSignal): Clock;
   saveWav: FsHost['saveLog'];
   listScenarios?(module: string): Promise<{ name: string; text: string }[]>;
+  /** The native checks of a target test's `check` steps; absent where the host has no `dsp-quality`. */
+  checkTakes?: CheckTakes;
 }
 
 const labels = ['A · Dry', 'B · Wet'] as const;

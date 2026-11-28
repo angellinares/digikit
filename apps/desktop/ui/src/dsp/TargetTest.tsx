@@ -25,8 +25,8 @@ function stepLabel(step: TargetStep): string {
       return `Set Track 1 send to ${step.value}`;
     case 'capture':
       return `Capture ${step.take}`;
-    case 'check-audio':
-      return 'Check levels and dry/wet difference';
+    case 'check':
+      return `Check ${step.kind} of ${step.take}`;
   }
 }
 
@@ -112,6 +112,11 @@ export default function TargetTest(props: {
   async function run() {
     const parsed = scenario()?.parsed;
     if (!parsed || !canRun()) return;
+    const checkTakes = props.target.checkTakes;
+    if (!checkTakes) {
+      setError('This host cannot evaluate the checks of a target test.');
+      return;
+    }
     const release = props.beginOperation();
     if (!release) return;
     batch(() => {
@@ -128,6 +133,7 @@ export default function TargetTest(props: {
         capture: props.target.capture,
         source: props.source,
         devices: registry,
+        checkTakes,
         controls: (device) => {
           const panel = panels[device];
           const trigger = panel?.keys.find((key) => key.style === 'trig' && key.legend === '1')?.code;

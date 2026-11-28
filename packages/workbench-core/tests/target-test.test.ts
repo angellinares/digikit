@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { TakeCheckResult } from '../src/host/target-fixture.ts';
 import type { EffectTake } from '../src/audition/capture.ts';
 import { parseTargetScenario } from '../src/audition/target-scenario.ts';
 import { runTargetTest, type TargetTestStepResult } from '../src/audition/target-test.ts';
@@ -25,10 +26,16 @@ value = 96
 action = "capture"
 take = "wet"
 [[steps]]
-action = "check-audio"
-min_peak_dbfs = -35
-max_peak_dbfs = -1.0
-min_difference_db = -45
+action = "check"
+take = "wet"
+kind = "peak"
+max = 0.9
+[[steps]]
+action = "check"
+take = "wet"
+kind = "band-change"
+other = "dry"
+min_time_variation_db = 1.0
 `;
 
 function take({ offset = 0, polarity = 1, echo = false, level = 0.4 } = {}): EffectTake {
@@ -62,6 +69,14 @@ function fakeOperations(dry = take(), wet = take({ offset: 1555, echo: true })) 
     verifyEffect: vi.fn(async () => ({ module: dry.module, route: dry.route, row: dry.row })),
     setSend: vi.fn(async (_track: number, value: number) => ({ observed: value })),
     capture: vi.fn<() => Promise<EffectTake>>().mockResolvedValueOnce(dry).mockResolvedValueOnce(wet),
+    // The native checks are `dsp-quality`'s (tested there): the stand-in answers each check from its spec.
+    checkTakes: vi.fn(async (checks: readonly { kind: string }[], _takes: object): Promise<TakeCheckResult[]> =>
+      checks.map(({ kind }) => ({
+        pass: kind !== 'band-change',
+        evidence: { kind, peak: 0.4 },
+        error: kind === 'band-change' ? 'time variation 0.1 dB is below 1 dB' : null,
+      })),
+    ),
   };
 }
 
@@ -75,10 +90,10 @@ describe('target-test scenarios', () => {
     ['track must be 1', scenarioText.replace('track = 1', 'track = 2')],
     ['integer between 0 and 127', scenarioText.replace('value = 96', 'value = 128')],
     ['integer between 0 and 127', scenarioText.replace('value = 96', 'value = 96.5')],
-    ['min_peak_dbfs', scenarioText.replace('min_peak_dbfs = -35', 'min_peak_dbfs = nan')],
-    ['max_peak_dbfs', scenarioText.replace('max_peak_dbfs = -1.0', 'max_peak_dbfs = 0.5')],
-    ['min_difference_db', scenarioText.replace('min_difference_db = -45', 'min_difference_db = -121')],
-    ['six', scenarioText.split('[[steps]]\naction = "check-audio"')[0]],
+    ['dry" or "wet', scenarioText.replace('other = "dry"', 'other = "mid"')],
+    ['needs the rig', scenarioText.replace('kind = "peak"', 'kind = "instructions"')],
+    ['finite number', scenarioText.replace('max = 0.9', 'max = nan')],
+    ['five', scenarioText.split('[[steps]]\naction = "check"')[0]],
     ['capture dry', scenarioText.replace('take = "dry"', 'take = "wet"')],
     ['set a positive send', scenarioText.replace('value = 96', 'value = 0')],
   ])('rejects invalid %s', (message, text) => {
@@ -107,7 +122,7 @@ describe('target-test runs', () => {
       schema: 'dk.target-test/1',
       module: 'digikit/delay',
       name: 'Delay send',
-      outcome: 'pass',
+      outcome: 'fail',
       takes: { dry, wet },
     });
     expect(progress).toEqual(result.steps);
@@ -121,28 +136,22 @@ describe('target-test runs', () => {
     expect(ops.setSend.mock.invocationCallOrder[0]).toBeLessThan(ops.capture.mock.invocationCallOrder[0]);
     expect(ops.capture.mock.invocationCallOrder[0]).toBeLessThan(ops.setSend.mock.invocationCallOrder[1]);
     expect(ops.setSend.mock.invocationCallOrder[1]).toBeLessThan(ops.capture.mock.invocationCallOrder[1]);
-    expect(result.steps[5].evidence).toMatchObject({
-      dry_peak_dbfs: expect.any(Number),
-      wet_peak_dbfs: expect.any(Number),
-      difference_dbfs: expect.any(Number),
-    });
     expect(result.steps[2].evidence).not.toHaveProperty('pcm');
   });
 
-  it('ignores polarity inversion and slight capture offsets without an effect', async () => {
-    const ops = fakeOperations(take(), take({ offset: 1555, polarity: -1 }));
+  it('hands each check its spec and both takes, records its evidence and runs the checks after a failed one', async () => {
+    const ops = fakeOperations();
     const result = await runTargetTest(scenario, ops);
+    expect(ops.checkTakes.mock.calls.map(([checks]) => checks[0])).toEqual([
+      { kind: 'peak', take: 'wet', max: 0.9 },
+      { kind: 'band-change', take: 'wet', other: 'dry', min_time_variation_db: 1 },
+    ]);
+    expect(Object.keys(ops.checkTakes.mock.calls[0]![1])).toEqual(['dry', 'wet']);
+    expect(result.steps.slice(5)).toMatchObject([
+      { outcome: 'pass', evidence: { kind: 'peak', peak: 0.4 } },
+      { outcome: 'fail', error: 'time variation 0.1 dB is below 1 dB', evidence: { kind: 'band-change' } },
+    ]);
     expect(result.outcome).toBe('fail');
-    expect(result.steps.at(-1)?.error).toContain('Dry/wet difference');
-  });
-
-  it('reports a silent or over-limit take with its measured peaks', async () => {
-    const result = await runTargetTest(scenario, fakeOperations(take({ level: 0 }), take({ level: 1.1 })));
-    expect(result.outcome).toBe('fail');
-    expect(result.steps.at(-1)).toMatchObject({
-      error: expect.stringContaining('Dry peak'),
-      evidence: { dry_peak_dbfs: null, wet_peak_dbfs: expect.any(Number) },
-    });
   });
 
   it('stops on an unexpected send read-back and keeps the completed capture', async () => {

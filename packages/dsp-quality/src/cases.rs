@@ -372,3 +372,21 @@ impl Case {
         Ok(trace)
     }
 }
+
+/// Evaluate one declarative check of the rig's vocabulary on a single signal (one channel, 32-frame blocks; a partial last block is dropped).
+/// The result is the report entry of a rig check (`ok`, `message`, `observed`, `expected`).
+pub(crate) fn evaluate_signal_check(spec: Value, signal: &[f32]) -> Result<Value, String> {
+    let check: Check = serde_json::from_value(spec.clone()).map_err(|err| err.to_string())?;
+    let trace = Trace {
+        output: signal
+            .chunks_exact(32)
+            .map(|chunk| {
+                let mut block = [0.0; 64];
+                block[..32].copy_from_slice(chunk);
+                block
+            })
+            .collect(),
+        ..Trace::default()
+    };
+    Ok(check.evaluate("", "", &trace, Path::new(""), spec))
+}
