@@ -1,10 +1,14 @@
 // Files for the tests of the library model: a `.dkm` with a header (and table), a `.dkmod` as the JSON of what the reader returns, a source over a map of
 // files and a compiler that builds from the package id.
+import { runtimeDeviceIds } from '../src/data/device-profiles.ts';
 import { HEADER_BYTES, TABLE_MAGIC } from '@digi/dk-session';
 import type { DkmodInfo, DkmodReader } from '../src/library/dkmod-reader.ts';
 import { FakeCompiler } from '../src/library/fake-compiler.ts';
 import type { LibrarySource } from '../src/library/library-source.ts';
 import { nameHash } from '../src/modules/services.ts';
+
+/** The two runtime devices of the registry, in registry order. */
+export const [A, B] = runtimeDeviceIds as [string, string];
 
 const u32 = (n: number) => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
 const u16 = (n: number) => [(n >>> 8) & 255, n & 255];
@@ -38,7 +42,7 @@ export function dkm(name: string, opts: { table?: boolean; needs?: string[]; sal
 }
 
 /** A `.dkmod` for the tests is the JSON of what the reader returns; a file that is not JSON is no package. */
-export const pkg = (id: string, ports: string[] = ['dt2-1.17', 'dn2-1.12'], extra = ''): Uint8Array => {
+export const pkg = (id: string, ports: string[] = [`${A}-1.17`, `${B}-1.12`], extra = ''): Uint8Array => {
   const info: DkmodInfo = {
     id,
     version: '0.1.0',

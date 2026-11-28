@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { memoryBlobStore } from '../src/blob-store.ts';
 import { FakeCompiler } from '../src/library/fake-compiler.ts';
-import { compiler, dkm, memory, pkg, reader } from './library-fixtures.ts';
+import { A, B, compiler, dkm, memory, pkg, reader } from './library-fixtures.ts';
 import { AlreadyInLibraryError, createLibrary, type LibraryTarget } from '../src/library/library.ts';
 import type { LibrarySource } from '../src/library/library-source.ts';
 import { type RuntimeIdentity } from '../src/modules/services.ts';
@@ -12,7 +12,7 @@ const readOnly: LibrarySource = { id: 'ro', scan: async () => [], read: async ()
 
 const identity: RuntimeIdentity = { version: 0x010000, fingerprint: null, fw: null };
 const target = (over: Partial<LibraryTarget> = {}): LibraryTarget => ({
-  device: 'dt2',
+  device: A,
   runtimeVersion: '1.0',
   sdkVersion: 's1',
   check: { identity, services: [], ports: [], runtimeServices: new Set() },
@@ -26,10 +26,10 @@ test('built files and packages are listed with kind, version and devices; servic
   const lib = createLibrary({
     sources: [
       memory('a', {
-        'dt2/x.dkm': dkm('em/x'),
-        'dt2/s.dks': dkm('s'),
+        [`${A}/x.dkm`]: dkm('em/x'),
+        [`${A}/s.dks`]: dkm('s'),
         'p.dkport': dkm('p'),
-        'em-y.dkmod': pkg('em/y', ['dn2-1.12', 'dt2-1.17']),
+        'em-y.dkmod': pkg('em/y', [`${B}-1.12`, `${A}-1.17`]),
       }),
     ],
     blobs: memoryBlobStore(),
@@ -40,8 +40,8 @@ test('built files and packages are listed with kind, version and devices; servic
   assert.deepEqual(
     entries.map((e) => [e.kind, e.id, e.version, e.devices]),
     [
-      ['built', 'em/x', '0.1.2', ['dt2']],
-      ['dkmod', 'em/y', '0.1.0', ['dn2', 'dt2']],
+      ['built', 'em/x', '0.1.2', [A]],
+      ['dkmod', 'em/y', '0.1.0', [B, A]],
     ],
   );
   assert.ok(entries[1]!.module, 'the package has its build for the target');
@@ -73,7 +73,7 @@ test('a file without the header table of this runtime is refused as built for an
 test('a package for other devices is refused for this one, and is not compiled', async () => {
   const fake = compiler();
   const lib = createLibrary({
-    sources: [memory('a', { 'y.dkmod': pkg('em/y', ['dn2-1.12']) })],
+    sources: [memory('a', { 'y.dkmod': pkg('em/y', [`${B}-1.12`]) })],
     blobs: memoryBlobStore(),
     compiler: fake,
     dkmod: reader,
@@ -115,7 +115,7 @@ test('a package is compiled once for the same device, runtime, SDK and toolchain
   });
   await lib.list(target());
   await lib.list(target());
-  assert.deepEqual(fake.calls, ['dt2']);
+  assert.deepEqual(fake.calls, [A]);
 });
 
 test('a change of device, runtime version, SDK version, toolchain or package builds again', async () => {
@@ -126,14 +126,14 @@ test('a change of device, runtime version, SDK version, toolchain or package bui
   const base = compiler();
   await run(base, target());
   assert.equal(base.calls.length, 1);
-  await run(base, target({ device: 'dn2' }));
+  await run(base, target({ device: B }));
   await run(base, target({ runtimeVersion: '1.1' }));
   await run(base, target({ sdkVersion: 's2' }));
   assert.equal(base.calls.length, 4, 'each key part builds again');
   const other = compiler('tc-2');
   await run(other, target());
   assert.equal(other.calls.length, 1, 'another toolchain builds again');
-  await run(base, target(), { 'y.dkmod': pkg('em/y', ['dt2-1.17'], '# changed\n') });
+  await run(base, target(), { 'y.dkmod': pkg('em/y', [`${A}-1.17`], '# changed\n') });
   assert.equal(base.calls.length, 5, 'another package file builds again');
   await run(base, target());
   assert.equal(base.calls.length, 5, 'the first build is still cached');
@@ -186,17 +186,17 @@ test('removing a package deletes its cached builds', async () => {
   await lib.remove(entry!);
   await lib.importFile(pkg('em/y'), 'y.dkmod');
   await lib.list(target());
-  assert.deepEqual(fake.calls, ['dt2', 'dt2'], 'the same package builds again after its removal');
+  assert.deepEqual(fake.calls, [A, A], 'the same package builds again after its removal');
 });
 
 test('with refuseKnown an import whose module id is in the library is refused and kept nowhere; another id is taken', async () => {
   const added = memory('added');
-  const { keep: _keep, ...shipped } = memory('shipped', { 'dt2/x.dkm': dkm('em/x') }); // a source that takes no imports
+  const { keep: _keep, ...shipped } = memory('shipped', { [`${A}/x.dkm`]: dkm('em/x') }); // a source that takes no imports
   const lib = createLibrary({
     sources: [shipped, added],
     blobs: memoryBlobStore(),
     dkmod: reader,
-    refuseKnown: { devices: ['dt2', 'dn2'] },
+    refuseKnown: { devices: [A, B] },
   });
   await assert.rejects(
     lib.importFile(pkg('em/x'), 'x.dkmod'),
@@ -206,11 +206,11 @@ test('with refuseKnown an import whose module id is in the library is refused an
     lib.importFile(dkm('em/x'), 'other.dkm'),
     (e) => e instanceof AlreadyInLibraryError && e.id === 'em/x',
   );
-  assert.deepEqual(await added.scan('dt2'), []);
+  assert.deepEqual(await added.scan(A), []);
   await lib.importFile(pkg('em/y'), 'y.dkmod');
   await assert.rejects(lib.importFile(pkg('em/y'), 'y2.dkmod'), /em\/y is already in the library/);
   assert.deepEqual(
-    (await added.scan('dt2')).map((f) => f.path),
+    (await added.scan(A)).map((f) => f.path),
     ['y.dkmod'],
   );
 });
