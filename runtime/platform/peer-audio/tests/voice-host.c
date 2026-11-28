@@ -3,8 +3,10 @@
 #include "../src/main/owner_map.h"
 #include "../src/main/sample_store.h"
 #include <dk/core/status.h>
+#include <dk/sample/pool.h>
 #include <assert.h>
 #include <stdbool.h>
+#include <stdio.h>
 #include <string.h>
 
 /* Host test of the MAIN side of the voice host (src/main/voice_host.c) over a fake transport and a
@@ -776,8 +778,91 @@ static void test_the_owner_maps_to_its_type_from_install_to_retire(void)
     assert(status == DK_E_NOT_FOUND);
 }
 
-int main(void)
+/* The packed SHOT voice of the Syntakt build (argv[1], the .dkm of `digikit/shot --device st`): the
+ * DKPV section is found by its magic and checked against its own code length, as the loader hands
+ * it whole to the host. The fixture must hold a pool table, so the two cases below test a real one. */
+static Voice real_voice;
+
+static void load_real_voice(const char *path)
 {
+    static uint8_t file[1u << 20];
+    FILE *f = fopen(path, "rb");
+    assert(f && "the real SHOT pack is missing");
+    size_t n = fread(file, 1, sizeof(file), f);
+    fclose(f);
+    assert(n > 0 && n < sizeof(file));
+    uint8_t magic[4];
+    put32(magic, PEER_VOICE_MAGIC);
+    for (size_t at = 0; at + PEER_VOICE_HEADER_BYTES <= n; ++at) {
+        if (memcmp(file + at, magic, 4) != 0)
+            continue;
+        uint32_t code = (uint32_t)file[at + 4 * PEER_VOICE_W_CODE_BYTES] << 24 |
+                        (uint32_t)file[at + 4 * PEER_VOICE_W_CODE_BYTES + 1] << 16 |
+                        (uint32_t)file[at + 4 * PEER_VOICE_W_CODE_BYTES + 2] << 8 |
+                        file[at + 4 * PEER_VOICE_W_CODE_BYTES + 3];
+        uint32_t bytes = PEER_VOICE_HEADER_BYTES + code;
+        if (code < 2 || at + bytes > n || bytes > sizeof(real_voice.bytes))
+            continue;
+        memcpy(real_voice.bytes, file + at, bytes);
+        real_voice.req.payload = real_voice.bytes;
+        real_voice.req.payload_bytes = bytes;
+        for (unsigned i = 0; i < DK_VH_RANGES; ++i) {
+            real_voice.req.range_min[i] = 0;
+            real_voice.req.range_max[i] = 1000;
+        }
+        real_voice.req.cost = 100;
+        return;
+    }
+    assert(!"no DKPV section in the pack");
+}
+
+static uint32_t real_word(unsigned index)
+{
+    const uint8_t *p = real_voice.bytes + 4 * index;
+    return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3];
+}
+
+static void test_the_real_shot_voice_installs_with_its_pool_table_inside_the_state(void)
+{
+    reset();
+    uint32_t pool_offset = real_word(PEER_VOICE_W_POOL_OFFSET);
+    uint32_t pool_entries = real_word(PEER_VOICE_W_POOL_ENTRIES);
+    assert(pool_entries > 0);
+    assert(pool_offset >= real_word(PEER_VOICE_W_STATE_CLEAR_BYTES));
+    assert(pool_offset + pool_entries * sizeof(dk_sample_pool_entry) <=
+           real_word(PEER_VOICE_W_STATE_BYTES));
+    uint8_t expected[sizeof(real_voice.bytes)];
+    memcpy(expected, real_voice.bytes, real_voice.req.payload_bytes);
+    assert(install_ok(&real_voice, 0) == 1);
+    assert(host->type_state[0] == VH_VOICE &&
+           host->type_voices[0] == real_word(PEER_VOICE_W_VOICES));
+    /* the peer was given the section as packed: the pool words arrive where the header puts them */
+    uint8_t seen[sizeof(real_voice.bytes)];
+    uint32_t total = 0;
+    for (unsigned i = 0; i < logged; ++i) {
+        if (log_[i].command != PEER_AUDIO_VOICE_WRITE)
+            continue;
+        memcpy(seen + 2 * log_[i].offset, log_[i].data, log_[i].bytes);
+        total += log_[i].bytes;
+    }
+    assert(total == real_voice.req.payload_bytes);
+    assert(memcmp(seen, expected, total) == 0);
+}
+
+static void test_a_pool_table_outside_the_state_of_the_real_voice_is_refused(void)
+{
+    reset();
+    uint32_t state_bytes = real_word(PEER_VOICE_W_STATE_BYTES);
+    put32(real_voice.bytes + 4 * PEER_VOICE_W_POOL_OFFSET, (state_bytes + 4) & ~3u);
+    uint32_t type = 0;
+    assert(install_first(&real_voice.req, &type) == DK_E_FORMAT);
+    assert(logged == 0 && host->op == VH_OP_NONE);
+}
+
+int main(int argc, char **argv)
+{
+    assert(argc == 2 && "usage: voice-host SHOT_PACK.dkm");
+    load_real_voice(argv[1]);
     test_install_streams_the_payload_and_copies_it_on_the_first_call();
     test_the_type_is_exact_or_refused();
     test_silent_voice_reserves_parks_and_is_taken_over();
@@ -795,5 +880,7 @@ int main(void)
     test_requested_type_is_exact_or_refused_and_zero_is_returned_on_loading();
     test_install_and_retire_empty_the_sample_entries_of_the_type();
     test_the_owner_maps_to_its_type_from_install_to_retire();
+    test_the_real_shot_voice_installs_with_its_pool_table_inside_the_state();
+    test_a_pool_table_outside_the_state_of_the_real_voice_is_refused();
     return 0;
 }
