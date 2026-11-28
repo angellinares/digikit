@@ -1407,7 +1407,7 @@ impl Actor {
         let (icount, elapsed) = self
             .runtime
             .as_ref()
-            .map_or((0, 0), |r| (r.icount(), r.elapsed_instructions()));
+            .map_or((0, 0), |r| (r.icount(), r.elapsed_emulated()));
         let mut event = json!({
             "kind": kind, "session": self.session, "epoch": self.epoch,
             "icount": icount, "elapsed": elapsed,
@@ -1424,7 +1424,7 @@ impl Actor {
         let (icount, elapsed) = self
             .runtime
             .as_ref()
-            .map_or((0, 0), |r| (r.icount(), r.elapsed_instructions()));
+            .map_or((0, 0), |r| (r.icount(), r.elapsed_emulated()));
         if !result.is_object() {
             result = json!({ "value": result });
         }
@@ -2080,7 +2080,7 @@ impl Actor {
         let Some(runtime) = self.runtime.as_mut() else {
             return Ok(());
         };
-        let elapsed = runtime.elapsed_instructions();
+        let elapsed = runtime.elapsed_emulated();
         while self.schedule.first().is_some_and(|s| s.at <= elapsed) {
             let due = self.schedule.remove(0);
             scenario::fire(runtime, due.action).map_err(RpcError::bad_params)?;
@@ -2101,19 +2101,19 @@ impl Actor {
         let Some(runtime) = self.runtime.as_mut() else {
             return;
         };
-        let (icount, elapsed) = (runtime.icount(), runtime.elapsed_instructions());
+        let icount = runtime.icount();
         let mut budget = u64::from(STEP_CHUNK);
         if let Some(job) = &self.job {
             budget = budget.min(match &job.kind {
                 JobKind::Steps { end } => end.saturating_sub(icount),
-                JobKind::Until(Until::Elapsed(n)) => n.saturating_sub(elapsed),
+                JobKind::Until(Until::Elapsed(n)) => runtime.instructions_until(*n),
                 JobKind::Until(Until::Icount(n)) => n.saturating_sub(icount),
                 JobKind::Until(Until::Frames(_)) => budget,
                 JobKind::Boot { limit, .. } => limit.saturating_sub(icount),
             });
         }
         if let Some(next) = self.schedule.first() {
-            budget = budget.min(next.at.saturating_sub(elapsed));
+            budget = budget.min(runtime.instructions_until(next.at));
         }
         let snapshot = runtime.step_chunk(budget.max(1) as u32);
         self.watch(&snapshot.status);
@@ -2142,7 +2142,7 @@ impl Actor {
     fn job_progress(&mut self) -> Option<RpcResult> {
         let job = self.job.as_ref()?;
         let runtime = self.runtime.as_mut()?;
-        let (icount, elapsed) = (runtime.icount(), runtime.elapsed_instructions());
+        let icount = runtime.icount();
         if let Some(limit) = job.wall_limit
             && job.started.elapsed().as_secs_f64() > limit
         {
@@ -2150,7 +2150,9 @@ impl Actor {
         }
         match &job.kind {
             JobKind::Steps { end } => (icount >= *end).then(|| Ok(json!({}))),
-            JobKind::Until(Until::Elapsed(n)) => (elapsed >= *n).then(|| Ok(json!({}))),
+            JobKind::Until(Until::Elapsed(n)) => {
+                (runtime.elapsed_emulated() >= *n).then(|| Ok(json!({})))
+            }
             JobKind::Until(Until::Icount(n)) => (icount >= *n).then(|| Ok(json!({}))),
             JobKind::Until(Until::Frames(n)) => (frames(runtime) >= *n).then(|| Ok(json!({}))),
             JobKind::Boot { cache, limit } => {
@@ -3566,7 +3568,7 @@ impl Actor {
     /// count the input lands at.
     fn place_input(&mut self, at: Option<u64>, action: Action) -> Result<u64, RpcError> {
         let runtime = self.runtime.as_mut().ok_or_else(RpcError::no_firmware)?;
-        let elapsed = runtime.elapsed_instructions();
+        let elapsed = runtime.elapsed_emulated();
         match at {
             None => {
                 scenario::fire(runtime, action).map_err(RpcError::bad_params)?;

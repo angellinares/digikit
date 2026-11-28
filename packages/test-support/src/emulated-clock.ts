@@ -26,20 +26,23 @@ export function freeClock(session: Pick<Session, 'status'>): Clock {
   return emulatedClock(readStatus(session));
 }
 
-/** Stepped (paused daemon): `pause(ms)` steps floor(ms * MS) instructions in slices, each bounded by PROGRESS_HANG_S of wall time. */
+/** Stepped (paused daemon): `pause(ms)` runs ceil(ms * MS) emulated instructions in slices, each bounded by PROGRESS_HANG_S of wall time. */
 export function steppedClock(session: Pick<Session, 'status' | 'client'>): Clock {
   return {
     async now() {
       return emulatedMsOf(await session.status());
     },
     async pause(ms) {
-      // Round up: a positive wait steps at least one instruction (a float remainder like 1e-12 ms must not step none).
-      for (let left = Math.ceil(ms * MS); left > 0;) {
-        const n = Math.min(left, SLICE_INSNS);
+      // Round up: a positive wait advances at least one instruction (a float remainder like 1e-12 ms must not advance none).
+      const reported = ((await session.status()) as { elapsed?: number }).elapsed;
+      if (reported === undefined) throw new Error('steppedClock.pause: the status reply has no `elapsed`');
+      const start = Number(reported);
+      const target = start + Math.ceil(ms * MS);
+      for (let at = start; at < target;) {
+        at = Math.min(at + SLICE_INSNS, target);
         await withinRuntimeDeadline(Date.now() + PROGRESS_HANG_S * 1000, () =>
-          session.client.step(n, { timeout_wall_s: PROGRESS_HANG_S }),
+          session.client.runUntil({ elapsed: at, timeout_wall_s: PROGRESS_HANG_S }),
         );
-        left -= n;
       }
     },
   };

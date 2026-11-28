@@ -10,11 +10,17 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-test('steppedClock steps floor(ms * MS) instructions in slices', async () => {
+test('steppedClock steps ceil(ms * MS) instructions in slices', async () => {
   const steps: number[] = [];
+  let elapsed = 0;
   const clock = steppedClock({
-    status: async () => ({ elapsed: 0 }),
-    client: { step: async (n: number) => void steps.push(n) },
+    status: async () => ({ elapsed }),
+    client: {
+      runUntil: async ({ elapsed: at }: { elapsed: number }) => {
+        steps.push(at - elapsed);
+        elapsed = at;
+      },
+    },
   } as never);
   await clock.pause(1.5);
   assert.deepEqual(steps, [Math.floor(1.5 * MS)]);
@@ -26,9 +32,15 @@ test('steppedClock steps floor(ms * MS) instructions in slices', async () => {
 test('emulatorClock steps a paused daemon and waits on a free one', async () => {
   let mode = 'paused';
   const steps: number[] = [];
+  let elapsed = 0;
   const clock = emulatorClock({
-    status: async () => ({ mode, elapsed: 0 }),
-    client: { step: async (n: number) => void steps.push(n) },
+    status: async () => ({ mode, elapsed }),
+    client: {
+      runUntil: async ({ elapsed: at }: { elapsed: number }) => {
+        steps.push(at - elapsed);
+        elapsed = at;
+      },
+    },
   } as never);
   await clock.pause(2);
   assert.deepEqual(steps, [2 * MS]);

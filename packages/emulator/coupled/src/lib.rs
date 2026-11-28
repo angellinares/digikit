@@ -449,13 +449,26 @@ impl CoupledRuntime {
         self.emulator.icount().saturating_sub(self.input_base)
     }
 
+    /// Emulated time since ready, in instructions at the base rate (the unit
+    /// inputs and scenarios use).
+    pub fn elapsed_emulated(&self) -> u64 {
+        elektron_native_boot::clock::unscale_instr(self.elapsed_instructions(), self.cf_ips())
+    }
+
+    /// Raw instructions to step to reach `emulated` (base-rate instructions
+    /// since ready); 0 when already past it.
+    pub fn instructions_until(&self, emulated: u64) -> u64 {
+        elektron_native_boot::clock::scale_instr(
+            emulated.saturating_sub(self.elapsed_emulated()),
+            self.cf_ips(),
+        )
+    }
+
     fn record_input(&mut self, mut event: Value) {
         if self.inputs.len() >= INPUT_LOG_LIMIT {
             return;
         }
-        event["at_instr"] =
-            elektron_native_boot::clock::unscale_instr(self.elapsed_instructions(), self.cf_ips())
-                .into();
+        event["at_instr"] = self.elapsed_emulated().into();
         #[cfg(feature = "sharc")]
         if let Some(sharc) = self.sharc() {
             event["dsp_frame"] = sharc.handle.frames_sent().into();
