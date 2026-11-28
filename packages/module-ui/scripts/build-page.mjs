@@ -4,8 +4,9 @@
 // no timestamps, so two builds are byte-identical. The page runtime stays external; the host serves it (docs/plans/module-distribution.md, "The host
 // supplies the page runtime"): `solid-js` (with `/web` and `/store`), `@digi/module-ui` and `@bufbuild/protobuf`. A stylesheet the page imports is
 // inlined as a style element, so the bundle is the only file.
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
 import { build } from 'vite';
 import solid from 'vite-plugin-solid';
 
@@ -33,20 +34,35 @@ const inlineCss = {
   },
 };
 
-await build({
-  configFile: false,
-  root: moddir,
-  logLevel: 'warn',
-  plugins: [inlineCss, solid()],
-  resolve: { dedupe: ['solid-js'] },
-  build: {
-    outDir,
-    emptyOutDir: true,
-    target: 'es2022',
-    minify: true,
-    sourcemap: false,
-    cssCodeSplit: false,
-    lib: { entry: resolve(moddir, 'workbench/index.tsx'), formats: ['es'], fileName: () => 'index.js' },
-    rollupOptions: { external },
-  },
-});
+const buildInto = (dir) =>
+  build({
+    configFile: false,
+    root: moddir,
+    logLevel: 'warn',
+    plugins: [inlineCss, solid()],
+    resolve: { dedupe: ['solid-js'] },
+    build: {
+      outDir: dir,
+      emptyOutDir: true,
+      target: 'es2022',
+      minify: true,
+      sourcemap: false,
+      cssCodeSplit: false,
+      lib: { entry: resolve(moddir, 'workbench/index.tsx'), formats: ['es'], fileName: () => 'index.js' },
+      rollupOptions: { external },
+    },
+  });
+
+await buildInto(outDir);
+
+// A gate command: a second build into a temporary folder must give the same bytes, or the published page would differ per build.
+const again = mkdtempSync(join(tmpdir(), 'build-page-'));
+try {
+  await buildInto(again);
+  if (!readFileSync(join(outDir, 'index.js')).equals(readFileSync(join(again, 'index.js')))) {
+    console.error(`build-page: ${moddir}: two builds of the page differ; the bundle must be deterministic (no timestamps, random ids or unordered output)`);
+    process.exit(1);
+  }
+} finally {
+  rmSync(again, { recursive: true, force: true });
+}
