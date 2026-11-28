@@ -115,7 +115,7 @@ for (const device of selected) {
       await pickSine(handle.runtime, DYNAMIC_ROW[device], 16);
       if (type === undefined) throw new Error('no type was assigned to the fixture machine');
       const wanted = type;
-      await events.until('MACHINE_CHANGE', (e) => e.args[0] === 1 && e.args[2] === wanted, {
+      await events.until('MACHINE_CHANGE', (e) => e.args[0] === 0 && e.args[2] === wanted, {
         withinMs: 3000,
       });
     }
