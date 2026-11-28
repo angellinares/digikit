@@ -36,6 +36,18 @@ pub struct PeerReport {
     pub frames_delivered: u64,
     /// Times the frame deadline was moved to now because it lagged by a period or more (a restore or a long masked stretch).
     pub frame_resyncs: u64,
+    /// Frame deadlines that passed (`frames_delivered + frames_merged + frames_dropped`, plus one while a frame waits).
+    pub frames_due: u64,
+    /// Frames lost because MAIN had not taken the previous one.
+    pub frames_merged: u64,
+    /// Frames a resync skipped.
+    pub frames_dropped: u64,
+    /// Blocks captured (`captured_frames / frame_samples`; 0 without `[emulator.peer_audio]`).
+    pub blocks_captured: u64,
+    /// Doorbell edges the capture ignored as less than half a frame after the last read.
+    pub edges_skipped: u64,
+    /// Doorbell edges whose block could not be read (the audio channel was not set up, or a ring word was unmapped).
+    pub blocks_failed: u64,
     /// The peer CPU (`[emulator] peer = "coldfire"`), once started.
     pub cpu: Option<PeerCpuReport>,
 }
@@ -91,28 +103,36 @@ fn usb_dma_reachable(addr: u32) -> bool {
     matches!(addr, 0x4000_0000..=0x4fff_ffff | 0x8000_0000..=0x8bff_ffff)
 }
 
+/// Doorbell edges the capture did not turn into a block.
+#[derive(Default)]
+struct CaptureLoss {
+    /// Edges with no new delivered frame since the last read.
+    skipped: u64,
+    /// Edges whose block could not be read.
+    failed: u64,
+}
+
 /// Reads one audio frame of MAIN's output (finding 136 "Audio"): the half of the converter ring that the engine tick filled for the frame
 /// that just ended, named by the TCD of the audio channel (`[emulator.peer_audio]`). It runs at the peer's doorbell edge, which MAIN's
-/// frame handler makes once per frame before the next tick starts. Edges less than half a frame apart (a handler that preempted a tick)
-/// are not read twice.
+/// frame handler makes once per frame before the next tick starts. One block is read per delivered frame: an edge in a frame that was
+/// already read (a handler that preempted a tick) is not read twice.
 fn capture_peer_audio(
     board: &mut Board,
     audio: Option<&device_profile::PeerAudio>,
-    now: u64,
-    clock: &mut u64,
+    last_frame: &mut u64,
     pcm: &mut std::collections::VecDeque<f32>,
     frames: &mut u64,
+    loss: &mut CaptureLoss,
 ) {
     let Some(audio) = audio else {
         return;
     };
-    let period = board
-        .peer()
-        .map_or(periph::peer::FRAME_TICKS, |peer| peer.frame_ticks());
-    if *frames != 0 && now.saturating_sub(*clock) < period / 2 {
+    let delivered = board.peer().map_or(0, |peer| peer.frames_delivered);
+    if delivered <= *last_frame {
+        loss.skipped += 1;
         return;
     }
-    *clock = now;
+    *last_frame = delivered;
     let tcd = periph::edma::tcd_offset(usize::from(audio.dma_channel));
     let regs = &board.dma.edma_regs;
     let (ring, words, count) = (
@@ -121,6 +141,7 @@ fn capture_peer_audio(
         u32::from(regs.u16_at(tcd + periph::edma::BITER) & 0x1ff),
     );
     if words == 0 || count < 2 {
+        loss.failed += 1;
         return;
     }
     let half = count / 2;
@@ -130,6 +151,7 @@ fn capture_peer_audio(
         for slot in audio.slots {
             let at = base.wrapping_add((frame * words + u32::from(slot)) * 4);
             let Some(word) = board.peer_ram_word(at) else {
+                loss.failed += 1;
                 return;
             };
             // Right-aligned signed `bits` bits in a 32-bit word.
@@ -527,7 +549,9 @@ pub struct Emulator {
     /// Stereo frames (interleaved, -1..1) captured and not yet taken by `take_pcm`; bounded at `PCM_QUEUE_FRAMES`.
     pcm: std::collections::VecDeque<f32>,
     pcm_frames: u64,
-    pcm_clock: u64,
+    /// The delivered-frame number of the last capture (0 before the first).
+    pcm_last_frame: u64,
+    pcm_loss: CaptureLoss,
     #[cfg(feature = "cf-profile")]
     prof: crate::cfprof::CfProf,
     /// Run-time switch of `prof` (off by default). The recording sites test
@@ -979,7 +1003,8 @@ impl Emulator {
             peer_audio: device.peer_audio,
             pcm: Default::default(),
             pcm_frames: 0,
-            pcm_clock: 0,
+            pcm_last_frame: 0,
+            pcm_loss: CaptureLoss::default(),
             #[cfg(feature = "cf-profile")]
             prof: Default::default(),
             #[cfg(feature = "cf-profile")]
@@ -1018,7 +1043,12 @@ impl Emulator {
                 } else {
                     0
                 };
-                let count = self.advance_ram_clear(budget - iterations);
+                let ram_clear_budget = if self.peer_cpu.is_some() {
+                    (budget - iterations).min(self.peer_slice_limit())
+                } else {
+                    budget - iterations
+                };
+                let count = self.advance_ram_clear(ram_clear_budget);
                 #[cfg(feature = "cf-profile")]
                 if prof_on && count != 0 {
                     self.prof
@@ -1161,6 +1191,15 @@ impl Emulator {
             irq4_delivered: peer.irq4_delivered,
             frames_delivered: peer.frames_delivered,
             frame_resyncs: peer.frame_resyncs,
+            frames_due: peer.frames_due,
+            frames_merged: peer.frames_merged,
+            frames_dropped: peer.frames_dropped,
+            blocks_captured: self
+                .peer_audio
+                .as_ref()
+                .map_or(0, |a| self.pcm_frames / u64::from(a.frame_samples.max(1))),
+            edges_skipped: self.pcm_loss.skipped,
+            blocks_failed: self.pcm_loss.failed,
             cpu: self
                 .peer_cpu
                 .as_ref()
@@ -1321,10 +1360,10 @@ impl Emulator {
                 capture_peer_audio(
                     board,
                     self.peer_audio.as_ref(),
-                    now,
-                    &mut self.pcm_clock,
+                    &mut self.pcm_last_frame,
                     &mut self.pcm,
                     &mut self.pcm_frames,
+                    &mut self.pcm_loss,
                 );
                 peer.frame_tick(board);
             } else if let Some(program) = board.peer().and_then(|m| m.program()) {
@@ -2277,6 +2316,10 @@ impl Emulator {
         };
         // Neither recognized idle loop can change IPL. Only skip while the pending IRQ is masked.
         if ((self.cpu.sr >> 8) & 7) < u16::from(self.pending_peer_frame_level()) {
+            return 0;
+        }
+        // A frame deadline that passed but has not fired: skipping now would run the frame a chunk late.
+        if self.bus.board.peer().is_some_and(|m| m.frame_due(now)) {
             return 0;
         }
         let ssi_deadline = self.bus.board.ssi_deadline(now);
@@ -5438,7 +5481,7 @@ mod tests {
     use machine::SemaphoreAddresses;
 
     /// MAIN's output ring as `[emulator.peer_audio]` describes it: the TCD of the audio channel names the ring, the second half is read, the
-    /// words are 24-bit signed in 32-bit words, left and right come from the named words, and an edge soon after the last read adds nothing.
+    /// words are 24-bit signed in 32-bit words, left and right come from the named words, and a second edge within the same delivered frame adds nothing.
     #[test]
     fn peer_audio_reads_the_second_half_of_the_ring_the_tcd_names() {
         let mut board = Board::new(
@@ -5476,14 +5519,17 @@ mod tests {
             sample_rate: 48_000,
             frame_samples: 32,
         };
-        let (mut clock, mut pcm, mut frames) = (0u64, std::collections::VecDeque::new(), 0u64);
+        board.enable_peer(true).unwrap();
+        board.peer_mut().unwrap().frames_delivered = 1;
+        let (mut last, mut pcm, mut frames) = (0u64, std::collections::VecDeque::new(), 0u64);
+        let mut loss = CaptureLoss::default();
         capture_peer_audio(
             &mut board,
             Some(&audio),
-            1000,
-            &mut clock,
+            &mut last,
             &mut pcm,
             &mut frames,
+            &mut loss,
         );
         assert_eq!(frames, 32);
         assert_eq!(pcm.len(), 64);
@@ -5493,28 +5539,30 @@ mod tests {
         capture_peer_audio(
             &mut board,
             Some(&audio),
-            1000 + periph::peer::FRAME_TICKS / 4,
-            &mut clock,
+            &mut last,
             &mut pcm,
             &mut frames,
+            &mut loss,
         );
-        assert_eq!(frames, 32, "an edge within half a frame is the same frame");
+        assert_eq!(frames, 32, "a second edge in the same delivered frame");
+        assert_eq!(loss.skipped, 1);
+        board.peer_mut().unwrap().frames_delivered = 2;
         capture_peer_audio(
             &mut board,
             Some(&audio),
-            1000 + periph::peer::FRAME_TICKS,
-            &mut clock,
+            &mut last,
             &mut pcm,
             &mut frames,
+            &mut loss,
         );
         assert_eq!(frames, 64);
         capture_peer_audio(
             &mut board,
             None,
-            9_999_999,
-            &mut clock,
+            &mut last,
             &mut pcm,
             &mut frames,
+            &mut loss,
         );
         assert_eq!(frames, 64, "no peer_audio, no capture");
     }

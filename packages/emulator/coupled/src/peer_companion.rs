@@ -58,12 +58,25 @@ impl Companion for PeerCompanion {
     fn export_state(&mut self, _: &mut Emulator) -> Result<(Vec<u8>, u64), String> {
         Err("peer CPU has no exported state".into())
     }
-    fn report(&self, _: &Emulator) -> Value {
-        json!({
+    fn report(&self, emulator: &Emulator) -> Value {
+        let peer = emulator.peer_report();
+        let missing = peer
+            .as_ref()
+            .map_or(0, |p| p.frames_due.saturating_sub(p.blocks_captured));
+        let mut report = json!({
             "schema_version": 1, "peer": "coldfire", "sample_rate": SOURCE_RATE,
-            "frames": self.samples / 2 / FRAMES_PER_BLOCK, "missing_blocks": 0, "halted": null,
+            "frames": self.samples / 2 / FRAMES_PER_BLOCK, "missing_blocks": missing, "halted": null,
             "dsp_tiers": null, "dsp_core": null,
-        })
+        });
+        if let Some(p) = peer {
+            report["continuity"] = json!({
+                "frames_due": p.frames_due, "frames_delivered": p.frames_delivered,
+                "frames_merged": p.frames_merged, "frames_dropped": p.frames_dropped,
+                "doorbell_edges": p.doorbell_edges, "edges_skipped": p.edges_skipped,
+                "blocks_failed": p.blocks_failed, "blocks_captured": p.blocks_captured,
+            });
+        }
+        report
     }
     fn as_any(&self) -> &dyn Any {
         self

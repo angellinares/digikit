@@ -79,6 +79,7 @@ for (const device of selected) {
       const starts = () => (peer ? word(session, mailbox() + PEER.starts) : Promise.resolve(0));
       const startsBefore = await starts();
       // The clock runs free: a paused run that steps MAIN alone leaves the peer and the converter out of step (blocks of the lane are then missing).
+      const missingBefore = (await session.status()).audio?.missing_blocks ?? 0;
       await client.call('pcm.tap', { action: 'capture', path: wav });
       try {
         await expectProgress(session, `the note ${name}`, async () => {
@@ -87,6 +88,14 @@ for (const device of selected) {
         });
       } finally {
         await client.call('pcm.tap', { action: 'capture_stop' });
+      }
+      if (peer) {
+        const { audio } = await session.status();
+        const missing = (audio?.missing_blocks ?? 0) - missingBefore;
+        expect(
+          missing,
+          `${missing} audio blocks missing during the note ${name}: ${JSON.stringify(audio?.continuity)}`,
+        ).toBe(0);
       }
       const { samples, rate, channels } = parseFloatWav(fs.readFileSync(wav));
       const { fp } = measure(samples, { rate, channels, windowFrames: 4096 });

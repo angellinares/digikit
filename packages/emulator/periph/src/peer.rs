@@ -127,6 +127,13 @@ pub struct MailboxPeer {
     /// Times the frame deadline lagged by a period or more and was moved to `now + frame_ticks` (a restore, or MAIN masked the frame
     /// interrupt for a long stretch) instead of firing the missed frames back to back.
     pub frame_resyncs: u64,
+    /// Frame deadlines that passed, including those a resync skipped. Always
+    /// `frames_due == frames_delivered + frames_merged + frames_dropped + (frame_pending as u64)`.
+    pub frames_due: u64,
+    /// Deadlines that fired while the previous frame was still pending (MAIN never took it: that frame is lost).
+    pub frames_merged: u64,
+    /// Frames a resync skipped (the whole periods between the old deadline and `now`).
+    pub frames_dropped: u64,
     /// The vector of the audio frame interrupt (INTC1: 120 + the eDMA channel), 174 unless the device names its audio channel.
     pub frame_vector: u16,
     /// MAIN ticks between audio frames ([`FRAME_TICKS`] unless the device sets another).
@@ -260,20 +267,32 @@ impl MailboxPeer {
     /// most one waits). The next deadline moves by one period from the last one, not from `now`: the frame rate does not depend on how
     /// late the caller looked. The run loop stops at `next_deadline` so it never looks late. When the deadline is still due after the
     /// step (the caller looked a period or more late: a snapshot restored at a later tick, a long masked stretch), the missed frames are
-    /// dropped: the deadline moves to `now + frame_ticks` and `frame_resyncs` counts it.
+    /// dropped: the deadline moves to the first point of the original grid after `now` and `frame_resyncs` counts it.
     pub fn frame_source(&mut self, now: u64) {
         if self.cpu_mode && now >= self.next_frame {
+            self.frames_due += 1;
+            if self.frame_pending {
+                self.frames_merged += 1;
+            }
             self.frame_pending = true;
             self.next_frame += self.frame_ticks;
             if now >= self.next_frame {
-                self.next_frame = now + self.frame_ticks;
+                let skipped = (now - self.next_frame) / self.frame_ticks + 1;
+                self.frames_due += skipped;
+                self.frames_dropped += skipped;
+                self.next_frame += skipped * self.frame_ticks;
                 self.frame_resyncs += 1;
             }
         }
     }
 
+    /// Peer CPU mode: the frame deadline has passed but `frame_source` has not fired it yet.
+    pub fn frame_due(&self, now: u64) -> bool {
+        self.cpu_mode && now >= self.next_frame
+    }
+
     /// Peer CPU mode: the MAIN tick after `now` of the next event the run loop must stop at, the frame or the next queued reply.
-    /// A deadline that has passed is not returned: its interrupt waits for MAIN, and stopping again would not move it.
+    /// A deadline that has passed is not returned: its interrupt waits for MAIN. A caller that skips time must check `frame_due` first.
     pub fn next_deadline(&self, now: u64) -> Option<u64> {
         if !self.cpu_mode {
             return None;
@@ -488,10 +507,35 @@ mod tests {
         p.delivered(PeerIrq::Frame);
         assert_eq!(p.next_deadline(0), Some(6 * FRAME_TICKS));
         assert_eq!(p.frame_resyncs, 1);
+        // two deadlines without MAIN taking the first: that frame is merged into the next
+        p.frame_source(6 * FRAME_TICKS);
+        p.frame_source(7 * FRAME_TICKS);
+        assert_eq!(p.frames_merged, 1);
+        p.delivered(PeerIrq::Frame);
+        assert_eq!((p.frames_delivered, p.frames_dropped), (4, 3));
+        assert_eq!(
+            p.frames_due,
+            p.frames_delivered + p.frames_merged + p.frames_dropped + u64::from(p.frame_pending)
+        );
         assert!(
             MailboxPeer::new().next_deadline(0).is_none(),
             "no peer CPU, no deadline"
         );
+    }
+
+    #[test]
+    fn a_frame_is_due_from_its_deadline_until_the_source_fires_it() {
+        let mut p = MailboxPeer::new();
+        assert!(!p.frame_due(10 * FRAME_TICKS), "no peer CPU, no frame");
+        p.cpu_mode = true;
+        p.frame_source(0);
+        assert!(!p.frame_due(FRAME_TICKS - 1));
+        assert!(p.frame_due(FRAME_TICKS));
+        p.frame_source(FRAME_TICKS + 5);
+        assert!(!p.frame_due(FRAME_TICKS + 5));
+        // a late look keeps the grid: the deadline after a gap is the next multiple
+        p.frame_source(5 * FRAME_TICKS + 7);
+        assert!(p.frame_due(6 * FRAME_TICKS) && !p.frame_due(6 * FRAME_TICKS - 1));
     }
 
     #[test]

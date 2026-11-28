@@ -5857,6 +5857,7 @@ fn summarize_audio(runtime: &mut Runtime) -> Value {
         "halted": report["halted"], "sink_connected": report["sink_connected"],
         "source_audio_seconds": report["source_audio_seconds"],
         "dsp_tiers": report["dsp_tiers"], "dsp_core": report["dsp_core"],
+        "continuity": report["continuity"],
     })
 }
 
