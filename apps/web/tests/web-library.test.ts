@@ -75,7 +75,10 @@ test('a .dkmod is refused with a message while the site cannot read packages, an
   ]);
   assert.match(lines[0], /Importing \.dkmod files on the site is not supported yet/);
   assert.match(lines[1], /Added mine\.dkm/);
-  assert.deepEqual((await library.scan('dt2')).map((f) => f.path), ['added/mine.dkm']);
+  assert.deepEqual(
+    (await library.scan('dt2')).map((f) => f.path),
+    ['added/mine.dkm'],
+  );
 });
 
 test('the sources are known after a scan and read from the site', async () => {

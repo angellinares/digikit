@@ -8,7 +8,6 @@ import {
   HEADER_BYTES,
   H_ROLE,
   RUNTIME_SERVICE_NAMES,
-  TABLE_MAGIC,
   fileHashHex,
   fmtVersion,
   hasCap,
@@ -18,7 +17,7 @@ import {
   type ModuleStateName,
 } from '@digi/dk-session';
 import { LOAD_STATUS, STATUS } from '@digi/dk-session/gen_proto';
-import { KIND_FOLDER, groupOf, modulePath, tableVersionOk, type Group } from './module-path.ts';
+import { KIND_FOLDER, groupOf, modulePath, type Group } from './module-path.ts';
 import { systemPackageReads } from '../runtime/system-package.ts';
 import type { StoreUsage } from '../target-ops/store.ts';
 import { usageOf } from '../target-ops/store.ts';

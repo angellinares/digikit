@@ -316,20 +316,23 @@ test.skipIf(!existsSync(wasmPath))(
   },
 );
 
-test.skipIf(!existsSync(wasmPath))('pk_dkmod_read reads a package the command line exported, and refuses a damaged one', async () => {
-  const work = workDir('pk-dkmod-');
-  const file = join(work, 'a.dkmod');
-  py('tools.patchkit.patchkit', 'dkmod', 'export', 'digikit/ascend', '-o', file);
-  const cli = JSON.parse(py('tools.patchkit.patchkit', 'dkmod', 'read', file));
-  const { x, put, text } = await load();
-  const bytes = readFileSync(file);
-  const [p, l] = put(bytes);
-  assert.equal(x.pk_dkmod_read(p, l), 0, text(x.pk_err_ptr, x.pk_err_len));
-  assert.deepEqual(JSON.parse(text(x.pk_plan_ptr, x.pk_plan_len)), cli);
-  assert.equal(cli.id, 'digikit/ascend');
-  const damaged = Buffer.from(bytes);
-  damaged[Math.floor(damaged.length / 2)] ^= 0xff;
-  const [dp, dl] = put(damaged);
-  assert.equal(x.pk_dkmod_read(dp, dl), 1);
-  assert.ok(text(x.pk_err_ptr, x.pk_err_len).length > 0);
-});
+test.skipIf(!existsSync(wasmPath))(
+  'pk_dkmod_read reads a package the command line exported, and refuses a damaged one',
+  async () => {
+    const work = workDir('pk-dkmod-');
+    const file = join(work, 'a.dkmod');
+    py('tools.patchkit.patchkit', 'dkmod', 'export', 'test/sine', '-o', file);
+    const cli = JSON.parse(py('tools.patchkit.patchkit', 'dkmod', 'read', file));
+    const { x, put, text } = await load();
+    const bytes = readFileSync(file);
+    const [p, l] = put(bytes);
+    assert.equal(x.pk_dkmod_read(p, l), 0, text(x.pk_err_ptr, x.pk_err_len));
+    assert.deepEqual(JSON.parse(text(x.pk_plan_ptr, x.pk_plan_len)), cli);
+    assert.equal(cli.id, 'test/sine');
+    const damaged = Buffer.from(bytes);
+    damaged[Math.floor(damaged.length / 2)] ^= 0xff;
+    const [dp, dl] = put(damaged);
+    assert.equal(x.pk_dkmod_read(dp, dl), 1);
+    assert.ok(text(x.pk_err_ptr, x.pk_err_len).length > 0);
+  },
+);
