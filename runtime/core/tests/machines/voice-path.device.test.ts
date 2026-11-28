@@ -25,8 +25,8 @@ skipEmptyHalf(selected, 'the voice path of test/sine');
 
 /** The list position of the first run-time machine: after the stock rows (finding 33; `pickSine` has the same defaults). Only the SHARC devices have a list of rows to count. */
 const DYNAMIC_ROW: Partial<Record<Device, number>> = { dt2: 7, dn2: 5 };
-/** The MAIN mailbox words of the peer that the Syntakt picker leaves for the voice host (PeerAudioWire). */
-const PEER = { lane: 0x1f4, notes: 0x1f8, renderer: 0x1fc } as const;
+/** The peer-owned words of PeerAudioWire (runtime/platform/peer-audio/src/wire.h): the installed voice types (bit n - 1 for type n) and the voices the host has started. */
+const PEER = { voiceTypes: 0x1f4, starts: 0x1f8 } as const;
 /** The note a trig key plays is the middle C of the machine contract's pitch word. */
 const MIDI = 60;
 const NOTE_MS = 280;
@@ -37,6 +37,8 @@ interface Note {
   peakDb: number;
   harmonicsDb: number[];
   wav: string;
+  /** Voices the peer host started during the note (0 where no peer host runs). */
+  starts: number;
 }
 
 for (const device of selected) {
@@ -73,6 +75,8 @@ for (const device of selected) {
       const { client } = session;
       if (!peer) await ui.tap(`TRIG ${track}`, { until: { drained: true }, held: 'TRK' });
       const wav = path.join(session.runDir, `${name}.wav`);
+      const starts = () => (peer ? word(session, mailbox() + PEER.starts) : Promise.resolve(0));
+      const startsBefore = await starts();
       await client.call('run.mode', { mode: 'paused' });
       try {
         await client.call('pcm.tap', { action: 'capture', path: wav });
@@ -95,6 +99,7 @@ for (const device of selected) {
         peakDb: fp.peak_db,
         harmonicsDb: fp.periodic?.harmonics_db ?? [],
         wav,
+        starts: (await starts()) - startsBefore,
       };
     }
 
@@ -107,10 +112,7 @@ for (const device of selected) {
         await ui.tap('SRC', { holdMs: 40, until: { drained: true } });
         for (let i = 0; i < 50; ++i) await ui.tap('DOWN', { holdMs: 40, until: { drained: true } });
         await ui.tap('YES', { holdMs: 40, until: { drained: true } });
-        await pollEmulated(session, () => word(session, mailbox() + PEER.lane), (n) => n === 1, {
-          emulatedMs: 5000,
-          message: 'the native picker binds the fixture to digital track 1',
-        });
+        await ui.wait({ ms: 300, why: 'firmware redraw after a panel input (no page-change event)' });
         return;
       }
       await pickSine(handle.runtime, DYNAMIC_ROW[device], 16);
@@ -145,19 +147,11 @@ for (const device of selected) {
     test('after install and restart the machine is offered in the machine list and takes track 1', async () => {
       const { session } = handle.runtime;
       if (peer) {
-        // The transport run after the restart makes the native picker offer the installed voice (as the peer picker test does).
-        const tap = { holdMs: 40, until: { drained: true } } as const;
-        await handle.runtime.ui.tap('TRIG 1', tap);
-        await handle.runtime.ui.tap('PLAY', tap);
-        await pollEmulated(session, () => word(session, mailbox() + PEER.renderer), (n) => n !== 0, {
+        // The voice host reports the type installed once the machines service has installed the voice over VOICE_WRITE and VOICE_INSTALL.
+        await pollEmulated(session, () => word(session, mailbox() + PEER.voiceTypes), (n) => n !== 0, {
           emulatedMs: 20_000,
-          message: 'the peer activates the fixture voice',
-        }).catch(async (e: unknown) => {
-          const loads = JSON.stringify(await handle.runtime.dk.loadStates());
-          const mail = await Promise.all([0x2c, PEER.lane, PEER.notes, PEER.renderer].map((o) => word(session, mailbox() + o)));
-          throw new Error(`loads ${loads}; peer words sample/lane/notes/renderer ${mail}; ${events.seen()}`, { cause: e });
+          message: 'the peer voice host reports the fixture voice type installed',
         });
-        await handle.runtime.ui.tap('STOP', tap);
       } else {
         const assigned = await events.until(
           'MACHINE_TYPE_ASSIGNED',
@@ -173,6 +167,7 @@ for (const device of selected) {
     test('a trig on the fixture machine plays a sine at the note pitch and the fixed level', async () => {
       const note = await playNote('fixture', 1);
       const text = JSON.stringify(note);
+      if (peer) expect(note.starts, `the peer host started the voice once ${text}`).toBe(1);
       expect(note.hz, `a periodic signal is captured ${text}`).toBeGreaterThan(20);
       const cents = 1200 * Math.log2(note.hz / (440 * 2 ** ((MIDI - 69) / 12)));
       expect(Math.abs(cents), `pitch within 5 cents of midi ${MIDI}; ${text}`).toBeLessThan(5);
