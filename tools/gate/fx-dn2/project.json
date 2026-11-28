@@ -2,6 +2,7 @@
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
   "name": "gate-fx-dn2",
   "description": "DN2 FX oracles: the Vitest fx-dn2 suite with and without AOT, and the DN2 tier runs.",
+  "implicitDependencies": ["digi-coupled"],
   "namedInputs": {
     "fxDn2": [
       "{workspaceRoot}/tools/__init__.py",
@@ -76,7 +77,7 @@
       "inputs": [
         "fxDn2",
         "jsToolchain",
-        { "runtime": "node tools/nx/built-hashes.mjs dist/coupled-dn2.json" },
+        { "dependentTasksOutputFiles": "dist/coupled-dn2.json", "transitive": false },
         { "runtime": "node tools/nx/coupled-inputs.mjs" },
         { "env": "DIGI_FX_SWEEP" },
         { "env": "DIGI_FX_NO_AOT_SUBSET" },
@@ -110,7 +111,7 @@
       "inputs": [
         "fxDn2",
         "jsToolchain",
-        { "runtime": "node tools/nx/built-hashes.mjs dist/coupled-dn2.json" },
+        { "dependentTasksOutputFiles": "dist/coupled-dn2.json", "transitive": false },
         { "runtime": "node tools/nx/coupled-inputs.mjs" },
         { "env": "DIGI_FX_SWEEP" },
         { "env": "DIGI_FX_NO_AOT_SUBSET" },
@@ -144,7 +145,7 @@
       "inputs": [
         "fxDn2",
         "jsToolchain",
-        { "runtime": "node tools/nx/built-hashes.mjs dist/coupled-dn2.json" },
+        { "dependentTasksOutputFiles": "dist/coupled-dn2.json", "transitive": false },
         { "runtime": "node tools/nx/coupled-inputs.mjs" },
         { "env": "DIGI_FX_SWEEP" },
         { "env": "DIGI_FX_NO_AOT_SUBSET" },
@@ -174,7 +175,7 @@
       "inputs": [
         "fxDn2",
         "jsToolchain",
-        { "runtime": "node tools/nx/built-hashes.mjs dist/coupled-dn2.json" },
+        { "dependentTasksOutputFiles": "dist/coupled-dn2.json", "transitive": false },
         { "runtime": "node tools/nx/coupled-inputs.mjs" },
         { "env": "DIGI_FX_SWEEP" },
         { "env": "DIGI_FX_NO_AOT_SUBSET" },

@@ -2,6 +2,7 @@
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
   "name": "gate-stock",
   "description": "Stock DT2 1.17 goldens (vitest project stock). Cached like module test-device: the daemon key comes from dist/daemons.json, firmware and ready dirs from tools/nx/device-inputs.mjs.",
+  "implicitDependencies": ["digi-control"],
   "namedInputs": {
     "stockSubject": [
       "{workspaceRoot}/tests/regression/dt2/**/*",
@@ -32,7 +33,8 @@
       "emulatorSubject",
       "jsToolchain",
       {
-        "runtime": "node tools/nx/built-hashes.mjs dist/bytes/daemon-test-dt2.key"
+        "dependentTasksOutputFiles": "dist/bytes/daemon-test-dt2.key",
+        "transitive": false
       },
       {
         "runtime": "node tools/nx/device-inputs.mjs"

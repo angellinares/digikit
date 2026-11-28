@@ -2,6 +2,7 @@
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
   "name": "gate-pins",
   "description": "DN2 PCM pins: every scenario in tests/scenarios/dn2.json.",
+  "implicitDependencies": ["digi-coupled"],
   "targets": {
     "pins": {
       "executor": "nx:run-commands",
@@ -70,7 +71,7 @@
         "{workspaceRoot}/tools/sharc_dev/sharc_visa_tables.py",
         "{workspaceRoot}/tools/sharc_dev/sharcimm.py",
         "{workspaceRoot}/tools/sharc_dev/sharcldr.py",
-        { "runtime": "node tools/nx/built-hashes.mjs dist/coupled-dn2.json" },
+        { "dependentTasksOutputFiles": "dist/coupled-dn2.json", "transitive": false },
         { "runtime": "node tools/nx/coupled-inputs.mjs" },
         { "env": "DIGI_FX_SWEEP" },
         { "env": "DIGI_FX_NO_AOT_SUBSET" },
