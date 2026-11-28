@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { MS, stepWithProgress, type Device, type Session } from '@digi/test-support';
+import { MS, emulatorClock, waitClock, type Device, type Session } from '@digi/test-support';
 import type { RuntimeEvents } from '@digi/dk-session';
 import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
 import { selectDevices, skipEmptyHalf } from '@digi/regression/runtime/devices.ts';
@@ -74,22 +74,19 @@ for (const device of selected) {
       const { session, ui } = handle.runtime;
       const { client } = session;
       if (!peer) await ui.tap(`TRIG ${track}`, { until: { drained: true }, held: 'TRK' });
+      await waitClock(emulatorClock(session), 800); // the tail of an earlier note (the fixture plays 0.67 s) ends
       const wav = path.join(session.runDir, `${name}.wav`);
       const starts = () => (peer ? word(session, mailbox() + PEER.starts) : Promise.resolve(0));
       const startsBefore = await starts();
-      await client.call('run.mode', { mode: 'paused' });
+      // The clock runs free: a paused run that steps MAIN alone leaves the peer and the converter out of step (blocks of the lane are then missing).
+      await client.call('pcm.tap', { action: 'capture', path: wav });
       try {
-        await client.call('pcm.tap', { action: 'capture', path: wav });
-        try {
-          await expectProgress(session, `the note ${name}`, async () => {
-            await client.inputTap(session.key(peer ? `TRIG ${track}` : 'TRIG 1'), 200 * MS);
-            await stepWithProgress(client, NOTE_MS * MS);
-          });
-        } finally {
-          await client.call('pcm.tap', { action: 'capture_stop' });
-        }
+        await expectProgress(session, `the note ${name}`, async () => {
+          await client.inputTap(session.key(peer ? `TRIG ${track}` : 'TRIG 1'), 200 * MS);
+          await waitClock(emulatorClock(session), NOTE_MS);
+        });
       } finally {
-        await client.call('run.mode', { mode: 'free' });
+        await client.call('pcm.tap', { action: 'capture_stop' });
       }
       const { samples, rate, channels } = parseFloatWav(fs.readFileSync(wav));
       const { fp } = measure(samples, { rate, channels, windowFrames: 4096 });
