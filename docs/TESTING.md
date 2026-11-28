@@ -682,16 +682,16 @@ uses (the same check as rule 5, without stopping an Nx daemon), `--prune`:
 - **Sweeps** `dist/native-target`: `cargo sweep --time 7` runs on each Cargo
   target directory in it (every directory with a `.rustc_info.json`: one per
   generated core and variant) and removes artifacts not used for 7 days. The
-  warm build stays, so no cold rebuild. `cargo-sweep` is pinned in `mise.toml`
-  (`mise install`).
+  warm build stays, so no cold rebuild. The script runs
+  `mise exec cargo:cargo-sweep@0.8.0` (installed on first use; no `mise.toml`
+  entry).
 - **Trims idle builds** with `--trim-idle DAYS`: when the newest build output
   of the lane (profile and fingerprint directories under `dist/native-target`)
   is older than DAYS, the whole `dist/native-target` is deleted; the lane's next
   build is cold.
 - **Deletes a stray top-level `target/`**. Real builds go to
-  `dist/native-target` (`node tools/nx/rust-env.mjs`); `.cargo/config.toml`
-  points plain `cargo` there as well (`dist/native-target/plain`), and the
-  environment or `--target-dir` still win. A stray `.nx/target/` (an old
+  `dist/native-target` (`node tools/nx/rust-env.mjs`); run plain `cargo`
+  through it or with `--target-dir`. A stray `.nx/target/` (an old
   `check-desktop-clean` build dir; that target now builds into
   `dist/native-target/check-desktop-clean`) is deleted the same way.
 

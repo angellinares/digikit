@@ -7,7 +7,7 @@
 # into origin/main, idle for N days (default 7) and unused. Every other lane is
 # listed with the reason it was kept. Lanes that are kept and not in use also
 # get their build output trimmed (docs/DEVELOPMENT.md "Disk hygiene"):
-#   - cargo-sweep removes artifacts of dist/native-target unused for 7 days;
+#   - cargo-sweep 0.8.0 (through mise exec) removes artifacts of dist/native-target unused for 7 days;
 #   - --trim-idle DAYS deletes dist/native-target whole when its newest build
 #     output is older than DAYS;
 #   - a stray top-level target/ and .nx/target/ are deleted (real builds go to dist/native-target).
@@ -168,11 +168,9 @@ newest_build_mtime() {
   echo "$best"
 }
 
-# cargo-sweep command: the installed one, else through mise (pinned in mise.toml).
+# cargo-sweep command: pinned here and run through mise, so no global tool or mise.toml entry changes.
 sweep_cmd() {
-  if command -v cargo-sweep >/dev/null 2>&1; then echo "cargo-sweep sweep"
-  elif command -v mise >/dev/null 2>&1; then echo "mise exec cargo:cargo-sweep -- cargo-sweep sweep"
-  fi
+  if command -v mise >/dev/null 2>&1; then echo "mise exec cargo:cargo-sweep@0.8.0 -- cargo sweep"; fi
 }
 
 # KiB cargo-sweep reports in its "Would clean"/"Cleaned" lines.
@@ -222,7 +220,7 @@ lane_hygiene() {
     fi
   fi
   sw=$(sweep_cmd)
-  if [[ -z $sw ]]; then echo "  $name: cargo-sweep missing (mise install), no sweep"; return 0; fi
+  if [[ -z $sw ]]; then echo "  $name: mise not found, no sweep"; return 0; fi
   flag=""
   if [[ $dry == 1 ]]; then flag="--dry-run"; fi
   kb=0
