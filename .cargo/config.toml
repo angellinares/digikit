@@ -1,0 +1,6 @@
+# Plain `cargo` in a worktree builds here, not into a stray top-level target/ (dist/ is ignored and
+# never committed). The environment (`CARGO_TARGET_DIR`, set per generated core and variant by
+# tools/nx/rust-env.mjs) and an explicit `--target-dir` both win over this entry, so every launcher keeps its
+# own directory; tools/devtools/lane-prune.sh sweeps this one with the others.
+[build]
+target-dir = "dist/native-target/plain"
