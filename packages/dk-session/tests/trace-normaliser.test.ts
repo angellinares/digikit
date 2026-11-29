@@ -14,7 +14,7 @@ const ev = (seq: number, t: number): TraceRecord => rec('event', { ev: 'PAGE', k
 const poll = (reply: string, ms: number): TraceRecord =>
   rec('req', { cmd: CMD.RELOAD_STATE, status: 0, body: '', reply }, 0, ms);
 const run = (t: number, ms: number): TraceRecord[] => [
-  rec('mark', { test: 'DN2 pages' }),
+  rec('mark', { test: 'pages' }),
   rec('input', { op: 'tap', key: 'FUNC', holdMs: 40 }, 0, ms),
   ev(7, t),
   poll('00', ms),
