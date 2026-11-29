@@ -1,0 +1,62 @@
+import { openSamples } from '@digi/dk-session/samples';
+import { type Device } from '@digi/test-support';
+import { expect, test } from 'vitest';
+import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
+import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
+import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
+import { devicesOf } from '@digi/regression/runtime/devices.ts';
+import { liveMemory } from '@digi/regression/runtime/memory-cell.ts';
+import { RT } from '@digi/regression/runtime/runtime-roots.ts';
+import { loadPanelProject, ProjectLog, savePanelProject, type ProtocolRun } from '@digi/regression/runtime/project-kit.ts';
+
+/**
+ * The firmware's own use of its heap with the runtime's block claimed, on a device whose file says `[memory] runtime_buffers = "heap"`: a sample upload to the pool, then a project
+ * save and a project load through the panel, complete without fault. They exercise the firmware's allocations (the sample loader's buffers, the project copies of the save and the
+ * load), which draw on the heap that the runtime's block was taken from. The sample is not referenced by the project; nothing is asserted about the project's content.
+ *
+ * The save and the load end on the project service's events (`test/project-user` brings the service onto the card). The uploads run inside `usb` (a card rig).
+ */
+const SLOT = 0;
+/** The fixture that needs the project service (whose events end the save and the load); nothing of it is asserted. */
+const USER = 'test/project-user';
+const SAMPLE_DIR = 'heap-paths';
+const ramp = (n: number) => Uint8Array.from({ length: n }, (_, i) => (i * 31 + 7) & 255);
+
+const heapDevice = (device: Device) => deviceProfile(device).memory?.runtime_buffers === 'heap';
+
+cardRigs(
+  'firmware heap use beside the runtime block',
+  {
+    dsp: 'zero',
+    roots: RT,
+    symbols: [...CARD_SYMBOLS, 'DKRT_MEM'],
+    initial: () => ({}),
+    project: true,
+    uploads: true,
+    relaxFs: true,
+    devices: devicesOf(heapDevice),
+  },
+  (h) => {
+    test('a sample upload, a project save and a project load complete with the block claimed', async () => {
+      const rt = await h.load('heap-paths', { modules: [USER], selection: [h.mod(USER).name] });
+      const { session } = rt;
+      const usb: ProtocolRun = (f) => h.usb(rt, f);
+      const claimed = await liveMemory(session, h.plan);
+      expect(claimed.arenaBase, 'the block is claimed').not.toBe(0);
+
+      await usb(async (dk) => {
+        const samples = openSamples('stock-rpc', { session: dk, hashOf: () => 0 });
+        await samples.mkdir(SAMPLE_DIR);
+        const bytes = ramp(48_000);
+        await samples.put(SAMPLE_DIR, { name: 'tone.wav', bytes, stored: bytes, kind: 'unchanged' });
+      });
+      const log = await ProjectLog.openBoot(usb, rt.clock);
+      const saved = await savePanelProject(rt, { events: log, from: SLOT });
+      expect(saved!.args[3], 'the save is ok').toBe(0);
+      const loaded = await loadPanelProject(rt, { events: log });
+      expect(loaded!.args[3], 'the load is ok').toBe(0);
+
+      await session.expectNoFault('sample upload, project save and load on the heap device');
+    }, 900_000);
+  },
+);

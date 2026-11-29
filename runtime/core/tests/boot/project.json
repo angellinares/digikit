@@ -67,12 +67,21 @@
           "heap-claim.device.test.ts"
         ],
         "dsp": "zero",
+        "modules": [],
+        "plusdrive": true,
+        "firmwareOnly": "the firmware's heap allocator is initialised at the claim hook and answers the runtime's one request with a block that lies in its heap range: shown on the devices whose [memory] runtime_buffers is heap (the file skips the others); the claim's logic and the guard layout are unit tests (memory), the package at the claimed base an assembly test"
+      },
+      {
+        "files": [
+          "heap-paths.device.test.ts"
+        ],
+        "dsp": "zero",
         "modules": [
           "test/project-user",
           "core/services/project"
         ],
         "plusdrive": true,
-        "firmwareOnly": "the firmware's heap is initialised and has a block at the claim hook, and the sample pool and the project loader allocate from it after the runtime took its block: one firmware fact, shown on the devices whose [memory] runtime_buffers is heap (the file skips the others); the claim's logic is a unit test (memory/firmware_heap) and the package at the claimed base an assembly test",
+        "firmwareOnly": "the firmware's own heap use completes beside the runtime's block: a sample upload to the pool (the sample loader's buffers) and a project save and load (the firmware's project copies); the sample is not referenced by the project and nothing about the project is asserted; shown on the devices whose [memory] runtime_buffers is heap",
         "incidental": [
           {
             "module": "test/project-user",
