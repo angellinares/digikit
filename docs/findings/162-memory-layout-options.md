@@ -1,13 +1,14 @@
 # Memory layout options for the runtime: firmware heap, DDR, and the DT2 bss
 
-Question: is the digikit runtime in the right memory? Today the resident object, the system package block (`PACKAGE_BYTES`), `ARENA` (512 KiB) and `STAGE` (128 KiB) are static bss that patchkit places in `cf.expansion` (DT2 0x47e8b000-0x47fe0000, 1,396,736 B, 51,272 B free: [161](161-runtime-ram-budget.md)). Static reads of DT2 1.17 and DN2 1.12 (main OS sections), plus the register-and-memory content of existing ready snapshots. **No emulator run was made:** `ps` showed six `digi-emud` processes at 40-116% CPU and a `mise run test`, so the one bounded run per device was skipped. Marks: **[D]** measured or read once here, **[O]** open, **[C]** corrects. Nothing is marked **[V]**: a second agent has not yet checked the bytes. Addresses are DT2 1.17 and DN2 1.12 unless a row says 1.16.
+Question: is the digikit runtime in the right memory? Today the resident object, the system package block (`PACKAGE_BYTES`), `ARENA` (512 KiB) and `STAGE` (128 KiB) are static bss that patchkit places in `cf.expansion` (DT2 0x47e8b000-0x47fe0000, 1,396,736 B, 51,272 B free: [161](161-runtime-ram-budget.md)). Static reads of DT2 1.17 and DN2 1.12 (main OS sections), plus the register-and-memory content of existing ready snapshots. Section 6 adds the emulator measurements (stock firmware, ColdFire only, bounded runs); sections 1 to 5 are the static reading. Marks: **[D]** measured or read once here, **[O]** open, **[C]** corrects. Nothing is marked **[V]**: a second agent has not yet checked the bytes. Addresses are DT2 1.17 and DN2 1.12 unless a row says 1.16.
 
 ## 1. The firmware heap
 
 | Fact | DT2 1.17 | DN2 1.12 | Evidence | Mark |
 | --- | --- | --- | --- | --- |
 | Allocator (operator new) | `0x4011e954`, thunk `0x4011ebd0` (4,257 call sites; a second thunk `0x4011ebd6`, 32) | `0x401202c8`, thunk `0x40120544` (3,876 sites) | `callers`, `edges` table | [D] |
-| Free | `0x4011eb5a`, thunk `0x4011ebdc` (40 sites) | same code | `fw callers 0x4011eb5a` | [D] |
+| Free | `0x4011eb5a`, thunk `0x4011ebdc` (40 sites) | `0x401204ce` (live count `0x4029f0f4`) **[C]** (an earlier draft said "same code") | `fw callers 0x4011eb5a`; byte check | [D] |
+| Hazards | `alloc(0)` executes `illegal` (`0x4011e9f2`): never pass 0. `free` executes `illegal` on a pointer outside `base..base+0x1fffff0` or not 16-byte aligned. | same | byte check | [D] |
 | Descriptor | `0x402b45ac`: `{init 1, base 0x44f39c40, bitmap 0x44dc8654, free-list heads 0x46f39c40, order 0x15, blocks 0x200000, live count}` | `0x4029f0dc`: base `0x4464bbf0`, bitmap `0x445a2e40`, heads `0x4664bbf0` | words at the descriptor in `section_3_MAIN_OS.bin` (file offset `0x2b41ac` for DT2, base `0x40000400`) | [D] |
 | Geometry | buddy, 16 B blocks, 2^21 blocks = 32 MiB, no per-block header | same | the allocator reads sizes from a bitmap (`0x44dc8654 + idx/8`); free lists are linked through the first 16 bytes of a free block (`+4` prev, `+8` next) | [D] |
 | Init | lazy: the first call tests the descriptor's init word under the heap mutex `0x44e08654` | same | `0x4011e954` first lines | [D] |
@@ -48,12 +49,12 @@ Safety of running code from heap memory: the firmware runs from DDR under ACR0 `
 
 ## 3. SHARC DDR from the ColdFire
 
-**Verdict: no. [D]** The ColdFire has no load/store window onto SHARC DDR or L2. The finding-100 numbers (sample pool at `0x8422b9c8`, ColdFire cap `0x19000000` at `0x40153af0`) are SHARC addresses and a pool offset limit, not a ColdFire mapping. What the ColdFire has:
+**Verdict: no window found. [O]** Not provable statically: only a write-only 16-bit stream at `0x8c000000` was found, and other ACR sets were not decoded. The text below reads as "no window known", not as a fact. The finding-100 numbers (sample pool at `0x8422b9c8`, ColdFire cap `0x19000000` at `0x40153af0`) are SHARC addresses and a pool offset limit, not a ColdFire mapping. What the ColdFire has:
 
 - DSPI2 frame link (eDMA channels 28 and 29, finding 04): per block, windows into the reserved `_dl_area` in L2 (512 KiB DT2) written by DSP code in the block tail; the stock SDRAM tables "only the DSP addresses" (finding 158 section 5). About 171 words per block at 1500 blocks/s is under 0.5 MB/s, one way.
 - FlexBus `0x8c000000` link port 0: the stock sample path (finding 04, "Sample data crosses FlexBus"). A write-only byte stream: per word a handshake, then 8 halfword writes (two per byte), 4,100 bytes per page, a 100 us sleep per page. The sleep alone caps it near 41 MB/s; the real rate is **[O]**. No read-back.
 
-So nothing the ColdFire executes or reads can live in DDR. Data it only streams out already goes there (samples). Candidate moves: none for STAGE, the upload buffer or package tables (the ColdFire reads them back). Code cannot execute there at all.
+So, as far as read here, nothing the ColdFire executes or reads can live in DDR **[O]**. Data it only streams out already goes there (samples). Candidate moves: none for STAGE, the upload buffer or package tables (the ColdFire reads them back). Code cannot execute there at all.
 
 ## 4. DT2 bss is 24.5 MB (23.4 MiB) larger than DN2's
 
@@ -63,7 +64,7 @@ bss is `0x40312000-0x47e28470` on DT2 (129,066,096 B) against `0x402fd000-0x466b
 | --- | --- | --- | --- | --- | --- |
 | `0x46f39c40-0x47e28470` after the heap | 15,657,008 | sample loader state: free-list heads, a 14,745,600 B block `0x46f63ed0` cleared once by `FUN_4015c2b0` (called from `FUN_4002cd6a`; 450 x 32 KiB, matching the loader's 0x8000-byte read chunk, finding 04), a 262,144 B block `0x47d73ed0`, tables `0x46f39ca0` (82 KB), `0x46f4ded0`, `0x46f58ed0` (45 KB each) | none (DN2's bss ends at the DMA arena) | 392 of 3,824 pages, one 4 KiB page per 32 KiB | [D]; role of the block [O] |
 | `0x4067d8c4` | 2,899,968 | sample loader records and key/name tables (finding 109 tables `0x405b1368..0x405bc768`, `0x405a0f64`) | no hash match | n/a | [D] |
-| three `Project` objects | 3 x 14,521,864 = 43,565,592 | `0x4099d698` (current project), `ProjectCache` slots A `0x4317b698` and B `0x43f54ca8` | 3 x 12,890,120 = 38,670,360 | current and A are 100% touched; **B 0.1% touched** | [D]; +4,895,232 B on DT2 |
+| three `Project` objects | 3 x 14,521,864 = 43,565,592 | `0x4099d698` (current project), `ProjectCache` slots A `0x4317b694` and B `0x43f54ca4` **[C]** (the first draft was 4 higher) | 3 x 12,890,120 = 38,670,360 | current and A are 100% touched; **B 0.1% touched** | [D]; +4,895,232 B on DT2 |
 | `0x41794840` | about 17.4 MiB | `Brain` object | no match | 99.9% | [D] |
 | `0x42949348` | 8,388,608 | `FUN_400ceb6c` | same size at `0x42442414` | 0.0% touched | [D]; shared with DN2 |
 | heap `0x44f39c40-0x46f39c40` | 33,554,432 | the buddy arena above | same size | 15.7% | [D] |
@@ -99,3 +100,51 @@ uv run python -m tools.emulator.snapread SNAP read 0x402b45ac 0x60   # DT2 1.17 
 uv run python -m tools.coldfire.refscan out/sections/dt2-1.17/section_3_MAIN_OS.bin --base 0x40000400 --range 0x40312000 0x48000000 --scan-end 0x402e0000 --json OUT.json
 ```
 The free-list walk: read `base`, `heads` and `order` at descriptor `+4`, `+0xc`, `+0x10`; for each order take `heads[order]` and follow word `+8` of the block at `base + 16*idx` until -1; sum `count x (16 << order)`.
+
+## 6. Measured heap and the buffer readers
+
+Method **[D, one run each]**: stock firmware (no digikit objects), `digi-emud`, cold boot, ColdFire only (no DSP), ready snapshots for the load. Boot point: a `bra.s .` (`0x60fe`) poked over the first instruction of the hook site `cf.rtos.site.main_os_task` (DT2 `0x400337ba`, DN2 `0x4002ed34`, where `dkrt_boot` runs); the run steps until the pc sits there, then the free lists are walked with `mem.cf.peek` (descriptor `+4` base, `+0xc` heads, `+0x10` order, `+0x18` live; list links at block `+8`) and the original word is restored. Throwaway scripts, not committed. The descriptors were re-checked on both images (`0x402b45ac`, `0x4029f0dc`). Sizes are bytes per order, count in brackets.
+
+| Point | Live | Free | Free blocks |
+| --- | --- | --- | --- |
+| DT2 1.17 at the hook (302 M instructions) | 1,461 | 33,168,960 (31.6 MiB) | 16 MiB (1), 8 MiB (1), 4 MiB (1), 2 MiB (1), 1 MiB (1), 512 KiB (1), 128 KiB (1), 4 KiB (1), 2 KiB (1), 1 KiB (1), 512 B (1), 64 B (1) |
+| DT2, 1 M instructions later | 1,836 | 32,630,304 | 16 MiB still whole |
+| DT2, 20 M later (minimum over 60 M: 31,072,688) | 11,503 | 31,072,752 | 16 MiB, 8 MiB, 4 MiB, 1 MiB, 512 KiB, 128 KiB, 8 KiB, 256 B, 64 B x3, 16 B x3 (no 2 MiB) |
+| DN2 1.12 at the hook (300 M) | 1,697 | 33,163,024 | 16 MiB, 8 MiB, 4 MiB, 2 MiB, 1 MiB, 512 KiB, 128 KiB, 1 KiB, 512 B, 256 B, 16 B |
+| DN2, 20 M later (minimum 31,066,992) | 11,737 | 31,067,056 | 16 MiB, 8 MiB, 4 MiB, 1 MiB, 512 KiB, 128 KiB, 2 KiB, 256 B, 64 B, 16 B x3 |
+
+- **The heap is already initialised at our hook:** the init word (`0x402b45ac` on DT2, `0x4029f0dc` on DN2) is 1 and 1,461 / 1,697 blocks are live when the main-OS task starts, so the first firmware allocation ran in an earlier task (the mutex `0x44e08654` was taken and released before). A `fw_alloc` from `dkrt_boot` does not initialise the heap and takes a free heap. **[D]** The patched image runs the same code after the reset-path loader, so the state should match; it is not measured on a patched image **[O]**.
+- Within 20 M instructions of the hook the firmware makes about 10,000 small allocations and leaves 31.07 MiB free with the 16 MiB half whole (the largest block never dropped below 16 MiB in 300 samples of 200 k instructions, both devices). **[D]**
+- **Project load** (panel script `load_project` of `tools/coldfire/panel_script.py`: SAVE PROJECT AS slot 001, then LOAD PROJECT slot 001, ready snapshots `dt2-117-ready` and `dn2-112-ready`, sampled every 2 M instructions, ColdFire only): DT2 live 14,644 to 24,395, minimum free 27,694,720 (26.4 MiB), end 28,115,872. DN2 live 14,877 to 25,518, minimum free 30,289,728, end 30,736,448. **The largest free block stayed 16 MiB in every sample on both devices: no 16 MiB request was seen.** At the DT2 minimum there were 204 free 32 B blocks and no 1 MiB block (a 2 MiB block existed); at the DN2 minimum a 4 MiB block and no 1 MiB block. Free is 99.5% of the bytes the idle state shows; the transient is about 0.4 MiB. **[D]** This contradicts the section 1 reading that each project load takes a 16 MiB buddy block **[C]**: those constants are the sizes of the static `Project` objects. A block that lives under 2 M instructions would be missed; a 14.5 MB copy takes at least 3.6 M, so a project copy would be seen.
+- **Not measured [O]:** a full card with samples (the sample loader allocates 128 KiB and 64 KiB blocks per sample, `FUN_40154112`; the card of the ready snapshot has none). The run used one project of the empty card, so the firmware's largest request during a load with samples is open.
+- **1 MiB claim at boot, simulated on the lists read above:** at the hook both devices hold a free 1 MiB block (DT2 and DN2 each have one at orders 1 MiB), so the claim takes it exactly and leaves 16 MiB, 8 MiB, 4 MiB, 2 MiB untouched (DT2 free 32.1 MiB, DN2 32.1 MiB). The load samples above never needed a block over 16 MiB, so a 16 MiB request (the largest possible, one half of the 32 MiB heap) is still formable after the claim in every sample as long as the 16 MiB half is not touched, which the smallest-fitting rule guarantees whenever any smaller 1 MiB-or-larger block is free; if no block between 1 MiB and 8 MiB is free the claim would split the 8 MiB block, never the 16 MiB. **[D] on the sampled states.** A 2 MiB claim in the same place also works. The 851,968 B of option B fit in one 1 MiB block.
+- Option B's allocation must never pass 0 and never free a pointer not returned by the allocator (both execute `illegal`, see section 1).
+
+### Readers of `DKRT_ARENA`, `DKRT_PKG`, `DKRT_STAGE`, `DKRT_UPLOAD_BUF`
+
+"Link" means the address is a link-time symbol or `addr_of!` of a static; "pointer" means the reader could take a base pointer set at boot. Counts: ARENA 12 references in 9 files, PKG 4 in 3, STAGE 11 in 9, UPLOAD_BUF 3 in 3 (plus doc and comment mentions). All are fixed-address today.
+
+| File:line | Buffer | Use | Fixed or pointer |
+| --- | --- | --- | --- |
+| `runtime/core/src/rs/src/state.rs:29,32,34` | ARENA, PKG, STAGE | the statics (`#[no_mangle]`, bss in the resident object) | link (the owner to replace with `RuntimeMemory`) |
+| `runtime/core/src/rs/src/state.rs:51` | PKG | `package_block()`: base and length for stage 1 | pointer-capable (returns a `DevAddr`; one function) |
+| `runtime/core/src/rs/src/arena.rs:8,30` | ARENA | `arena::init` takes `DevAddr::of_ptr(addr_of_mut!(DKRT_ARENA))` | pointer-capable (`init(base, len)`; the walk uses `s.arena.lo/hi`) |
+| `runtime/core/src/rs/src/resident/arena.rs:22` | ARENA | facade `arena::base()` | link; reads the static, could read the stored base |
+| `runtime/core/src/rs/src/resident/tests/parity.rs:75` | ARENA | test: facade base equals the static | link (test follows the owner) |
+| `runtime/core/src/rs/src/boot_env.rs:9,79` | STAGE | stage-1 stream chunk | link; pointer-capable if STAGE moves (option A only) |
+| `runtime/core/src/rs/src/storage/store.rs:8,27` | STAGE | `stage()` accessor for store scans, `.dkm` loads | link, one accessor |
+| `runtime/core/src/rs/src/storage/card.rs:24,100,390` | STAGE | card check reads, `block_write` source (recovery path) | link; three sites, two accessors |
+| `runtime/core/src/rs/src/transport.rs:46,192` | UPLOAD_BUF | the static and its accessor; `storage/lock.rs:17` names offsets in it | link, one accessor |
+| `runtime/core/src/rs/src/fake_platform/address_map.rs:8,59,66` | ARENA, PKG | host fake maps the statics to device addresses `ARENA_DEV_BASE`, `PACKAGE_DEV_BASE` | link (host fake; a pointer would be set by the fake's `claim`) |
+| `tools/patchkit/pk_dkrt.py:264,301-305,384,395` | ARENA, PKG, STAGE | symbols `rt[...]` of the run plan; write-guard allow list `(arena, arena + ARENA_BYTES)` and package range; stage hole | link; a heap block needs the allow range from `DKRT_MEM` read at run time |
+| `tools/patchkit/pk_cdemo.py:87,94` | ARENA, PKG | the same allow list for the C demo | link (same change) |
+| `tools/patchkit/pk_dkrt_machine.py:169,178` | STAGE, UPLOAD_BUF | holes the placer must keep (`stage_bytes`, 36,896) | link (stay static in option B) |
+| `tools/coldfire/digikit_health_proof.py:496` | STAGE | health proof reads stage | link (static in option B) |
+| `tests/regression/runtime/synth.ts:139-146` | ARENA | plan symbol `DKRT_ARENA`: where synthesized modules sit | link; needs the stored base |
+| `tests/regression/runtime/memaudit-suite.ts:118`, `capacity/capacity-helpers.ts:19` | ARENA | symbol lists for the memory audit | link; needs the stored base |
+| `tests/regression/runtime/write-safety.ts:195,197` | STAGE, UPLOAD_BUF | holes for the write-safety check | link (static in option B) |
+| `tests/regression/runtime/memaudit-kit.ts:131` | PKG | reads the package block from the core | pointer (the core publishes it) |
+| `tests/patchkit/test_patchkit_dkrt_machine.py:111` | STAGE | fixture plan symbol | link |
+| `runtime/core/module.toml:26`, `runtime/core/include/dkrt.h:35,39` | ARENA, STAGE | bss sizes reserved by patchkit; `DKRT_ARENA_BYTES`, `DKRT_STAGE_BYTES` contract constants | link-time reservation; sizes stay the ABI |
+
+No assembly file references the four names (`src/cf/*.s` has none). Reading: for option B the runtime Rust needs three changes (`state.rs:51` result, `arena::init`, `resident/arena.rs:22`), the fake needs a claim, and the proof tools plus five test files need the stored base (one `DKRT_MEM` cell) instead of the symbol. STAGE and UPLOAD_BUF stay link-time, as proposed. **[D]**
