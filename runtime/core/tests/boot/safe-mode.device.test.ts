@@ -222,7 +222,7 @@ for (const held of [true, false]) {
           expect(info).toMatchObject({ loaded: held ? 0 : 1 });
           await rpc(h.session, 'run.mode', { mode: 'free' });
           try {
-            if (held) await rpc(h.session, 'input.button', { key: 'RECORD', down: false });
+            if (held) await rpc(h.session, 'input.button', { code: h.session.key('RECORD'), down: false });
             await waitClock(emulatorClock(h.session), 100); // 150 frames of the released key reach the firmware
           } finally {
             try {
