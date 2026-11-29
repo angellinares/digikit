@@ -18,16 +18,18 @@ enum {
 };
 
 enum { VH_FREE = 0, VH_SILENT = 1, VH_VOICE = 2 }; /* what a type holds */
-enum { VH_OP_NONE = 0, VH_OP_INSTALL, VH_OP_RETIRE, VH_OP_BIND, VH_OP_COUNT };
+enum { VH_OP_NONE = 0, VH_OP_INSTALL, VH_OP_RETIRE, VH_OP_COUNT };
 
 typedef struct VoiceHostState {
     /* What the peer holds, as MAIN knows it. */
     uint8_t type_state[PEER_AUDIO_VOICE_TYPES];
     uint8_t type_voices[PEER_AUDIO_VOICE_TYPES];
-    uint8_t bound[PEER_AUDIO_TRACKS]; /* the type each track was bound to (0: stock) */
+    /* The type of the API is the machine type (the kit's type id, 1 .. 255) that the track's frame carries; a slot is the peer's own number of an installed voice (1 .. PEER_AUDIO_VOICE_TYPES). */
+    uint8_t kit[PEER_AUDIO_VOICE_TYPES]; /* the machine type of each slot (0: free) */
     /* The one call in progress: its identity, the step it is at and the command in flight. */
     uint8_t op, phase, replace, have_ticket;
-    uint8_t type, target_state, target_voices, rebind_next;
+    uint8_t type, target_kit, target_state,
+        target_voices; /* type: the slot of the call in progress */
     /* The pool of the type belongs to its owner, not to one install: the call in progress keeps it across the retire and install (the same owner installs again with the same pool
      * geometry) or empties it. `pool_*` is the geometry of the pool each type holds on the peer (installed or kept); `target_pool_*` that of the install in progress. */
     uint8_t keep_pool;

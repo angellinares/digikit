@@ -42,7 +42,7 @@ void PEER_TEXT peer_audio_frame(volatile PeerAudioWire *wire, PeerAudioState *st
         wire->voice_types = 0;
         wire->voice_starts = 0;
         wire->renderer_generation = 0;
-        wire->version = PEER_AUDIO_V6;
+        wire->version = PEER_AUDIO_V7;
         state->ready = 1;
     }
     uint32_t request = wire->request;

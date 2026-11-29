@@ -2,9 +2,10 @@
 #define DK_PEER_AUDIO_HOST_H
 
 /* The voice host of the peer: plays digikit machine voices (the SDK contract of
- * <dk/gen/machine.h>) on the digital tracks that MAIN has bound to an installed voice type. It runs
- * after the stock render, reads the notes, masks and knob words from the stock frame
- * (`PeerFrame`, ports/fw/peer.toml) and writes a bound track's lane. The code is copied to peer DDR
+ * <dk/gen/machine.h>) on the digital tracks whose machine type is an installed voice type. It runs
+ * after the stock render, reads the machine type of each track (the high byte of its word 0), the
+ * notes, masks and knob words from the stock frame (`PeerFrame`, ports/fw/peer.toml) and writes the
+ * lane of a track that plays an installed type; a track whose type has no voice any more is silent. The code is copied to peer DDR
  * with the rest of the receiver: no absolute references, no tables, no library calls, and every
  * function in the receiver section (PEER_TEXT).*/
 
@@ -34,6 +35,8 @@ enum {
     /* Frames, the stock frame's own note scale: note 127 << 16. */
     PEER_VOICE_NOTE_MAX = 127 << 16,
     PEER_VOICE_VELOCITY_MAX = 127 << 8,
+    /* `bound` of a track whose machine type was installed once and has no voice now: its lane is silent. */
+    PEER_VOICE_MUTE = 0xff,
 };
 
 _Static_assert(PEER_VOICE_STATE_CAPACITY > 0, "a voice slot holds the packed voice and a state");
@@ -53,6 +56,7 @@ typedef int32_t peer_voice_render_fn(void *state, const dk_voice_in *in, const i
 
 typedef struct PeerVoiceType {
     uint32_t active;
+    uint32_t kit; /* the machine type (the frame's type byte, 1 .. 255) that selects this voice */
     uint32_t disabled; /* the guard has silenced the type */
     uint32_t silent;   /* installed with no code: no call is made, the bound tracks play silence */
     uint32_t staged_generation;
@@ -81,11 +85,13 @@ typedef struct PeerVoice {
 } PeerVoice;
 
 typedef struct PeerVoiceHost {
-    uint32_t frame;                   /* frames since the receiver started, for the guard window */
-    uint32_t counting;                /* VOICE_COUNT */
-    uint32_t overrun_ticks;           /* VOICE_COUNT threshold */
-    uint32_t bound_mask;              /* bit t is set while track t plays an installed type */
-    uint8_t bound[PEER_AUDIO_TRACKS]; /* the type of each track: 0 is the stock machine */
+    uint32_t frame;         /* frames since the receiver started, for the guard window */
+    uint32_t counting;      /* VOICE_COUNT */
+    uint32_t overrun_ticks; /* VOICE_COUNT threshold */
+    uint32_t seen[8];       /* bit k is set once a voice was installed for machine type k */
+    uint32_t any_seen;      /* some bit of `seen` is set */
+    uint8_t bound
+        [PEER_AUDIO_TRACKS]; /* the slot each track plays, from its type in the frame: 0 is the stock machine, PEER_VOICE_MUTE silence */
     PeerVoice voice[PEER_AUDIO_TRACKS];
     PeerVoiceType type[PEER_AUDIO_VOICE_TYPES];
 } PeerVoiceHost;

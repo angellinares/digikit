@@ -44,8 +44,7 @@ static PEER_TEXT void end_voices(PeerVoiceHost *host, uint32_t type)
 {
     for (uint32_t track = 0; track < PEER_AUDIO_TRACKS; ++track) {
         if (host->bound[track] == type) {
-            host->bound[track] = 0;
-            host->bound_mask &= ~(1u << track);
+            host->bound[track] = 0; /* the next frame reads the track's type again */
             host->voice[track].running = 0;
         }
     }
@@ -56,8 +55,9 @@ static PEER_TEXT int32_t install(PeerVoiceHost *host, PeerPool *pool, volatile P
                                  volatile PeerAudioStats *stats, uint32_t type)
 {
     PeerVoiceType *t = &host->type[type - 1];
-    /* offset 1: MAIN installs the type again for the owner whose pool a retire kept. */
-    const uint32_t adopt = wire->offset == 1;
+    /* offset bit 0: MAIN installs the type again for the owner whose pool a retire kept. */
+    const uint32_t adopt = wire->offset & 1;
+    const uint32_t kit = (wire->offset >> 8) & 0xff;
     const uint16_t *words = (const uint16_t *)slot_base(arena, type);
     uint32_t count = wire->count;
     if (count == 0) {
@@ -81,6 +81,9 @@ static PEER_TEXT int32_t install(PeerVoiceHost *host, PeerPool *pool, volatile P
             t->range_min[i] = t->range_max[i] = 0;
         stats->type[type - 1].faults = 0;
         stats->disabled &= ~(1u << (type - 1));
+        t->kit = kit;
+        host->seen[kit >> 5] |= 1u << (kit & 31);
+        host->any_seen = 1;
         t->active = 1;
         wire->voice_types |= 1u << (type - 1);
         return PEER_AUDIO_OK;
@@ -158,6 +161,9 @@ static PEER_TEXT int32_t install(PeerVoiceHost *host, PeerPool *pool, volatile P
     flush_code((const uint8_t *)words, PEER_VOICE_HEADER_BYTES + code_bytes);
     stats->type[type - 1].faults = 0;
     stats->disabled &= ~(1u << (type - 1));
+    t->kit = kit;
+    host->seen[kit >> 5] |= 1u << (kit & 31);
+    host->any_seen = 1;
     t->active = 1;
     wire->voice_types |= 1u << (type - 1);
     return PEER_AUDIO_OK;
@@ -210,23 +216,10 @@ peer_voice_command(PeerVoiceHost *host, PeerPool *pool, volatile PeerAudioWire *
         }
         return PEER_AUDIO_OK;
     }
-    if (type > PEER_AUDIO_VOICE_TYPES)
-        return PEER_AUDIO_INVALID;
-    if (op == PEER_AUDIO_VOICE_BIND) {
-        if (count >= PEER_AUDIO_TRACKS || (type && !host->type[type - 1].active))
-            return PEER_AUDIO_INVALID;
-        /* The voice of a track is its index: a type holds `voices` states, none beyond. */
-        if (type && count >= host->type[type - 1].voices)
-            return PEER_AUDIO_INVALID;
-        host->bound[count] = (uint8_t)type;
-        PeerVoice *v = &host->voice[count];
-        v->running = 0;
-        if (type)
-            host->bound_mask |= 1u << count;
-        else
-            host->bound_mask &= ~(1u << count);
-        return PEER_AUDIO_OK;
-    }
+    if (type > PEER_AUDIO_VOICE_TYPES ||
+        (op != PEER_AUDIO_VOICE_WRITE && op != PEER_AUDIO_VOICE_INSTALL &&
+         op != PEER_AUDIO_VOICE_RETIRE))
+        return PEER_AUDIO_INVALID; /* the number of the bind command (12) is unused */
     if (type == 0)
         return PEER_AUDIO_INVALID;
     if (op == PEER_AUDIO_VOICE_RETIRE)
@@ -234,8 +227,17 @@ peer_voice_command(PeerVoiceHost *host, PeerPool *pool, volatile PeerAudioWire *
     PeerVoiceType *t = &host->type[type - 1];
     if (t->active)
         return PEER_AUDIO_IN_USE;
-    if (op == PEER_AUDIO_VOICE_INSTALL)
+    if (op == PEER_AUDIO_VOICE_INSTALL) {
+        /* offset: bit 0 adopts the kept pool, bits 8 .. 15 name the machine type of the voice; the machine type is not
+         * installed in another slot (the frame selects the voice by it). */
+        uint32_t kit = (wire->offset >> 8) & 0xff;
+        if ((wire->offset & ~0xff01u) || kit == 0)
+            return PEER_AUDIO_INVALID;
+        for (uint32_t i = 0; i < PEER_AUDIO_VOICE_TYPES; ++i)
+            if (host->type[i].active && host->type[i].kit == kit)
+                return PEER_AUDIO_INVALID;
         return install(host, pool, wire, arena, heap, stats, type);
+    }
     if (op != PEER_AUDIO_VOICE_WRITE)
         return PEER_AUDIO_INVALID;
     uint32_t generation = wire->generation;
@@ -286,21 +288,17 @@ static PEER_TEXT void fault(PeerVoiceHost *host, volatile PeerAudioStats *stats,
 
 /* The machine's parameters: parameter n is the frame halfword of knob position PA_PARAM_FIRST + n
  * ([adapter.peer_audio], [modules.knobs] param_slots; the TUNE knob is no parameter), the one that
- * MAIN inverts turned back, then the declared range. Parameters past PA_PARAM_COUNT are 0. */
+ * MAIN inverts turned back (it inverts it for every machine type except the stock ones in knob_invert_skip, all below the run-time types), then the declared range. Parameters past PA_PARAM_COUNT are 0. */
 static PEER_TEXT void read_params(const PeerVoiceType *t, const PeerVoiceWords *words,
                                   int32_t *params)
 {
-    uint32_t machine = words->word[0] >> 8;
-    uint32_t skip = machine < 32   ? (PA_KNOB_SKIP_LO >> machine) & 1u
-                    : machine < 64 ? (PA_KNOB_SKIP_HI >> (machine - 32)) & 1u
-                                   : 0u;
     for (uint32_t n = 0; n < DK_MAX_PARAMS; ++n) {
         int32_t value = 0;
         if (n < PA_PARAM_COUNT) {
             uint32_t j = PA_PARAM_FIRST + n;
             uint32_t index = PEER_KNOB_WORD(j);
             value = words->word[index];
-            if (index == PA_KNOB_INVERT_WORD && !skip)
+            if (index == PA_KNOB_INVERT_WORD)
                 value = PA_KNOB_INVERT_TOP - value;
         }
         if (value < t->range_min[n])
@@ -420,6 +418,31 @@ run_track(PeerVoiceHost *host, volatile PeerAudioWire *wire, const PeerFrame *st
     return spent;
 }
 
+/* The slot each track plays this frame, from the machine type in its frame words: an installed type's slot, silence for a machine type that
+ * had a voice once and has none now, else the stock machine. A track whose slot changes starts from a clear voice. */
+static inline __attribute__((always_inline)) void bind_tracks(PeerVoiceHost *host,
+                                                              const PeerFrame *stock)
+{
+    for (uint32_t track = 0; track < PEER_AUDIO_TRACKS; ++track) {
+        uint32_t kit = stock->voice[track].word[0] >> 8;
+        uint32_t slot = 0;
+        for (uint32_t i = 0; i < PEER_AUDIO_VOICE_TYPES; ++i)
+            if (host->type[i].active && host->type[i].kit == kit)
+                slot = i + 1;
+        if (slot) {
+            /* a type holds `voices` states, none beyond */
+            if (track >= host->type[slot - 1].voices)
+                slot = PEER_VOICE_MUTE;
+        } else if (host->seen[kit >> 5] & (1u << (kit & 31))) {
+            slot = PEER_VOICE_MUTE;
+        }
+        if (host->bound[track] != slot) {
+            host->bound[track] = (uint8_t)slot;
+            host->voice[track].running = 0;
+        }
+    }
+}
+
 static inline __attribute__((always_inline)) void
 run_frame(PeerVoiceHost *host, volatile PeerAudioWire *wire, const PeerFrame *stock,
           int32_t *output, uint8_t *arena, volatile PeerAudioStats *stats,
@@ -432,10 +455,15 @@ run_frame(PeerVoiceHost *host, volatile PeerAudioWire *wire, const PeerFrame *st
         stats->frames++;
     }
     for (uint32_t track = 0; track < PEER_AUDIO_TRACKS; ++track) {
-        if (!(host->bound_mask & (1u << track)))
+        if (host->bound[track] == 0)
             continue;
-        uint32_t ticks = run_track(host, wire, stock, output + track * PEER_AUDIO_BLOCK_FRAMES,
-                                   arena, stats, timer, track, counting);
+        int32_t *lane = output + track * PEER_AUDIO_BLOCK_FRAMES;
+        if (host->bound[track] == PEER_VOICE_MUTE) {
+            for (uint32_t i = 0; i < PEER_AUDIO_BLOCK_FRAMES; ++i)
+                lane[i] = 0;
+            continue;
+        }
+        uint32_t ticks = run_track(host, wire, stock, lane, arena, stats, timer, track, counting);
         if (counting)
             spent[host->bound[track] - 1] += ticks;
     }
@@ -456,8 +484,9 @@ peer_voice_frame(PeerVoiceHost *host, volatile PeerAudioWire *wire, const PeerFr
                  volatile const uint32_t *timer)
 {
     host->frame++;
-    if (!host->bound_mask)
+    if (!host->any_seen)
         return;
+    bind_tracks(host, stock);
     if (host->counting)
         run_frame(host, wire, stock, output, arena, stats, timer, 1);
     else

@@ -1,6 +1,6 @@
 /* The real peer frame code (runtime/platform/peer-audio/src/peer/frame.c: mailbox, voice host, sample pool) with the real SHOT peer voice (src/voice/peer/shot.c) on the host.
    It plays SHOT the way the device does: the voice is installed with SHOT's own header words and ranges, a store sample is published into its pool through the mailbox, the
-   stock frame holds the knob halfwords, and a track bound to the type renders from them. The native build of SHOT stands in for the ColdFire code (peer_voice_entry). */
+   stock frame holds the knob halfwords, and a track whose machine type is the voice's renders from them. The native build of SHOT stands in for the ColdFire code (peer_voice_entry). */
 #include "../../../../../runtime/platform/peer-audio/src/peer/frame.h"
 #include "../../../../../runtime/platform/peer-audio/src/main/transport.h"
 #include "voice/shot_voice.h"
@@ -112,6 +112,9 @@ static unsigned payload(uint16_t *out)
 #define KNOB_OF(n) (PA_KNOB_BASE + PA_PARAM_FIRST + (n))
 #endif
 
+/* SHOT's machine type, the byte of the frame that selects its voice (the first run-time type). */
+enum { SHOT_KIT = 0x40 };
+
 static unsigned generation_counter;
 
 /* `adopt`: the INSTALL offset, 1 when the owner of the pool installs again (the pool kept by a retire with offset 1 is the install's). */
@@ -129,7 +132,7 @@ static int32_t install_shot(unsigned type, unsigned adopt)
     }
     wire.pcm[PEER_AUDIO_VOICE_RANGES + SHOT_P_SMP] = (SHOT_POOL_ENTRIES - 1) << 8;
     wire.pcm[PEER_AUDIO_VOICE_RANGES + SHOT_P_PLAY] = 3 << 8;
-    return send(PEER_AUDIO_VOICE_INSTALL, type, generation, adopt, count);
+    return send(PEER_AUDIO_VOICE_INSTALL, type, generation, adopt | SHOT_KIT << 8, count);
 }
 
 /* A 440 Hz sine of SAMPLE_FRAMES frames at 48 kHz into pool entry `index` of `type`, through the mailbox as the sample store does. */
@@ -155,7 +158,9 @@ static void publish_sine(unsigned type, unsigned index)
 static void knobs(unsigned track, uint16_t smp)
 {
     uint16_t *w = stock.voice[track].word;
-    w[0] = 0x40 << 8; /* the machine type: SHOT's runtime type, no skip of the inversion */
+    w[0] =
+        SHOT_KIT
+        << 8; /* the machine type selects SHOT's voice for the track: choosing the machine is this word */
     w[1] = PA_TUNE_CENTER;
     w[KNOB_OF(0)] = smp;
     w[KNOB_OF(1)] = 0;
@@ -186,14 +191,13 @@ static int32_t trigger_peak(unsigned track)
     return peak;
 }
 
-/* Every track plays in its own lane and no other: the bound track is triggered with its own note, velocity and knob words, the other lanes stay silent. */
+/* Every track plays in its own lane and no other: the track that plays SHOT is triggered with its own note, velocity and knob words, the other lanes stay silent. */
 static void every_track_plays_in_its_own_lane(void)
 {
     for (unsigned track = 0; track < PEER_AUDIO_TRACKS; ++track) {
         reset();
         assert(install_shot(1, 0) == PEER_AUDIO_OK);
         publish_sine(1, 0);
-        assert(send(PEER_AUDIO_VOICE_BIND, 1, 0, 0, track) == PEER_AUDIO_OK);
         knobs(track, 0);
         stock.start = (uint8_t)(1u << track);
         frame();
@@ -218,13 +222,12 @@ static void every_track_plays_in_its_own_lane(void)
     }
 }
 
-/* The device order: SHOT's voice is installed, a store sample is published to entry 0, SHOT is chosen on a track (bind), the track is triggered. */
+/* The device order: SHOT's voice is installed, a store sample is published to entry 0, SHOT is chosen on a track (its frame type word), the track is triggered. */
 static void a_published_sample_is_audible_after_the_machine_is_chosen(void)
 {
     reset();
     assert(install_shot(1, 0) == PEER_AUDIO_OK);
     publish_sine(1, 0);
-    assert(send(PEER_AUDIO_VOICE_BIND, 1, 0, 0, TRACK) == PEER_AUDIO_OK);
     knobs(TRACK, 0);
     assert(trigger_peak(TRACK) > 1000000);
 }
@@ -238,10 +241,10 @@ static void a_takeover_by_the_same_owner_keeps_the_pool(void)
     publish_sine(1, 0);
     assert(send(PEER_AUDIO_VOICE_RETIRE, 1, 0, 1, 0) == PEER_AUDIO_OK);
     wire.pcm[0] = 0;
-    assert(send(PEER_AUDIO_VOICE_INSTALL, 1, 99, 1, 0) == PEER_AUDIO_OK); /* parked */
+    assert(send(PEER_AUDIO_VOICE_INSTALL, 1, 99, 1 | SHOT_KIT << 8, 0) ==
+           PEER_AUDIO_OK); /* parked */
     assert(send(PEER_AUDIO_VOICE_RETIRE, 1, 0, 1, 0) == PEER_AUDIO_OK);
     assert(install_shot(1, 1) == PEER_AUDIO_OK);
-    assert(send(PEER_AUDIO_VOICE_BIND, 1, 0, 0, TRACK) == PEER_AUDIO_OK);
     knobs(TRACK, 0);
     assert(trigger_peak(TRACK) > 1000000);
 }
@@ -254,7 +257,6 @@ static void a_takeover_by_another_owner_empties_the_pool(void)
     publish_sine(1, 0);
     assert(send(PEER_AUDIO_VOICE_RETIRE, 1, 0, 0, 0) == PEER_AUDIO_OK);
     assert(install_shot(1, 0) == PEER_AUDIO_OK);
-    assert(send(PEER_AUDIO_VOICE_BIND, 1, 0, 0, TRACK) == PEER_AUDIO_OK);
     knobs(TRACK, 0);
     assert(trigger_peak(TRACK) == 0);
 }
