@@ -177,11 +177,6 @@ describeOn('st', 'SHOT with a digikit store sample on the Syntakt', () => {
         ready: { clock: rt.clock, withinMs: 30_000 },
         runTime: { first: dynamicRange(device)[0], modules: () => dk.modules() },
       });
-      // A known starting sound on the tracks that play SHOT: the factory project's sounds carry random LFOs on machine knobs (track 3: LFO1 on the SMP word, track 5: LFO2 on
-      // the third knob), which move the SMP index of the voice every ~250 ms. INIT TRACK SOUND (manual 8.6.8) clears them; the machine change below then sets SHOT's defaults.
-      await withViewObserver(dk, events, async (base, generation) => {
-        await initTrackSounds(rt, device, viewWatch(dk, generation), base, [SHOT_TRACK, SECOND_TRACK]);
-      });
       // The peer audio path starts with the first transport run.
       await ui.tap('TRIG 1', tap);
       await ui.tap('PLAY', tap);
@@ -190,6 +185,11 @@ describeOn('st', 'SHOT with a digikit store sample on the Syntakt', () => {
       const load = await events.until('POOL_LOAD', undefined, { withinMs: 20_000 });
       expect(load.args[1]! | 0, 'the peer acknowledged the publication').toBe(0);
       expect(load.args[2], 'the sample was published in full').toBe(4_800);
+      // A known starting sound on the tracks that play SHOT: the factory project's sounds carry random LFOs on machine knobs (track 3: LFO1 on the SMP word, track 5: LFO2 on
+      // the third knob), which move the SMP index of the voice every ~250 ms. INIT TRACK SOUND (manual 8.6.8) clears them (after the POOL_LOAD wait: events.until drops the events it skips); the machine change below then sets SHOT's defaults.
+      await withViewObserver(dk, events, async (base, generation) => {
+        await initTrackSounds(rt, device, viewWatch(dk, generation), base, [SHOT_TRACK, SECOND_TRACK]);
+      });
       // The stock sound of track 1, before SHOT is chosen anywhere.
       stock = await playNote('stock-before', 1);
       expect(stock.peakDb, 'stock track 1 sounds').toBeGreaterThan(-55);
