@@ -79,3 +79,9 @@ export const gateContext = (root, base, io = {}) => {
     deviceOf: (file) => globs.find(({ globs: g }) => g.some((glob) => matchesGlob(file, glob)))?.short,
   };
 };
+
+/** The changed files that select tests, and the provenance-only ones that select none (`ctx.provenanceOnly`). */
+export const selectableChanges = (changed, ctx) => {
+  const provenanceOnly = changed.filter((file) => ctx.provenanceOnly(file));
+  return { files: changed.filter((file) => !provenanceOnly.includes(file)), provenanceOnly };
+};

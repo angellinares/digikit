@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { deviceShorts } from '../device-files.mjs';
 import { ownershipSelection } from '../device-owners.mjs';
-import { gateContext } from '../gate-context.mjs';
+import { gateContext, selectableChanges } from '../gate-context.mjs';
 import { declaredUsers, portEntryUsers } from '../port-entries.mjs';
 import { areaSelection, checkComplete, classify, loadAreas, portAreaSelection } from '../runtime-areas.mjs';
 import { applyConfinement, confinedToSelection, isDocumentationFile } from '../selection-files.mjs';
@@ -288,12 +288,29 @@ describe('provenance-only built objects', () => {
       show: (f) => ({ [O]: before })[f],
       deviceGlobs: () => [],
     });
-  const selectable = (c, files) => files.filter((f) => !c.provenanceOnly(f));
+  const selectable = (c, files) => selectableChanges(files, c).files;
 
   it('selects nothing when only source_sha256 and toolchain.cflags differ', () => {
     const c = ctx(object({ source_sha256: 'b', toolchain: { cflags: ['-O2'], name: 'cc' } }), object());
     expect(c.provenanceOnly(O)).toBe(true);
-    expect(selectable(c, [O])).toEqual([]);
+    expect(selectableChanges([O], c)).toEqual({ files: [], provenanceOnly: [O] });
+  });
+
+  it('selects a file deleted in head', () => {
+    expect(selectable(ctx(undefined, object()), [O])).toEqual([O]);
+  });
+
+  it('selects a field-order change', () => {
+    const swapped = JSON.stringify({ sections: [1, 2], toolchain: { cflags: ['-O1'], name: 'cc' }, source_sha256: 'a' });
+    expect(selectable(ctx(swapped, object()), [O])).toEqual([O]);
+  });
+
+  it('selects an array element order change', () => {
+    expect(selectable(ctx(object({ sections: [2, 1] }), object()), [O])).toEqual([O]);
+  });
+
+  it('selects a file that is not an object', () => {
+    expect(selectable(ctx('not json', object()), [O])).toEqual([O]);
   });
 
   it('selects normally when a section or the ABI differs', () => {

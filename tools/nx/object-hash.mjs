@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { sha256Of } from './digest.mjs';
 
-/** The object with its provenance fields removed (the one list of them), as a JSON string. */
+/** The object with its provenance fields removed (the one list of them for the Nx key and selection path; tools/devtools/sdk_hashes.mjs keeps its own strip of source_sha256 only), as a JSON string. */
 export const withoutProvenance = (text) => {
   const object = JSON.parse(text);
   delete object.source_sha256;
