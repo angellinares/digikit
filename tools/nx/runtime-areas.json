@@ -21,6 +21,7 @@
     "runtime/core/src/rs/src/{fake_boot_env,fake_platform,fake_storage,host_io,test_lock,gen_abi_check}.rs",
     "runtime/core/src/rs/src/fake_platform/**",
     "runtime/core/abi/src/{fw,fw_id,keys,plan,regcheck,sha256,version}.rs",
+    "runtime/core/sdk/Cargo.toml",
     "runtime/core/sdk/src/{command,result_text,sel,sticky}.rs",
     "runtime/platform/ui/host/**"
   ],
@@ -453,7 +454,7 @@
     },
     "image": {
       "globs": [
-        "runtime/core/{abi,fit,lifecycle,link,sdk,svc-rt}/Cargo.toml",
+        "runtime/core/{abi,fit,lifecycle,link,svc-rt}/Cargo.toml",
         "runtime/core/src/rs/Cargo.*",
         "runtime/core/module.toml"
       ],
