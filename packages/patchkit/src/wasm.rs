@@ -292,6 +292,21 @@ pub unsafe extern "C" fn pk_dkmod_files(dkmod: *const u8, dkmod_len: usize) -> i
     set(crate::dkmod::Dkmod::read(dkmod).map(|d| (d.files_bundle(), String::new())))
 }
 
+/// The page bundle (`page/index.js`) of a `.dkmod` (every check of `dkmod::Dkmod::read`, the page's sha256 included) in `pk_out_*`, or the reason in
+/// `pk_err_*` (1), also for a package without a page. The desktop loads the page as an ES module from these bytes.
+///
+/// # Safety
+/// The range must be readable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn pk_dkmod_page(dkmod: *const u8, dkmod_len: usize) -> i32 {
+    let dkmod = unsafe { slice(dkmod, dkmod_len) };
+    set(crate::dkmod::Dkmod::read(dkmod).and_then(|d| {
+        d.page()
+            .map(|page| (page.to_vec(), String::new()))
+            .ok_or_else(|| err!("the package has no page"))
+    }))
+}
+
 /// The key rules of a `.dkm` (`keys_check_json` in dkm.rs): JSON `{repeat, shared, missing}` in `pk_plan_*`, or the reason in `pk_err_*` (1). `other_len` 0 means no other file
 /// (`shared` and `missing` are null).
 ///
