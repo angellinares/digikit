@@ -35,9 +35,6 @@ typedef struct VoiceHostState {
     uint8_t keep_pool;
     uint8_t pool_entries[PEER_AUDIO_VOICE_TYPES], target_pool_entries;
     uint32_t pool_offset[PEER_AUDIO_VOICE_TYPES], target_pool_offset;
-    /* The parameter defaults of each type (the header words of peer/payload.h) and of the install in progress: stored_defaults_write puts them in a track that binds the type. */
-    uint32_t default_word[PEER_AUDIO_VOICE_TYPES][PEER_VOICE_DEFAULTS];
-    uint32_t target_default_word[PEER_VOICE_DEFAULTS];
     uint32_t ticket, arg, generation, words, sent;
     uint16_t ranges[2 * PEER_AUDIO_VOICE_RANGES];
     uint8_t staging

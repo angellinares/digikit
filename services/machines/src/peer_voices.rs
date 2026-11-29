@@ -70,6 +70,7 @@ impl<H: Host> PeerVoices<H> {
     }
 
     /// The machine type that `owner`'s voice is installed for, once the host has finished installing it.
+    #[cfg(test)]
     pub(crate) fn active_type(&self, owner: ConsumerId) -> Option<u32> {
         let n = self.installations[self.index_of(owner)?]?;
         (n.phase == Phase::Active).then_some(n.ty)
@@ -80,7 +81,7 @@ impl<H: Host> PeerVoices<H> {
     pub(crate) fn stage(
         &mut self,
         owner: ConsumerId,
-        key: u32,
+        _key: u32,
         ty: u32,
         bytes: &[u8],
     ) -> Result<(), Status> {
@@ -101,7 +102,6 @@ impl<H: Host> PeerVoices<H> {
         self.len = bytes.len();
         let mut n = Installation {
             owner,
-            key,
             ty,
             phase: Phase::Staged,
             spec: Spec::new(u32::from(owner.get())),
@@ -114,9 +114,7 @@ impl<H: Host> PeerVoices<H> {
     }
 
     pub(crate) fn activate(&mut self, owner: ConsumerId) -> Result<bool, Status> {
-        let at = self
-            .index_of(owner)
-            .ok_or(dkrt_sdk::E_NOT_FOUND)?;
+        let at = self.index_of(owner).ok_or(dkrt_sdk::E_NOT_FOUND)?;
         let mut n = self.installations[at].ok_or(dkrt_sdk::E_NOT_FOUND)?;
         // An `if` chain: a `match` on the phase compiles to a jump table of data words, which the object check refuses in code.
         if n.phase == Phase::Retiring {

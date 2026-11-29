@@ -2,7 +2,6 @@ import { type DkSession, type FirmwareView, type RuntimeEvent } from '@digi/dk-s
 import {
   confirming,
   emulatorRead,
-  MACHINE_LIST_ROW_BYTES,
   machineListFacts,
   readMachineListState,
   type Device,
@@ -13,7 +12,6 @@ import type { Until } from './ui.ts';
 import { deviceProfile } from './device-data.ts';
 import { word } from './guest-access.ts';
 import { stableFrameHash, type Rt } from './panel-waits.ts';
-import { pollEmulated } from './waits.ts';
 
 /**
  * Panel navigation that waits on the firmware's view stack instead of time: the steps of a test that picks a machine in the machine list (the SRC or SYN page chooser) or
@@ -55,10 +53,6 @@ export function viewChanged(
   };
 }
 
-/** The id of the digikit row the peer picker appends (`PEER_ROW`, runtime/platform/peer-audio/src/main/picker.c), and where a MenuItem holds its id (ports/bindings/include/dk_fw_menu.h). */
-const RUNTIME_ROW_ID = 0x2d;
-const MENU_ITEM_ID_OFF = 4;
-
 function factsOf(rt: Rt): MachineListFacts {
   const device = rt.session.options.device as Device;
   const facts = machineListFacts(device);
@@ -77,14 +71,9 @@ export interface MachineList {
   moveBy(delta: number): Promise<number>;
   /** Press the cursor keys toward `type` (the stock type id of the row), at most `maxSteps` presses, stepping down first and, at the end of the list, up. Throws when it is not found. */
   moveToType(type: number, maxSteps?: number): Promise<number>;
-  /**
-   * Walk the cursor down to the digikit row the peer picker appends as the last row (runtime/platform/peer-audio/src/main/picker.c). Every press waits until the menu cursor moved; the walk ends
-   * when the cursor is on the last row. Throws when the list offers no such row.
-   */
-  moveToRuntimeRow(): Promise<void>;
   /** Wait until the confirm bar is up: the cursor type differs from the opening type. */
   waitConfirm(): Promise<MachineListState>;
-  /** Confirm with the YES key and wait for the view to change from the list (it closes), also on the digikit row, where no type changes. Returns the type under the cursor (the stock type kept, on that row). */
+  /** Confirm with the YES key and wait for the view to change from the list (it closes). Returns the type under the cursor. */
   confirm(): Promise<number>;
   /** Cancel with the NO key and wait for the view to change from the list. */
   cancel(): Promise<void>;
@@ -119,10 +108,6 @@ export async function openMachineList(
     });
   const { object: view } = top;
   const state = () => readMachineListState(read, facts, view);
-  const word = async (address: number) => {
-    const b = await read(address, 4);
-    return new DataView(b.buffer, b.byteOffset, b.byteLength).getUint32(0);
-  };
   const opened = await state();
   if (opened.track !== track)
     throw new Error(`the machine list edits track ${opened.track}, not the selected track ${track}`);
@@ -163,26 +148,6 @@ export async function openMachineList(
         type = moved;
       }
       return type;
-    },
-    async moveToRuntimeRow() {
-      const { rows } = await state();
-      const begin = await word(view + facts.itemsBeginOff);
-      const lastItem = await word(begin + (rows - 1) * MACHINE_LIST_ROW_BYTES);
-      if (rows < 1 || (await word(lastItem + MENU_ITEM_ID_OFF)) !== RUNTIME_ROW_ID)
-        throw new Error(
-          `the machine list offers no digikit row (${rows} rows, the last is not item id ${RUNTIME_ROW_ID})`,
-        );
-      for (let at = (await state()).selected; at < rows - 1;) {
-        await rt.ui.tap(facts.nextKey, { until: { drained: true } });
-        let now = at;
-        await rt.ui.wait({
-          state: async () => (now = (await state()).selected),
-          done: () => now !== at,
-          what: `the menu cursor moves off row ${at} of ${rows}`,
-          withinMs: 5000,
-        });
-        at = now;
-      }
     },
     async waitConfirm() {
       let last: MachineListState | undefined;
@@ -225,61 +190,13 @@ export async function landOnPage(
   return stableFrameHash(rt);
 }
 
-/** The peer mailbox words (runtime/platform/peer-audio/src/wire.h `PeerAudioWire`): the last voice command (command, bank = the voice type slot, count = track) and the installed-slot bit set. */
-const PEER_WIRE = { command: 0xc, bank: 0x10, count: 0x1c, voiceTypes: 0x1f4 } as const;
-const PEER_VOICE_BIND = 12;
-
-/**
- * The peer voice slot (1 .. voice types) of the type installed between two reads of the mailbox's `voiceTypes` word (bit n - 1 is set while slot n is installed). The voice commands name a slot of the
- * peer's voice arena, not the run-time machine type; MAIN's voice host hands out the slot at install, so the bit that appeared is the slot of the module just installed. Throws unless exactly one bit appeared.
- */
-export function installedPeerSlot(before: number, after: number): number {
-  const added = (after & ~before) >>> 0;
-  if (added === 0 || (added & (added - 1)) !== 0)
-    throw new Error(
-      `exactly one voice slot must appear: voiceTypes 0x${(before >>> 0).toString(16)} -> 0x${(after >>> 0).toString(16)}`,
-    );
-  return 32 - Math.clz32(added);
-}
-
-/** Wait until the peer reports a new installed voice slot (the voiceTypes word differs from `before`, read before the install) and return that slot. */
-export async function waitPeerSlot(rt: Rt, mailbox: number, before: number): Promise<number> {
-  const read = async () => (await word(rt.session, mailbox + PEER_WIRE.voiceTypes)) >>> 0;
-  const after = await pollEmulated(rt.session, read, (n) => (n & ~before) !== 0, {
-    emulatedMs: 20_000,
-    message: `the peer reports a new voice slot installed (voiceTypes was 0x${before.toString(16)})`,
-  });
-  return installedPeerSlot(before, after);
-}
-
-/**
- * Wait until the peer has answered a VOICE_BIND of voice `slot` (see `installedPeerSlot`) on `track` (0 based) in its mailbox at `mailbox`: the machines service's choice of the digikit row binds the lane, and
- * nothing else changes (no stock MACHINE_CHANGE, no kit type). The mailbox keeps the last command only (MAIN's per-track bound table is not in the mailbox), so this must run before the next peer command (the first note).
- */
-export async function waitPeerBind(rt: Rt, mailbox: number, slot: number, track: number): Promise<void> {
-  const read = async (off: number) => (await word(rt.session, mailbox + off)) >>> 0;
-  let last = '';
-  await pollEmulated(
-    rt.session,
-    async () => {
-      const [command, bank, count] = [
-        await read(PEER_WIRE.command),
-        await read(PEER_WIRE.bank),
-        await read(PEER_WIRE.count),
-      ];
-      last = `command ${command} slot ${bank} track ${count}`;
-      return command === PEER_VOICE_BIND && bank === slot && count === track;
-    },
-    Boolean,
-    { emulatedMs: 5000, message: () => `the peer binds slot ${slot} to track ${track + 1}; last command: ${last}` },
-  );
-}
-
 /** A halfword of the MAIN-to-peer frame as MAIN holds it: knob position `position` (0 = TUNE, 1 = the first machine knob) of the voice that plays `track` (1 based; devices/*.toml [modules.frame]). */
 export async function peerKnobWord(rt: Rt, device: Device, track: number, position: number): Promise<number> {
   const profile = deviceProfile(device);
   const pa = profile.adapter!.peer_audio!;
   const frame = profile.modules!.frame!;
-  const at = pa.main_frame + 2 * (frame.base + frame.stride * (track - 1) + position + frame.gap * Math.floor(position / frame.group));
-  return ((await word(rt.session, (at & ~3) >>> 0)) >>> ((at & 2) ? 0 : 16)) & 0xffff;
+  const at =
+    pa.main_frame +
+    2 * (frame.base + frame.stride * (track - 1) + position + frame.gap * Math.floor(position / frame.group));
+  return ((await word(rt.session, (at & ~3) >>> 0)) >>> (at & 2 ? 0 : 16)) & 0xffff;
 }

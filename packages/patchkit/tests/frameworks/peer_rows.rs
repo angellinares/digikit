@@ -260,28 +260,19 @@ fn peer_rows_reach_the_patched_firmware_readers_without_changing_stock_fallbacks
 }
 
 #[test]
-fn the_packed_machines_service_exposes_the_resident_picker_only_on_the_peer() {
-    use dkneeds::keys::{Keys, name_hash};
+fn the_packed_machines_service_carries_no_stock_hooks_and_no_dsp_section_on_the_peer() {
+    use dkneeds::keys::Keys;
     use patchkit::pack::{PackOptions, pack_module};
 
     let Some(lib) = library(vec![]) else { return };
     let provider = "core/services/machines";
     let pack = |device: &str| {
-        pack_module(
-            &lib,
-            provider,
-            &PackOptions {
-                device: Some(device.into()),
-                ..PackOptions::default()
-            },
-        )
-        .unwrap()
-        .dkm
+        pack_module(&lib, provider, &PackOptions::for_device(&root(), device))
+            .unwrap()
+            .dkm
     };
     let peer = pack("st");
-    let selector = name_hash("peer_picker");
     let keys = Keys::parse(&peer.register).unwrap();
-    assert!(keys.slots().any(|slot| slot.id == selector));
     assert_eq!(
         keys.hooks().count(),
         0,
@@ -290,8 +281,6 @@ fn the_packed_machines_service_exposes_the_resident_picker_only_on_the_peer() {
     assert!(peer.dsp.is_empty());
     for device in ["dt2", "dn2"] {
         let stock = pack(device);
-        let keys = Keys::parse(&stock.register).unwrap();
-        assert!(!keys.slots().any(|slot| slot.id == selector));
         assert!(!stock.dsp.is_empty());
     }
 }

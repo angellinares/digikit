@@ -5,7 +5,6 @@
 #include "../../../../../runtime/platform/peer-audio/src/main/voice_host.h"
 #include "../../../../../runtime/platform/peer-audio/src/main/owner_map.h"
 #include "../../../../../runtime/platform/peer-audio/src/main/sample_store.h"
-#include "../../../../../runtime/platform/peer-audio/src/main/stored_defaults.h"
 #include <dk/core/status.h>
 #include <string.h>
 
@@ -49,13 +48,6 @@ uint32_t peer_audio_reply_token(void)
 
 static PeerAudioStats window;
 volatile const PeerAudioStats *const peer_audio_stats = &window;
-
-/* The kit's stored parameters are the firmware's: this table test has none. */
-void stored_defaults_write(uint32_t track, const uint32_t *defaults)
-{
-    (void)track;
-    (void)defaults;
-}
 
 const void *shim_dsp_host_table(void)
 {

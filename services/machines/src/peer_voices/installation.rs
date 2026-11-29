@@ -20,7 +20,6 @@ pub(super) enum Phase {
 #[derive(Clone, Copy)]
 pub(super) struct Installation {
     pub(super) owner: ConsumerId,
-    pub(super) key: u32,
     /// The machine type the host plays the voice for: the type of the track's machine in the firmware's tables.
     pub(super) ty: u32,
     pub(super) phase: Phase,
@@ -32,11 +31,7 @@ pub(super) struct Installation {
 impl Installation {
     /// One install call: the first with the payload, then continuations by type. A busy host (`Loading(0)`) is tried again at the
     /// next pass. After an error the host holds no type for this install.
-    pub(super) fn install(
-        &mut self,
-        host: &mut impl Host,
-        payload: &[u8],
-    ) -> Result<(), Status> {
+    pub(super) fn install(&mut self, host: &mut impl Host, payload: &[u8]) -> Result<(), Status> {
         let step = if self.phase == Phase::Staged {
             host.install(Some(payload), &self.spec, self.ty)
         } else {

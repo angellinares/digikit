@@ -1,6 +1,6 @@
 # Peer audio transport
 
-`core/peer-audio` is linked into the default `emulator` patch set together with `core/rows`. It is not part of the hardware `device` set. A resident picker bridge still exists for the machine offered by the separately loaded service; the machines service now offers nothing through it (the voice host plays machine types, not a selected track) and the bridge goes in a later step. With no service installed, it leaves the stock picker alone.
+`core/peer-audio` is linked into the default `emulator` patch set together with `core/rows`. It is not part of the hardware `device` set. A run-time machine of the peer-CPU device is chosen in the stock machine list like a stock one (its rows are the machines service's, `core/rows`); the voice host plays the voice of the machine type each track's frame carries.
 
 MAIN and the audio CPU share a versioned 512-byte mailbox (wire version 7). MAIN submits one tagged command at a time and leaves its fields and payload unchanged until the audio CPU acknowledges that ticket. The receiver runs after the stock audio render call. The receiver plays no sample itself: the voice host below plays voices, and the sample pool below keeps the PCM they read.
 
@@ -26,7 +26,7 @@ This image does not install a content machine and is not a hardware release.
 
 In the bounded emulator check of the peer-CPU device, both images ran the peer's audio interrupts without faults. Only the image with the transport initialized the mailbox. The emulated receiver acknowledged a four-frame PCM write and a publish command (version 5 commands; version 6 has the pool commands instead).
 
-The picker and converter test (the native peer picker finding in `docs/FINDINGS.md`) covers the card-loaded machines service in the rows image. It selects one digital track, triggers a note via the panel and verifies stock playback after module unload.
+The store-sample test (`peer-store-sample.device.test.ts` of SHOT's peer tests) covers the card-loaded machines service in the rows image. It chooses SHOT on a digital track through the firmware's own machine commit, triggers a note via the panel and verifies stock playback after module unload.
 
 ## Voice host
 

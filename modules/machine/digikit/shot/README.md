@@ -92,4 +92,4 @@ mise run module:check -- digikit/shot
 
 The Syntakt 1.42 emulator prepares the peer link automatically when you select the stock SYX with Runtime enabled in Workbench. Install the SHOT pack and its machines and samples services through the usual module flow. Select SHOT in the native machine list on a digital audio track and choose samples with the SMP picker as on the other devices. Upload samples into the digikit sample store, not into the stock Syntakt numbered slots.
 
-The peer voice plays the chosen pool entry in mono and gives the digital lane back to stock when SHOT is unloaded.
+The peer voice plays the chosen pool entry in mono on every digital track whose machine is SHOT (the track's machine type selects the voice, as on the other devices). A track left on SHOT's type when it is unloaded plays silence until its machine changes.

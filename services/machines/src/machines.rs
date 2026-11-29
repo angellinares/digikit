@@ -230,11 +230,9 @@ impl<C: CoreApi> Provider<C> for Machines {
         let (listed, voices) = (
             0,
             // SAFETY: as in `start_in`
-            unsafe {
-                crate::peer_voices::voices(core.info(dkrt_sdk::dsp_host::NAME_HASH).cast())
-            }
-            .map(crate::peer_voices::PeerVoices::new)
-            .ok_or(dkrt_sdk::E_NO_DSP)?,
+            unsafe { crate::peer_voices::voices(core.info(dkrt_sdk::dsp_host::NAME_HASH).cast()) }
+                .map(crate::peer_voices::PeerVoices::new)
+                .ok_or(dkrt_sdk::E_NO_DSP)?,
         );
         let at = slot.as_mut_ptr();
         // SAFETY: every field of `Machines` is valid as zero bytes (integers, `None`, closed flags) once `init` has written the words that are not zero
@@ -430,23 +428,5 @@ impl<C: CoreApi> dkrt_abi::provider::ProcessorPart<C> for Machines {
         self.peer_voices
             .as_mut()
             .map_or(Ok(true), |voices| voices.retire(owner))
-    }
-}
-
-/// The resident picker slot (`dks/src/picker.rs`) of the peer-CPU device: the voice host plays the voice of the machine type a track's frame names, so the type
-/// is chosen in the machine list like a stock one and the picker offers nothing. Its files, hooks and anchors go in a later step.
-#[cfg(feature = "peer-audio")]
-impl Machines {
-    pub fn peer_offer<C: CoreApi>(&self, _core: &C, _track: u32) -> Option<([u8; 16], u32, bool)> {
-        None
-    }
-
-    pub fn choose_peer_track(&mut self, _generation: u32, _track: u32) -> Result<(), Status> {
-        Err(dkrt_sdk::E_NOT_FOUND)
-    }
-
-    /// A stock type needs nothing from the picker.
-    pub fn choose_stock_track(&mut self, _track: u32) -> Result<(), Status> {
-        Ok(())
     }
 }

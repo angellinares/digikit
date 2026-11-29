@@ -209,8 +209,3 @@ sources = ["Cargo.toml"]
 place = "cf.expansion"
 features = ["peer-audio"]
 devices = ["st"]
-
-[[fill]]
-slot = "peer_picker"
-entry = "machines_peer_picker"
-when = { dsp = "peer" }

@@ -1,7 +1,6 @@
 #include "voice_host.h"
 #include "owner_map.h"
 #include "sample_store.h"
-#include "stored_defaults.h"
 #include <dk/core/status.h>
 #include <dk/gen/machine.h>
 #include <dk/sample/pool.h>
@@ -105,8 +104,6 @@ static void forget_type(VoiceHostState *h, uint32_t type)
     h->type_voices[type - 1] = 0;
     h->pool_entries[type - 1] = 0;
     h->pool_offset[type - 1] = 0;
-    for (uint32_t i = 0; i < PEER_VOICE_DEFAULTS; ++i)
-        h->default_word[type - 1][i] = PEER_VOICE_NO_DEFAULT;
     owner_map_drop(&owner_map, type);
     h->kit[type - 1] = 0;
 }
@@ -175,8 +172,6 @@ static int32_t install_steps(VoiceHostState *h)
                 h->pool_entries[type - 1] = h->target_pool_entries;
                 h->pool_offset[type - 1] = h->target_pool_offset;
             }
-            for (uint32_t i = 0; i < PEER_VOICE_DEFAULTS; ++i)
-                h->default_word[type - 1][i] = h->target_default_word[i];
             h->type_state[type - 1] = h->target_state;
             h->type_voices[type - 1] = h->target_voices;
             h->kit[type - 1] = h->target_kit;
@@ -308,9 +303,6 @@ int32_t voice_host_install(void *ctx, const dk_voice_install *req, uint32_t *typ
     h->keep_pool = held != VH_FREE && req->owner != 0 && owner_map.owner[type - 1] == req->owner;
     h->target_pool_entries = 0;
     h->target_pool_offset = 0;
-    for (uint32_t i = 0; i < PEER_VOICE_DEFAULTS; ++i)
-        h->target_default_word[i] =
-            silent ? PEER_VOICE_NO_DEFAULT : header_word(req->payload, PEER_VOICE_W_DEFAULT + i);
     if (!silent) {
         h->target_pool_entries = (uint8_t)header_word(req->payload, PEER_VOICE_W_POOL_ENTRIES);
         h->target_pool_offset = header_word(req->payload, PEER_VOICE_W_POOL_OFFSET);
@@ -388,7 +380,7 @@ int32_t voice_host_retire(void *ctx, uint32_t kit)
 }
 
 /* The peer plays the voice of the machine type that a track's frame names, so no command goes to the peer. The call checks its arguments, answers OK for an installed type (the SHARC
- * host checks it the same way) and for type 0, the stock machine, and stores the voice's parameter defaults in the track. */
+ * host checks it the same way) and for type 0, the stock machine. The parameter defaults of a chosen machine are the firmware's: its machine change reads them from the rows (the reverse maps of `core/rows`). */
 int32_t voice_host_bind(void *ctx, uint32_t track, uint32_t kit)
 {
     VoiceHostState *h = ctx;
@@ -405,8 +397,6 @@ int32_t voice_host_bind(void *ctx, uint32_t track, uint32_t kit)
         return DK_E_NOT_FOUND;
     if (track >= h->type_voices[type - 1])
         return DK_E_FORMAT;
-    /* a machine that is chosen on a track starts from its defaults */
-    stored_defaults_write(track, h->default_word[type - 1]);
     return DK_OK;
 }
 

@@ -19,8 +19,8 @@
  *
  * Version 3 adds the parameter defaults: eight words (`PEER_VOICE_W_DEFAULT` + n for parameter n), each the
  * parameter's default in the units of the frame's knob words (the value << 8, after MAIN's inversion) or
- * PEER_VOICE_NO_DEFAULT. The peer does not read them: when a track binds the type, MAIN (stored_defaults.c) writes each default
- * into the track's stored parameters through the firmware's setter, and the frame carries them like a stock machine's knobs.
+ * PEER_VOICE_NO_DEFAULT. Neither the peer nor MAIN's voice host uses them: the machine's parameter rows carry the defaults, and the firmware's own
+ * machine change applies those to the track like a stock machine's. The install checks them.
  * The voice exports the values as the global const `<prefix>_defaults` (`dk_voice_defaults`, <dk/host/voice_defaults.h>);
  * patchkit packs them. A default is at most 0xffff, a word past n_params is PEER_VOICE_NO_DEFAULT. ABI 2 payloads are
  * refused: the header is 32 bytes longer.
