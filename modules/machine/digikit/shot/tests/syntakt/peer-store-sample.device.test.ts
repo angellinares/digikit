@@ -17,7 +17,7 @@ import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
 import { withPatchedSession } from '@digi/regression/patched-session.ts';
 import { measure, parseFloatWav } from '../../../../../../packages/sharc-rig-kit/src/pcmpin.ts';
-import { MS, emulatorClock, repoRoot, waitClock } from '@digi/test-support';
+import { MS, emulatorClock, scheduledTurns, repoRoot, waitClock } from '@digi/test-support';
 import { afterAll, expect, test } from 'vitest';
 
 // SHOT plays a sample of the digikit store on the Syntakt: the samples service publishes the pool entry to the peer, SHOT's voice renders it,
@@ -168,9 +168,11 @@ describeOn('st', 'SHOT with a digikit store sample on the Syntakt', () => {
       await withViewObserver(rt.dk, events, async (base, generation) => {
         await landOnPage(rt, viewWatch(rt.dk, generation), 'SYN', base);
       });
-      // The panel wire (finding 70): the first encoder message after a page change only shows the value, the next one moves it (delta / 6 positions).
-      await ui.turn('ENC A', 1, { until: { drained: true } });
-      await ui.turn('ENC A', 12, { until: { drained: true } });
+      // The panel wire (finding 70): the first encoder message after a page change only shows the value, and the stock encoder accelerates by event rate, so one
+      // message of a few detents moves nothing: send one message, then a fast burst (the scratch runs: the burst of ten moved TUNE 0x4002 -> 0x42da).
+      const turns = scheduledTurns(session, rt.clock);
+      await turns.burst('ENC A', 1);
+      await turns.burst('ENC A', 10, 4, 20);
       const after = await pollEmulated(session, () => tuneWord(SHOT_TRACK), (n) => n !== before, {
         emulatedMs: 3000, message: 'the TUNE word of track 3 follows ENC A',
       });
