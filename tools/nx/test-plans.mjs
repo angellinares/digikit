@@ -5,8 +5,10 @@
 //   node tools/nx/test-plans.mjs [--ref origin/main] [--count 8] [--out out/test-ledger/plans]
 //   node tools/nx/test-plans.mjs --diff OLD_DIR NEW_DIR        compare two plan directories; exit 1 on a difference
 //
-// Each sample runs in a detached git worktree of the merge commit (out/test-ledger/wt/<sha>, removed afterwards), because the gate
-// selects from the checkout it runs in. Nothing here runs a test: the gate runs with --explain, and `nx affected --explain=FILE`
+// Each sample runs the CURRENT checkout's gate and project config: a detached worktree at HEAD (out/test-ledger/wt/<sha>, removed
+// afterwards) gets a synthetic base commit X on top of HEAD in which every path the sample changed is set back to its state in the
+// sample's first parent; the gate and `nx affected` then run with base X, head HEAD. Paths that no longer exist at HEAD are skipped
+// and listed in a `#` header line of the plan file. Nothing here runs a test: the gate runs with --explain, and `nx affected --explain=FILE`
 // gives the full task list that the gate prints only in part. A plan file `<sha>.txt` has one sorted line per selected unit:
 //   task PROJECT:TARGET                 Nx tasks the affected step selects (the tier targets)
 //   device PROJECT FILE: TARGET         a device test half the ownership selection selects
@@ -48,6 +50,45 @@ export const planLines = (gateOutput, affectedTasks) => {
   return [...lines].sort();
 };
 
+/**
+ * The paths a sample changed against its first parent, as {status, path} (renames split into delete and add).
+ */
+const changedPaths = (base, sha) =>
+  sh('git', ['diff', '--no-renames', '--name-status', '-z', base, sha], ROOT)
+    .stdout.split('\0')
+    .reduce((acc, item, i, all) => {
+      if (i % 2 === 0 && item) acc.push({ status: item[0], path: all[i + 1] });
+      return acc;
+    }, []);
+
+/**
+ * Builds the synthetic base commit X on top of HEAD in `checkout`: every path the sample changed is set back to its state in the
+ * sample's first parent. The gate then runs HEAD's code and project config against that diff. Returns X and the skipped paths
+ * (paths that no longer exist at HEAD).
+ */
+const syntheticBase = (checkout, base, sha) => {
+  const skipped = [];
+  const restore = [];
+  const remove = [];
+  for (const { status, path } of changedPaths(base, sha)) {
+    const atHead = existsSync(join(checkout, path));
+    if (status === 'A') {
+      if (atHead) remove.push(path);
+      else skipped.push(path);
+    } else if (status === 'D' || atHead) restore.push(path); // a deletion is replayed by restoring the file
+    else skipped.push(path);
+  }
+  const run = (args, input) => {
+    const r = spawnSync('git', args, { cwd: checkout, encoding: 'utf8', input, maxBuffer: 256 * 1024 * 1024 });
+    if (r.status !== 0) throw new Error(`git ${args[0]}: ${r.stderr.trim().split('\n').slice(-1)[0]}`);
+  };
+  if (restore.length) run(['checkout', base, '--pathspec-from-file=-', '--pathspec-file-nul'], `${restore.join('\0')}\0`);
+  if (remove.length) run(['rm', '-q', '-f', '--pathspec-from-file=-', '--pathspec-file-nul'], `${remove.join('\0')}\0`);
+  run(['-c', 'user.name=plans', '-c', 'user.email=plans@localhost', 'commit', '-q', '--no-verify', '--allow-empty', '-m', 'synthetic base']);
+  const x = sh('git', ['rev-parse', 'HEAD'], checkout).stdout.trim();
+  return { x, skipped };
+};
+
 const planOf = (checkout, base) => {
   const env = { DIGI_GATE_BASE: base };
   const gate = sh('node', ['tools/nx/gate.mjs', '--tier', 'merge', '--explain'], checkout, env);
@@ -56,7 +97,7 @@ const planOf = (checkout, base) => {
   if (!targets) throw new Error(`gate explain printed no affected command: ${out.trim().split('\n').slice(-1)[0]}`);
   const file = join(checkout, 'out', 'plan-explain.json');
   mkdirSync(dirname(file), { recursive: true });
-  const explain = sh('pnpm', ['exec', 'nx', 'affected', '--base', base, '-t', targets, `--explain=${file}`], checkout);
+  const explain = sh('pnpm', ['exec', 'nx', 'affected', '--base', base, '--head', 'HEAD', '-t', targets, `--explain=${file}`], checkout);
   if (explain.status !== 0)
     throw new Error(`nx affected --explain failed: ${explain.stderr.trim().split('\n').slice(-1)[0]}`);
   const tasks = Object.keys(JSON.parse(readFileSync(file, 'utf8')).affected ?? {});
@@ -105,14 +146,16 @@ const main = (argv) => {
     rmSync(dir, { recursive: true, force: true });
     sh('git', ['worktree', 'prune'], ROOT);
     const started = Date.now();
-    const add = sh('git', ['worktree', 'add', '--detach', dir, sha], ROOT);
+    const add = sh('git', ['worktree', 'add', '--detach', dir, 'HEAD'], ROOT);
     if (add.status !== 0) throw new Error(`git worktree add ${short}: ${add.stderr.trim()}`);
     try {
       const install = sh('pnpm', ['install', '--offline', '--frozen-lockfile', '--ignore-scripts'], dir);
       if (install.status !== 0)
         throw new Error(`pnpm install in ${short}: ${install.stderr.trim().split('\n').slice(-1)[0]}`);
-      const lines = planOf(dir, base);
-      writeFileSync(join(out, `${short}.txt`), `${lines.join('\n')}\n`);
+      const { x, skipped } = syntheticBase(dir, base, sha);
+      const lines = planOf(dir, x);
+      const header = skipped.length ? [`# paths of ${short} not at HEAD, skipped: ${skipped.join(' ')}`] : [];
+      writeFileSync(join(out, `${short}.txt`), `${[...header, ...lines].join('\n')}\n`);
       const tasks = lines.filter((l) => l.startsWith('task ')).length;
       const devices = lines.filter((l) => l.startsWith('device ')).length;
       console.log(`${short}: ${tasks} tasks, ${devices} device halves, ${Math.round((Date.now() - started) / 1000)}s`);
