@@ -48,7 +48,7 @@ app's `--scenario` mode and the browser parity check). One file per device:
 ## Run
 
 ```
-pnpm nx:pilot run gate-pins:pins                   # every DN2 scenario, exit 1/2 on a bad pin
+mise run scenario:all                   # every DN2 scenario, exit 1/2 on a bad pin
 mise run scenario trig1-taps [--wav]    # named scenarios
 uv run python -m tools.emulator.coupled scenario --all --device dt2
 mise run scenario:replay FILE           # a desktop "Export diagnostics" file

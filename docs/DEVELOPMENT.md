@@ -262,7 +262,7 @@ runner plays against a ready state. It reports the PCM hash and level
 ([tests/scenarios/README.md](../tests/scenarios/README.md)).
 
 ```sh
-pnpm nx:pilot run gate-pins:pins         # every DN2 scenario; fails when a pinned PCM hash differs
+mise run scenario:all         # every DN2 scenario; fails when a pinned PCM hash differs
 mise run scenario trig1-taps --wav
 ```
 

@@ -12,7 +12,7 @@ the tools set `SHARC_GEN_DIR` and the target dir for you (see "Target dirs").
 mise run workbench -- --build-only   # build the desktop emulator without launching it
 mise run workbench         # build and run it (DN2 audio when the ready inputs exist)
 mise run scenario:build    # build the headless runner coupled-run
-pnpm nx:pilot run gate-pins:pins      # run every DN2 scenario against its pinned PCM hash
+mise run scenario:all      # run every DN2 scenario against its pinned PCM hash
 mise run test:quick        # fast checks for the tooling and the coupled runtime
 node tools/nx/rust-env.mjs --gen -- cargo check --workspace --exclude digiemu-desktop --all-targets --locked
 mise run web:wasm          # browser cores

@@ -279,9 +279,9 @@ MAIN hash). The daemon takes 1 to 2 minutes to start.
 ### Tests
 
 ```sh
-pnpm nx:pilot run gate-smoke:smoke                                                    # the whole matrix (about 1 minute per cell)
-pnpm nx:pilot run gate-smoke:smoke -- --cell "dt2-1.17:core/fx,test/cf-demo"   # one cell; modules joined with a comma
-pnpm nx:pilot run gate-smoke:smoke -- --cell "..." --update                           # record frame goldens for a new module set
+mise run patch:test                                                    # the whole matrix (about 1 minute per cell)
+mise run patch:test -- --cell "dt2-1.17:core/fx,test/cf-demo"   # one cell; modules joined with a comma
+mise run patch:test -- --cell "..." --update                           # record frame goldens for a new module set
 uv run python -m tools.patchkit.pk_harness list                                 # the cells of tests/patchkit/smoke/matrix.toml
 cargo test -p patchkit                                                 # the patching library
 uv run python -m pytest tests/patchkit/test_patchkit.py tests/patchkit/test_pk_prims.py  # codec, linker, primitives (about 2 minutes)

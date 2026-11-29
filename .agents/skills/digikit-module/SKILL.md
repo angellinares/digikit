@@ -61,7 +61,7 @@ Each task takes `-- --help`.
   Never rename the module id or the effect `id` after release.
 - **Elektron files stay stock.** Digikit data lives in the runtime's settings store, not in kit, project or pattern files.
 - **Versions.** One version, the runtime release in `sdk/sdk.toml`; each import has `since`. A module that needs another runtime major or minor, or a higher patch, is refused (`E_CONTRACT`): rebuild (guide 9).
-- **Tests.** Use the owner's checks (`mise run test`). Do not run the emulator when a static answer is enough, and bound every run.
+- **Tests.** Use the owner's checks (`mise run test:changed`). Do not run the emulator when a static answer is enough, and bound every run.
 - Facts go in `docs/findings/` with the marks [V], [D], [O], not in handovers.
 
 ## Tracing
@@ -86,6 +86,6 @@ candidate on both devices and confirm callers with `tools/coldfire/refscan.py`. 
 - `references/dsp-recipes.md`: tested assembly from pluck and the deleted master-drive (parameter to float, block loop, noise, one-pole, all-pass, delay line, comb, silence, ramp).
 - `references/selas-pitfalls.md`: assembler forms that are wrong on the silicon and what to write instead.
 - `references/devices.md`: Digitakt II against Digitone II (budget, voices, parameters, memory, loader limits, effects).
-- `references/patched-in.md`: patched-in modules (anchors, claims, `patch`, `module:dev`, `pnpm nx:pilot run gate-smoke:smoke`). Only `core/*` adapters are patched in.
+- `references/patched-in.md`: patched-in modules (anchors, claims, `patch`, `module:dev`, `patch:test`). Only `core/*` adapters are patched in.
 - `docs/findings/54-module-cookbook.md`: what each reference module taught. Add to it with every module.
 - `docs/MODULES.md` (architecture and reasons), `modules/README.md`, `docs/PATCHING.md`.

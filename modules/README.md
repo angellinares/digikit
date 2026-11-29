@@ -476,7 +476,7 @@ Workflow:
 2. `mise run module:dev -- --modules category/name`: edit, see one summary line per save.
 3. Add module tests; a `smoke.toml` like the one of `runtime/platform/fx` only checks that the patched firmware is audible and does not fault.
 4. Add a cell to `tests/patchkit/smoke/matrix.toml` for each device and firmware you support, then
-   `pnpm nx:pilot run gate-smoke:smoke -- --cell "dt2-1.17:category/name" --update` records the frame goldens (hashes only) once,
+   `mise run patch:test -- --cell "dt2-1.17:category/name" --update` records the frame goldens (hashes only) once,
    and later runs compare against them. A change that is invisible on screen must give the stock frames.
 5. A module that changes sound needs a proof against a reference (PCM level, pitch, bit-identity at the neutral
    setting). The proofs are `tools/patchkit/pk_proof_*.py`; write one the same way and report numbers in a finding.
@@ -504,7 +504,7 @@ mise run module:build -- runtime/platform/fx --check
 mise run patch -- --firmware firmware/Digitakt_II_OS1.17.syx --modules core/fx -o out/patch/fx.syx
 mise run patch:explain -- --firmware firmware/Digitakt_II_OS1.17.syx --modules core/fx
 mise run module:dev -- --modules core/fx
-pnpm nx:pilot run gate-smoke:smoke -- --cell "dt2-1.17:core/fx"
+mise run patch:test -- --cell "dt2-1.17:core/fx"
 ```
 
 ## Worked example 2: a machine

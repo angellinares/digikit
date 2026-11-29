@@ -31,7 +31,7 @@ execution requirements, not levels. A successful boot proves only what the run a
 | Device: FX | Stock FX oracles | `mise run test:fx`, `mise run test:fx:dt2` |
 | Device: runtime | Emulator oracles (`tests/regression/emulator`) and device tests in the owning project | `pnpm nx:pilot run <module-id>:test-device` |
 | Device: module loads | One shared conformance suite (`tests/conformance`) loads every shipped upload | `pnpm nx:pilot run-many -t test-conformance` |
-| Device: Python | Module equivalence, pluck menu and pages scenarios, `upload-rust`, patchkit smoke matrix, patched-boot pytest files | owner pytest files; `pnpm nx:pilot run gate-smoke:smoke` |
+| Device: Python | Module equivalence, pluck menu and pages scenarios, `upload-rust`, patchkit smoke matrix, patched-boot pytest files | owner pytest files; `mise run patch:test` |
 | App E2E | None yet | none |
 
 A mocked UI test, a preview or a daemon scenario is not app E2E coverage.
@@ -49,7 +49,7 @@ iteration checks do not replace this gate. `mise run test:plan` explains task se
 | Stock DT2 UI goldens | `test:stock` |
 | DN2 or DT2 FX sources and oracles | `test:fx`, `test:fx:dt2` |
 | Python under `tools/` or `tests/` | `test`; then the named pytest files |
-| Patchkit, ports | `test`; `pnpm nx:pilot run gate-smoke:smoke -- --cell ...` for one smoke cell |
+| Patchkit, ports | `test`; `patch:test --cell ...` for one smoke cell |
 | Leaf module | `module:check ID` |
 | Device tests of one module | `pnpm nx:pilot run <module-id>:test-device` |
 | One device test file | `pnpm nx:pilot run <module-id>:pack`, then `pnpm --filter @digi/regression test:runtime <path filter>` |
@@ -157,11 +157,11 @@ A `runtimeAcceptance` record of a device test of the runtime loading and lifecyc
 | `mise run module:check ID` | Machine/effect conformance and own Python tests, then any module-owned Nx `test-device-all` target. May build or emulate; size/fit follows both. Not an all-module load proof. |
 | `mise run module:audit NAME` | ColdFire memory audit of one run-time module. |
 | `mise run lfo:report -- <author/name> [--device dn2\|dt2]` | Output report of an LFO shape module: fit of the measured LFO output against each declared table, swing, verdict, SVG plots. Not a test, no gate (sdk/templates/lfo-shape/README.md "Output report"). |
-| `pnpm nx:pilot run gate-smoke:smoke` | Smoke tour over `tests/patchkit/smoke/matrix.toml` (`-- --cell dt2-1.17:core/fx`, `-- --update`). |
+| `mise run patch:test` | Smoke tour over `tests/patchkit/smoke/matrix.toml` (`-- --cell dt2-1.17:core/fx`, `-- --update`). |
 | `mise run patch:proofs` | Every emulator proof on its quick tier. |
 | `mise run dev:plusdrive-check` | The firmware's own view of an image built from a folder (about 1 min). |
 | `mise run scenario NAME` | Replays one headless scenario. |
-| `pnpm nx:pilot run gate-pins:pins` | Every DN2 scenario; fails when a pinned PCM hash differs. |
+| `mise run scenario:all` | Every DN2 scenario; fails when a pinned PCM hash differs. |
 | `mise run test:slow` | `test_outcomes run --check` over `tests` with `--slow` and a one-hour per-file timeout, then `uv run python -m tools.emulator.coupled gates`. |
 | `mise run test:quick` | Launcher, PGO, target and coupled-tool tests, then `coupled test-quick`. |
 | `mise run test:all` | Complete affected verification and merge gate (`gate.mjs --level all`, the same selection as `--tier merge`): `nx affected` against `DIGI_GATE_BASE` (default `main`). |

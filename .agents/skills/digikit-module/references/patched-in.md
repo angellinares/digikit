@@ -21,7 +21,7 @@ The browser patch page lists patched-in modules only; a `.dkm` goes to the devic
 | explain | `mise run patch:explain -- --firmware ... --modules ...` |
 | inject | `mise run patch:inject -- out/patch/x.syx` into a running emulator |
 | edit loop | `mise run module:dev -- --modules fx/NAME [--device dt2\|dn2]` |
-| test | `pnpm nx:pilot run gate-smoke:smoke -- --cell "dt2-1.17:fx/NAME"` (a new module set needs `-- --update` once for frame goldens) |
+| test | `mise run patch:test -- --cell "dt2-1.17:fx/NAME"` (a new module set needs `-- --update` once for frame goldens) |
 
 Documents: `docs/PATCHING.md`, `modules/README.md`,
 `docs/findings/21-patchkit-core.md`.
