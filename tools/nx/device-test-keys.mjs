@@ -14,6 +14,7 @@ import { basename, dirname, join } from 'node:path';
 import { noDspShorts, nonCellGlobs, otherFiles } from './device-files.mjs';
 import { testSourceGlobs } from './test-source.mjs';
 import { SHARED_SDK_INPUTS } from './module-build.mjs';
+import { BUILD_SOURCES } from './not-build-inputs.mjs';
 
 export const PACK_NEEDS = '{workspaceRoot}/tests/regression/runtime/pack-needs.ts';
 // The module that puts the system package on every card the harness builds (system-package.ts): a narrow key holds the package when its closure imports it.
@@ -214,7 +215,11 @@ export const builtSourceExclusions = (root, base = '.') =>
 // holds none: its tests reach the run through the import closure and the records' `sources`.
 export const ownFiles = (root, base = '.') =>
   root.split('/').at(-1) === 'tests' || root.includes('/tests/')
-    ? [`{workspaceRoot}/${root}/**/*`, ...nestedProjectDirs(root, base).map((d) => `!{workspaceRoot}/${root}/${d}/**`)]
+    ? [
+        `{workspaceRoot}/${root}/**/*`,
+        `!{workspaceRoot}/${root}/project.json`,
+        ...nestedProjectDirs(root, base).map((d) => `!{workspaceRoot}/${root}/${d}/**`),
+      ]
     : [];
 
 // The directories below `root` that hold a project.json: nested projects keep their own files and key. Scanned on every
@@ -272,6 +277,8 @@ export const subjectInputs = (root, base = '.', keep = null) => {
           .map((d) => `!{workspaceRoot}/${root}/${d}/**`)
       : []),
     `!{workspaceRoot}/${root}/**/*.md`,
+    // the Nx project file of the subject: a target edit changes the task's own hash, no test reads the file
+    `!{workspaceRoot}/${root}/project.json`,
     // a pack stages its crate from the patchkit sources; no test reads the manifests
     `!{workspaceRoot}/${root}/Cargo.{toml,lock}`,
     ...(inside
@@ -411,7 +418,7 @@ export const deviceInputs = (
           // hashes above, or its pack)
           ...(opts.subjects ?? []).map((id) => {
             const subject = opts.subjectRoots?.[id];
-            const production = { input: 'production', projects: [id] };
+            const production = { input: BUILD_SOURCES, projects: [id] };
             if (!subject) return production;
             const files = subjectInputs(subject.root, opts.base, root);
             const pack = subject.pack ? packOutputs([id], opts.services) : [];
@@ -427,7 +434,7 @@ export const deviceInputs = (
           }),
           // fixture image modules that a record names are chosen by the test itself
           ...(recs.some((r) => r.patchModules?.length)
-            ? [{ input: 'production', projects: [...new Set(recs.flatMap((r) => r.patchModules ?? []))] }]
+            ? [{ input: BUILD_SOURCES, projects: [...new Set(recs.flatMap((r) => r.patchModules ?? []))] }]
             : []),
         ]
       : [
@@ -441,7 +448,7 @@ export const deviceInputs = (
     // pack outputs and the image hashes, no other source file is an input
     ...(driverless
       ? (opts.own ?? ownFiles(root, opts.base))
-      : ['production', ...builtSourceExclusions(root, opts.base)]),
+      : [BUILD_SOURCES, ...builtSourceExclusions(root, opts.base)]),
     ...(driverless ? withoutDriver(imports) : imports),
     // a record that compiles at run time (`compiles`) keeps the SDK and the toolchain in every key, the narrow one included
     ...(recs.some((rec) => rec.compiles) || (!opts.narrow && (patchkitCompiles || seeds.length)) ? COMPILE_INPUTS : []),

@@ -7,6 +7,10 @@
 use std::fmt::Write;
 use std::path::PathBuf;
 
+// The rule of the unit-test sources (`config/test-source-patterns.json`), the one the object source hash reads too.
+#[path = "src/build/test_source.rs"]
+mod test_source;
+
 fn main() {
     src_id();
     let dir = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("../../devices");
@@ -38,8 +42,12 @@ fn main() {
 /// `PATCHKIT_SRC_ID`: a hash of the sources patchkit is built from (FNV-1a over the files in name order): its own `src` and the files of every
 /// workspace crate it links through `path` dependencies, transitively (read from the Cargo.toml files, not listed here). A cache of patched images keys on
 /// it (`patchkit::SRC_ID`), so a change to the linker, the apply code or a crate that parses or sizes what it packs never serves an image made before it.
+/// Files that no code is built from stay out, as they stay out of the Nx build inputs (`tools/nx/not-build-inputs.mjs`): Markdown, the Nx
+/// `project.json`, and the unit-test sources of the rule (test directories, `tests.rs`, `*_tests.rs`, ...).
 fn src_id() {
     let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
+    let rule = test_source::TestSources::get();
+    println!("cargo:rerun-if-changed=../../config/test-source-patterns.json");
     let mut roots = vec![manifest.join("src")];
     let mut seen = vec![manifest.clone()];
     let mut todo = vec![manifest];
@@ -60,13 +68,16 @@ fn src_id() {
             let p = e.path();
             let name = e.file_name();
             if p.is_dir() {
-                if !matches!(
-                    name.to_str(),
-                    Some("target" | "tests" | "examples" | "benches")
-                ) {
+                let name = name.to_string_lossy();
+                if !matches!(&*name, "target" | "examples" | "benches") && !rule.is_test_dir(&name)
+                {
                     dirs.push(p);
                 }
             } else {
+                let name = name.to_string_lossy();
+                if name.ends_with(".md") || name == "project.json" || rule.is_test_file(&name) {
+                    continue;
+                }
                 println!("cargo:rerun-if-changed={}", p.display());
                 files.push(p);
             }

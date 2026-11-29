@@ -24,6 +24,7 @@ import {
   dkmodExportTarget,
   workbenchTsCheckTarget,
 } from './module-build.mjs';
+import { buildSourcesInput } from './not-build-inputs.mjs';
 import { packSourceInputs } from './pack-inputs.mjs';
 import {
   deviceTargets,
@@ -131,6 +132,7 @@ export const createNodesV2 = [
     const nodes = [...byId.values()].map(({ file: f, manifest: m, objects, doc }) => {
       const root = dirname(f);
       const project = {
+        ...buildSourcesInput,
         name: m.id,
         root,
         tags: ['module', `type:${m.type}`],
@@ -267,6 +269,8 @@ export const createNodesV2 = [
           },
         },
       ]);
+    // Every project that a build can list defines `buildSources` (not-build-inputs.mjs).
+    for (const [f] of projectFiles) nodes.push([f, { projects: { [dirname(f)]: { ...buildSourcesInput } } }]);
     testOnlyNodes(ctx.workspaceRoot, testOwners, byId, coreBuilds, importInputs, pythonInputs, nodes, imageModules);
     if (matched.includes('tests/regression/project.json')) nodes.push(regressionNode(ctx.workspaceRoot, importInputs));
     return nodes;

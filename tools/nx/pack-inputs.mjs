@@ -3,6 +3,7 @@ import { existsSync, globSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, normalize } from 'node:path';
 import { pathDeps } from './cargo.mjs';
 import { read } from './module-manifests.mjs';
+import { BUILD_SOURCES, NOT_BUILD_INPUTS } from './not-build-inputs.mjs';
 
 // Headers that a build reads. A textual scan of `#include` and `.include` over the build's sources and the
 // headers they reach (conditional includes count: the scan is wider than the preprocessor). A name is looked up in the
@@ -135,8 +136,10 @@ export const packSourceInputs = (workspaceRoot, byId, manifests, { privateOnly =
       }
   }
   return [
-    { input: 'production', projects: [...projects].sort() },
+    { input: BUILD_SOURCES, projects: [...projects].sort() },
     ...[...paths].sort(),
     ...buildHeaders(workspaceRoot, buildSources, [...buildDirs].sort(), privateOnly),
+    // No build reads a test source, Markdown or project file (an edit of one re-keys no pack, object build or conformance task).
+    ...NOT_BUILD_INPUTS,
   ];
 };
