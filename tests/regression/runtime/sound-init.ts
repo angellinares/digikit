@@ -9,7 +9,13 @@ import type { FirmwareView } from '@digi/dk-session';
  * third knob), and a machine change resets only the machine's own parameters, so a test that wants a quiet, repeatable track inits it first. Every step waits on the view
  * stack or on the sound object, never on time. `base` is the main screen's view (the `withViewObserver` callback's first argument).
  */
-export async function initTrackSounds(rt: Rt, device: Device, watch: ViewWatch, base: FirmwareView, tracks: number[]): Promise<void> {
+export async function initTrackSounds(
+  rt: Rt,
+  device: Device,
+  watch: ViewWatch,
+  base: FirmwareView,
+  tracks: number[],
+): Promise<void> {
   const facts = soundMenuFacts(device);
   if (!facts) throw new Error(`${device} has no [ui.sound_menu] facts in its device file`);
   const changed = viewChanged(watch);

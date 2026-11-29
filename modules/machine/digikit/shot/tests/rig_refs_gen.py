@@ -227,13 +227,24 @@ def generate(check: bool) -> None:
                 extra="plane_l = 0x200F4000\nplane_r = 0x200FC000\n",
             ),
         ]
-        picks = [(4 << 8, "first"), (6 << 8, "second"), (1 << 8, "first"), (0x7F00, "second"), (0x13C9, "second")]
+        picks = [
+            (4 << 8, "first"),
+            (6 << 8, "second"),
+            (1 << 8, "first"),
+            (0x7F00, "second"),
+            (0x13C9, "second"),
+        ]
         case(
             f"an unpublished SMP plays the nearest published entry below it, else above ({device})",
             [device],
             pools,
             [
-                {"note": 60, "vel": 100, "params": {**DEF, "sample": w}, "blocks": 8 + e}
+                {
+                    "note": 60,
+                    "vel": 100,
+                    "params": {**DEF, "sample": w},
+                    "blocks": 8 + e,
+                }
                 for w, _ in picks
             ],
             [

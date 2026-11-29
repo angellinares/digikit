@@ -17,8 +17,16 @@ test('soundMenuFactsOf: no table gives none; the table pairs each reset index wi
   assert.equal(soundMenuFactsOf({}), undefined);
   const facts = soundMenuFactsOf({ ui: { sound_menu: table } });
   assert.deepEqual(facts, {
-    openKey: 'S', openHeld: 'F', nextKey: 'D', confirmKey: 'Y', cancelKey: 'N', initRow: 6,
-    resetIndices: [{ index: 4, value: 0 }, { index: 8, value: 0x4000 }],
+    openKey: 'S',
+    openHeld: 'F',
+    nextKey: 'D',
+    confirmKey: 'Y',
+    cancelKey: 'N',
+    initRow: 6,
+    resetIndices: [
+      { index: 4, value: 0 },
+      { index: 8, value: 0x4000 },
+    ],
   });
   assert.equal(soundMenuFactsOf({ ui: { sound_menu: { ...table, open_held: undefined } } })!.openHeld, undefined);
 });

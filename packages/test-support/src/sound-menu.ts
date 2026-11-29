@@ -23,7 +23,10 @@ const name = (table: Record<string, unknown>, key: string, where: string): strin
 };
 
 /** The facts from a parsed device file; undefined when it has no `[ui.sound_menu]` table. */
-export function soundMenuFactsOf(file: { ui?: Record<string, unknown> }, where = 'device file'): SoundMenuFacts | undefined {
+export function soundMenuFactsOf(
+  file: { ui?: Record<string, unknown> },
+  where = 'device file',
+): SoundMenuFacts | undefined {
   const t = file.ui?.sound_menu as Record<string, unknown> | undefined;
   if (!t) return undefined;
   const w = `${where} [ui.sound_menu]`;
