@@ -159,3 +159,19 @@ def test_cache_disabled(tmp_path, monkeypatch):
     assert not rc.RenderCache(tmp_path / "c").enabled
     monkeypatch.delenv("DIGI_RENDER_CACHE")
     assert rc.RenderCache(tmp_path / "c").enabled
+
+
+@pytest.mark.parametrize("joined", [False, True])
+def test_pc_probe_file_is_hashed(world, tmp_path, joined):
+    probe = tmp_path / "probe.bin"
+    probe.write_bytes(b"one")
+
+    def argv(name: str = "hit") -> list[str]:
+        value = f"{probe}:{name}"
+        return [f"--pc-probe={value}"] if joined else ["--pc-probe", value]
+
+    base = _key(world, argv=argv())
+    assert _key(world, argv=argv()) == base
+    assert _key(world, argv=argv("other")) != base
+    _bump(probe, b"two")
+    assert _key(world, argv=argv()) != base

@@ -163,16 +163,36 @@ def devices_digest(env: Mapping[str, str]) -> dict[str, str]:
     return {p.name: file_digest(p) for p in sorted(base.glob("*.toml"))}
 
 
+def _probe_key(value: str) -> str:
+    """`PATH:NAME` of coupled-run's `--pc-probe`: the probe file's bytes stand for PATH."""
+    path, colon, name = value.rpartition(":")
+    if colon and Path(path).is_file():
+        return f"file:sha256:{file_digest(path)}:{name}"
+    return value
+
+
 def _argv_key(argv: Sequence[str]) -> list[str]:
     out: list[str] = []
     skip = False
+    probe = False
     for arg in argv:
         if skip:
             skip = False
             continue
-        flag, eq, _ = arg.partition("=")
+        if probe:
+            probe = False
+            out.append(_probe_key(arg))
+            continue
+        flag, eq, value = arg.partition("=")
         if flag in _OUTPUT_FLAGS or flag in _SCENARIO_FLAGS:
             skip = not eq
+            continue
+        if flag == "--pc-probe":
+            if eq:
+                out.append(f"{flag}={_probe_key(value)}")
+            else:
+                out.append(arg)
+                probe = True
             continue
         if Path(arg).is_file():
             arg = "file:sha256:" + file_digest(arg)
