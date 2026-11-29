@@ -67,6 +67,7 @@ const changedPaths = (base, sha) =>
  * (paths that no longer exist at HEAD).
  */
 const syntheticBase = (checkout, base, sha) => {
+  const head = sh('git', ['rev-parse', 'HEAD'], checkout).stdout.trim();
   const skipped = [];
   const restore = [];
   const remove = [];
@@ -86,6 +87,7 @@ const syntheticBase = (checkout, base, sha) => {
   if (remove.length) run(['rm', '-q', '-f', '--pathspec-from-file=-', '--pathspec-file-nul'], `${remove.join('\0')}\0`);
   run(['-c', 'user.name=plans', '-c', 'user.email=plans@localhost', 'commit', '-q', '--no-verify', '--allow-empty', '-m', 'synthetic base']);
   const x = sh('git', ['rev-parse', 'HEAD'], checkout).stdout.trim();
+  run(['checkout', '-q', '--detach', head]); // the checkout is HEAD again; X is only the base
   return { x, skipped };
 };
 
@@ -97,7 +99,7 @@ const planOf = (checkout, base) => {
   if (!targets) throw new Error(`gate explain printed no affected command: ${out.trim().split('\n').slice(-1)[0]}`);
   const file = join(checkout, 'out', 'plan-explain.json');
   mkdirSync(dirname(file), { recursive: true });
-  const explain = sh('pnpm', ['exec', 'nx', 'affected', '--base', base, '--head', 'HEAD', '-t', targets, `--explain=${file}`], checkout);
+  const explain = sh('pnpm', ['exec', 'nx', 'affected', '--base', base, '-t', targets, `--explain=${file}`], checkout);
   if (explain.status !== 0)
     throw new Error(`nx affected --explain failed: ${explain.stderr.trim().split('\n').slice(-1)[0]}`);
   const tasks = Object.keys(JSON.parse(readFileSync(file, 'utf8')).affected ?? {});
