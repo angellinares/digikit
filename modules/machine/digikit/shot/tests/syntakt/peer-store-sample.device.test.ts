@@ -7,7 +7,7 @@ import { buildCard } from '@digi/regression/runtime/card-store.ts';
 import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
 import { describeOn } from '@digi/regression/runtime/devices.ts';
 import { sampleWav } from '@digi/regression/runtime/fixtures.ts';
-import { word } from '@digi/regression/runtime/guest-access.ts';
+import { rpc, word } from '@digi/regression/runtime/guest-access.ts';
 import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { liveOptions } from '@digi/regression/runtime/live-options.ts';
 import { machineHash, seedSettingsCard } from '@digi/regression/runtime/project-kit.ts';
@@ -85,16 +85,40 @@ describeOn('st', 'SHOT with a digikit store sample on the Syntakt', () => {
 
     const expectedHz = (tune: number) => sampleHz * 2 ** ((tune - profile.adapter!.peer_audio!.tune_center) / (256 * 12));
 
-    async function playNote(name: string, track: number) {
+    /** Bytes of the peer's private memory (SDRAM, SRAM) as hex. */
+    const peerHex = async (addr: number, len: number) =>
+      (await rpc<{ hex: string }>(handle.runtime.session, 'mem.peer.peek', { addr, len })).hex;
+
+    /**
+     * What decides whether the voice host of the peer plays `track0` (0 based): its copy of the stock frame (knob halfwords, note, velocity, masks), the host state of the voice
+     * (bound_mask, bound[], then running/gate/block/turned and bound_word[] of voice[track0], offsets from PeerAudioState in runtime/platform/peer-audio/src/peer) and the lanes.
+     */
+    async function peerSnapshot(track0: number) {
+      const host = profile.adapter!.peer_audio!.state_base + 20; // PeerAudioState: ready, PeerRenderer (16 bytes), then PeerVoiceHost
+      const voice = host + 24 + 32 * track0; // PeerVoice: 4 words, bound_word[8] halfwords
+      const lane = (n: number) => peerHex(0x8000_3840 + 0x80 * n, 0x80);
+      return {
+        knobs: await peerHex(0x8000_8028, 20),
+        noteVelocityMasks: await peerHex(0x8000_8150, 0x40),
+        hostHead: await peerHex(host, 24),
+        voice: await peerHex(voice, 32),
+        lane0: await lane(0),
+        lane: await lane(track0),
+      };
+    }
+
+    async function playNote(name: string, track: number, during?: () => Promise<unknown>) {
       const { session } = handle.runtime;
       const { client } = session;
       await waitClock(emulatorClock(session), 800); // the tail of an earlier note ends
       const wav = path.join(session.runDir, `${name}.wav`);
       // The clock runs free: a paused run that steps MAIN alone leaves the peer and the converter out of step.
+      let probe: unknown;
       const missingBefore = (await session.status()).audio?.missing_blocks ?? 0;
       await client.call('pcm.tap', { action: 'capture', path: wav });
       try {
         await client.inputTap(session.key(`TRIG ${track}`), 200 * MS);
+        probe = await during?.();
         await waitClock(emulatorClock(session), noteMs);
       } finally {
         await client.call('pcm.tap', { action: 'capture_stop' });
@@ -104,7 +128,7 @@ describeOn('st', 'SHOT with a digikit store sample on the Syntakt', () => {
       expect(missing, `${missing} audio blocks missing during ${name}: ${JSON.stringify(audio?.continuity)}`).toBe(0);
       const { samples, rate, channels } = parseFloatWav(fs.readFileSync(wav));
       const { fp } = measure(samples, { rate, channels, windowFrames: 4096 });
-      return { hz: fp.periodic?.pitch.hz ?? 0, peakDb: fp.peak_db, onset: fp.onset, wav };
+      return { hz: fp.periodic?.pitch.hz ?? 0, peakDb: fp.peak_db, onset: fp.onset, wav, probe };
     }
 
     const cents = (hz: number, expected: number) => 1200 * Math.log2(hz / expected);
@@ -145,9 +169,15 @@ describeOn('st', 'SHOT with a digikit store sample on the Syntakt', () => {
       // The digikit row binds the lane without a stock machine change: the peer answers VOICE_BIND of SHOT on track 3.
       await waitPeerBind(rt, mailbox(), shotSlot, SHOT_TRACK - 1);
 
-      const note = await playNote('shot-track3', SHOT_TRACK);
+      const atBind = await peerSnapshot(SHOT_TRACK - 1);
+      const runningAt = profile.adapter!.peer_audio!.state_base + 20 + 24 + 32 * (SHOT_TRACK - 1);
+      const note = await playNote('shot-track3', SHOT_TRACK, async () => {
+        // The first block the voice host renders for the note: its `running` word is set.
+        await pollEmulated(session, async () => (await peerHex(runningAt, 4)) !== '00000000', Boolean, { emulatedMs: 300, message: 'the voice of track 3 starts' }).catch(() => undefined); // a voice that never starts is the finding: snapshot anyway
+        return peerSnapshot(SHOT_TRACK - 1);
+      });
       const tune = await tuneWord(SHOT_TRACK);
-      const text = `${JSON.stringify(note)} TUNE 0x${tune.toString(16)} expects ${expectedHz(tune).toFixed(2)} Hz; peer voice starts ${await word(session, mailbox() + 0x1f8)}; type words of tracks 1..8 : ${(await Promise.all([1, 2, 3, 4, 5, 6, 7, 8].map(typeWord))).map((n) => n.toString(16)).join(' ')}`;
+      const text = `bind ${JSON.stringify(atBind)} note ${JSON.stringify(note.probe)} ${JSON.stringify({ ...note, probe: undefined })} TUNE 0x${tune.toString(16)} expects ${expectedHz(tune).toFixed(2)} Hz; peer voice starts ${await word(session, mailbox() + 0x1f8)}; type words of tracks 1..8 : ${(await Promise.all([1, 2, 3, 4, 5, 6, 7, 8].map(typeWord))).map((n) => n.toString(16)).join(' ')}`;
       expect(note.hz, `a periodic signal is captured; ${text}`).toBeGreaterThan(20);
       expect(note.peakDb, `level; ${text}`).toBeGreaterThan(-40);
       expect(note.onset, `an onset; ${text}`).toBeGreaterThanOrEqual(0);

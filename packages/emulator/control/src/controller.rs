@@ -2263,6 +2263,7 @@ impl Actor {
             "leds.get" => self.rpc_leds().map(Some),
             "mem.cf.peek" => self.rpc_mem_peek(&p).map(Some),
             "mem.cf.poke" => self.rpc_mem_poke(&p).map(Some),
+            "mem.peer.peek" => self.rpc_mem_peer_peek(&p).map(Some),
             "flash.status" => self.rpc_flash_status().map(Some),
             "flash.read" => self.rpc_flash_read(&p).map(Some),
             "mem.cf.write" => self.rpc_mem_write(&p).map(Some),
@@ -2590,6 +2591,23 @@ impl Actor {
             .map_err(|_| RpcError::bad_params("addr is a 32-bit byte address"))?;
         let value = self.with_runtime(|r| Ok(r.peek32(addr)))?;
         Ok(json!({"addr": addr, "value": value}))
+    }
+
+    /// `mem.peer.peek {addr, len}`: bytes of the peer CPU's private memory (its SDRAM or SRAM), read without side effects, as hex.
+    fn rpc_mem_peer_peek(&mut self, p: &Params) -> RpcResult {
+        let addr = u32::try_from(p.u64("addr")?)
+            .map_err(|_| RpcError::bad_params("addr is a 32-bit byte address"))?;
+        let len = usize::try_from(p.u64("len")?).unwrap_or(usize::MAX);
+        if len == 0 || len > 65_536 {
+            return Err(RpcError::bad_params("len is 1 to 65536"));
+        }
+        let bytes = self.with_runtime(|r| {
+            r.peer_private(addr, len).ok_or_else(|| {
+                RpcError::bad_params("no peer CPU running, or addr outside its SDRAM and SRAM")
+            })
+        })?;
+        let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+        Ok(json!({"addr": addr, "len": len, "hex": hex}))
     }
 
     /// `mem.cf.poke {addr, value}`: write one longword of SDRAM (a test aid: break the guest on
