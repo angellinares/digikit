@@ -1,9 +1,9 @@
 // Builds the page bundle of one module: `node packages/module-ui/scripts/build-page.mjs MODDIR OUTDIR`.
 //
 // MODDIR/workbench/index.tsx becomes OUTDIR/index.js: one minified ES module with the Solid compiler applied (the apps' setup), no source map and
-// no timestamps, so two builds are byte-identical. The page runtime stays external; the host serves it (docs/plans/module-distribution.md, "The host
-// supplies the page runtime"): `solid-js` (with `/web` and `/store`), `@digi/module-ui` and `@bufbuild/protobuf`. A stylesheet the page imports is
-// inlined as a style element, so the bundle is the only file.
+// no timestamps, so two builds are byte-identical. The bundle carries its own runtime (docs/plans/module-distribution.md, "A page bundle carries its
+// own runtime"): Solid, `@digi/module-ui` and `@bufbuild/protobuf` are bundled in, so the host loads it from a blob URL with no import map; the
+// host calls the `mount` of its default export. A stylesheet the page imports is inlined as a style element, so the bundle is the only file.
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -15,8 +15,6 @@ if (!moddir || !outDir) {
   console.error('usage: build-page.mjs MODDIR OUTDIR');
   process.exit(2);
 }
-
-const external = [/^solid-js(\/.*)?$/, /^@digi\/module-ui(\/.*)?$/, /^@bufbuild\/protobuf(\/.*)?$/];
 
 const inlineCss = {
   name: 'dk-inline-css',
@@ -49,7 +47,6 @@ const buildInto = (dir) =>
       sourcemap: false,
       cssCodeSplit: false,
       lib: { entry: resolve(moddir, 'workbench/index.tsx'), formats: ['es'], fileName: () => 'index.js' },
-      rollupOptions: { external },
     },
   });
 
