@@ -76,8 +76,14 @@ _MEMORY_LAYOUT = tomllib.loads((ROOT / "runtime/core/memory.toml").read_text())
 # the runtime's block with `[memory] runtime_buffers = "static"`: the arena, the package block and four guards (RuntimeMemory, `DKRT_RESERVE`)
 RUNTIME_BLOCK_BYTES = ARENA_BYTES + PACKAGE_BYTES + 4 * _MEMORY_LAYOUT["guard_bytes"]
 MEM_CELL_BYTES = _MEMORY_LAYOUT["cell"]["bytes"]
-MEM_ARENA_BASE, MEM_ARENA_LEN = _MEMORY_LAYOUT["cell"]["arena_base"], _MEMORY_LAYOUT["cell"]["arena_len"]
-MEM_PACKAGE_BASE, MEM_PACKAGE_LEN = _MEMORY_LAYOUT["cell"]["package_base"], _MEMORY_LAYOUT["cell"]["package_len"]
+MEM_ARENA_BASE, MEM_ARENA_LEN = (
+    _MEMORY_LAYOUT["cell"]["arena_base"],
+    _MEMORY_LAYOUT["cell"]["arena_len"],
+)
+MEM_PACKAGE_BASE, MEM_PACKAGE_LEN = (
+    _MEMORY_LAYOUT["cell"]["package_base"],
+    _MEMORY_LAYOUT["cell"]["package_len"],
+)
 MEM_BROKEN = _MEMORY_LAYOUT["cell"]["broken"]
 MAX_MODULES = pk_device.shared_limits().modules
 LOG_ENTRIES = 16
