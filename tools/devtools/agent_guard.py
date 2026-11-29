@@ -174,12 +174,12 @@ def check(command: str, cwd: Path) -> str | None:
     if TIER_FULL_RE.search(bare):
         return (
             "--tier full runs only when Em asks for it; "
-            "lanes run scoped checks, the coordinator runs mise run test:all"
+            "lanes run scoped checks, the coordinator runs mise run test"
         )
     if FULL_TEST_RE.search(bare):
         return (
             "test:full runs only when Em asks for it; "
-            "lanes run scoped checks, the coordinator runs mise run test:all"
+            "lanes run scoped checks, the coordinator runs mise run test"
         )
     reason = log_read(bare)
     if reason:
@@ -212,7 +212,7 @@ def check(command: str, cwd: Path) -> str | None:
             if (cwd / path).is_dir():
                 return (
                     f"pytest on a directory ({arg}) runs every file in it: "
-                    "run mise run test, or name the test files"
+                    "run mise run test:changed, or name the test files"
                 )
     return None
 

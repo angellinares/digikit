@@ -147,6 +147,11 @@ description = "Build the headless coupled runner (coupled-run)"
 run = "uv run python -m tools.emulator.coupled scenario"
 description = "Run headless coupled scenarios: mise run scenario trig1-taps [--wav]"
 
+["scenario:all"]
+depends = ["scenario:build"]
+run = "uv run python -m tools.emulator.coupled scenario --all --no-build"
+description = "Run every DN2 scenario; exits non-zero when a pinned PCM hash differs. DT2: uv run python -m tools.emulator.coupled scenario --all --device dt2"
+
 ["scenario:replay"]
 run = "uv run python -m tools.emulator.coupled replay"
 description = "Replay inputs recorded by the desktop app (Export diagnostics file) headless"
@@ -187,11 +192,11 @@ description = "Explain the test selection of a level (default all: affected plan
 
 ["test:ledger"]
 run = "node tools/nx/test-ledger.mjs"
-description = "Test ledger: every test case of the repo (Vitest, nextest, cargo test, pytest) with project, target and level. --out FILE writes it; --diff OLD NEW [--allow FILE] compares two and exits 1 on a removed case that is not allowed. Runs no test"
+description = "Test ledger: every test case of the repo (Vitest list mode; Rust and Python from a source scan, --compiled for the exact listing) with project, target and level. --out FILE writes it; --diff OLD NEW [--allow FILE] compares two and exits 1 on a removed case that is not allowed. Runs no test"
 
 ["test:plans"]
 run = "node tools/nx/test-plans.mjs"
-description = "Gate plans of the last merge commits of origin/main (the selected tasks per sample, in detached worktrees) into out/test-ledger/plans; --diff OLD_DIR NEW_DIR compares two. Runs no test"
+description = "Gate plans of the last merge commits of origin/main (the selected tasks per sample, replayed with the current gate on synthetic commits; no worktrees) into out/test-ledger/plans; --diff OLD_DIR NEW_DIR compares two. Runs no test"
 
 ["test:subset"]
 run = "node tools/nx/test-subset.mjs"
@@ -439,6 +444,10 @@ description = "Site-by-site account of a patch (disassembly before and after, al
 ["patch:mem"]
 run = "uv run python -m tools.patchkit.pk_mem"
 description = "Patch memory per region (size, used by each module, free; also the runtime's own bytes), refused when the modules do not fit: mise run patch:mem -- core/rows core/rows [--device dt2|dn2] [--firmware VER] [--json]"
+
+["patch:test"]
+run = "uv run python -m tools.patchkit.pk_harness run"
+description = "Smoke tour and module tests over the matrix (tests/patchkit/smoke/matrix.toml): mise run patch:test [-- --matrix FILE | --cell dt2-1.17:core/fx | --update]; one PASS/FAIL line per cell, logs in out/runs/patchkit/"
 
 ["patch:runtime-proof"]
 run = "uv run python -m tools.patchkit.pk_dkrt proof"
