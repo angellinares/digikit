@@ -112,6 +112,10 @@ pub unsafe extern "C" fn dkrt_boot() {
 
 /// `dkrt_boot` over a device validity and a boot env. An invalid device object (a patch bug, no firmware to read) takes no boot at all: no module loads, nothing is written, and no
 /// package is attached (the attach belongs to `run`, once the level is known), so every hook answers with the core's default and the firmware stays stock.
+///
+/// The arena is no longer set up in `state::init_once`: the claim of the runtime's memory (`BootEnv::claim_memory`) and `arena::init` over it run in `run`, so the arena
+/// exists only in a boot that `run`s. An unpatched or invalid device returns here first, claims nothing and leaves the arena empty (`arena::bounds` 0, `alloc` finds
+/// nothing, `RuntimeMemory` has no blocks): no module loads in such a boot, so nothing asks it for memory.
 pub(crate) unsafe fn enter<E: BootEnv>(device_valid: bool, env: &E) {
     if !device_valid {
         return;
