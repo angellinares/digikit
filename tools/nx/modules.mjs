@@ -37,7 +37,9 @@ import {
 import { serviceLeaves, serviceIds } from './device-test-keys.mjs';
 import { standaloneRustTests } from './cargo.mjs';
 import {
+  DSP_FINGERPRINT,
   allRigConformance,
+  dspFingerprint,
   fxWriteConformance,
   moduleRigConformance,
   DSP_CONFORMANCE,
@@ -227,7 +229,7 @@ export const createNodesV2 = [
       if (rustTests) targets['rust-tests'] = rustTests;
       // sound checks on the SHARC-only rig (packages/sharc-rig-kit, docs/TESTING.md "Sound checks"): tests/rig/*.toml run by tests/*.rig.test.ts
       const rig = moduleRigConformance(ctx.workspaceRoot, f, doc);
-      if (rigTests.length) targets['test-dsp'] = rigTarget(root, rig?.soundInputs);
+      if (rigTests.length) targets['test-dsp'] = rigTarget(root, rig?.soundInputs, m.id);
       if (rig) targets[DSP_CONFORMANCE] = rig.target;
       if (uploadable) {
         targets['test-conformance-all'] = conformanceTarget(ctx.workspaceRoot, root, m, f, importInputs, true);
@@ -259,6 +261,7 @@ export const createNodesV2 = [
               targets: {
                 [DSP_CONFORMANCE_ALL]: allRigConformance(),
                 [DSP_CONFORMANCE]: fxWriteConformance(),
+                [DSP_FINGERPRINT]: dspFingerprint(),
               },
             },
           },
