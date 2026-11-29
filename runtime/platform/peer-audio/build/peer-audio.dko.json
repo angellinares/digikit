@@ -431,35 +431,35 @@
   },
   {
    "addend": 0,
-   "offset": 78,
+   "offset": 84,
    "section": ".text.voice_host_retire",
    "symbol": ".sec..text.finish",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 158,
+   "offset": 164,
    "section": ".text.voice_host_retire",
    "symbol": ".sec..text.exchange",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 178,
+   "offset": 184,
    "section": ".text.voice_host_retire",
    "symbol": ".sec..text.finish",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 190,
+   "offset": 196,
    "section": ".text.voice_host_retire",
    "symbol": ".sec..text.forget_type",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 248,
+   "offset": 254,
    "section": ".text.voice_host_retire",
    "symbol": ".sec..text.finish",
    "type": "cf.32"
@@ -487,42 +487,56 @@
   },
   {
    "addend": 0,
-   "offset": 336,
-   "section": ".text.install_run",
-   "symbol": "sample_store_state",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 360,
+   "offset": 138,
    "section": ".text.install_run",
    "symbol": "owner_map",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 366,
+   "offset": 144,
+   "section": ".text.install_run",
+   "symbol": "owner_map_release",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 352,
+   "section": ".text.install_run",
+   "symbol": "sample_store_state",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 376,
+   "section": ".text.install_run",
+   "symbol": "owner_map",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 382,
    "section": ".text.install_run",
    "symbol": "owner_map_commit",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 418,
+   "offset": 434,
    "section": ".text.install_run",
    "symbol": ".sec..text.finish",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 540,
+   "offset": 556,
    "section": ".text.install_run",
    "symbol": ".sec..text.finish",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 562,
+   "offset": 578,
    "section": ".text.install_run",
    "symbol": ".sec..text.forget_type",
    "type": "cf.32"
@@ -1154,17 +1168,17 @@
   },
   {
    "align": 2,
-   "hex": "4e56ffe048d7001c262e000c4aae0008670000f0240370035382b082650000ea206e00087801122800107181b8806600009a71a80014b680670e740120024cee001cffe04e5e4e752f2e00084eb900000000588f7001206e00084a280010661a4a30280066064a80670000a47002206e0008114300141140001042a7700d42a7486effec2f2e00082d40ffec2d43fff042aefff442aefff842aefffc4eb9000000004fef001024004a80663e2f2e00084eb9000000002f032f2e00084eb9000000004fef000c6000ff744a0166044280608455804a806600ff62206e000871a80014b6806600ff5460e47201b2806700ff4c2f2e00084eb900000000588f6000ff3c74fb6000ff3674ea6000ff3074ff6000ff2a",
+   "hex": "4e56ffe048d7001c262e000c4aae0008670000f6240370035382b082650000f0206e00087801122800107181b880661671a80014b6806716740120024cee001cffe04e5e4e757803b880660000842f2e00084eb900000000588f7001206e00084a280010661a4a30280066064a80670000a47002206e0008114300141140001042a7700d42a7486effec2f2e00082d40ffec2d43fff042aefff442aefff842aefffc4eb9000000004fef001024004a80663e2f2e00084eb9000000002f032f2e00084eb9000000004fef000c6000ff6c4a0166044280608455804a806600ff5a206e000871a80014b6806600ff4c60e47201b2806700ff442f2e00084eb900000000588f6000ff3474fb6000ff2e74ea6000ff2874ff6000ff22",
    "kind": "text",
    "name": ".text.voice_host_retire",
-   "size": 276
+   "size": 282
   },
   {
    "align": 2,
-   "hex": "4fefffa848d75c7c2c6f005c280f2a0f06840000003845f90000000006850000002447ee004c49f90000000077ae0014102e001174017380b481675a55814a81670000ba4a0066000144700d2f4000382f43003c42af004042af004442af004842a742a72f042f0e4e924fef001024004a806600019a42011d4100122f034879000000004e944aae002456c0508f54801d400011609a202e00282c2e00249c800c86000000e063062c3c000000e02206740ad2812f4200382f43003c2f6e002000402f4000442f46004802810001fffe2f0148730a002f042f0e4e924fef001024004a8066000128dcae00282d460028bcae00246600ff3a7002609441ef003843ee002c2208301954882400e08a1140ffff1142fffeb7c966ec740b2f4200242f4300282f6e0020002c42af00302f6e00240034487800202f012f052f0e4e924fef001024004a80660000c42f034879000000004e9441ee00151d9038ff41ee00161d9038034879000000004eb900000000420072034fef000c1d4000171d4100116000feac52801d400017102e001774077380b481641e7408b48166202f0e4eb900000000588f428220024cd75c7c4fef00584e7575b61808b48366c875ae0016b481621052801d40001742001d8018086000fe5c740c2f4200382f43003c42af004042af00442f41004842a742a72f042f0e4e924fef001024004a80660e102e001752801d4000176000fe247001b082679677ae00112f0e4eb900000000588f5383e28b668271ae00142f002f0e4eb900000000508f6000ff70",
+   "hex": "4fefffa848d75c7c2c6f005c280f2a0f06840000003845f90000000006850000002447ee004c49f90000000077ae0014102e001174017380b481676a55814a81670000ca4a0066000154700d2f4000382f43003c42af004042af004442af004842a742a72f042f0e4e924fef001024004a80660001aa42011d4100122f034879000000004e942f034879000000004eb9000000004aae002456c04fef001054801d400011608a202e00282c2e00249c800c86000000e063062c3c000000e02206740ad2812f4200382f43003c2f6e002000402f4000442f46004802810001fffe2f0148730a002f042f0e4e924fef001024004a8066000128dcae00282d460028bcae00246600ff2a7002609441ef003843ee002c2208301954882400e08a1140ffff1142fffeb7c966ec740b2f4200242f4300282f6e0020002c42af00302f6e00240034487800202f012f052f0e4e924fef001024004a80660000c42f034879000000004e9441ee00151d9038ff41ee00161d9038034879000000004eb900000000420072034fef000c1d4000171d4100116000fe9c52801d400017102e001774077380b481641e7408b48166202f0e4eb900000000588f428220024cd75c7c4fef00584e7575b61808b48366c875ae0016b481621052801d40001742001d8018086000fe4c740c2f4200382f43003c42af004042af00442f41004842a742a72f042f0e4e924fef001024004a80660e102e001752801d4000176000fe147001b082679677ae00112f0e4eb900000000588f5383e28b668271ae00142f002f0e4eb900000000508f6000ff70",
    "kind": "text",
    "name": ".text.install_run",
-   "size": 572
+   "size": 588
   },
   {
    "align": 2,
@@ -1228,6 +1242,13 @@
    "kind": "text",
    "name": ".text.owner_map_drop",
    "size": 46
+  },
+  {
+   "align": 2,
+   "hex": "202f000872035380b2806508206f000442b00c004e75",
+   "kind": "text",
+   "name": ".text.owner_map_release",
+   "size": 22
   },
   {
    "align": 2,
@@ -1377,7 +1398,7 @@
    "size": 24
   }
  ],
- "source_sha256": "5b5e2bb664dc75c6fc60b98193be5b8d0ea59078a00a6dbd0f606dbd6314609a",
+ "source_sha256": "af7d4f0dac73f7f0d84ba5814fe7401c1b6a790869b56bdb5ce1fcf5e1d57629",
  "symbols": [
   {
    "global": false,
@@ -1771,6 +1792,12 @@
   },
   {
    "global": true,
+   "name": "owner_map_release",
+   "section": ".text.owner_map_release",
+   "value": 0
+  },
+  {
+   "global": true,
    "name": "owner_map_resolve",
    "section": ".text.owner_map_resolve",
    "value": 0
@@ -2038,8 +2065,8 @@
   "as": "GNU assembler (GNU Binutils) 2.47.20260726",
   "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
   "gcc": "m68k-elf-gcc (GCC) 16.2.0",
-  "instructions_redecoded": "3487",
-  "isa_check": "1649d6040adcce22e3cdf82ab1dac70b2f3c3bc10fe76cea0b50f0b451d0c10e",
+  "instructions_redecoded": "3501",
+  "isa_check": "56ca4f9c2ac7a9b80e1983cfa903feebf7081a975676d9dbf8b45a2be8fca0af",
   "ld": "GNU ld (GNU Binutils) 2.47.20260726"
  }
 }
