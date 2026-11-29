@@ -367,10 +367,10 @@ description = "Build the stale objects and pack a run-time module as a .dkm in o
 ["module:export"]
 usage = '''
 arg "<id>" help="module id (author/name)"
-arg "[options]..." help="patchkit dkmod export options: -o FILE" var=#true
+flag "-o --out <file>" help="where to write the .dkmod (default dist/dkmod/ID-VERSION.dkmod)"
 '''
-run = 'pnpm nx:pilot run "${usage_id}:dkmod-export" --output-style=stream -- ${usage_options:-}'
-description = "Export a module as a deterministic .dkmod: mise run module:export -- ID [-o FILE] (no build/, package.toml with sha256 per file; a module with workbench/index.tsx also packs its page bundle, built first by its page-bundle target)"
+run = 'pnpm nx:pilot run "${usage_id}:dkmod-export" --output-style=stream ${usage_out:+"--args=--out=$usage_out"}'
+description = "Export a module as a deterministic .dkmod: mise run module:export -- ID [-o FILE] (default dist/dkmod/ID-VERSION.dkmod; no build/, package.toml with sha256 per file; a module with workbench/index.tsx also packs its page bundle, built first by its page-bundle target)"
 
 ["module:import"]
 run = "pnpm nx:pilot run patchkit:cli --output-style=stream && dist/patchkit/patchkit --root . dkmod import"
