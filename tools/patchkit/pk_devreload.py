@@ -7,7 +7,7 @@ MODULE_OR_SET is a patch set of devices/<device>.toml (`emulator`), or module id
 they require are added. Per device the tool
 
 1. builds the objects of every module in the set whose sources changed (`patchkit build`: unchanged objects cost nothing),
-2. keeps one daemon per device and module set alive between runs (run directory out/runs/patchkit/run-devreload-<device>-<set>-<dsp>; the first run
+2. keeps one daemon per device and module set alive between runs (run directory out/runs/patchkit/run-devreload-<device>-<set>-<dsp>-b<key of the daemon binary and core library>; the first run
    starts it and boots the patched image, `--stop` ends it) and calls `dev.reload` (docs/CONTROL.md): the daemon applies the
    modules again, compares the image with the running one and either swaps the module bytes into a restored main-screen state
    (`swap`: UI layer modules, about a second) or loads the new image (`boot`: the runtime or any other module changed; a cold
@@ -242,6 +242,10 @@ def run_dir_of(
     )
     # None names the exact pre-mode directory, used only to stop legacy daemons.
     suffix = f"-{dsp}" if dsp is not None else ""
+    # The run directory holds the kept daemon, which may only be reused by the same daemon binary: another binary gets its own
+    # directory (a daemon of an older build, possibly another session's, stays where it is and is never reloaded).
+    key = H.daemon_identity(device) if dsp is not None else ""
+    suffix += f"-b{key}" if key else ""
     return H.OUT / f"run-devreload-{device}-{slug}{suffix}"
 
 
@@ -808,8 +812,7 @@ def stop(
     device: str, target: str, store: list[str] | None = None, trace: bool = False
 ) -> None:
     stopped = False
-    for dsp in ("zero", "sharc", None):
-        run_dir = run_dir_of(device, target, store, trace, dsp)
+    for run_dir in kept_run_dirs(device, target, store, trace):
         emu = connect(run_dir)
         if emu is None:
             continue
@@ -817,9 +820,23 @@ def stop(
             emu.quit()
         emu.close()
         stopped = True
-        print(f"{device}: {dsp or 'legacy'} daemon stopped")
+        print(f"{device}: daemon stopped ({run_dir.name})")
     if not stopped:
         print(f"{device}: no daemon for {target}")
+
+
+def kept_run_dirs(
+    device: str, target: str, store: list[str] | None, trace: bool
+) -> list[Path]:
+    """Every run directory of this checkout that holds (or held) a dk:dev daemon for the device and target, whatever its
+    binary key and mode: all of them belong to this checkout, and nothing outside H.OUT is looked at."""
+    legacy = run_dir_of(device, target, store, trace, None).name
+    bases = [legacy, f"{legacy}-zero", f"{legacy}-sharc"]
+    return sorted(
+        d
+        for d in H.OUT.glob(f"run-devreload-{device}-*")
+        if d.is_dir() and any(d.name == b or d.name.startswith(b + "-b") for b in bases)
+    )
 
 
 def run_device(device: str, a: argparse.Namespace) -> dict[str, Any]:
@@ -828,6 +845,10 @@ def run_device(device: str, a: argparse.Namespace) -> dict[str, Any]:
         modroots.module_dir(m)
     store = [m for m in (a.store or "").split(",") if m]
     dsp = target_dsp_mode(a.target, device, store)
+    # the warm path reads the binary's file; only a missing binary builds
+    if not H.daemon_identity(device):
+        cell = H.Cell(device, FIRMWARE[device], modules)
+        H.daemon_binary(device, H.firmware_inputs(cell)[0])
     run_dir = a.owned_run_dir or run_dir_of(device, a.target, store, a.trace, dsp)
     with session_lock(run_dir):
         return run_device_locked(device, a, modules, store, dsp, run_dir)
