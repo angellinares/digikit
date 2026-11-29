@@ -312,6 +312,12 @@ digital_tracks = 8
 knob_invert_word = 5
 knob_invert_top = 0x7f00
 knob_invert_skip = [0x25, 0x2c]
+# Where MAIN reloads the stored parameters of a track from (kit load, a trig that changes the sound): FUN_400a321a copies 0x8e bytes from sound + 0x14 of the sound
+# at kit + 0x2a + 0x123 * track, `kit` being the word at 0x800030b8 (st 1.42 FUN_400a34a4, [D]). A machine's defaults are written there too so a reload keeps them.
+kit_sounds = 0x800030b8
+kit_sound_first = 0x2a
+kit_sound_stride = 0x123
+kit_sound_params = 0x14
 
 # core/card-guard is in both sets that hold the runtime: [card.guard] turns the guard on for this device (patchkit refuses a set with the runtime and without it).
 # Module sets patched in by name (the Digitone II file explains them; docs/PATCHING.md "Flashing a Syntakt").

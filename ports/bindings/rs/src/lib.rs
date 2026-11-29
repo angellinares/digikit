@@ -633,6 +633,12 @@ pub mod param {
     // cf.param.fn.descriptor.range: no sig yet
 
     unsafe extern "C" {
+        /// st-1.42 0x400a30ca: stores a value in the stored parameters of a digital track (block 0x800021b0 + 0x1c + 2 * index + 0x8e * track, the setter the UI's knob edits use). MAIN rebuilds the knob words of the MAIN-to-peer frame from this block every audio tick, so a value stored here is what the peer sees (finding 173).
+        #[link_name = "cf.param.fn.set_stored"]
+        pub fn set_stored(value: i32, track: u32, index: u32);
+    }
+
+    unsafe extern "C" {
         /// The absolute parameter setter the stock page uses after a turn and the sample list uses after a pick: (obj, code, raw, track, 1, 1, 1). Clamps raw to the row range, stores it in the sound, notifies the project and the observers. obj is the parameter object of the page (view vtable 0xc4 (view, code, track)). DT2 0x4003b570, DN2 0x40037326.
         #[link_name = "cf.param.fn.set_value"]
         pub fn set_value(obj: *const u8, code: u32, raw: i32, track: u32, notify: u32, record: u32, redraw: u32) -> u32;

@@ -215,6 +215,12 @@ struct AdapterPeerAudio {
     /// Knob position of the stock TUNE: its frame word is folded into the pitch and is no parameter. `tune_center` is that word at rest.
     tune_slot: u32,
     tune_center: u32,
+    /// Where MAIN reloads the stored parameters of a track from (finding 173): the word at `kit_sounds` is the kit, whose sound of track `t` sits at
+    /// `kit_sound_first + kit_sound_stride * t` and holds its parameter words from `kit_sound_params`.
+    kit_sounds: u32,
+    kit_sound_first: u32,
+    kit_sound_stride: u32,
+    kit_sound_params: u32,
     #[serde(skip)]
     frame: Option<FrameDoc>,
     /// `[modules.knobs] param_slots`: the knob position of each digikit parameter (consecutive positions).
@@ -332,6 +338,11 @@ impl AdapterPeerAudio {
             ("PA_KNOB_STRIDE", frame.stride),
             ("PA_KNOB_GROUP", frame.group.unwrap_or(0)),
             ("PA_KNOB_GAP", frame.gap.unwrap_or(0)),
+            ("PA_MIRROR_BASE", frame.mirror_base),
+            ("PA_KIT_SOUNDS", self.kit_sounds.into()),
+            ("PA_KIT_SOUND_FIRST", self.kit_sound_first.into()),
+            ("PA_KIT_SOUND_STRIDE", self.kit_sound_stride.into()),
+            ("PA_KIT_SOUND_PARAMS", self.kit_sound_params.into()),
             ("PA_TUNE_SLOT", self.tune_slot.into()),
             ("PA_TUNE_CENTER", self.tune_center.into()),
             ("PA_PARAM_FIRST", first),
@@ -394,6 +405,8 @@ struct FrameDoc {
     stride: u64,
     group: Option<u64>,
     gap: Option<u64>,
+    /// The parameter table index of knob position 0.
+    mirror_base: u64,
 }
 #[derive(Deserialize)]
 struct Limits {

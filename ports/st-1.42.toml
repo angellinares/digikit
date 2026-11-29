@@ -612,6 +612,16 @@ mark = "D"
 rule = "fw/param:cf_func"
 
 [[anchor]]
+name = "cf.param.fn.set_stored"
+cpu = "cf"
+kind = "code"
+addr = 0x400a30ca
+len = 4
+sha256 = "c1e0653589046aa543d9a7dfcb5cb5eef60e12404cd3d87266ae6241b1cac1ca"
+mark = "V"
+rule = "fw/param:cf_func"
+
+[[anchor]]
 name = "cf.param.fn.set_value"
 cpu = "cf"
 kind = "code"
@@ -1381,7 +1391,7 @@ addr = 0x4016e044
 src = 0x4005cb5a
 len = 4
 sha256 = "9d173d59041b301888ec7a85e552356c0a38f1538ed266082f5001737ceb2308"
-mark = "V"
+mark = "D"
 rule = "fw/view:cf_ptr"
 
 [[anchor]]
@@ -1402,7 +1412,7 @@ addr = 0x40008392
 src = 0x4005cb62
 len = 4
 sha256 = "7f284fb65360c6f575800b1a7f6020278ea44dcfb08684ee639a5b361437086c"
-mark = "V"
+mark = "D"
 rule = "fw/view:cf_ptr"
 
 [[anchor]]

@@ -10679,6 +10679,39 @@
     },
     {
       "at": {
+        "st-1.42": [
+          {
+            "addr": "0x400a30ca",
+            "len": 4
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_param_set_stored",
+        "rust": "dkfw::param::set_stored"
+      },
+      "cpu": "cf",
+      "doc": "st-1.42 0x400a30ca: stores a value in the stored parameters of a digital track (block 0x800021b0 + 0x1c + 2 * index + 0x8e * track, the setter the UI's knob edits use). MAIN rebuilds the knob words of the MAIN-to-peer frame from this block every audio tick, so a value stored here is what the peer sees (finding 173).",
+      "file": "devices/fw/param.toml",
+      "kind": "fn",
+      "mark": "V",
+      "name": "cf.param.fn.set_stored",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        }
+      },
+      "sig": "void (i32 value, u32 track, u32 index)",
+      "subsystem": "param",
+      "users": [
+        "core/peer-audio"
+      ],
+      "was": []
+    },
+    {
+      "at": {
         "dn2-1.11": [
           {
             "addr": "0x40037326",
@@ -26665,7 +26698,7 @@
       "name": "page"
     },
     {
-      "count": 18,
+      "count": 19,
       "cpu": "cf",
       "file": "devices/fw/param.toml",
       "meaning": "parameter tables, references and bounds",

@@ -55,6 +55,16 @@
 // [adapter.peer_audio]
 #define PA_KNOB_GAP 1
 // [adapter.peer_audio]
+#define PA_MIRROR_BASE 18
+// [adapter.peer_audio]
+#define PA_KIT_SOUNDS 2147496120
+// [adapter.peer_audio]
+#define PA_KIT_SOUND_FIRST 42
+// [adapter.peer_audio]
+#define PA_KIT_SOUND_STRIDE 291
+// [adapter.peer_audio]
+#define PA_KIT_SOUND_PARAMS 20
+// [adapter.peer_audio]
 #define PA_TUNE_SLOT 0
 // [adapter.peer_audio]
 #define PA_TUNE_CENTER 16384
