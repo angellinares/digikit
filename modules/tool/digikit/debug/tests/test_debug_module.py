@@ -89,6 +89,17 @@ int32_t dk_debug_read_parameter(uint32_t scope, uint32_t track, uint32_t word, i
     return 0;
 }
 
+static u32 heap_words[3];
+static int32_t heap_rc;
+static u32 heap_reads;
+int32_t dk_debug_heap(uint32_t *out)
+{
+    heap_reads++;
+    if (heap_rc) return heap_rc;
+    for (int i = 0; i < 3; i++) out[i] = heap_words[i];
+    return 0;
+}
+
 int32_t dk_debug_top_view(uint32_t *out)
 {
     if (!view_supported) return DK_E_NOT_FOUND;
@@ -197,6 +208,12 @@ int main(int argc, char **argv)
             view_supported = a != 0;
         } else if (!strncmp(line, "viewreads", 9)) {
             printf("viewreads %u\n", view_reads);
+        } else if (sscanf(line, "heap %u %u %u", &a, &b, &c) == 3) {
+            heap_words[0] = a; heap_words[1] = b; heap_words[2] = (u32)c;
+        } else if (sscanf(line, "heaprc %d", &c) == 1) {
+            heap_rc = (int32_t)c;
+        } else if (!strncmp(line, "heapreads", 9)) {
+            printf("heapreads %u\n", heap_reads);
         } else if (sscanf(line, "parameter %u", &a) == 1) {
             parameter_value = (int32_t)a;
         } else if (!strncmp(line, "parameterreads", 14)) {
@@ -267,6 +284,7 @@ def harness(tmp_path_factory):
             "-I",
             str(REPO_ROOT / "sdk/include"),
             str(src),
+            str(MOD / "src/c/heap-monitor.c"),
             str(MOD / "src/c/view-observer.c"),
             str(MOD / "src/c/parameter-observer.c"),
             "-o",
@@ -1191,3 +1209,200 @@ def test_a_request_pending_at_fini_is_logged_as_cancelled_and_never_runs(harness
         "fini 1 1",
         "setup 0 0 0 0",
     ]
+
+
+# ---- the heap monitor ----------------------------------------------------------------------------------------------------------------
+
+HEAP_CHANGED = next(
+    k["id"]
+    for k in tomllib.loads((REPO_ROOT / "sdk/sdk.toml").read_text())["log"]["kind"]
+    if k["name"] == "HEAP_CHANGED"
+)
+HEAP_INTERVAL = 750
+
+UNIT = r"""
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "heap-monitor.c"
+
+static uint32_t clk, reads;
+static int32_t rc;
+static uint32_t words[3];
+static uint32_t events;
+static uint32_t last[3];
+static int32_t read_fn(uint32_t *out) { reads++; if (rc) return rc; for (int i = 0; i < 3; i++) out[i] = words[i]; return 0; }
+static void emit_fn(const uint32_t *a) { events++; for (int i = 0; i < 3; i++) last[i] = a[i]; }
+static uint32_t now_fn(void) { return clk; }
+
+int main(void)
+{
+    char line[256];
+    HeapMonitorPorts ports = { read_fn, emit_fn, now_fn };
+    unsigned a, b, c;
+    int r;
+    heap_monitor_init(&ports);
+    while (fgets(line, sizeof line, stdin)) {
+        if (sscanf(line, "clock %u", &a) == 1) clk = a;
+        else if (sscanf(line, "heap %u %u %u", &a, &b, &c) == 3) { words[0] = a; words[1] = b; words[2] = c; }
+        else if (sscanf(line, "rc %d", &r) == 1) rc = (int32_t)r;
+        else if (!strncmp(line, "enable", 6)) heap_monitor_enable();
+        else if (!strncmp(line, "disable", 7)) heap_monitor_disable();
+        else if (!strncmp(line, "tick", 4)) heap_monitor_tick();
+        else if (!strncmp(line, "state", 5))
+            printf("state reads=%u events=%u last=%u,%u,%u on=%d changed=%d\n", reads, events, last[0], last[1], last[2], heap_monitor_is_on(), heap_monitor_take_changed());
+    }
+    return 0;
+}
+"""
+
+
+@pytest.fixture(scope="module")
+def heap_unit(tmp_path_factory):
+    cc = shutil.which("cc")
+    if cc is None:
+        pytest.skip("no host C compiler")
+    d = tmp_path_factory.mktemp("heapmon")
+    (d / "u.c").write_text(UNIT)
+    exe = d / "u"
+    subprocess.run(
+        [cc, "-std=c11", "-Wall", "-Werror", "-I", str(MOD / "src/c"), str(d / "u.c"), "-o", str(exe)],
+        check=True,
+        capture_output=True,
+    )
+    return exe
+
+
+def test_heap_monitor_reads_nothing_while_off(heap_unit):
+    out = run(heap_unit, ["heap 1 100 50", "tick", "clock 5000", "tick", "state"])
+    assert out == ["state reads=0 events=0 last=0,0,0 on=0 changed=0"]
+
+
+def test_heap_monitor_logs_once_on_enable_then_only_on_change(heap_unit):
+    out = run(
+        heap_unit,
+        [
+            "heap 0 100 50",
+            "enable",
+            "tick",
+            "state",
+            f"clock {HEAP_INTERVAL}",
+            "tick",
+            "state",
+            "heap 0 90 50",
+            f"clock {2 * HEAP_INTERVAL}",
+            "tick",
+            "state",
+            "heap 2 90 50",  # only a flag changed
+            f"clock {3 * HEAP_INTERVAL}",
+            "tick",
+            "state",
+        ],
+    )
+    assert out == [
+        "state reads=1 events=1 last=0,100,50 on=1 changed=1",
+        "state reads=2 events=1 last=0,100,50 on=1 changed=0",
+        "state reads=3 events=2 last=0,90,50 on=1 changed=0",
+        "state reads=4 events=3 last=2,90,50 on=1 changed=0",
+    ]
+
+
+def test_heap_monitor_samples_at_most_once_per_interval(heap_unit):
+    out = run(
+        heap_unit,
+        [
+            "heap 0 100 50",
+            "enable",
+            "tick",
+            "heap 0 80 50",
+            f"clock {HEAP_INTERVAL - 1}",
+            "tick",
+            "state",
+            f"clock {HEAP_INTERVAL}",
+            "tick",
+            "state",
+        ],
+    )
+    assert out == [
+        "state reads=1 events=1 last=0,100,50 on=1 changed=1",
+        "state reads=2 events=2 last=0,80,50 on=1 changed=0",
+    ]
+
+
+def test_heap_monitor_logs_again_after_off_and_on_and_stops_while_off(heap_unit):
+    out = run(
+        heap_unit,
+        [
+            "heap 0 100 50",
+            "enable",
+            "tick",
+            "disable",
+            f"clock {HEAP_INTERVAL}",
+            "tick",
+            "state",
+            "enable",
+            "tick",
+            "state",
+        ],
+    )
+    assert out == [
+        "state reads=1 events=1 last=0,100,50 on=0 changed=1",
+        "state reads=2 events=2 last=0,100,50 on=1 changed=1",
+    ]
+
+
+def test_heap_monitor_retries_a_failed_read_at_the_next_interval_without_an_event(heap_unit):
+    out = run(
+        heap_unit,
+        [
+            "heap 0 100 50",
+            "rc -3",
+            "enable",
+            "tick",
+            "state",
+            "rc 0",
+            f"clock {HEAP_INTERVAL}",
+            "tick",
+            "state",
+        ],
+    )
+    assert out == [
+        "state reads=1 events=0 last=0,0,0 on=1 changed=1",
+        "state reads=2 events=1 last=0,100,50 on=1 changed=0",
+    ]
+
+
+def test_logcfg_switches_the_heap_monitor_and_the_module_tick_logs_its_samples(harness):
+    out = run(
+        harness,
+        [
+            "heap 1 4096 1024",
+            "cmd 34 0a",
+            "modtick",
+            "heapreads",
+            "cmd 34 0b01",
+            "cmd 34 0a",
+            "modtick",
+            "heapreads",
+            "cmd 32 00000000",
+            "heap 0 2048 1024",
+            "clock 750",
+            "modtick",
+            "cmd 34 0b00",
+            "clock 1500",
+            "modtick",
+            "heapreads",
+            "cmd 34 0b02",
+            "cmd 34 0b",
+        ],
+    )[2:]  # after the registration and init lines
+    assert out[0] == "reply 1 00"
+    assert out[1] == "heapreads 0"
+    assert out[2:4] == ["reply 1 01", "reply 1 01"]
+    assert out[4] == "heapreads 1"
+    _, _, evs = log(out[5])
+    heap = [e for e in evs if e[2] == HEAP_CHANGED]
+    assert [e[4:7] for e in heap] == [(1, 4096, 1024)]
+    assert out[6] == "reply 1 00"
+    assert out[7] == "heapreads 2"
+    assert out[8:] == ["reply -60 ", "reply -50 "]

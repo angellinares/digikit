@@ -24,5 +24,5 @@ conflicts = []
 # the file. Its tick (set with the sink, once per UI pass) watches the machine type of each track and the Sound words of the selected track. The debug log is on exactly when the module is loaded. The optional card log writes the ring to the store (see the README): its decisions run in `dk_module.tick`, its menu rows are the `menu` page, and the `dk_ui_*` calls are imports that bind to stubs when core/ui is not in the image.
 [[object]]
 path = "build/debug.dko.json"
-sources = ["src/c/debug.c", "src/c/view-observer.c", "src/c/parameter-observer.c"]
+sources = ["src/c/debug.c", "src/c/heap-monitor.c", "src/c/view-observer.c", "src/c/parameter-observer.c"]
 place = "cf.expansion"
