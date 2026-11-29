@@ -48,9 +48,6 @@ async function page(library: Partial<TransferEnv['library']> = {}) {
   return { app, root, log };
 }
 
-const button = (root: HTMLElement, text: RegExp) =>
-  [...root.querySelectorAll('button')].find((b) => text.test(b.textContent ?? '')) as HTMLButtonElement;
-
 test('a package that failed to compile is listed as a row and cannot be installed', async () => {
   const { app, root } = await page();
   expect(root.textContent).toContain('failed to compile');
