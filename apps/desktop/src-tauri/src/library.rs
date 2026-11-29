@@ -559,7 +559,10 @@ mod tests {
         let bad = root.join("modules/fx/acme/bad");
         std::fs::create_dir_all(&bad).unwrap();
         std::fs::write(bad.join("module.toml"), "not toml [").unwrap();
-        assert_eq!(module_ids(&root), vec!["acme/synth".to_string(), "test/c-demo".to_string()]);
+        assert_eq!(
+            module_ids(&root),
+            vec!["acme/synth".to_string(), "test/c-demo".to_string()]
+        );
     }
 
     #[test]
