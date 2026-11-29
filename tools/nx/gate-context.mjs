@@ -43,19 +43,30 @@ export const gateContext = (root, base, io = {}) => {
     deviceGlobs = () => deviceShorts(root).map((short) => ({ short, globs: filesOf(short, root) })),
   } = io;
   const globs = deviceGlobs();
+  const uniq = (v, i, a) => a.indexOf(v) === i;
+  // The entries of a declaration file that are new, changed or removed against `base`.
+  const changedEntries = (file) => {
+    const text = read(file);
+    if (text === undefined) return [];
+    let entries = entriesOf(text);
+    if (base) {
+      const before = entriesOf(show(file));
+      const was = new Set(before.map(canonical));
+      const is = new Set(entries.map(canonical));
+      entries = [...entries.filter((e) => !was.has(canonical(e))), ...before.filter((e) => !is.has(canonical(e)))];
+    }
+    return entries;
+  };
   return {
-    portUsers: (file) => {
-      const text = read(file);
-      if (text === undefined) return [];
-      let entries = entriesOf(text);
-      if (base) {
-        const before = entriesOf(show(file));
-        const was = new Set(before.map(canonical));
-        const is = new Set(entries.map(canonical));
-        entries = [...entries.filter((e) => !was.has(canonical(e))), ...before.filter((e) => !is.has(canonical(e)))];
-      }
-      return [...new Set(entries.flatMap((e) => (Array.isArray(e?.users) ? e.users : [])))];
-    },
+    portUsers: (file) =>
+      changedEntries(file)
+        .flatMap((e) => (Array.isArray(e?.users) ? e.users : []))
+        .filter(uniq),
+    // The devices the changed entries of a declaration file name (`devices = [...]`); an entry without the key serves every device.
+    portDevices: (file) =>
+      changedEntries(file)
+        .flatMap((e) => (Array.isArray(e?.devices) ? e.devices : []))
+        .filter(uniq),
     // A generated port file (`ports/<dev>-<version>.toml`): { users, wide } of the entries that differ from `base`
     // (port-entries.mjs); undefined for any other file.
     portEntries: (file) => {
