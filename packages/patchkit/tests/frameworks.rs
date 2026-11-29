@@ -7,6 +7,8 @@ use patchkit::module::{Library, Module};
 use patchkit::port::Registry;
 use std::path::PathBuf;
 
+#[path = "frameworks/peer_machine_rows.rs"]
+mod peer_machine_rows;
 #[path = "frameworks/peer_rows.rs"]
 mod peer_rows;
 

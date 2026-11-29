@@ -2,4 +2,5 @@
     .include "device-dn2.inc"
     .equ _rw_pertype, 0
     .equ _rw_slotmap, 0
+    .equ _rw_pagemap, 0
     .include "cf/rows-info.inc"

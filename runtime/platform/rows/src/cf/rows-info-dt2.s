@@ -2,4 +2,5 @@
     .include "device-dt2.inc"
     .set _rw_slotmap, mf_slotmap
     .equ _rw_reader_real, 0
+    .equ _rw_pagemap, 0
     .include "cf/rows-info.inc"

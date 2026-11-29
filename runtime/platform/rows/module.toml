@@ -44,7 +44,7 @@ conflicts = []
 [[gen]]
 kind = "gas"
 path = "build/gen/device-{dev}.inc"
-uses = ["DEVICE_ID", "ROWS_*", "PROFILE_*"]
+uses = ["DEVICE_ID", "ROWS_*", "PROFILE_*", "DYN_TYPE_FIRST", "DYN_TYPES"]
 
 [targets]
 "dt2-1.17" = "experimental"
@@ -553,7 +553,11 @@ _rw_m_row_size = "machines.row_size"
 _rw_m_first = "machines.first"
 _rw_m_count = "machines.count"
 _rw_m_entries = "machines.entries"
-_rw_m_dyn0 = "machines.dyn45.index"
+_rw_m_dyn0 = "machines.dyn64.index"
+_rw_names = "mf_names"
+_rw_permit = "mf_permit"
+_rw_pertype = "mf_pertype"
+_rw_pagemap = "mf_pagemap"
 
 # The table of this module, in the image's info table (`dkrt_info_table`), and the capacity limits it reserves, as `cap_<kind>` entries: the admission
 # requires these exact names (the kinds of `[capacity.kinds]` in sdk/sdk.toml) and finds the limit of a kind there; each
@@ -815,11 +819,11 @@ devices = ["dt2", "dn2"]
 from = { anchor = "cf.machine.data.permit.table", len = "(image.u8(cf.machine.fn.dispatch + 1) + 1) * 4" }
 append = { registry = "machines", row = ["image.u32(cf.machine.data.permit.table + 4 * $clone_of)"] }
 
-# one byte per type (Digitakt II only)
+# one byte per type (Digitakt II and the peer-CPU device)
 [[section]]
 name = "mf_pertype"
 region = "cf.expansion"
-devices = ["dt2"]
+devices = ["dt2", "st"]
 from = { anchor = "cf.machine.data.pertype.table", len = "(image.u8(cf.machine.fn.dispatch + 1) + 1)" }
 append = { registry = "machines", row = ["u8:image.u8(cf.machine.data.pertype.table + $clone_of)"] }
 
@@ -829,6 +833,51 @@ name = "mf_reader_real"
 region = "cf.expansion"
 devices = ["dn2"]
 from = { anchor = "cf.machine.fn.type_reader", len = 48 }
+
+# The peer-CPU device (st 1.42): the firmware's tables have 45 types and other strides. The rows of the types 45 .. 63 are gap rows (empty names, permit 0: nobody can pick them), the run-time rows 64 .. 71 read like them until the
+# machines service fills them. The page map and the boot-built RAM tables (src/cf/st/machine-ram.s) are relocated the same way.
+
+# name table: {long, short} per type (8 bytes)
+[[section]]
+name = "mf_names"
+region = "cf.expansion"
+devices = ["st"]
+from = { anchor = "cf.machine.data.name.table", len = "(image.u8(cf.machine.fn.dispatch + 1) + 1) * 8" }
+append = { registry = "machines", row = ["$name", "$short"] }
+
+# permission long per type: the first halfword is read by the type's own check, the second is the track-class mask (0xff0: digital tracks 0 .. 7)
+[[section]]
+name = "mf_permit"
+region = "cf.expansion"
+devices = ["st"]
+from = { anchor = "cf.machine.data.permit.table", len = "(image.u8(cf.machine.fn.dispatch + 1) + 1) * 4", expect_sha256 = "995207c6b015c391d798918dbb795b524a920b0ec05484b746e67c21ee5298d8" }
+append = { registry = "machines", row = ["0"] }
+
+# page map: 33 words per type; an added row is a copy of row 34 (all 0x13), the machines service fills the rows of the run-time types
+[[section]]
+name = "mf_pagemap"
+region = "cf.expansion"
+devices = ["st"]
+from = { anchor = "cf.machine.data.pagemap.table", len = "(image.u8(cf.machine.fn.dispatch + 1) + 1) * 132" }
+append = { registry = "machines", row = [
+  "image.u32(cf.machine.data.pagemap.table + 132 * 34 + 0)", "image.u32(cf.machine.data.pagemap.table + 132 * 34 + 4)", "image.u32(cf.machine.data.pagemap.table + 132 * 34 + 8)",
+  "image.u32(cf.machine.data.pagemap.table + 132 * 34 + 12)", "image.u32(cf.machine.data.pagemap.table + 132 * 34 + 16)", "image.u32(cf.machine.data.pagemap.table + 132 * 34 + 20)",
+  "image.u32(cf.machine.data.pagemap.table + 132 * 34 + 24)", "image.u32(cf.machine.data.pagemap.table + 132 * 34 + 28)", "image.u32(cf.machine.data.pagemap.table + 132 * 34 + 32)",
+  "image.u32(cf.machine.data.pagemap.table + 132 * 34 + 36)", "image.u32(cf.machine.data.pagemap.table + 132 * 34 + 40)", "image.u32(cf.machine.data.pagemap.table + 132 * 34 + 44)",
+  "image.u32(cf.machine.data.pagemap.table + 132 * 34 + 48)", "image.u32(cf.machine.data.pagemap.table + 132 * 34 + 52)", "image.u32(cf.machine.data.pagemap.table + 132 * 34 + 56)",
+  "image.u32(cf.machine.data.pagemap.table + 132 * 34 + 60)", "image.u32(cf.machine.data.pagemap.table + 132 * 34 + 64)", "image.u32(cf.machine.data.pagemap.table + 132 * 34 + 68)",
+  "image.u32(cf.machine.data.pagemap.table + 132 * 34 + 72)", "image.u32(cf.machine.data.pagemap.table + 132 * 34 + 76)", "image.u32(cf.machine.data.pagemap.table + 132 * 34 + 80)",
+  "image.u32(cf.machine.data.pagemap.table + 132 * 34 + 84)", "image.u32(cf.machine.data.pagemap.table + 132 * 34 + 88)", "image.u32(cf.machine.data.pagemap.table + 132 * 34 + 92)",
+  "image.u32(cf.machine.data.pagemap.table + 132 * 34 + 96)", "image.u32(cf.machine.data.pagemap.table + 132 * 34 + 100)", "image.u32(cf.machine.data.pagemap.table + 132 * 34 + 104)",
+  "image.u32(cf.machine.data.pagemap.table + 132 * 34 + 108)", "image.u32(cf.machine.data.pagemap.table + 132 * 34 + 112)", "image.u32(cf.machine.data.pagemap.table + 132 * 34 + 116)",
+  "image.u32(cf.machine.data.pagemap.table + 132 * 34 + 120)", "image.u32(cf.machine.data.pagemap.table + 132 * 34 + 124)", "image.u32(cf.machine.data.pagemap.table + 132 * 34 + 128)"
+] }
+
+[[object]]
+path = "build/machine-ram-st.dko.json"
+sources = ["src/cf/st/machine-ram.s"]
+place = "cf.expansion"
+devices = ["st"]
 
 # ---- the dispatch ---------------------------------------------------------------------------------------------------
 
@@ -1080,12 +1129,186 @@ value = "mf_reader_real"
 width = 4
 devices = ["dn2"]
 
+# The peer-CPU device: the type bounds (`moveq #imm,Dn`: the immediate is the byte at +1), the table operands and the list builder's sizes. A bound of the last stock type (44) becomes the
+# last row, a bound of the stock count (45) the count of rows, and the project load's `count + 1` the count + 2.
+[[op]]
+op = "write"
+anchors = "cf.machine.site.bound_last.*"
+offset = 1
+value = "machines.first + machines.count - 1"
+width = 1
+devices = ["st"]
+
+[[op]]
+op = "write"
+anchors = "cf.machine.site.bound_count.*"
+offset = 1
+value = "machines.first + machines.count"
+width = 1
+devices = ["st"]
+
+[[op]]
+op = "write"
+anchor = "cf.machine.site.bound_over.0"
+offset = 1
+value = "machines.first + machines.count + 1"
+width = 1
+devices = ["st"]
+
+# the page map's type check is `move.b #imm,D2b`; the pseudo type 45 (track 12) is read through the same function and is no row: its `moveq 0x2d` is not patched
+[[op]]
+op = "write"
+anchor = "cf.machine.site.bound_pagemap"
+offset = 3
+value = "machines.first + machines.count"
+width = 1
+devices = ["st"]
+
+# the list builder's buffer: one long per type
+[[op]]
+op = "write"
+anchor = "cf.machine.site.list_alloc.0"
+offset = 0
+value = "(machines.first + machines.count) * 4"
+width = 2
+devices = ["st"]
+
+[[op]]
+op = "write"
+anchor = "cf.machine.site.list_alloc.1"
+offset = 0
+value = "(machines.first + machines.count) * 4"
+width = 4
+devices = ["st"]
+
+# tables: every operand keeps its offset into the table
+[[op]]
+op = "write"
+anchors = "cf.machine.site.ref_names.*"
+offset = 0
+value = "mf_names + (image.u32(this) - cf.machine.data.name.table)"
+width = 4
+devices = ["st"]
+
+[[op]]
+op = "write"
+anchors = "cf.machine.site.ref_permit.*"
+offset = 0
+value = "mf_permit + (image.u32(this) - cf.machine.data.permit.table)"
+width = 4
+devices = ["st"]
+
+[[op]]
+op = "write"
+anchors = "cf.machine.site.ref_pertype.*"
+offset = 0
+value = "mf_pertype + (image.u32(this) - cf.machine.data.pertype.table)"
+width = 4
+devices = ["st"]
+
+[[op]]
+op = "write"
+anchors = "cf.machine.site.ref_pagemap.*"
+offset = 0
+value = "mf_pagemap + (image.u32(this) - cf.machine.data.pagemap.table)"
+width = 4
+devices = ["st"]
+
+# the boot-built RAM tables: 10 longs per type, each in its own block of machine-ram.s
+[[op]]
+op = "write"
+anchors = "cf.machine.site.ref_ram_a.*"
+offset = 0
+value = "mf_ram_a"
+width = 4
+devices = ["st"]
+
+[[op]]
+op = "write"
+anchors = "cf.machine.site.ref_ram_b.*"
+offset = 0
+value = "mf_ram_b"
+width = 4
+devices = ["st"]
+
+[[op]]
+op = "write"
+anchors = "cf.machine.site.ref_ram_c.*"
+offset = 0
+value = "mf_ram_c"
+width = 4
+devices = ["st"]
+
+[[op]]
+op = "write"
+anchor = "cf.machine.site.ram_clear_size"
+offset = 0
+value = "(machines.first + machines.count) * 40"
+width = 2
+devices = ["st"]
+
 # ---- reserved rows -------------------------------------------------------------------------------------------------------
 
 # Machines: the permanent numbers are the run-time range of types.toml (key "core/rows:dyn<N>"). The rows read as gap rows (clone of type 0, no name) until the machine-registry owner fills them.
 [[entry]]
 registry = "machines"
-id = "dyn45"
+id = "dyn64"
+name = ""
+short = ""
+clone_of = 0
+devices = ["st"]
+
+[[entry]]
+registry = "machines"
+id = "dyn65"
+name = ""
+short = ""
+clone_of = 0
+devices = ["st"]
+
+[[entry]]
+registry = "machines"
+id = "dyn66"
+name = ""
+short = ""
+clone_of = 0
+devices = ["st"]
+
+[[entry]]
+registry = "machines"
+id = "dyn67"
+name = ""
+short = ""
+clone_of = 0
+devices = ["st"]
+
+[[entry]]
+registry = "machines"
+id = "dyn68"
+name = ""
+short = ""
+clone_of = 0
+devices = ["st"]
+
+[[entry]]
+registry = "machines"
+id = "dyn69"
+name = ""
+short = ""
+clone_of = 0
+devices = ["st"]
+
+[[entry]]
+registry = "machines"
+id = "dyn70"
+name = ""
+short = ""
+clone_of = 0
+devices = ["st"]
+
+[[entry]]
+registry = "machines"
+id = "dyn71"
 name = ""
 short = ""
 clone_of = 0

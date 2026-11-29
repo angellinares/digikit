@@ -15,7 +15,7 @@
 |  30 .. 44 the recipe of a parameter row: how each of the 15 words is made (the device file's `[rows] recipe`)
 |  45 knobs of a machine   46 the slot of knob 0   47 the template of a reserved parameter row
 |  48, 49 not used   50 .. 60 the page rows (0 on a device without): pages.rows, row size, pages.first, the first reserved, reserved rows, then the offsets of name, title, c0, machine, s0, and the `machine`
-|     value of a free page row   61 .. 64 not used
+|     value of a free page row   61 .. 63 the mirror index of knob 0, the group size, the gap (recipe code 0x109)   64 the page map (mf_pagemap; 0: none)
 |  65 .. 86 the builder profile (the machine facts of the device file)
 |  87 machines.entries   88 mf_slotmap (a table of a device with a slot map)   89 the copy of the type reader (a device with page rows)   90 mf_list_stock (the stock display order)   91 pages.count
 |  92 number of blocks, then 4 words for each block: owner number, first code, rows, template code of a free row   105 reserved parameter rows (the sum of the blocks)
@@ -76,7 +76,7 @@ rows_info:
     .long   PROFILE_MIRROR_BASE         | 61 parameter table index of knob position 0 (recipe code 0x109)
     .long   PROFILE_MIRROR_GROUP        | 62 knob positions per group (0: no gap)
     .long   PROFILE_MIRROR_GAP          | 63 table indices skipped after each group
-    .long   0                           | 64 not used
+    .long   _rw_pagemap                 | 64 the page map copy, 33 words per type (a device with one; 0: none)
     .long   PROFILE_CLONE_OF            | 65 clone_of: the machine type every run-time machine clones
     .long   PROFILE_LEVEL               | 66 level code a machine or page carries
     .long   PROFILE_OWN_DSP             | 67 a machine may render with its own DSP routine
