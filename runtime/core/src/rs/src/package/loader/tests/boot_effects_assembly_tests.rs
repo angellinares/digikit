@@ -296,6 +296,15 @@ fn address(l: &Boot, addr: u32, len: u32, slot_only: bool) -> String {
 
 /// One run of the live job `op` on the module at `path`, polled to its end: the job's result.
 unsafe fn live_job(l: &mut Boot, rt: &mut Rt, job: &mut Job, op: u32, path: &str) -> i32 {
+    // the job reads the health report (the damaged-memory refusal): no card to read store headers from; the card state is put back for the snapshot
+    let card_state = crate::card::info().state;
+    crate::card::info().state = dkrt_sdk::CARD_TOO_SMALL;
+    let r = live_job_polled(l, rt, job, op, path);
+    crate::card::info().state = card_state;
+    r
+}
+
+unsafe fn live_job_polled(l: &mut Boot, rt: &mut Rt, job: &mut Job, op: u32, path: &str) -> i32 {
     let mut ops = HostOps { l, rt };
     let queued = job.queue(&mut ops, op, path.as_ptr());
     if queued != OK {
