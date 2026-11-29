@@ -326,9 +326,11 @@ int32_t voice_host_retire(void *ctx, uint32_t type)
     if (type == 0 || type > PEER_AUDIO_VOICE_TYPES)
         return DK_E_TYPE_RANGE;
     int forced = 0;
-    if (h->op == VH_OP_INSTALL && h->type == type) {
+    if ((h->op == VH_OP_INSTALL && h->type == type) || h->op == VH_OP_BIND) {
         /* The install of the type is given up. A command of it in flight is abandoned (the mailbox
-         * is reused only after the peer answered it); the peer may hold staged words of it. */
+         * is reused only after the peer answered it); the peer may hold staged words of it. A bind
+         * nobody repeats (its lane is retiring) is given up too: the retire undoes what the peer
+         * applied of it. */
         finish(h);
         forced = 1;
     } else if (h->op != VH_OP_NONE && !(h->op == VH_OP_RETIRE && h->type == type)) {

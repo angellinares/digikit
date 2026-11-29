@@ -702,6 +702,21 @@ static void test_install_and_retire_empty_the_sample_entries_of_the_type(void)
     assert(status != DK_OK && entry_empty(1, 1));
 }
 
+static void test_retire_gives_up_a_bind_nobody_repeats(void)
+{
+    reset();
+    static Voice v;
+    make_voice(&v, 16, 2, 16);
+    assert(install_ok(&v, 0) == 1);
+    peer_acks = false;
+    assert(voice_host_bind(host, 0, 1) == DK_VH_LOADING && host->op == VH_OP_BIND);
+    /* another client's retire is not blocked by the unrepeated bind */
+    assert(retire_done(1) == DK_OK);
+    assert(host->op == VH_OP_NONE && host->type_state[0] == VH_FREE && host->bound[0] == 0);
+    assert(install_ok(&v, 0) == 1);
+    assert(until_done(voice_host_bind, 0, 1) == DK_OK && host->bound[0] == 1);
+}
+
 static uint32_t owner_type(uint32_t owner, int32_t *status)
 {
     uint32_t type = 0;
@@ -871,6 +886,7 @@ int main(int argc, char **argv)
     test_retire_is_loading_until_the_peer_answers_and_then_frees();
     test_the_dsp_host_offers_both_parts();
     test_bind();
+    test_retire_gives_up_a_bind_nobody_repeats();
     test_stats_and_counting();
     test_a_busy_mailbox_answers_loading_and_leaves_the_other_ticket_alone();
     test_the_host_ticket_holds_the_mailbox_against_other_clients();
