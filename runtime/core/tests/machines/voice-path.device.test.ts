@@ -173,7 +173,7 @@ for (const device of selected) {
     test('a trig on the fixture machine plays a sine at the note pitch and the fixed level', async () => {
       const note = await playNote('fixture', 1);
       const text = JSON.stringify(note);
-      if (peer) expect(note.starts, `the peer host started the voice (the emulator can count a double start, finding 162) ${text}`).toBeGreaterThanOrEqual(1);
+      if (peer) expect(note.starts, `the peer host started the voice (the emulator can count a double start, finding 170) ${text}`).toBeGreaterThanOrEqual(1);
       expect(note.hz, `a periodic signal is captured ${text}`).toBeGreaterThan(20);
       let expectedHz = 440 * 2 ** ((MIDI - 69) / 12);
       let tuneText = '';
