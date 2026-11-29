@@ -2,13 +2,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { MS, deviceIds, emulatorClock, waitClock, type Device, type Session } from '@digi/test-support';
-import type { RuntimeEvents } from '@digi/dk-session';
+import { withViewObserver, type RuntimeEvents } from '@digi/dk-session';
 import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
 import { selectDevices, skipEmptyHalf } from '@digi/regression/runtime/devices.ts';
 import { word } from '@digi/regression/runtime/guest-access.ts';
 import { installWithDebug } from '@digi/regression/runtime/debug-install.ts';
 import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { liveOptions } from '@digi/regression/runtime/live-options.ts';
+import { openMachineList, viewWatch } from '@digi/regression/runtime/machine-list.ts';
 import { pickSine } from '@digi/regression/runtime/panel-waits.ts';
 import { machineHash } from '@digi/regression/runtime/project-kit.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
@@ -109,16 +110,29 @@ for (const device of selected) {
       };
     }
 
+    /** The type the machines service assigned to the fixture on the peer-CPU device. */
+    async function peerType() {
+      const hash = machineHash(fixture, 'sine');
+      const assigned = await events.until(
+        'MACHINE_TYPE_ASSIGNED',
+        (e) => ((e.args[0]! >>> 0) & 0xffffff) === hash,
+        { withinMs: 1000 },
+      );
+      return assigned.args[1]!;
+    }
+
     /** Open the machine list on the selected track (FUNC and the machine key of the device) and choose the fixture's row. */
     async function chooseMachine() {
-      const { ui } = handle.runtime;
+      const rt = handle.runtime;
       if (peer) {
-        await ui.tap('TRIG 1', { holdMs: 40, until: { drained: true } });
-        await ui.tap('SRC', { holdMs: 40, until: { drained: true } });
-        await ui.tap('SRC', { holdMs: 40, until: { drained: true } });
-        for (let i = 0; i < 50; ++i) await ui.tap('DOWN', { holdMs: 40, until: { drained: true } });
-        await ui.tap('YES', { holdMs: 40, until: { drained: true } });
-        await ui.wait({ ms: 300, why: 'firmware redraw after a panel input (no page-change event)' });
+        // The peer device's list is walked by its cursor type, not by counted presses, and every step waits on the firmware's view stack.
+        const wanted = await peerType();
+        await withViewObserver(rt.dk, events, async (_initial, generation) => {
+          const list = await openMachineList(rt, viewWatch(rt.dk, generation), 0);
+          await list.moveToType(wanted);
+          await list.waitConfirm();
+          await list.confirm();
+        });
         return;
       }
       await pickSine(handle.runtime, undefined, 16);
