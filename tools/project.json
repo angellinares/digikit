@@ -23,15 +23,22 @@
       "executor": "nx:run-commands",
       "description": "ruff, ruff format, mypy, layercheck and gen-check on changes to tools, tests, modules, sdk, devices, Python and Cargo manifests, and the patchkit, dkneeds, control and plusdrive packages. Nx affected ignores negated inputs, so the inputs list the directories.",
       "cache": false,
-      "inputs": ["pythonGate"],
-      "options": { "command": "uv run python -m tools.devtools.py_select checks", "cwd": "." }
+      "inputs": [
+        "pythonGate"
+      ],
+      "options": {
+        "command": "uv run python -m tools.devtools.py_select checks",
+        "cwd": "."
+      }
     },
     "python-tests": {
       "executor": "nx:run-commands",
       "description": "Level test: py_select picks the tests from the diff against DIGI_GATE_BASE and runs those not marked integration (`-m 'not integration'`): no firmware, out/ data, dist/ artifact, toolchain or daemon. Selected only for changes in the scope of python-checks.",
       "cache": false,
       "parallelism": true,
-      "inputs": ["pythonGate"],
+      "inputs": [
+        "pythonGate"
+      ],
       "options": {
         "command": "uv run python -m tools.devtools.py_select run --level test --base ${DIGI_GATE_BASE:-main}",
         "cwd": "."
@@ -42,10 +49,40 @@
       "description": "Level integration: the same selection, the tests marked `pytest.mark.integration` (firmware, out/ data, built artifacts, toolchains, daemons); tests/patchkit/test_pk_current.py always runs and needs the built patchkit (patchkit:cli, dist/patchkit/patchkit). The first step builds the cf_call example that some tests need (pk_cfcall.build_example; a no-op when current).",
       "cache": false,
       "parallelism": true,
-      "dependsOn": ["digi-control:daemons", "patchkit:cli", "core/runtime:package"],
-      "inputs": ["pythonGate"],
+      "dependsOn": [
+        "digi-control:daemons",
+        "patchkit:cli",
+        "core/runtime:package"
+      ],
+      "inputs": [
+        "pythonGate"
+      ],
       "options": {
         "command": "DIGI_JOBS=2 uv run python -c \"from tools.patchkit import pk_cfcall; pk_cfcall.build_example()\" && uv run python -m tools.devtools.py_select run --level integration --base ${DIGI_GATE_BASE:-main}",
+        "cwd": "."
+      }
+    },
+    "test-host": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "description": "Unit tests of the pure logic of the wb command line (tools/devtools/wb_*.mjs).",
+      "inputs": [
+        "{workspaceRoot}/vitest.host/devtools-wb.json",
+        "{workspaceRoot}/tools/devtools/wb*.mjs",
+        "{workspaceRoot}/tools/devtools/tests/*",
+        "{workspaceRoot}/packages/workbench-core/src/audition/heavy-samples.ts",
+        "jsToolchain",
+        "{workspaceRoot}/vitest.host.config.ts",
+        {
+          "externalDependencies": [
+            "vitest"
+          ]
+        }
+      ],
+      "outputs": [],
+      "options": {
+        "forwardAllArgs": false,
+        "command": "pnpm exec vitest run --config vitest.host.config.ts --project devtools-wb",
         "cwd": "."
       }
     }
