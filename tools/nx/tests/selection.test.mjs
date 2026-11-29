@@ -301,7 +301,11 @@ describe('provenance-only built objects', () => {
   });
 
   it('selects a field-order change', () => {
-    const swapped = JSON.stringify({ sections: [1, 2], toolchain: { cflags: ['-O1'], name: 'cc' }, source_sha256: 'a' });
+    const swapped = JSON.stringify({
+      sections: [1, 2],
+      toolchain: { cflags: ['-O1'], name: 'cc' },
+      source_sha256: 'a',
+    });
     expect(selectable(ctx(swapped, object()), [O])).toEqual([O]);
   });
 
