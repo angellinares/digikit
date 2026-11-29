@@ -1,0 +1,43 @@
+import { describe, expect, test } from 'vitest';
+import { readMemoryCell, type MemoryLayout } from '../runtime/memory-cell.ts';
+
+const layout: MemoryLayout = {
+  guard_bytes: 16,
+  cell: { arena_base: 0, arena_len: 4, package_base: 8, package_len: 12, broken: 16, bytes: 20 },
+};
+
+/** A guest memory of words by address; an address no word was given for throws like an unmapped read. */
+const memory = (words: Record<number, number>) => async (address: number) => {
+  const v = words[address];
+  if (v === undefined) throw new Error(`unmapped ${address.toString(16)}`);
+  return v;
+};
+
+describe('readMemoryCell', () => {
+  test('reads each word of the cell at its offset from the cell address', async () => {
+    const read = memory({
+      0x4010_0000: 0x4400_0010,
+      0x4010_0004: 524288,
+      0x4010_0008: 0x4408_0030,
+      0x4010_000c: 327680,
+      0x4010_0010: 0,
+    });
+    expect(await readMemoryCell(read, 0x4010_0000, layout)).toEqual({
+      arenaBase: 0x4400_0010,
+      arenaLen: 524288,
+      packageBase: 0x4408_0030,
+      packageLen: 327680,
+      broken: 0,
+    });
+  });
+
+  test('a word with the high bit set stays unsigned', async () => {
+    const read = memory({ 100: -1, 104: 0, 108: 0, 112: 0, 116: 3 });
+    const cell = await readMemoryCell(read, 100, layout);
+    expect([cell.arenaBase, cell.broken]).toEqual([0xffff_ffff, 3]);
+  });
+
+  test('an unmapped cell is an error, not zeros', async () => {
+    await expect(readMemoryCell(memory({}), 0, layout)).rejects.toThrow(/unmapped/);
+  });
+});

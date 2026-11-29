@@ -1,0 +1,48 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { repoRoot, type Session } from '@digi/test-support';
+import { parse } from 'smol-toml';
+import { word } from './guest-access.ts';
+import { planSymbol, type RuntimePlan } from './runtime-plan.ts';
+
+/** The layout of the runtime's own memory (runtime/core/memory.toml, the one source the runtime, patchkit and these tests read). */
+export interface MemoryLayout {
+  guard_bytes: number;
+  cell: Record<'arena_base' | 'arena_len' | 'package_base' | 'package_len' | 'broken' | 'bytes', number>;
+}
+
+export const memoryLayout = (): MemoryLayout =>
+  parse(fs.readFileSync(path.join(repoRoot(), 'runtime/core/memory.toml'), 'utf8')) as unknown as MemoryLayout;
+
+/** What the runtime published in `DKRT_MEM` after its boot claim: where its arena and its package block are (device addresses and byte counts), whatever source they came from. */
+export interface MemoryCell {
+  arenaBase: number;
+  arenaLen: number;
+  packageBase: number;
+  packageLen: number;
+  /** The code of the first broken guard the audit found; 0 when none. */
+  broken: number;
+}
+
+/** One 32-bit word of the guest at a device address. */
+export type ReadWord = (address: number) => Promise<number>;
+
+/** Read the cell at `cellAddress` (the address of `DKRT_MEM`) word by word, at the offsets of memory.toml. */
+export async function readMemoryCell(
+  read: ReadWord,
+  cellAddress: number,
+  layout: MemoryLayout = memoryLayout(),
+): Promise<MemoryCell> {
+  const at = async (offset: number) => (await read(cellAddress + offset)) >>> 0;
+  return {
+    arenaBase: await at(layout.cell.arena_base),
+    arenaLen: await at(layout.cell.arena_len),
+    packageBase: await at(layout.cell.package_base),
+    packageLen: await at(layout.cell.package_len),
+    broken: await at(layout.cell.broken),
+  };
+}
+
+/** The cell of a running session: `DKRT_MEM` of the plan, read through the guest's memory. Call it after the boot claim (the cell is zero before). */
+export const liveMemory = (session: Session, plan: RuntimePlan): Promise<MemoryCell> =>
+  readMemoryCell((address) => word(session, address), planSymbol(plan, 'DKRT_MEM'));
