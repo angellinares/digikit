@@ -2,23 +2,24 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { MS, deviceIds, emulatorClock, waitClock, type Device, type Session } from '@digi/test-support';
-import { withViewObserver, type RuntimeEvents } from '@digi/dk-session';
+import { trackSetup, type RuntimeEvents } from '@digi/dk-session';
 import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
 import { selectDevices, skipEmptyHalf } from '@digi/regression/runtime/devices.ts';
 import { word } from '@digi/regression/runtime/guest-access.ts';
 import { installWithDebug } from '@digi/regression/runtime/debug-install.ts';
 import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { liveOptions } from '@digi/regression/runtime/live-options.ts';
-import { installedPeerSlot, openMachineList, viewWatch, waitPeerBind } from '@digi/regression/runtime/machine-list.ts';
 import { pickSine } from '@digi/regression/runtime/panel-waits.ts';
 import { machineHash } from '@digi/regression/runtime/project-kit.ts';
+import { dynamicRange } from '@digi/regression/runtime/synth.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
 import { withPatchedSession } from '@digi/regression/patched-session.ts';
 import { measure, parseFloatWav } from '../../../../packages/sharc-rig-kit/src/pcmpin.ts';
 
 // The voice path of the one fixture machine `test/sine`, end to end on every device: the same three facts on the SHARC devices (the SHARC voice) and on the
-// peer-CPU device (the peer voice, mono). The machine is installed on a running card and chosen with the machine key (FUNC+SRC or FUNC+SYN, by the device's key table) on track 1; the audio is the PCM tap
+// peer-CPU device (the peer voice, mono). The machine is installed on a running card and chosen on track 1: on the SHARC devices with the machine key (FUNC+SRC, by the device's key table),
+// on the peer-CPU device with the debug module's SETUP command (`setMachine`, the firmware's own machine commit, no menu steps); the audio is the PCM tap
 // of the emulator. The DSP mode follows the capability `dsp` of the device: `sharc` is the coupled SHARC core, `peer` the patched image with the peer CPU running.
 
 const fixture = 'test/sine';
@@ -54,6 +55,7 @@ for (const device of selected) {
     let events: RuntimeEvents;
     let stock: Note;
     let type: number | undefined;
+    let setup: ReturnType<typeof trackSetup> | undefined;
     let stockTrack = 2;
 
     const mailbox = () => {
@@ -110,25 +112,15 @@ for (const device of selected) {
       };
     }
 
-    /** The peer's voice slot of the fixture, from the installed-slot bits (set by the first test). */
-    let peerSlot = 0;
-
-    /** Open the machine list on the selected track (FUNC and the machine key of the device) and choose the fixture's row. */
+    /** Choose the fixture's machine on track 1: the machine list on a SHARC device, the firmware's machine commit (`setMachine`) on the peer-CPU device. */
     async function chooseMachine() {
-      const rt = handle.runtime;
+      if (type === undefined) throw new Error('no type was assigned to the fixture machine');
+      const wanted = type;
       if (peer) {
-        // The peer device offers the fixture as the appended digikit row; every step waits on the menu cursor or the firmware's view stack, and the pick shows as the peer's VOICE_BIND.
-        await withViewObserver(rt.dk, events, async (_initial, generation) => {
-          const list = await openMachineList(rt, viewWatch(rt.dk, generation), 0);
-          await list.moveToRuntimeRow();
-          await list.confirm();
-        });
-        await waitPeerBind(rt, mailbox(), peerSlot, 0);
+        await setup!.setMachine(0, wanted);
         return;
       }
       await pickSine(handle.runtime, undefined, 16);
-      if (type === undefined) throw new Error('no type was assigned to the fixture machine');
-      const wanted = type;
       await events.until('MACHINE_CHANGE', (e) => e.args[0] === 0 && e.args[2] === wanted, {
         withinMs: 3000,
       });
@@ -140,7 +132,7 @@ for (const device of selected) {
       // The stock sound of another track, before anything is installed: what the stock machine plays on this image.
       stockTrack = 2;
       if (peer) {
-        // The peer audio path starts with the first transport run (as the peer picker test does): PLAY, STOP.
+        // The peer audio path starts with the first transport run: PLAY, STOP.
         const tap = { holdMs: 40, until: { drained: true } } as const;
         await rt.ui.tap('TRIG 1', tap);
         await rt.ui.tap('PLAY', tap);
@@ -156,22 +148,24 @@ for (const device of selected) {
     });
 
     test('after install and restart the machine is offered in the machine list and takes track 1', async () => {
-      const { session } = handle.runtime;
+      const { session, dk } = handle.runtime;
+      const assigned = await events.until(
+        'MACHINE_TYPE_ASSIGNED',
+        (e) => (e.args[0]! >>> 0 & 0xffffff) === machineHash(fixture, 'sine') || e.args[0] === machineHash(fixture, 'sine'),
+        { withinMs: 20_000 },
+      );
+      type = assigned.args[1];
       if (peer) {
         // The voice host reports the type installed once the machines service has installed the voice over VOICE_WRITE and VOICE_INSTALL.
-        const installed = await pollEmulated(session, () => word(session, mailbox() + PEER.voiceTypes), (n) => n !== 0, {
+        await pollEmulated(session, () => word(session, mailbox() + PEER.voiceTypes), (n) => n !== 0, {
           emulatedMs: 20_000,
           message: 'the peer voice host reports the fixture voice type installed',
         });
-        // The peer's voice commands name its slot of the voice arena, not the run-time type (the bit that appeared).
-        peerSlot = installedPeerSlot(0, installed);
-      } else {
-        const assigned = await events.until(
-          'MACHINE_TYPE_ASSIGNED',
-          (e) => (e.args[0]! >>> 0 & 0xffffff) === machineHash(fixture, 'sine') || e.args[0] === machineHash(fixture, 'sine'),
-          { withinMs: 20_000 },
-        );
-        type = assigned.args[1];
+        // SETUP is refused until the debug module's track watch has its baseline. The device's stock ids run above the first id of the other devices' run-time range: its own first is given.
+        setup = trackSetup(dk, events, {
+          ready: { clock: handle.runtime.clock, withinMs: 30_000 },
+          runTime: { first: dynamicRange(device)[0], modules: () => dk.modules() },
+        });
       }
       await chooseMachine();
       await session.expectNoFault('machine choice');
@@ -206,8 +200,11 @@ for (const device of selected) {
       const loaded = await playNote('stock-loaded', stockTrack);
       expect(Math.abs(loaded.peakDb - stock.peakDb), `loaded ${JSON.stringify(loaded)} stock ${JSON.stringify(stock)}`).toBeLessThan(8);
       // Put track 1 back on a stock machine before the unload: a track left on an unloaded type silences the engine.
-      await handle.runtime.ui.tap('TRIG 1', { until: { drained: true }, held: 'TRK' });
-      await pickSine(handle.runtime, 0, 16);
+      if (peer) await setup!.setMachine(0, 0);
+      else {
+        await handle.runtime.ui.tap('TRIG 1', { until: { drained: true }, held: 'TRK' });
+        await pickSine(handle.runtime, 0, 16);
+      }
       expect(await dk.unloadAndWait(file.name)).toEqual({ result: 0, unloaded: true });
       const after = await playNote('stock-unloaded', stockTrack);
       expect(Math.abs(after.peakDb - stock.peakDb), `after ${JSON.stringify(after)} stock ${JSON.stringify(stock)}`).toBeLessThan(8);
