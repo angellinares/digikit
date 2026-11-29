@@ -7,9 +7,52 @@
 use std::fmt::Write;
 use std::path::PathBuf;
 
-// The rule of the unit-test sources (`config/test-source-patterns.json`), the one the object source hash reads too.
-#[path = "src/build/test_source.rs"]
-mod test_source;
+/// The rule of the unit-test sources, `config/test-source-patterns.json` (the one `src/build/test_source.rs` reads for the object source
+/// hash): the names of its two lists. The file is two flat arrays of strings, read here without a JSON crate.
+struct TestSources {
+    dirs: Vec<String>,
+    rust_files: Vec<String>,
+}
+
+impl TestSources {
+    fn read(manifest: &std::path::Path) -> TestSources {
+        let file = manifest.join("../../config/test-source-patterns.json");
+        println!("cargo:rerun-if-changed={}", file.display());
+        let text = std::fs::read_to_string(&file).expect("config/test-source-patterns.json");
+        let list = |key: &str| -> Vec<String> {
+            let at = text.find(&format!("\"{key}\"")).expect(key);
+            let open = at + text[at..].find('[').expect(key);
+            let close = open + text[open..].find(']').expect(key);
+            text[open + 1..close]
+                .split('"')
+                .skip(1)
+                .step_by(2)
+                .map(str::to_string)
+                .collect()
+        };
+        TestSources {
+            dirs: list("dirs"),
+            rust_files: list("rust_files"),
+        }
+    }
+
+    fn is_test_dir(&self, name: &str) -> bool {
+        self.dirs.iter().any(|d| d == name)
+    }
+
+    /// A Rust file by its own name; a pattern has at most one `*`.
+    fn is_test_file(&self, name: &str) -> bool {
+        name.ends_with(".rs")
+            && self.rust_files.iter().any(|p| match p.split_once('*') {
+                None => p == name,
+                Some((head, tail)) => {
+                    name.len() >= head.len() + tail.len()
+                        && name.starts_with(head)
+                        && name.ends_with(tail)
+                }
+            })
+    }
+}
 
 fn main() {
     src_id();
@@ -46,8 +89,7 @@ fn main() {
 /// `project.json`, and the unit-test sources of the rule (test directories, `tests.rs`, `*_tests.rs`, ...).
 fn src_id() {
     let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
-    let rule = test_source::TestSources::get();
-    println!("cargo:rerun-if-changed=../../config/test-source-patterns.json");
+    let rule = TestSources::read(&manifest);
     let mut roots = vec![manifest.join("src")];
     let mut seen = vec![manifest.clone()];
     let mut todo = vec![manifest];
