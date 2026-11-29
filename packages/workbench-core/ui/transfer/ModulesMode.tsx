@@ -26,6 +26,8 @@ import { LIVE_LABEL, liveActions, liveResult, serviceAction, type LiveOp } from 
 import { portLine, unusedServices, unusedServicesText } from '../../src/transfer/pane-groups';
 import { activateSystemPackage } from '../../src/runtime/activate-system-package';
 import { noteActivity } from '../../src/transfer/activity';
+import { readLibrary } from '../../src/transfer/read-library';
+import { runLibrary } from '../../src/transfer/run-library';
 import ModuleFilesArea from './ModuleFilesArea';
 import type { ModuleFileClient } from '@digi/module-ui';
 import { useTransferApp } from '../../src/transfer/app-context';
@@ -77,6 +79,8 @@ export default function ModulesMode(props: {
     delTicks,
     lastView,
     jobProgress,
+    libraryBusy,
+    libraryMessage,
     liveResults,
     setLiveResults,
     progress,
@@ -191,20 +195,28 @@ export default function ModulesMode(props: {
   const [libraryNote, setLibraryNote] = createSignal<string>();
   const unsubscribe = env.library.onNote?.(setLibraryNote);
   onCleanup(() => unsubscribe?.());
-  const addFiles = (files: File[]) =>
-    run(addToList() ? 'Adding' : 'Uploading', async () => {
-      // an app that keeps added files in its list also takes module packages (.dkmod)
-      const picked = files.filter((f) => (addToList() ? /\.dkmod?$/i : /\.dkm$/i).test(f.name));
-      if (!picked.length) {
-        setError(addToList() ? 'Only .dkm and .dkmod files can be added.' : 'Only .dkm files can be added.');
+  // The desktop and the site keep an added file in the library (local work: a `library` job, whatever the target does); without that, Add puts it on the card (a target job).
+  const addFiles = (files: File[]) => {
+    const add = addToList();
+    const picked = (list: File[]) => list.filter((f) => (add ? /\.dkmod?$/i : /\.dkm$/i).test(f.name));
+    const read = async (list: File[]) =>
+      Promise.all(list.map(async (f) => ({ name: f.name, data: new Uint8Array(await f.arrayBuffer()) })));
+    const refusal = add ? 'Only .dkm and .dkmod files can be added.' : 'Only .dkm files can be added.';
+    if (add)
+      return runLibrary(app, 'Adding', async () => {
+        const list = picked(files);
+        if (!list.length) throw new Error(refusal);
+        return add(await read(list));
+      });
+    return run('Uploading', async () => {
+      const list = picked(files);
+      if (!list.length) {
+        setError(refusal);
         return;
       }
-      const data = await Promise.all(
-        picked.map(async (f) => ({ name: f.name, data: new Uint8Array(await f.arrayBuffer()) })),
-      );
-      const add = addToList();
-      setLog(add ? await add(data) : await transferBackend.add(data));
+      setLog(await transferBackend.add(await read(list)));
     });
+  };
 
   const confirm = createConfirm();
   const nDelete = () => {
@@ -356,7 +368,7 @@ export default function ModulesMode(props: {
     <SplitPane id="transfer">
       <LocalPane
         onDrop={(f) => {
-          if (!coreOnly() && (addToList() || !localOnly())) void addFiles(f);
+          if (addToList() || (!coreOnly() && !localOnly())) void addFiles(f);
         }}
         select={lsel}
         selectAll={
@@ -375,10 +387,9 @@ export default function ModulesMode(props: {
                 label="Show modules for"
                 options={browseOptions()}
                 value={browseDevice()}
-                disabled={!!busy()}
                 onChange={(d) => {
                   setBrowseDevice(d);
-                  void run('Reading', async () => {});
+                  void readLibrary(app);
                 }}
               />
             </Show>
@@ -397,7 +408,7 @@ export default function ModulesMode(props: {
             <button
               type="button"
               class="act small"
-              disabled={!!busy() || coreOnly() || (!addToList() && localOnly())}
+              disabled={addToList() ? false : !!busy() || coreOnly() || localOnly()}
               title={
                 addToList()
                   ? 'Add module files from your computer to this list, then install them'
@@ -558,10 +569,20 @@ export default function ModulesMode(props: {
             </>
           }
         >
-          <Show when={libraryNote()}>
+          <Show when={libraryNote() ?? (libraryBusy() ? `${libraryBusy()}…` : undefined)}>
             {(text) => (
               <p class="wait" role="status">
                 <span>{text()}</span>
+              </p>
+            )}
+          </Show>
+          <Show when={libraryMessage()}>
+            {(m) => (
+              <p classList={{ err: m().error, wait: !m().error }} role={m().error ? 'alert' : 'status'}>
+                <span class="msg">{m().text}</span>
+                <Show when={m().error}>
+                  <CopyErrorButton text={m().text} />
+                </Show>
               </p>
             )}
           </Show>

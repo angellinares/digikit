@@ -19,6 +19,12 @@ const haltOn = (app: TransferApp, e: unknown): void => {
 export const runTransfer = async (app: TransferApp, what: string, f: () => Promise<void | CancelledRun>) => {
   const { target } = app.target;
   const { activeMode, beginJob, endJob, error, log, progress, setError, setHalted, setNoRuntime } = app.state;
+  // A read asked for during a job runs when it ends (beginJob remembers it); any other action waits, in sight, and starts after it.
+  const behind = app.state.busy();
+  if (what !== 'Reading' && behind) {
+    app.state.queueJob({ group: 'target', what, behind, start: () => void runTransfer(app, what, f) });
+    return;
+  }
   if (!beginJob(what, cancellable(what) ? () => cancelJob(app) : undefined)) return;
   const binding = app.target.bindSession();
   const current = () => {
@@ -77,7 +83,9 @@ export const runTransfer = async (app: TransferApp, what: string, f: () => Promi
     }
     // The target may have changed while Transfer was unmounted and unable to request a read.
     const again = endJob();
-    if (again || (samples && binding.target !== target() && activeMode() === 'samples'))
+    const next = app.state.takeWaiting('target');
+    if (next) next.start();
+    else if (again || (samples && binding.target !== target() && activeMode() === 'samples'))
       void runTransfer(app, 'Reading', async () => {});
     app.env.extras?.onJobEnd?.();
   }
