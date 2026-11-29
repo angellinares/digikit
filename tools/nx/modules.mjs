@@ -177,7 +177,7 @@ export const createNodesV2 = [
         targets['page-bundle'] = pageBundleTarget(root, m.id);
         lintDeps.push('page-bundle');
       }
-      targets['dkmod-export'] = dkmodExportTarget(m.id, hasPage);
+      targets['dkmod-export'] = dkmodExportTarget(m.id, hasPage, m.version);
       if (lintDeps.length) {
         // Nx lets the project's own `lint` replace a target of this plugin, so such a lint must list the checks itself.
         const own = projectFiles.find(([f]) => dirname(f) === root)?.[1].targets?.lint;

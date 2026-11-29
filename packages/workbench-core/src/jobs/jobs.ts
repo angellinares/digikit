@@ -13,12 +13,23 @@ import {
 } from './jobs-core';
 
 export class JobBusyError extends Error {}
+/** One line a job writes to the app's Log: its start, a note as it runs, its result. */
+export interface JobLogLine {
+  group: JobGroup;
+  level: 'info' | 'error';
+  text: string;
+  detail?: string;
+}
+export type JobLogger = (line: JobLogLine) => void;
 export interface JobHandle {
   progress(fraction?: number, detail?: string): void;
+  /** A line in the Log while the job runs (the progress detail is written too, when it changes). */
+  note(text: string): void;
   disableCancel?(): void;
 }
 
-export function createJobs() {
+/** `log`: where the jobs write their start and notes (the app's Log); none in a test that does not look. */
+export function createJobs(log: JobLogger = () => {}) {
   const [jobs, setJobs] = createSignal(emptyJobs());
   const busy = (group: JobGroup): boolean => groupBusy(jobs(), group);
   /** The job shown in the status bar: the first one (an emulator job before a target job). */
@@ -39,9 +50,17 @@ export function createJobs() {
     }
     const id = added.id;
     setJobs(added.state);
+    const group = opts.group;
+    log({ group, level: 'info', text: label });
+    let last: string | undefined;
     try {
       return await work({
-        progress: (fraction, detail) => setJobs((s) => updateJob(s, id, { progress: fraction, detail })),
+        progress: (fraction, detail) => {
+          setJobs((s) => updateJob(s, id, { progress: fraction, detail }));
+          if (detail && detail !== last) log({ group, level: 'info', text: detail });
+          last = detail;
+        },
+        note: (text) => log({ group, level: 'info', text }),
         disableCancel: () => setJobs((s) => updateJob(s, id, { cancel: undefined })),
       });
     } finally {

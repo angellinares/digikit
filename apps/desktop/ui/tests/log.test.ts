@@ -15,6 +15,7 @@ import {
   formatTime,
   healthChanges,
   healthStart,
+  jobEntry,
   reloadEntry,
   reloadFailureEntry,
   saveName,
@@ -128,7 +129,7 @@ test('the menu groups App, Emulator and the device; a group with nothing to foll
   const [app, emu, dev] = sourceMenu({ emulator: none, device: { ...none } });
   assert.deepEqual(
     app!.options.map((o) => o.label),
-    ['reload', 'build', 'firmware', 'card', 'transfer', 'reset'],
+    ['reload', 'build', 'firmware', 'card', 'transfer', 'library', 'reset'],
   );
   assert.deepEqual(emu!.options, [{ value: '', label: 'no runtime running', disabled: true }]);
   assert.deepEqual([dev!.label, dev!.options.map((o) => o.label)], ['Device', ['no MIDI port']]);
@@ -347,4 +348,14 @@ test('the log says what the card reset set aside and where, or that there was no
   assert.equal(moved.source, 'card');
   assert.match(moved.text, /\/c\/overlay\.bin as \/c\/overlay\.bin\.bad-7/);
   assert.match(overlayResetEntry({ overlay: '/c/overlay.bin', set_aside: null }).text, /nothing to reset/);
+});
+
+test('a job line is an entry under the source of its group, errors at error level', () => {
+  assert.deepEqual(jobEntry({ group: 'library', level: 'info', text: 'Importing hello.dkmod' }), {
+    source: 'library',
+    level: 'info',
+    text: 'Importing hello.dkmod',
+  });
+  assert.equal(jobEntry({ group: 'target', level: 'error', text: 'x' }).source, 'transfer');
+  assert.equal(jobEntry({ group: 'target', level: 'error', text: 'x' }).level, 'error');
 });

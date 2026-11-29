@@ -7,6 +7,10 @@ edition = "2024"
 publish = false
 
 [features]
+# The developer edition: the Transfer library also lists the repository's modules (`lib_build`, `lib_scan`). A packaged app builds with
+# `--no-default-features` and lists only the modules the user imported (`app_edition` says which).
+default = ["repo-modules"]
+repo-modules = []
 # Run-time switchable ColdFire profile (`cf.profile {enable}`); off until asked, so every workbench build has it.
 cf-profile = ["digi-control/cf-profile"]
 # Local-only SHARC+ coupling: generated DSP code must never be distributed.

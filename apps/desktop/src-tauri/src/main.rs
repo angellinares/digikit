@@ -17,6 +17,7 @@ mod dsp_capture;
 mod dsp_quality;
 mod files_save;
 mod firmware;
+mod imported;
 mod library;
 mod local;
 mod log_save;
@@ -25,6 +26,7 @@ mod remote_audio;
 mod session;
 mod session_menu;
 mod symbols;
+mod toolchain;
 use dsp_fixture::call_method;
 use serde_json::Value;
 use std::sync::mpsc;
@@ -759,11 +761,20 @@ fn main() {
             symbols::catalog::symbols_catalog_frame,
             log_save::log_save,
             files_save::files_save_with_dialog,
+            imported::app_edition,
+            imported::imported_folder,
+            imported::imported_set_folder,
+            imported::imported_scan,
+            imported::imported_read,
+            imported::imported_keep,
+            imported::imported_remove,
             library::lib_scan,
             library::lib_build,
             library::lib_read,
+            library::lib_module_ids,
             library::lib_maps,
             library::sample_wasm,
+            toolchain::toolchain_file,
             library::patchkit_wasm,
             library::dkprof_wasm,
             local::local_pick_folder,

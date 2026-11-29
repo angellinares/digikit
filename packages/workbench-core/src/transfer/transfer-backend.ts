@@ -36,6 +36,7 @@ import {
   type LiveOp,
   type TransferEvent,
   type TransferView,
+  failedModule,
 } from '../modules/dktransfer';
 import { RPC_SOFTWARE_VERSION, parseSoftwareVersion } from './connection-core';
 import type { createModuleInventory } from './module-inventory';
@@ -98,13 +99,22 @@ export function createTransferBackend({
   }
 
   /** The built modules of the device's folder, read again each time (a rebuild in a terminal shows up at the next read). `files` is a scan the caller made and also gives to `installDeps` (one scan serves both). */
-  async function loadLibrary(device: string, files?: LibraryFile[]): Promise<LibraryModule[]> {
+  async function loadLibrary(
+    device: string,
+    files?: LibraryFile[],
+    /** List the packages that did not compile as rows (they are never installed). */
+    withFailed = false,
+  ): Promise<LibraryModule[]> {
     const reader = await needs();
     const { library } = env;
     const out: LibraryModule[] = [];
     files ??= await library.scan(device);
     for (const f of files) {
       if (f.path.endsWith(SERVICE_EXT) || f.path.endsWith(PORT_EXT)) continue;
+      if (f.compileFailed) {
+        if (withFailed) out.push(failedModule(f.path, f.compileFailed));
+        continue;
+      }
       const m = await libraryModule(await library.read(device, f.path), (b) => reader.of(b));
       if (m) out.push(m);
     }
@@ -230,7 +240,7 @@ export function createTransferBackend({
       const selected = target();
       let actualDevice: string | undefined;
       const local = env.library.scan(device).then(async (files) => {
-        const library = await loadLibrary(device, files);
+        const library = await loadLibrary(device, files, true);
         if (!actualDevice || actualDevice === device) showLibrary(libraryView(device, library));
         return { files, library };
       });
@@ -249,7 +259,7 @@ export function createTransferBackend({
       const readLoaded = inventory.reader();
       const same = info.port === device ? await local : undefined;
       const files = same?.files ?? (await env.library.scan(info.port));
-      const library = same?.library ?? (await loadLibrary(info.port, files));
+      const library = same?.library ?? (await loadLibrary(info.port, files, true));
       if (!same) showLibrary(libraryView(info.port, library));
       const deps = await installDeps(info.port, files);
       if (target() !== selected) throw new Error('The selected target changed.');
@@ -257,7 +267,7 @@ export function createTransferBackend({
     },
     /** The library alone, for a device id: nothing is read from a device. */
     async listLibrary(device: string): Promise<TransferView> {
-      const library = await loadLibrary(device);
+      const library = await loadLibrary(device, undefined, true);
       return libraryView(device, library);
     },
     /** Upload and VERIFY the modules (the same file hash is not sent again), with the services they need when the library has them. The device's selection is not touched. */

@@ -54,6 +54,10 @@
           "target": "ports"
         },
         {
+          "projects": ["patchkit"],
+          "target": "gcc-wasm-inputs"
+        },
+        {
           "projects": [
             "core/services/machines",
             "core/services/fx",

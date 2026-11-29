@@ -82,6 +82,8 @@ export interface TransferRow {
   for_firmware?: string;
   /** Why the module cannot install with the services of this workbench and the runtime of the device. */
   service_refusal?: ServiceRefusal;
+  /** A source package that did not compile for the device: the compiler's log. Such a row cannot be installed. */
+  compile_failed?: string;
 }
 
 export type CardServiceRef =
@@ -160,6 +162,8 @@ export interface LibraryModule extends HeaderInfo {
   bytes: Uint8Array;
   /** Whether the target accepts the module (library/compatibility.ts); set when the view is built against a target. */
   compatibility?: Compatibility;
+  /** A source package that did not compile for the device: the compiler's log. It has no bytes (empty) and cannot be installed. */
+  compileFailed?: string;
 }
 
 const MAGIC = [0x44, 0x4b, 0x4d, 0x46]; // "DKMF"
@@ -209,6 +213,28 @@ export async function libraryModule(
     hash: fileHashHex(bytes),
     file_size: bytes.length,
     bytes,
+  };
+}
+
+/** The row of a source package that did not compile for the device: listed with the compiler's log, no bytes, never installed. */
+export function failedModule(
+  path: string,
+  failed: { id: string; version: string; group: Group; log: string },
+): LibraryModule {
+  return {
+    name: failed.id,
+    version: failed.version,
+    group: failed.group,
+    size: 0,
+    needs: null,
+    id: failed.id,
+    label: failed.id.split('/').pop() ?? failed.id,
+    test: failed.id.startsWith('test/'),
+    path,
+    hash: '',
+    file_size: 0,
+    bytes: new Uint8Array(0),
+    compileFailed: failed.log,
   };
 }
 
@@ -381,6 +407,7 @@ export function mergeView(
     };
     const refusal = serviceRefusalOf(m.compatibility);
     if (refusal) row.service_refusal = refusal;
+    if (m.compileFailed !== undefined) row.compile_failed = m.compileFailed;
     row.warnings = [...(m.path_error ? [m.path_error] : []), ...fitWarnings(row, cap)];
     row.fits = cap === null ? null : row.warnings.length === 0;
     if (sv) {

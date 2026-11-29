@@ -42,6 +42,9 @@ export function createPreviewLibrary() {
     async build(device) {
       return { packed: packs(device).length, changed: [], removed: [], failed: [], ms: 0 };
     },
+    async moduleIds() {
+      return [];
+    },
     async scan(device) {
       return packs(device).map((p) => ({ path: p.file, size: p.size }));
     },

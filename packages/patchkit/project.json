@@ -20,6 +20,43 @@
         "cwd": "."
       }
     },
+    "gcc-wasm": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "description": "The WebAssembly module toolchain (cc1, as, ld, nm, objcopy, gcc's headers, the ColdFire libgcc) in dist/gcc-wasm/, built from the pinned gcc and binutils sources, the pinned wasi-sdk and the native m68k toolchain (tools/patchkit/gcc_wasm_build.sh, gcc_wasm_pack.sh). Rebuilt only when the recipe, the pins or the native toolchain change (tens of minutes on a cold work folder out/gcc-wasm); replayed from the local and the shared cache otherwise. Needs the native toolchain: uv run python -m tools.patchkit.pk_toolchains m68k.",
+      "inputs": [
+        "{workspaceRoot}/tools/patchkit/gcc_wasm_build.sh",
+        "{workspaceRoot}/tools/patchkit/gcc_wasm_pack.sh",
+        "{workspaceRoot}/tools/patchkit/gcc_wasm_shim.h",
+        "{workspaceRoot}/tools/patchkit/gcc-wasm.lock.json",
+        "{workspaceRoot}/tools/patchkit/toolchain/pins.toml",
+        "{workspaceRoot}/tools/patchkit/pk_toolchains.py",
+        "{workspaceRoot}/tools/patchkit/gcc_wasm_identity.mjs",
+        { "runtime": "node tools/patchkit/gcc_wasm_identity.mjs" },
+        { "externalDependencies": [] }
+      ],
+      "outputs": ["{workspaceRoot}/dist/gcc-wasm"],
+      "options": {
+        "command": "tools/patchkit/gcc_wasm_build.sh out/gcc-wasm && tools/patchkit/gcc_wasm_pack.sh out/gcc-wasm dist/gcc-wasm",
+        "cwd": "."
+      }
+    },
+    "gcc-wasm-inputs": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "description": "The repository's side of the browser module build as one bundle (dist/gcc-wasm-inputs/inputs.bin): the include folders, sdk/src and sdk/dsp, and gcc's headers and the ColdFire libgcc from dist/gcc-wasm. An app ships it with its own SDK.",
+      "dependsOn": ["gcc-wasm"],
+      "inputs": [
+        "{workspaceRoot}/{ports/bindings/inc,ports/bindings/include,runtime/core/include,runtime/platform/ui/include,sdk/include,sdk/src,sdk/dsp}/**/*",
+        "{workspaceRoot}/tools/patchkit/gcc_wasm_inputs.mjs",
+        "{workspaceRoot}/packages/workbench-core/src/library/wasm/file-bundle.ts",
+        { "dependentTasksOutputFiles": "dist/gcc-wasm/**/*" },
+        { "runtime": "node -p 'process.version'" },
+        { "externalDependencies": [] }
+      ],
+      "outputs": ["{workspaceRoot}/dist/gcc-wasm-inputs"],
+      "options": { "command": "node tools/patchkit/gcc_wasm_inputs.mjs", "cwd": "." }
+    },
     "objects-check": {
       "executor": "nx:run-commands",
       "cache": false,

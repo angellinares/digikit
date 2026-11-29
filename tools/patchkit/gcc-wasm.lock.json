@@ -1,0 +1,25 @@
+{
+  "version": "1",
+  "wasiSdk": {
+    "version": "34",
+    "urlBase": "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-34",
+    "hosts": {
+      "x86_64-linux": {
+        "file": "wasi-sdk-34.0-x86_64-linux.tar.gz",
+        "sha256": "b761e3a0721dbae9c09a0059e5fdb2bf917d1b4a8a7b430fb3b5aafb0984b2c4"
+      },
+      "arm64-macos": {
+        "file": "wasi-sdk-34.0-arm64-macos.tar.gz",
+        "sha256": "9c59398106b417f8f14913380fdf0097a8cc0ff4af9eb3ce0065a859e88d49e9"
+      }
+    }
+  },
+  "prerequisites": {
+    "urlBase": "https://gcc.gnu.org/pub/gcc/infrastructure",
+    "files": {
+      "gmp-6.3.0.tar.bz2": "ac28211a7cfb609bae2e2c8d6058d66c8fe96434f740cf6fe2e47b000d1c20cb",
+      "mpfr-4.2.2.tar.bz2": "9ad62c7dc910303cd384ff8f1f4767a655124980bb6d8650fe62c815a231bb7b",
+      "mpc-1.3.1.tar.gz": "ab642492f5cf882b74aa0cb730cd410a81edcdbec895183ce930e706c1c759b8"
+    }
+  }
+}

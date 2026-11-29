@@ -14,6 +14,9 @@ import { createSessionHub } from '@digi/workbench-core/transfer/session-core.ts'
 import type { Target } from '@digi/workbench-core/transfer/target.ts';
 import { fetchWasmSource } from '@digi/workbench-core/wasm-source.ts';
 import { MODULE_FILES } from '@digi/workbench-core/transfer/module-files.generated.ts';
+import { DkNeeds } from '@digi/workbench-core/modules/dkneeds.ts';
+import { wasmModuleCompilerIfAvailable } from '@digi/workbench-core/library/wasm/wasm-compiler.ts';
+import { browserWorkers } from '../browser-workers';
 import { createWebLibrary } from './web-library';
 import {
   WebMidiTransport,
@@ -70,10 +73,21 @@ export function createWebEnv(app: () => TransferApp): { env: TransferEnv; usable
 
   const wasm = fetchWasmSource(BASE);
 
-  const { library, source } = createWebLibrary({
-    bytes: async (path) => new Uint8Array(await (await fetchOk(`${BASE}modules/${path}`)).arrayBuffer()),
-    text: async (path) => (await fetchOk(`${BASE}modules/${path}`)).text(),
-  });
+  const { library, source } = createWebLibrary(
+    {
+      bytes: async (path) => new Uint8Array(await (await fetchOk(`${BASE}modules/${path}`)).arrayBuffer()),
+      text: async (path) => (await fetchOk(`${BASE}modules/${path}`)).text(),
+    },
+    {
+      // a `.dkmod` is read by patchkit.wasm and compiled by the WebAssembly toolchain, where the site has it
+      async load() {
+        const compiler = await wasmModuleCompilerIfAvailable({ workers: browserWorkers(), wasm });
+        if (!compiler) return undefined;
+        const needs = await DkNeeds.create(await wasm.bytes('patchkit.wasm'));
+        return { dkmod: { read: (bytes) => needs.dkmod(bytes) }, compiler };
+      },
+    },
+  );
 
   const webEnv: TransferEnv = {
     library,
@@ -118,6 +132,9 @@ export function createWebEnv(app: () => TransferApp): { env: TransferEnv; usable
           app().connection.noteConnection({ type: 'closed', reason: e.message });
         });
       },
+    },
+    logJob(line) {
+      (line.level === 'error' ? console.warn : console.info)(`[transfer] ${line.text}`);
     },
     logRun(run) {
       const head = `${run.what} on ${run.target}`;

@@ -5,6 +5,7 @@
   "identifier": "dev.digiemu.panel",
   "build": {
     "beforeBuildCommand": "pnpm --filter @digi/desktop run build:ui",
+    "beforeDevCommand": { "script": "pnpm --filter @digi/desktop run build:ui", "wait": true },
     "frontendDist": "../ui/dist"
   },
   "app": {

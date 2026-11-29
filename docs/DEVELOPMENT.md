@@ -419,6 +419,18 @@ pnpm dev                                # the gallery at /patch: patch in the br
 [docs/PATCHING.md](PATCHING.md). Manifest reference: [modules/README.md](../modules/README.md). Facts behind it: [findings 01](findings/01-container-and-patching.md),
 [02](findings/02-machines-and-parameters.md) and [21](findings/21-patchkit-core.md).
 
+## The WebAssembly module toolchain
+
+The desktop app and the site compile an imported `.dkmod` with the module toolchain as WebAssembly ([plan](plans/module-distribution.md), [finding 160](findings/160-browser-module-compile.md)): `cc1`, `as`, `ld`, `nm` and `objcopy` as wasm32-wasip1, gcc's freestanding headers and the ColdFire libgcc. Nothing is published or downloaded: the toolchain is a cached build target.
+
+- Build: `pnpm nx:pilot run patchkit:gcc-wasm` runs `tools/patchkit/gcc_wasm_build.sh out/gcc-wasm` (pins in `tools/patchkit/gcc-wasm.lock.json`: wasi-sdk per host, gmp, mpfr, mpc, all by sha256; gcc and binutils sources from `tools/patchkit/toolchain/pins.toml`) and `gcc_wasm_pack.sh`, and writes `dist/gcc-wasm/` (the five `.wasm` tools, `include/`, `libgcc-cf54418.a`, `toolchain.json` with the version and hash the compiler keys its build cache on). It needs the native m68k toolchain (`uv run python -m tools.patchkit.pk_toolchains m68k`), because gcc's configure probes its assembler. A cold build takes tens of minutes; the target is cached on the recipe files, the pins and the native toolchain's identity (`tools/patchkit/gcc_wasm_identity.mjs`), so it replays from the local and the shared Nx cache otherwise. The work folder `out/gcc-wasm` keeps finished steps: after a recipe change that must redo a step, delete that step's output there.
+- Inputs: `pnpm nx:pilot run patchkit:gcc-wasm-inputs` adds the repository's side of the build (the include folders, `sdk/src`, `sdk/dsp`, gcc's headers and libgcc) as `dist/gcc-wasm-inputs/inputs.bin`.
+- Desktop: `@digi/desktop:workbench-inputs` depends on `patchkit:gcc-wasm-inputs`; in development the app reads `dist/gcc-wasm/` and `dist/gcc-wasm-inputs/inputs.bin` of the checkout (`apps/desktop/src-tauri/src/toolchain.rs`). `pnpm --filter @digi/desktop build` merges `src-tauri/tauri.bundle.conf.json`, which builds the inputs first and bundles the files as resources under `gcc-wasm/`; the app prefers them over the checkout.
+- Proof: `pnpm nx:pilot run @digi/web:test-compile` compiles the `.dkmod` of `test/c-demo` (its `dkmod-export` target) with `WasmModuleCompiler` in the real compile worker on `dist/gcc-wasm` and compares each device's `.dkm` byte for byte with the native `test/c-demo:pack` output (Vitest project `web-compile`, `apps/web/tests/compile/`).
+- Compile: `WasmModuleCompiler` (`packages/workbench-core/src/library/wasm/`) runs the build in a worker of kind `compile` (`compile-worker.ts`) from the files its `WasmSource` names: `gcc-wasm/{cc1,as,ld,nm,objcopy}.wasm`, `gcc-wasm/inputs.bin`, `gcc-wasm/toolchain.json` and `patchkit.wasm`. The site loads the compiler only where those files exist: `pnpm nx:pilot run @digi/web:gcc-wasm-public` copies the toolchain and `inputs.bin` to `apps/web/public/gcc-wasm/` (git-ignored); the Pages workflow runs it before the site build and restores `.nx/cache` for the `gcc-wasm` step, so the toolchain is rebuilt only when its recipe, pins or native toolchain change.
+
+The desktop app keeps the modules the user imports (`.dkmod` and `.dkm`) in one folder, below the app data folder or one chosen under Settings, "Imported modules" (`apps/desktop/src-tauri/src/imported.rs`). The build feature `repo-modules` (on by default: the developer edition) makes Transfer list the repository's modules besides the imported ones; a packaged app builds with `--no-default-features`. The page asks `app_edition` and never a device.
+
 ## Module loop
 
 1. Create the module: `mise run module:new -- KIND AUTHOR/NAME [--dir DIR]` (`KIND` is `machine`, `fx` or `tool`). Guide: docs/MODULE-AUTHORING.md.
@@ -521,6 +533,15 @@ Build times: the Rust runtime 2.3 s, a C object under 1 s. `uv run python -m too
 - Never change section 2 (bootstrap), section 4 (updater) or section 8. patchkit refuses.
 - Recovery is the bootstrap's STARTUP menu (hold FUNC at power-on, then the stock OS over MIDI DIN); it has not been rehearsed.
 - Read `docs/findings/01-container-and-patching.md` before you install anything.
+
+## Target-bound and local operations
+
+Every Workbench operation is one of two kinds.
+
+- **Target-bound** work depends on the selected target and its connection: the device side of Transfer (reading the device, Install, Delete, Restart, Load, Unload), the emulator and remote view, firmware flashing, and the device queries of module pages. It runs in the `target` job group (one job at a time) and uses the session binding, so it ends when the target changes.
+- **Local** work never depends on the target, its state or a connection: the library side of Transfer (listing, the developer-edition library build, Import, compile, remove), local samples and files, and Settings. It runs in the `library` job group (`runLibrary`, `packages/workbench-core/src/transfer/run-library.ts`) or as plain local reads (`readLibrary`), and is never refused by, or queued behind, a target job or a device read.
+
+A job whose group is busy is never dropped silently: a user action waits with a visible "Waiting for X to finish…" line (`waiting-core.ts`) and starts when the group is free. Fix a local operation that a target job blocks by moving it to the `library` group, not by checking the target.
 
 ## Agent workflow
 

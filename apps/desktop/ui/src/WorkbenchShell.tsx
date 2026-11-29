@@ -60,6 +60,7 @@ import DspPage from './dsp/DspPage';
 import { keyValueJournal } from '@digi/workbench-core/audition/test-project.ts';
 import type { AuditionTarget } from './dsp/Audition';
 import LogPanel from './LogPanel';
+import ImportedFolderSetting from './ImportedFolderSetting';
 import FirmwareSymbols from './FirmwareSymbols';
 import FirmwareCatalog, { type CatalogSelection } from './FirmwareCatalog';
 import Segmented from '@digi/workbench-core/ui/components/Segmented.tsx';
@@ -933,6 +934,7 @@ export default function WorkbenchShell(
                 </select>
               </label>
             </section>
+            <ImportedFolderSetting host={props.host} />
             <Show when={props.host.symbols} keyed>
               {(symbols) => (
                 <FirmwareSymbols
@@ -1007,9 +1009,7 @@ export default function WorkbenchShell(
         remoteHealth={remoteHealth()}
         currentJob={currentJob()}
         jobCount={jobs().list.length}
-        now={now()}
         reloadNote={reloadNote()}
-        targetName={targetLabel(target())}
         activeDrawer={drawer.active()}
         hasAnalyzer={!!props.host.analyzer}
         logKey={logKey}

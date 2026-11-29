@@ -26,6 +26,7 @@ const ANSWERS_NOTHING = new Set([
   'ports.bulk.openOutOnly',
   'ports.bulk.sendOutOnly',
   'ports.bulk.closeOutOnly',
+  'imported.remove',
   'shell.openCardFolder',
   'shell.openRunFolder',
   'emu.stop',
@@ -78,8 +79,18 @@ export function createFakeHost(replies: Record<string, Reply> = {}): FakeHost {
       build: leaf('library.build'),
       scan: leaf('library.scan'),
       read: leaf('library.read'),
+      moduleIds: leaf('library.moduleIds'),
       readMaps: leaf('library.readMaps'),
     },
+    imported: {
+      folder: leaf('imported.folder'),
+      setFolder: leaf('imported.setFolder'),
+      scan: leaf('imported.scan'),
+      read: leaf('imported.read'),
+      keep: leaf('imported.keep'),
+      remove: leaf('imported.remove'),
+    },
+    edition: leaf('edition'),
     ports: {
       audio: {
         inputs: leaf('ports.audio.inputs'),
@@ -115,6 +126,7 @@ export function createFakeHost(replies: Record<string, Reply> = {}): FakeHost {
       patchkitWasm: leaf('firmware.patchkitWasm'),
       dkprofWasm: leaf('firmware.dkprofWasm'),
       sampleWasm: leaf('firmware.sampleWasm'),
+      toolchainFile: leaf('firmware.toolchainFile'),
     },
     emu: {
       setSource: leaf('emu.setSource'),

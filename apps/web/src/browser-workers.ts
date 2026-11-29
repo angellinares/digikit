@@ -20,6 +20,11 @@ export function browserWorkers(): WorkerFactory {
             new URL('../../../packages/workbench-core/src/cf-worker.ts', import.meta.url),
             module,
           ) as unknown as WorkerPort;
+        case 'compile':
+          return new Worker(
+            new URL('../../../packages/workbench-core/src/compile-worker.ts', import.meta.url),
+            module,
+          ) as unknown as WorkerPort;
         case 'patch':
           return new Worker(new URL('./patch/patch-worker.ts', import.meta.url), module) as unknown as WorkerPort;
       }

@@ -5,7 +5,19 @@
 // This file holds what the modes share: the top bar (title, mode), the one busy action, the error line, and the progress bar along the bottom.
 // There is no Refresh button: the page reads by itself (AutoRefresh.tsx, refresh-core.ts). The page speaks the upload protocol itself, in
 // TypeScript, over the controller's USB capture; no process is started and nothing is built.
-import { Match, Show, Switch, batch, createEffect, createMemo, createSignal, on, onMount, type JSX } from 'solid-js';
+import {
+  For,
+  Match,
+  Show,
+  Switch,
+  batch,
+  createEffect,
+  createMemo,
+  createSignal,
+  on,
+  onMount,
+  type JSX,
+} from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import Segmented from '../components/Segmented';
 import UsageBar, { type UsagePart } from '../components/UsageBar';
@@ -20,6 +32,7 @@ import { MODES, installBytes, modulesBar, parseMode } from '../../src/transfer/t
 import type { ModulePageLinks } from '../../src/module-ui/page-open-action';
 import { storageBar } from '../../src/transfer/storage-bar';
 import { formatBytes } from '../../src/modules/backend';
+import { readLibrary } from '../../src/transfer/read-library';
 import { cancellable, cancelJob, runTransfer } from '../../src/transfer/run-transfer';
 import { writing, type PageCtx } from './TransferParts';
 import './transfer-page.css';
@@ -38,7 +51,6 @@ export default function TransferPage(props: { onFlash?: () => void; pages?: Modu
     halted,
     jobProgress,
     lastView,
-    log,
     noRuntime,
     progress,
     readingAfterJob,
@@ -82,6 +94,7 @@ export default function TransferPage(props: { onFlash?: () => void; pages?: Modu
 
   // A write reads at its end. An unfinished first Samples listing may have been interrupted while away.
   onMount(() => {
+    void readLibrary(app);
     const job = busy();
     if (
       !job ||
@@ -179,6 +192,7 @@ export default function TransferPage(props: { onFlash?: () => void; pages?: Modu
       </header>
       <AutoRefresh
         busy={busy}
+        readLibrary={() => void readLibrary(app)}
         read={autoRead}
         rescanPorts={() => {
           batch(() => {
@@ -187,6 +201,14 @@ export default function TransferPage(props: { onFlash?: () => void; pages?: Modu
           });
         }}
       />
+
+      <For each={app.state.waiting()}>
+        {(line) => (
+          <p class="wait" role="status">
+            <span>{line}</span>
+          </p>
+        )}
+      </For>
 
       <Show when={error()}>
         {(message) => (
@@ -233,9 +255,6 @@ export default function TransferPage(props: { onFlash?: () => void; pages?: Modu
             onCancel={cancellable(busy()) ? () => cancelJob(app) : undefined}
           />
         )}
-      </Show>
-      <Show when={activeMode() === 'modules' && log().length && !bar()}>
-        <pre class="log">{log().join('\n')}</pre>
       </Show>
       <SourcePanel />
     </section>

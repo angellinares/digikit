@@ -24,6 +24,7 @@ import type {
   LibraryHost,
   LocalListing,
   MidiHost,
+  ImportedHost,
   ShellHost,
 } from '../host/host.ts';
 
@@ -145,6 +146,7 @@ function nodeLibrary(root: string, libraryDir?: string): LibraryHost {
   return {
     build: unsupported('library.build'),
     readMaps: unsupported('library.readMaps'),
+    moduleIds: unsupported('library.moduleIds'),
     async scan(device) {
       const dir = deviceDir(device);
       const out: { path: string; size: number }[] = [];
@@ -319,6 +321,7 @@ function nodeFirmware(root: string, outDir: string | undefined): FirmwareHost {
     save: (bytes, name) => saveTo(outDir, 'firmware.save', bytes, name),
     patchkitWasm: () => wasm('patchkit.wasm'),
     sampleWasm: () => wasm('dksample.wasm'),
+    toolchainFile: unsupported('firmware.toolchainFile'),
     dkprofWasm: () => wasm('dkprof.wasm'),
   };
 }
@@ -360,6 +363,16 @@ const nodeEmu: EmuHost = {
   },
 };
 
+/** A command line has no folder of imported modules: it reads the repository's library. */
+const nodeImported: ImportedHost = {
+  folder: unsupported('imported.folder'),
+  setFolder: unsupported('imported.setFolder'),
+  scan: unsupported('imported.scan'),
+  read: unsupported('imported.read'),
+  keep: unsupported('imported.keep'),
+  remove: unsupported('imported.remove'),
+};
+
 const nodeShell: ShellHost = {
   openCardFolder: unsupported('shell.openCardFolder'),
   openRunFolder: unsupported('shell.openRunFolder'),
@@ -372,6 +385,8 @@ export function createNodeHost(options: NodeHostOptions): Host & { close(): Prom
   return {
     fs: nodeFs(options.outDir),
     library: nodeLibrary(options.root, options.libraryDir),
+    imported: nodeImported,
+    edition: async () => ({ listsRepoModules: true }),
     ports: { midi: nodeMidi(options.dkmidiBin), bulk: nodeBulk(options.dkbulkBin) },
     firmware: nodeFirmware(options.root, options.outDir),
     emu: nodeEmu,

@@ -122,7 +122,17 @@ export function createTauriHost(): Host {
       scan: (device) => invoke('lib_scan', { device }),
       read: (device, path) => invoke('lib_read', { device, path }),
       readMaps: (device) => invoke('lib_maps', { device }),
+      moduleIds: () => invoke('lib_module_ids'),
     },
+    imported: {
+      folder: () => invoke('imported_folder'),
+      setFolder: (path) => invoke('imported_set_folder', { path }),
+      scan: () => invoke('imported_scan'),
+      read: (name) => invoke('imported_read', { name }),
+      keep: (name, bytes) => invoke('imported_keep', bytes, { headers: { 'x-name': encodeURIComponent(name) } }),
+      remove: (name) => invoke('imported_remove', { name }),
+    },
+    edition: () => invoke('app_edition'),
     ports: {
       audio: {
         inputs: () => invoke('remote_audio_inputs'),
@@ -159,6 +169,7 @@ export function createTauriHost(): Host {
       patchkitWasm: () => invoke('patchkit_wasm'),
       dkprofWasm: () => invoke('dkprof_wasm'),
       sampleWasm: () => invoke('sample_wasm'),
+      toolchainFile: (name) => invoke('toolchain_file', { name }),
     },
     emu: {
       setSource: (path) => invoke('emu_set_source', { path }),

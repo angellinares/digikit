@@ -23,6 +23,25 @@
       ],
       "inputs": []
     },
+    "gcc-wasm-public": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "description": "The WebAssembly module toolchain as site assets: public/gcc-wasm/ (cc1, as, ld, nm, objcopy, toolchain.json, inputs.bin) from patchkit:gcc-wasm and patchkit:gcc-wasm-inputs. The Pages deploy runs it before the site build; the site's compiler loads the files from there.",
+      "dependsOn": [
+        {
+          "projects": ["patchkit"],
+          "target": "gcc-wasm-inputs"
+        }
+      ],
+      "inputs": [
+        "{projectRoot}/scripts/gcc-wasm-public.mjs",
+        { "dependentTasksOutputFiles": "dist/gcc-wasm/**/*" },
+        { "dependentTasksOutputFiles": "dist/gcc-wasm-inputs/**/*" },
+        { "externalDependencies": [] }
+      ],
+      "outputs": ["{projectRoot}/public/gcc-wasm"],
+      "options": { "command": "node apps/web/scripts/gcc-wasm-public.mjs", "cwd": "." }
+    },
     "check": {
       "cache": true,
       "inputs": [
@@ -123,6 +142,71 @@
           "dependentTasksOutputFiles": "apps/web/public/modules/**/*"
         }
       ]
+    },
+    "test-compile": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "description": "The module compiler on the real WebAssembly toolchain: the .dkmod of test/c-demo (its dkmod-export target) compiled by WasmModuleCompiler equals the native pack output (test/c-demo:pack) for each device it targets. The Vitest project web-compile (tests/compile/*.test.ts). Keyed on the toolchain, the fixture's .dkmod sources, the native pack outputs, patchkit.wasm and the patchkit binary; nothing is built in the test.",
+      "dependsOn": [
+        "patchkit-wasm",
+        {
+          "projects": ["patchkit"],
+          "target": "cli"
+        },
+        {
+          "projects": ["patchkit"],
+          "target": "gcc-wasm-inputs"
+        },
+        {
+          "projects": ["test/c-demo"],
+          "target": "dkmod-export"
+        },
+        {
+          "projects": ["test/c-demo"],
+          "target": "pack"
+        }
+      ],
+      "inputs": [
+        "{projectRoot}/tests/compile/**/*",
+        "{projectRoot}/tests/support/**/*",
+        "{projectRoot}/package.json",
+        "{projectRoot}/tsconfig.json",
+        "{workspaceRoot}/tests/fixtures/modules/c-demo/**/*",
+        "{workspaceRoot}/packages/workbench-core/src/**/*",
+        "{workspaceRoot}/packages/workbench-core/package.json",
+        {
+          "dependentTasksOutputFiles": "dist/gcc-wasm/**/*",
+          "transitive": true
+        },
+        {
+          "dependentTasksOutputFiles": "dist/gcc-wasm-inputs/**/*"
+        },
+        {
+          "dependentTasksOutputFiles": "out/patch/test-c-demo-0.1.0.dkmod"
+        },
+        {
+          "dependentTasksOutputFiles": "dist/modules/**/c-demo.dkm"
+        },
+        {
+          "dependentTasksOutputFiles": "apps/web/public/patchkit.wasm",
+          "transitive": true
+        },
+        {
+          "dependentTasksOutputFiles": "dist/patchkit/patchkit"
+        },
+        "jsToolchain",
+        {
+          "externalDependencies": ["vitest", "smol-toml", "@bjorn3/browser_wasi_shim"]
+        },
+        "{workspaceRoot}/vitest.host.config.ts",
+        "{workspaceRoot}/vitest.host/web-compile.json"
+      ],
+      "outputs": [],
+      "options": {
+        "forwardAllArgs": false,
+        "command": "pnpm exec vitest run --config vitest.host.config.ts --project web-compile",
+        "cwd": "."
+      }
     },
     "modules-bundle": {
       "executor": "nx:run-commands",

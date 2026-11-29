@@ -78,6 +78,7 @@ export function createFakeTransferApp(
     deviceName: async (device) => device,
     targets: { emulator: true, ports: async () => [], open: async () => silentTransport() },
     logRun: () => {},
+    logJob: () => {},
     ...opts.env,
   };
   return {
