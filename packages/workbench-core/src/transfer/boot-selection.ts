@@ -23,24 +23,20 @@ export interface BootSelectionResult {
 const NAME_MAX = 27;
 
 /**
- * The paths of the current selection. No command returns the selection record's paths, so each LOADS name is mapped to `modules/<name>` and checked against the card:
- * the file must exist and no longer file may share the name's first 27 characters. A name that cannot be mapped exactly refuses (nothing is selected).
+ * The paths of the current selection. No command returns the selection record's paths, so each LOADS name is mapped to the one file under `modules/` (kind subfolders included)
+ * whose base name is the name, or starts with it when the name is cut at 27 characters. A name that cannot be mapped exactly refuses (nothing is selected).
  */
 export async function currentSelection(s: Pick<DkSession, 'loadStates' | 'list'>): Promise<string[]> {
   const states = await s.loadStates();
   if (states.length === 0) return [];
-  const card = new Set((await s.list(MODULES_FOLDER)).map((e) => e.path));
+  const card = (await s.list(MODULES_FOLDER)).map((e) => e.path);
   return states.map((m) => {
-    const path = MODULES_FOLDER + m.name;
-    const clash = [...card].some(
-      (c) =>
-        c !== path &&
-        c.startsWith(MODULES_FOLDER) &&
-        c.slice(MODULES_FOLDER.length).startsWith(m.name) &&
-        m.name.length >= NAME_MAX,
-    );
-    if (!card.has(path) || clash) throw new Error(`can't read the boot selection exactly: ${m.name}`);
-    return path;
+    const hits = card.filter((c) => {
+      const base = c.slice(c.lastIndexOf('/') + 1);
+      return base === m.name || (m.name.length >= NAME_MAX && base.startsWith(m.name));
+    });
+    if (hits.length !== 1) throw new Error(`can't read the boot selection exactly: ${m.name}`);
+    return hits[0]!;
   });
 }
 
