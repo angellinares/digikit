@@ -393,17 +393,28 @@ def audit(inputs: EmudInputs, depfile_text: str, target_dir: Path) -> list[str]:
     """The depfile entries that the key does not cover and that are no build output (empty: complete)."""
     covered = covered_paths(inputs)
     out_root = str(target_dir.resolve())
+    root = str(ROOT.resolve())
+
+    def left_out(path: str) -> bool:
+        # rustc lists the file of a `#[cfg(test)] mod` in the depfile without compiling it: a test source, Markdown or Nx
+        # project file is no build input (is_not_build_input), so the key leaves it out and the audit accepts it.
+        return path.startswith(root + os.sep) and is_not_build_input(
+            path[len(root) + 1 :]
+        )
+
     missing: list[str] = []
     for dep in parse_depfile(depfile_text):
         path = str(Path(dep).resolve())
-        if path == out_root or path.startswith(out_root + os.sep):
+        if path == out_root or path.startswith(out_root + os.sep) or left_out(path):
             continue
         if Path(path).is_dir():
             # A build script's rerun-if-changed on a directory: every file below it is an input.
             missing.extend(
                 str(f)
                 for f in sorted(Path(path).rglob("*"))
-                if f.is_file() and str(f.resolve()) not in covered
+                if f.is_file()
+                and str(f.resolve()) not in covered
+                and not left_out(str(f.resolve()))
             )
         elif path not in covered:
             missing.append(dep)
