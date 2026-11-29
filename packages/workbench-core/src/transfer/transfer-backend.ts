@@ -36,13 +36,14 @@ import {
   type LiveOp,
   type TransferEvent,
   type TransferView,
-  failedModule,
+  uncompiledModule,
 } from '../modules/dktransfer';
 import { RPC_SOFTWARE_VERSION, parseSoftwareVersion } from './connection-core';
 import type { createModuleInventory } from './module-inventory';
 import type { ConnectionApp } from './connection-state';
 import type { ServiceRefusal } from '../modules/services';
 import type { WasmSource } from '../wasm-source';
+import { compileTicked } from './compile-ticked.ts';
 import type { LibraryFile, TransferEnv } from './env';
 import { addToBootSelection, type BootSelectionResult } from './boot-selection';
 import { targetLabel, type TargetApp } from './target';
@@ -52,6 +53,8 @@ export interface InstallResult {
   uploaded: string[];
   onCard: string[];
   refused: ServiceRefusal[];
+  /** The ticked modules that did not compile for the device (their log is in a `compile-failed` event); they were not installed. */
+  failed: string[];
 }
 
 export interface BackendDeps {
@@ -102,8 +105,6 @@ export function createTransferBackend({
   async function loadLibrary(
     device: string,
     files?: LibraryFile[],
-    /** List the packages that did not compile as rows (they are never installed). */
-    withFailed = false,
   ): Promise<LibraryModule[]> {
     const reader = await needs();
     const { library } = env;
@@ -111,8 +112,8 @@ export function createTransferBackend({
     files ??= await library.scan(device);
     for (const f of files) {
       if (f.path.endsWith(SERVICE_EXT) || f.path.endsWith(PORT_EXT)) continue;
-      if (f.compileFailed) {
-        if (withFailed) out.push(failedModule(f.path, f.compileFailed));
+      if (f.uncompiled) {
+        out.push(uncompiledModule(f.uncompiled)); // read only when installed: `read` compiles it
         continue;
       }
       const m = await libraryModule(await library.read(device, f.path), (b) => reader.of(b));
@@ -240,7 +241,7 @@ export function createTransferBackend({
       const selected = target();
       let actualDevice: string | undefined;
       const local = env.library.scan(device).then(async (files) => {
-        const library = await loadLibrary(device, files, true);
+        const library = await loadLibrary(device, files);
         if (!actualDevice || actualDevice === device) showLibrary(libraryView(device, library));
         return { files, library };
       });
@@ -259,7 +260,7 @@ export function createTransferBackend({
       const readLoaded = inventory.reader();
       const same = info.port === device ? await local : undefined;
       const files = same?.files ?? (await env.library.scan(info.port));
-      const library = same?.library ?? (await loadLibrary(info.port, files, true));
+      const library = same?.library ?? (await loadLibrary(info.port, files));
       if (!same) showLibrary(libraryView(info.port, library));
       const deps = await installDeps(info.port, files);
       if (target() !== selected) throw new Error('The selected target changed.');
@@ -267,17 +268,29 @@ export function createTransferBackend({
     },
     /** The library alone, for a device id: nothing is read from a device. */
     async listLibrary(device: string): Promise<TransferView> {
-      const library = await loadLibrary(device, undefined, true);
+      const library = await loadLibrary(device);
       return libraryView(device, library);
     },
     /** Upload and VERIFY the modules (the same file hash is not sent again), with the services they need when the library has them. The device's selection is not touched. */
     async install(modules: string[], onEvent: (e: TransferEvent) => void): Promise<InstallResult> {
       const { s, info } = await opened();
       const files = await env.library.scan(info.port);
-      const library = await loadLibrary(info.port, files);
+      const listed = await loadLibrary(info.port, files);
+      const reader = await needs();
+      // the ticked source modules are compiled for this device now (a module that does not build is told in the Log and left out; the others go on)
+      const { library, failed } = await compileTicked(
+        listed,
+        files,
+        modules,
+        (path) => env.library.read(info.port, path),
+        (b) => reader.of(b),
+        onEvent,
+      );
+      const ids = modules.filter((id) => !failed.includes(id));
+      if (ids.length === 0) return { uploaded: [], onCard: [], refused: [], failed };
       const deps = await installDeps(info.port, files);
-      const out = await asked(() => install(s, modules, library, onEvent, deps));
-      return { uploaded: out.uploaded, onCard: out.onCard, refused: out.refused ?? [] };
+      const out = await asked(() => install(s, ids, library, onEvent, deps));
+      return { uploaded: out.uploaded, onCard: out.onCard, refused: out.refused ?? [], failed };
     },
     /**
      * The Flash job's share, once the flashed runtime answers (it may still be booting: asked again for about a minute): the services the modules on

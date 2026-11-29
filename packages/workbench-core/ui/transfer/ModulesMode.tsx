@@ -178,7 +178,7 @@ export default function ModulesMode(props: {
           if ('error' in out) throw new Error(out.error);
           done = out.message;
           if (loadAtBoot()) {
-            const refused = new Set(res.refused.map((x) => x.module));
+            const refused = new Set([...res.refused.map((x) => x.module), ...res.failed]);
             const paths = v.modules
               .filter((r) => r.id && modules.includes(r.id) && !refused.has(r.id))
               .map((r) => r.path);
@@ -285,9 +285,7 @@ export default function ModulesMode(props: {
   const localKeys = () => {
     const v = lastView();
     return v
-      ? available(v, showTests()).flatMap((g) =>
-          g.rows.filter((r) => r.id && r.compile_failed === undefined).map(rowKey),
-        )
+      ? available(v, showTests()).flatMap((g) => g.rows.filter((r) => r.id).map(rowKey))
       : [];
   };
   const refusals = createMemo(() => {

@@ -3,9 +3,12 @@
 // `hasHeaderTable` below); this file only gathers their answers in one shape.
 import { HEADER_BYTES, TABLE_MAGIC } from '@digi/dk-session';
 import { tableVersionOk } from '../modules/module-path.ts';
+import type { ManifestNeed } from './manifest.ts';
 import {
+  nameHash,
   readNeeds,
   resolveServices,
+  type Need,
   type PortFile,
   type RuntimeIdentity,
   type ServiceFile,
@@ -34,13 +37,13 @@ export type CompatibilityReason =
   | { why: 'older-runtime'; text: string }
   /** A `.dkmod` that lists devices and not the target's. */
   | { why: 'device'; text: string }
-  /** The `.dkmod` did not compile for the target; `text` is the compiler's log. */
+  /** The module did not compile for the target; `text` is the compiler's log (an install's, not a listing's). */
   | { why: 'compile'; text: string };
 
 export type Compatibility =
   | { kind: 'ok' }
   | { kind: 'refused'; reasons: CompatibilityReason[] }
-  /** Nothing to check against (no target connected, or no compiler for a source package). */
+  /** Nothing to check against (no target connected). */
   | { kind: 'unchecked' };
 
 export const OK: Compatibility = { kind: 'ok' };
@@ -66,21 +69,33 @@ export function serviceRefusalOf(c: Compatibility | undefined): ServiceRefusal |
   return undefined;
 }
 
+/** The version `major.minor.patch` as the header table holds it (one byte each); 0 for text that is not one. */
+export function versionWord(text: string): number {
+  const p = text.split('.').map(Number);
+  if (p.length !== 3 || p.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return 0;
+  return (p[0]! << 16) | (p[1]! << 8) | p[2]!;
+}
+
+/** The hard needs a manifest declares (`[[service_import]]`), in the form of a header table's NEEDS. */
+export const needsOfManifest = (needs: readonly ManifestNeed[]): Need[] =>
+  needs.map((n) => ({ hash32: nameHash(n.service), minVersion: versionWord(n.min_version), hard: true }));
+
+/** A module the checks look at: a built file (its bytes give the needs and the header table) or a source module (the needs its manifest declares). */
+export type Checked = { id: string; bytes: Uint8Array; needs?: undefined } | { id: string; bytes?: undefined; needs: Need[] };
+
 /**
- * The compatibility of each built module (by id) with the target: the service resolution of all of them together (a module that is chosen first
- * can take a provider slot from a later one), and the header table of its file. Without a target every module is `unchecked`.
+ * The compatibility of each module (by id) with the target: the service resolution of all of them together (a module that is chosen first
+ * can take a provider slot from a later one), and, for a built file, the header table of its file. A source module has no file yet: only the needs its
+ * manifest declares are checked, the rest at the install, after the compile. Without a target every module is `unchecked`.
  */
-export function checkModules(
-  modules: { id: string; bytes: Uint8Array }[],
-  target: CompatibilityTarget | undefined,
-): Map<string, Compatibility> {
+export function checkModules(modules: Checked[], target: CompatibilityTarget | undefined): Map<string, Compatibility> {
   const out = new Map<string, Compatibility>();
   if (!target) {
     for (const m of modules) out.set(m.id, UNCHECKED);
     return out;
   }
   const { refused: refusals } = resolveServices(
-    modules.map((m) => ({ id: m.id, needs: readNeeds(m.bytes) })),
+    modules.map((m) => ({ id: m.id, needs: m.bytes ? readNeeds(m.bytes) : m.needs })),
     target.services,
     target.identity,
     target.runtimeServices,
@@ -88,7 +103,7 @@ export function checkModules(
   );
   for (const m of modules) {
     const reasons: CompatibilityReason[] = [];
-    if (!hasHeaderTable(m.bytes)) reasons.push({ why: 'older-runtime', text: OLDER_RUNTIME_TEXT });
+    if (m.bytes && !hasHeaderTable(m.bytes)) reasons.push({ why: 'older-runtime', text: OLDER_RUNTIME_TEXT });
     const r = refusals.find((x) => x.module === m.id);
     if (r) reasons.push({ why: 'service', refusal: r });
     out.set(m.id, reasons.length ? refused(...reasons) : OK);

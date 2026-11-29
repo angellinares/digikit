@@ -4,7 +4,7 @@ import { CAP } from '@digi/dk-session/gen_proto';
 import { expect, test, vi } from 'vitest';
 import { addToBootSelection, mergeSelection } from '../src/transfer/boot-selection';
 import { runtimeDeviceIds } from '../src/data/device-profiles';
-import { failedModule, liveModules, mergeView, type TransferRow, type TransferView } from '../src/modules/dktransfer';
+import { liveModules, mergeView, uncompiledModule, type TransferRow, type TransferView } from '../src/modules/dktransfer';
 import { createFakeSessions, createFakeTransferApp } from '../src/transfer/fake-app';
 import {
   LIVE_LABEL,
@@ -32,6 +32,10 @@ import {
   deviceGroups,
   deviceTags,
   storageLine,
+  applyEvent,
+  eventText,
+  installOutcome,
+  startProgress,
 } from '../src/transfer/transfer-core';
 
 // neutral device ids from the device data: nothing here depends on which device it is
@@ -330,41 +334,22 @@ test('the right-pane header leaves the free space to the storage bar when the vi
   expect(storageLine({ ...v, usage })).toMatch(/^Modules: \d+ files?, [^·]+$/);
 });
 
-test('a package that did not compile is a row with the log in its tag, ticks nothing to install and adds no bytes', () => {
-  const bad = row({
-    id: 'em/bad',
-    path: 'imported/bad.dkmod',
-    name: 'em/bad',
-    file_size: 0,
-    on_card: 'no',
-    compile_failed: 'error: no such symbol',
-  });
-  const ok = row({ id: 'em/ok', path: 'modules/ok.dkm', name: 'em/ok', file_size: 50, on_card: 'no' });
-  const v = view({ modules: [bad, ok] });
-  const ticks = new Set([rowKey(bad), rowKey(ok)]);
-  expect(localTags(bad)).toEqual([{ text: 'failed to compile', title: 'error: no such symbol', tone: 'warn' }]);
-  expect(localTags(ok).map((t) => t.text)).not.toContain('failed to compile');
-  expect(installModules(v, ticks)).toEqual(['em/ok']);
-  expect(installBytes(v, ticks)).toBe(50);
-});
-
-test('the merged list shows a package that did not compile as a row with its log', () => {
-  const { modules } = mergeView(
-    [failedModule('imported/bad.dkmod', { id: 'em/bad', version: '0.1.0', group: 'Effects', log: 'error: x' })],
-    [],
-    [],
-    null,
-    {},
-  );
-  expect(modules).toHaveLength(1);
+test('a source module that is not compiled yet is a row from its manifest: ticked, on the card by its path, no bytes counted', () => {
+  const m = uncompiledModule({ id: 'em/draw', version: '0.2.0', group: 'Effects', needs: [] });
+  const { modules } = mergeView([m], [{ path: m.path, size: 99, hash: 'h' }], [], null, {});
   expect(modules[0]).toMatchObject({
-    id: 'em/bad',
+    id: 'em/draw',
     group: 'Effects',
-    path: 'imported/bad.dkmod',
+    version: '0.2.0',
     file_size: 0,
-    on_card: 'no',
-    compile_failed: 'error: x',
+    on_card: 'yes',
   });
+  expect(m.path).toBe('modules/fx/em-draw.dkm');
+  const v = view({ modules });
+  const key = rowKey(modules[0]!);
+  expect(installModules(v, new Set([key]))).toEqual(['em/draw']);
+  expect(installBytes(v, new Set([key]))).toBe(0);
+  expect(mergeView([m], [], [], null, {}).modules[0]!.on_card).toBe('no');
 });
 
 test('a boot selection keeps the old entries, adds without duplicates and refuses more than 8', async () => {
@@ -394,4 +379,18 @@ test('a boot selection keeps the old entries, adds without duplicates and refuse
   expect(selected).toHaveLength(1);
   if (!(r instanceof Error))
     expect(r.failed).toEqual([{ path: 'modules/ascend.dkm', reason: expect.stringContaining('service') }]);
+});
+
+test('a module that did not compile is told with its log, leaves the steps, and an install of only such modules is an error', () => {
+  const start = startProgress(['em/a', 'em/bad'], false, { 'em/a': 10, 'em/bad': 10 }, []);
+  const event = { event: 'compile-failed', id: 'em/bad', log: 'x.c:1: error: bad' };
+  expect(eventText({ event: 'build', id: 'em/a' })).toBe('Compiling em/a');
+  expect(eventText(event)).toBe('em/bad did not compile and was not installed:\nx.c:1: error: bad');
+  expect(applyEvent(start, event).modules.map((m) => m.id)).toEqual(['em/a']);
+  expect(installOutcome({ uploaded: [], onCard: [], refused: [], failed: ['em/bad'] }, 'done')).toEqual({
+    error: 'nothing installed: em/bad',
+  });
+  expect(installOutcome({ uploaded: ['em/a'], onCard: [], refused: [], failed: ['em/bad'] }, 'done.')).toEqual({
+    message: 'done. Not installed: em/bad.',
+  });
 });

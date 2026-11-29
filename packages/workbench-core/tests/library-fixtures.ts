@@ -5,6 +5,7 @@ import { HEADER_BYTES, TABLE_MAGIC } from '@digi/dk-session';
 import type { DkmodInfo, DkmodReader } from '../src/library/dkmod-reader.ts';
 import { FakeCompiler } from '../src/library/fake-compiler.ts';
 import type { LibrarySource } from '../src/library/library-source.ts';
+import type { ManifestNeed, ModuleManifest } from '../src/library/manifest.ts';
 import { nameHash } from '../src/modules/services.ts';
 
 /** The two runtime devices of the registry, in registry order. */
@@ -41,8 +42,16 @@ export function dkm(name: string, opts: { table?: boolean; needs?: string[]; sal
   return f;
 }
 
+/** The manifest summary patchkit makes (`ManifestSummary`) for a module of these ports and needs. */
+export const manifest = (
+  id: string,
+  ports: string[] = [`${A}-1.17`, `${B}-1.12`],
+  needs: ManifestNeed[] = [],
+  type = 'raw',
+): ModuleManifest => ({ id, version: '0.1.0', type, ports, needs, runtime: true });
+
 /** A `.dkmod` for the tests is the JSON of what the reader returns; a file that is not JSON is no package. */
-export const pkg = (id: string, ports: string[] = [`${A}-1.17`, `${B}-1.12`], extra = ''): Uint8Array => {
+export const pkg = (id: string, ports: string[] = [`${A}-1.17`, `${B}-1.12`], extra = '', needs: ManifestNeed[] = []): Uint8Array => {
   const info: DkmodInfo = {
     id,
     version: '0.1.0',
@@ -50,6 +59,7 @@ export const pkg = (id: string, ports: string[] = [`${A}-1.17`, `${B}-1.12`], ex
     type: 'machine',
     page_sha256: null,
     files: [],
+    manifest: manifest(id, ports, needs, 'machine'),
     module_toml: `[module]\nid = "${id}"\nports = [${ports.map((p) => `"${p}"`).join(', ')}]\n${extra}`,
   };
   return new TextEncoder().encode(JSON.stringify(info));
@@ -87,3 +97,19 @@ export const compiler = (toolchainId = 'tc-1') =>
     build: (b, device) => dkm(reader.read(b).id, { salt: device.length }),
     fail: (b) => (reader.read(b).id.includes('bad') ? 'error: no such symbol' : undefined),
   });
+
+/**
+ * A source of module folders (the repository): the manifests it lists, the `.dkmod` bytes `package` makes for an id, and the calls made to it. Its `scan` lists
+ * what the repository holds besides modules (a service file), which the library must not turn into a module.
+ */
+export function folders(id: string, manifests: ModuleManifest[]) {
+  const calls: string[] = [];
+  const source: LibrarySource = {
+    id,
+    scan: async () => (calls.push('scan'), [{ path: 'fx.dks', size: 3 }]),
+    read: async () => (calls.push('read'), new Uint8Array()),
+    manifests: async () => (calls.push('manifests'), manifests),
+    package: async (module) => (calls.push(`package ${module}`), pkg(module, manifests.find((m) => m.id === module)?.ports)),
+  };
+  return { source, calls };
+}

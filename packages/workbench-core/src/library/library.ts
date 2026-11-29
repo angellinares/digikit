@@ -1,14 +1,23 @@
-// The module library of an app: the built `.dkm` files and the imported `.dkmod` packages of its sources, each with its compatibility with a target.
+// The module library of an app: the built `.dkm` files, the imported `.dkmod` packages and the module folders of its sources, each with its compatibility with
+// a target. A package or folder is listed from its manifest alone; `compile` makes its `.dkm` for the device when it is installed.
 // The desktop app and the site share this code; what differs is behind the arguments (sources, blob store, compiler, reader).
-import { parse } from 'smol-toml';
 import type { BlobStore } from '../blob-store.ts';
-import { PORT_EXT, SERVICE_EXT, headerInfo, libraryModule } from '../modules/dktransfer.ts';
+import { PORT_EXT, SERVICE_EXT, headerInfo, libraryModule, type LibraryModule } from '../modules/dktransfer.ts';
 import type { Needs } from '../modules/fit.ts';
 import { sha256Hex } from '../runtime/local-inputs.ts';
 import { createBuildCache } from './build-cache.ts';
-import { UNCHECKED, checkModules, refused, type Compatibility, type CompatibilityTarget } from './compatibility.ts';
+import {
+  UNCHECKED,
+  checkModules,
+  needsOfManifest,
+  refused,
+  type Checked,
+  type Compatibility,
+  type CompatibilityTarget,
+} from './compatibility.ts';
 import type { DkmodInfo, DkmodReader } from './dkmod-reader.ts';
 import type { LibraryEntry } from './library-entry.ts';
+import { manifestDevices, type ModuleManifest } from './manifest.ts';
 import type { LibrarySource } from './library-source.ts';
 import { CompileError, type ModuleCompiler } from './module-compiler.ts';
 
@@ -44,8 +53,13 @@ export class AlreadyInLibraryError extends Error {
 }
 
 export interface Library {
-  /** The entries of every source for the target, each with its compatibility. A package is compiled for the device first (from the cache when it was built before). With `only`, just the entries of those sources (an import refreshes its own source and leaves the others unread). */
+  /** The entries of every source for the target, each with its compatibility. Nothing is packed or compiled: a package or folder is listed from its manifest (id, version, type, devices, needs). With `only`, just the entries of those sources (an import refreshes its own source and leaves the others unread). */
   list(target: LibraryTarget, only?: { sources: string[] }): Promise<LibraryEntry[]>;
+  /**
+   * The `.dkm` of an entry for the target's device: a built file as it is; a package or folder compiled by the compiler (from the build cache when the same
+   * package was built for this device, runtime, SDK and toolchain before). Throws `CompileError` with the toolchain's log when it does not build.
+   */
+  compile(entry: LibraryEntry, target: LibraryTarget): Promise<LibraryModule>;
   /** Keeps a `.dkm` or a `.dkmod` the user adds; throws a readable error for another file. */
   importFile(bytes: Uint8Array, name: string): Promise<ImportedFile>;
   /** Removes an imported file from its source; a package's cached builds go with it. */
@@ -56,7 +70,7 @@ export interface LibraryDeps {
   sources: LibrarySource[];
   /** Where the build cache lives (IndexedDB on the site, a folder-backed store on the desktop). */
   blobs: BlobStore;
-  /** Without a compiler a package is listed `unchecked` and has no `.dkm`. */
+  /** Without a compiler `compile` of a package or folder fails with a message. */
   compiler?: ModuleCompiler;
   /** Without a reader a `.dkmod` cannot be imported and the files are left out of the list. */
   dkmod?: DkmodReader;
@@ -69,13 +83,8 @@ export interface LibraryDeps {
   refuseKnown?: { devices: string[] };
 }
 
-/** The device ids a package lists in `[module] ports` (`<id>-<firmware>` is device `<id>`); empty when it lists none (any device). */
-function devicesOf(moduleToml: string): string[] {
-  const ports = ((parse(moduleToml) as { module?: { ports?: unknown } }).module?.ports ?? []) as unknown[];
-  return [...new Set(ports.filter((p): p is string => typeof p === 'string').map((p) => p.split('-')[0]!))];
-}
-
-type Pending = Omit<LibraryEntry, 'compatibility'> & { settled?: Compatibility };
+/** An entry before its compatibility: `settled` when the entry alone decides it (another device), `needs` for a source module the checks resolve with the built files. */
+type Pending = Omit<LibraryEntry, 'compatibility'> & { settled?: Compatibility; checked?: Checked };
 
 export function createLibrary({ sources, blobs, compiler, dkmod, needsOf, refuseKnown }: LibraryDeps): Library {
   const cache = createBuildCache(blobs);
@@ -96,48 +105,28 @@ export function createLibrary({ sources, blobs, compiler, dkmod, needsOf, refuse
     return dkm;
   }
 
-  async function packageEntry(
-    source: LibrarySource,
-    path: string,
-    bytes: Uint8Array,
-    info: DkmodInfo,
+  /** The listing of a source module (a package or folder): what its manifest says, and whether it is for the target's device. */
+  function sourceEntry(
+    base: Omit<LibraryEntry, 'compatibility' | 'devices' | 'manifest' | 'id' | 'version'>,
+    manifest: ModuleManifest,
     target: LibraryTarget,
-  ): Promise<Pending> {
-    const hash = await sha256Hex(bytes);
-    const devices = devicesOf(info.module_toml);
-    const entry: Pending = {
-      kind: 'dkmod',
-      id: info.id,
-      version: info.version,
-      hash,
-      devices,
-      source: source.id,
-      path,
-      dkmod: info,
-    };
+  ): Pending {
+    const devices = manifestDevices(manifest);
+    const entry: Pending = { ...base, id: manifest.id, version: manifest.version, devices, manifest };
     if (devices.length && !devices.includes(target.device))
       return {
         ...entry,
-        settled: refused({ why: 'device', text: `${info.id} is for ${devices.join(', ')}, not ${target.device}` }),
+        settled: refused({ why: 'device', text: `${manifest.id} is for ${devices.join(', ')}, not ${target.device}` }),
       };
-    if (!compiler) return { ...entry, settled: UNCHECKED };
-    try {
-      const module = await libraryModule(await build(bytes, hash, target), needsOf);
-      return module
-        ? { ...entry, module }
-        : { ...entry, settled: refused({ why: 'compile', text: 'the compiler produced no .dkm file' }) };
-    } catch (e) {
-      if (!(e instanceof CompileError)) throw e;
-      return { ...entry, settled: refused({ why: 'compile', text: e.message }) };
-    }
+    return { ...entry, checked: { id: manifest.id, needs: needsOfManifest(manifest.needs) } };
   }
 
   /** The module ids of the files in the library (built files by their header, packages by their manifest). */
   async function knownIds(devices: string[]): Promise<Set<string>> {
     const ids = new Set<string>();
     for (const source of sources) {
-      if (source.knownIds) {
-        for (const id of await source.knownIds()) ids.add(id);
+      if (source.manifests) {
+        for (const m of await source.manifests()) ids.add(m.id);
         continue;
       }
       for (const device of devices)
@@ -164,6 +153,14 @@ export function createLibrary({ sources, blobs, compiler, dkmod, needsOf, refuse
       const pending: Pending[] = [];
       for (const source of sources) {
         if (only && !only.sources.includes(source.id)) continue;
+        if (source.manifests) {
+          // module folders: from the manifests; the files of the source are its services and port files, which are no modules
+          for (const m of await source.manifests()) {
+            if (!m.runtime || m.type === 'service') continue;
+            pending.push(sourceEntry({ kind: 'folder', hash: '', source: source.id, path: `${m.id}.dkm` }, m, target));
+          }
+          continue;
+        }
         for (const f of await source.scan(target.device)) {
           if (f.path.endsWith(SERVICE_EXT) || f.path.endsWith(PORT_EXT)) continue;
           const bytes = await source.read(target.device, f.path);
@@ -175,7 +172,11 @@ export function createLibrary({ sources, blobs, compiler, dkmod, needsOf, refuse
             } catch {
               continue; // not a package: left out of the list
             }
-            pending.push(await packageEntry(source, f.path, bytes, info, target));
+            const manifest = info.manifest ?? { id: info.id, version: info.version, type: info.type, ports: [], needs: [], runtime: true };
+            pending.push({
+              ...sourceEntry({ kind: 'dkmod', hash: await sha256Hex(bytes), source: source.id, path: f.path }, manifest, target),
+              dkmod: info,
+            });
             continue;
           }
           const module = await libraryModule(bytes, needsOf);
@@ -194,10 +195,27 @@ export function createLibrary({ sources, blobs, compiler, dkmod, needsOf, refuse
       }
       // the service resolution looks at all modules together
       const checked = checkModules(
-        pending.filter((p) => !p.settled && p.module).map((p) => ({ id: p.id, bytes: p.module!.bytes })),
+        pending.flatMap((p) => (p.settled ? [] : p.module ? [{ id: p.id, bytes: p.module.bytes }] : p.checked ? [p.checked] : [])),
         target.check,
       );
-      return pending.map(({ settled, ...p }) => ({ ...p, compatibility: settled ?? checked.get(p.id) ?? UNCHECKED }));
+      return pending.map(({ settled, checked: _c, ...p }) => ({
+        ...p,
+        compatibility: settled ?? checked.get(p.id) ?? UNCHECKED,
+      }));
+    },
+
+    async compile(entry, target) {
+      if (entry.module) return entry.module;
+      if (!compiler) throw new CompileError('the module compiler is not available in this app');
+      const source = sources.find((s) => s.id === entry.source);
+      if (!source) throw new Error(`${entry.id}: its source ${entry.source} is gone`);
+      const bytes =
+        entry.kind === 'folder'
+          ? await (source.package ?? (() => Promise.reject(new Error(`${source.id} cannot package ${entry.id}`))))(entry.id)
+          : await source.read(target.device, entry.path);
+      const module = await libraryModule(await build(bytes, await sha256Hex(bytes), target), needsOf);
+      if (!module) throw new CompileError(`the compiler produced no .dkm file for ${entry.id}`);
+      return module;
     },
 
     async importFile(bytes, name) {

@@ -13,6 +13,7 @@ const info = (over: Partial<DkmodInfo> = {}): DkmodInfo => ({
   type: 'raw',
   page_sha256: PAGE_SHA,
   files: [],
+  manifest: null,
   module_toml: '',
   ...over,
 });

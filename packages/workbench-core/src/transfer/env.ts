@@ -10,6 +10,7 @@ import type { JobLogLine } from '../jobs/jobs';
 import type { WasmSource } from '../wasm-source';
 import type { SystemPackage } from '../runtime/activate-system-package';
 import type { Group } from '../modules/module-path';
+import type { ManifestNeed } from '../library/manifest.ts';
 import type { Target } from './target';
 import type { ImportedPage } from '../module-ui/imported-page-loader.ts';
 import type { BarInfo } from './transfer-core';
@@ -20,10 +21,10 @@ export interface LibraryFile {
   path: string;
   size: number;
   /**
-   * A source package that did not compile for the device: it has no `.dkm` (`size` 0, nothing to read) and is listed as a row that cannot be installed,
-   * with the compiler's log. It is gone from the list when a later scan compiles it.
+   * A source module (an imported package or a repository folder) that is listed from its manifest and not compiled: `size` 0, and `read` compiles it for
+   * the device (a compile error is thrown as `CompileError`). Listing never reads it; the install does, for the ticked modules only.
    */
-  compileFailed?: { id: string; version: string; group: Group; log: string };
+  uncompiled?: { id: string; version: string; group: Group; needs: ManifestNeed[] };
 }
 
 /** The modules the app can offer for install, per device id. */

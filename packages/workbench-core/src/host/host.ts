@@ -7,6 +7,7 @@ import type { SaveFile, SaveResult } from '@digi/module-ui';
 import type { SystemPackage } from '../runtime/activate-system-package';
 import type { CaptureHost } from '../audition/capture';
 import type { DspQualityProgress } from './dsp-quality.ts';
+import type { ModuleManifest } from '../library/manifest.ts';
 
 /** The emulator control RPC (`emu_call`): one protocol method of the controller (docs/CONTROL.md). */
 export interface EmuRpc {
@@ -98,8 +99,12 @@ export interface LibraryHost {
   build(device: string): Promise<LibBuildReport>;
   scan(device: string): Promise<{ path: string; size: number }[]>;
   read(device: string, path: string): Promise<ArrayBuffer>;
-  /** The module ids of the repository's manifests (`module.toml` under the repository's `modules/`); reads no build, packs nothing. */
-  moduleIds(): Promise<string[]>;
+  /** The repository's run-time modules from their manifests (`lib_manifests`: patchkit's parse under its `REPO_MODULE_ROOTS`); reads no build, packs nothing. */
+  manifests(): Promise<ModuleManifest[]>;
+  /** The repository module `id` as the bytes of a `.dkmod` (its folder without `build/`, packed in memory), which the module compiler takes like an imported package. */
+  package(id: string): Promise<ArrayBuffer>;
+  /** Copies the built services (`.dks`) and the port files of the device into its library folder; the files it could not copy. */
+  services(device: string): Promise<{ id: string; error: string }[]>;
   /** The address maps of the device: the ship maps of the images `firmware.prepare` made, and the maps of its built modules (`build` writes them; a module built before has none). */
   readMaps(device: string): Promise<LibMaps>;
 }

@@ -65,6 +65,7 @@ function fakePatchkit(
     type: 'machine',
     page_sha256: null,
     files: [],
+    manifest: null,
     module_toml: moduleToml,
   };
   const tools: PatchkitTools = {

@@ -13,7 +13,7 @@ import { TauriBulkLink } from '@digi/workbench-core/host/bulk-link.ts';
 import { EmuUsbTransport, emulatorMode } from '@digi/workbench-core/host/emu-transport.ts';
 import type { LogWriter } from './log-state';
 import { jobEntry, transferEntry } from './log-core';
-import type { Host, LibBuildReport } from '@digi/workbench-core/host/host.ts';
+import type { Host } from '@digi/workbench-core/host/host.ts';
 import type { BlobStore } from '@digi/workbench-core/blob-store.ts';
 import { importedSource } from '@digi/workbench-core/library/imported-source.ts';
 import { modulesTransferLibrary } from '@digi/workbench-core/library/modules-transfer-library.ts';
@@ -24,27 +24,6 @@ import type { WorkerFactory } from '@digi/workbench-core/workers.ts';
 import { MidiPortTransport } from '@digi/workbench-core/host/midi-transport.ts';
 export const PAUSED =
   'The emulator is paused: nothing would run the transfer. Resume it (the Run button of the workbench), then try again.';
-
-/** One entry per module that did not build, one for what changed; nothing when all is unchanged. */
-function logBuild(device: string, report: LibBuildReport, logInput: LogWriter['logInput']): void {
-  for (const f of report.failed)
-    logInput({
-      source: 'transfer',
-      level: 'error',
-      text: `module ${f.id} did not build for ${device}`,
-      detail: f.error,
-    });
-  const { changed, removed, ms } = report;
-  if (changed.length || removed.length) {
-    const detail = [...changed.map((id) => `packed ${id}`), ...removed.map((id) => `removed ${id}`)].join('\n');
-    logInput({
-      source: 'transfer',
-      level: 'info',
-      text: `${device} library: ${changed.length} packed new, ${removed.length} removed (${ms} ms)`,
-      detail,
-    });
-  }
-}
 
 /** What the build of imported packages needs from the app: the worker factory of the compile worker and a store for the build cache. */
 export interface ModuleBuildDeps {
@@ -65,25 +44,29 @@ export function createDesktopEnv(
   modules: ModuleBuildDeps,
 ): TransferEnv {
   const emulatorBulk = EmuBulkLink.opener((method, params) => host.rpc.call(method, params));
-  const builds = new Map<string, Promise<void>>();
-  /** Build and pack the device's run-time modules (`lib_build`) before the library is read; callers that ask together share one build. */
-  const buildLibrary = (device: string): Promise<void> => {
-    let run = builds.get(device);
+  /** The built services and port files of the device are copied into the library folder before it is read (the modules are compiled when installed). */
+  const services = new Map<string, Promise<void>>();
+  const copyServices = (device: string): Promise<void> => {
+    let run = services.get(device);
     if (!run) {
       run = host.library
-        .build(device)
-        .then((report) => logBuild(device, report, writer.logInput))
-        .finally(() => builds.delete(device));
-      builds.set(device, run);
+        .services(device)
+        .then((failed) =>
+          failed.forEach((f) =>
+            writer.logInput({ source: 'transfer', level: 'error', text: `could not copy ${f.id}`, detail: f.error }),
+          ),
+        )
+        .finally(() => services.delete(device));
+      services.set(device, run);
     }
     return run;
   };
 
   const wasm = hostWasmSource(host);
-  /** The repository's built modules, services and port files (the developer edition). */
+  /** The repository's services and port files (the developer edition); its modules are listed from the manifests (`repoModules`). */
   const repo: TransferLibrary = {
     scan: async (device) => {
-      await buildLibrary(device);
+      await copyServices(device);
       return host.library.scan(device);
     },
     read: async (device, path) => new Uint8Array(await host.library.read(device, path)),
@@ -91,7 +74,10 @@ export function createDesktopEnv(
   let inputsId: Promise<string> | undefined;
   const library = modulesTransferLibrary({
     base: async () => ((await host.edition()).listsRepoModules ? repo : undefined),
-    baseIds: () => host.library.moduleIds(),
+    repoModules: {
+      manifests: () => host.library.manifests(),
+      package: async (id) => new Uint8Array(await host.library.package(id)),
+    },
     imported: importedSource(host.imported),
     blobs: modules.blobs,
     async load() {
@@ -111,14 +97,7 @@ export function createDesktopEnv(
       return { runtimeVersion: id, sdkVersion: id };
     },
     devices: [...runtimeDeviceIds],
-    baseNote: () => 'Building library…',
-    buildFailed: (device, entry, text) =>
-      writer.logInput({
-        source: 'transfer',
-        level: 'error',
-        text: `module ${entry.id} (${entry.path}) did not build for ${device}`,
-        detail: text,
-      }),
+    baseNote: () => 'Reading the library…',
   });
 
   const env: TransferEnv = {
