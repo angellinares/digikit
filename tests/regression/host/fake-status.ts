@@ -12,9 +12,13 @@ export function fakeClock({ msPerRead = 0, mode = 'paused' }: { msPerRead?: numb
   const step = vi.fn(async (n: number) => {
     elapsed += n;
   });
+  /** `client.runUntil({ elapsed })`, which the stepped clock of the harness uses: advances to the absolute `elapsed`, through `step`. */
+  const runUntil = vi.fn(async ({ elapsed: to }: { elapsed: number }) => {
+    await step(to - elapsed);
+  });
   const status = vi.fn(async () => {
     elapsed += msPerRead * INSNS_PER_MS;
     return { mode, elapsed, cf: { input_pending: 0 }, scheduled_inputs: 0 };
   });
-  return { status, step };
+  return { status, step, runUntil };
 }

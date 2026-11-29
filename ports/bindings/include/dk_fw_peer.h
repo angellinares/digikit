@@ -6,7 +6,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-/* The ten halfwords of one digital voice in the frame: word 0 is the machine type << 8 (index 17), word 1 the TUNE (index 18, 1/256 semitone around 0x4000), words 2 to 4, 6, 8 and 9 knobs, word 5 a knob that MAIN sends as 0x7f00 minus the value (except for the machine types 0x25 and 0x2c), word 7 the gate. Word k holds table index 17 + k (finding 164 'Knob mapping'). */
+/* The ten halfwords of one digital voice in the frame: word 0 is the machine type << 8 (index 17), word 1 the TUNE (index 18, 1/256 semitone around 0x4000), words 2 to 4, 6, 8 and 9 knobs, word 5 a knob that MAIN sends as 0x7f00 minus the value (except for the machine types 0x25 and 0x2c), word 7 the gate. Word k holds table index 17 + k (finding 165 'Knob mapping'). */
 typedef struct PeerVoiceWords {
     uint16_t word[10];
 } PeerVoiceWords;

@@ -363,7 +363,7 @@ fn the_manifest_holds_the_tables_of_the_modules_and_providers_and_the_apis_of_th
         assert!(m.resources(id(0)).is_empty() && m.wants(id(0)).is_empty() && m.core_resources().is_empty());
         // the graph the manager builds from it
         let (p, li, i, h) = s.seams();
-        let pm = PackageManager::new(m, p, li, i, h).unwrap();
+        let pm = PackageManager::new(m, p, li, i, h, 50).unwrap();
         assert!(pm.graph().node(id(0)).is_some() && pm.graph().node(id(MAX_MODULES + 1)).is_some());
     }
 }
@@ -520,7 +520,7 @@ impl<C: dkrt_abi::core_api::CoreApi> Provider<C> for Refuser {
 }
 
 #[test]
-fn can_stop_of_a_module_asks_every_loaded_service_and_a_service_is_not_asked() {
+fn can_stop_of_a_module_asks_every_loaded_service_and_a_service_is_asked_for_itself() {
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     unsafe {
         let _ = crate::package::handlers::services();
@@ -532,7 +532,7 @@ fn can_stop_of_a_module_asks_every_loaded_service_and_a_service_is_not_asked() {
         assert_eq!(crate::package::provider_rows::add(rec, Fixture::of::<Refuser>("refuser").source(), None), OK);
         assert_eq!(host.can_stop(id(0)), Err(E_RELOAD_ROUTED));
         assert_eq!(host.can_stop(id(1)), Err(E_RELOAD_ROUTED), "any module: a provider's `can_stop` names no consumer");
-        assert_eq!(host.can_stop(id(rec)), Ok(()), "a service is asked nothing: its consumers are");
+        assert_eq!(host.can_stop(id(rec)), Err(E_RELOAD_ROUTED), "a service answers for itself (the live job asks it again when it says busy)");
         crate::package::provider_rows::remove(rec);
         assert_eq!(host.can_stop(id(1)), Ok(()), "back to no refusal once the service is gone");
     }

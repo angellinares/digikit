@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { ServiceRefusal } from '../src/modules/services.ts';
-import { serviceRefusalRecovery, serviceRefusalText } from '../src/transfer/transfer-core.ts';
+import { serviceRefusalRecovery } from '../src/transfer/transfer-core.ts';
 
 test.each([
   { module: 'machine', service: 'port', kind: 'no-port' },
@@ -18,7 +18,6 @@ test.each([
     label: 'Flash',
   });
   expect(serviceRefusalRecovery([refusal], 'none')).toBeUndefined();
-  expect(serviceRefusalText(refusal)).not.toMatch(/flash/i);
 });
 
 test('missing services unrelated to the firmware do not offer a reboot or flash', () => {

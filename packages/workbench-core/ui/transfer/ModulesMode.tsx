@@ -12,6 +12,7 @@ import { errorLine, formatBytes } from '../../src/modules/backend';
 import {
   ListRow,
   LocalPane,
+  type DependencyItem,
   DevicePane,
   SelectAll,
   createConfirm,
@@ -20,10 +21,13 @@ import {
   type ChipStatus,
   type PageCtx,
 } from './TransferParts';
+import { pageOpenActions, type ModulePageLinks } from '../../src/module-ui/page-open-action';
+import { LIVE_LABEL, liveActions, liveResult, serviceAction, type LiveOp } from '../../src/transfer/live-ops';
+import { portLine, unusedServices, unusedServicesText } from '../../src/transfer/pane-groups';
 import { activateSystemPackage } from '../../src/runtime/activate-system-package';
 import { noteActivity } from '../../src/transfer/activity';
 import ModuleFilesArea from './ModuleFilesArea';
-import type { ModuleFileClient } from '../../src/module-ui/module-files';
+import type { ModuleFileClient } from '@digi/module-ui';
 import { useTransferApp } from '../../src/transfer/app-context';
 import { createPaneSelect } from '../../src/transfer/pane-select';
 import SplitPane from './SplitPane';
@@ -37,6 +41,8 @@ import {
   deleteDoneText,
   deletePaths,
   dependencyBadge,
+  dependencyItems,
+  deviceGroups,
   deviceTags,
   eventText,
   installModules,
@@ -45,9 +51,8 @@ import {
   serviceRefusalRecovery,
   installOutcome,
   localTags,
-  tickedFit,
-  tickedLoad,
-  onDeviceWithPending,
+  installBytes,
+  spaceError,
   rowKey,
   rowStatus,
   startProgress,
@@ -57,11 +62,12 @@ import {
 import './target-select.css';
 import { deviceNameOf, deviceNamesText } from '../../src/data/device-profiles';
 
-/** Recovery callbacks open the host's Firmware or Emulator page. */
+/** `onFlash`: starts the one-click Flash flow (the host page gives it); `onEmulator`: opens the Emulator page; `pages`: the sidebar pages of loaded modules (a loaded row with a page gets Open). */
 export default function ModulesMode(props: {
   ctx: PageCtx;
   onFlash?: () => void;
   onEmulator?: () => void;
+  pages?: ModulePageLinks;
 }): JSX.Element {
   const { busy, run, setError } = props.ctx;
   const app = useTransferApp();
@@ -73,6 +79,8 @@ export default function ModulesMode(props: {
     delTicks,
     lastView,
     jobProgress,
+    liveResults,
+    setLiveResults,
     progress,
     readingAfterJob,
     setBrowseDevice,
@@ -143,6 +151,8 @@ export default function ModulesMode(props: {
     run('Installing', async () => {
       const v = lastView();
       if (!v || coreOnly()) return;
+      const refusal = spaceError(installBytes(v, ticks()), v.usage?.free ?? v.free_bytes);
+      if (refusal) throw new Error(refusal);
       const modules = installModules(v, ticks());
       const services = installServices(v, ticks());
       setProgress(
@@ -241,14 +251,58 @@ export default function ModulesMode(props: {
     ...refusals().map(serviceRefusalText),
     ...(recovery() ? [recovery()!.hint] : []),
   ]);
-  const deviceRows = createMemo(() => {
+  // the same groups as "On your computer", plus "Not in library"
+  const deviceGroupRows = createMemo(() => {
     const v = lastView();
-    return v ? onDeviceWithPending(v, progress(), busy() === 'Installing') : [];
+    return v ? deviceGroups(v, progress(), busy() === 'Installing') : [];
   });
   const deviceKeys = () =>
-    deviceRows()
+    deviceGroupRows()
+      .flatMap((g) => g.rows)
       .filter((r) => r.on_card !== 'no')
       .map((r) => r.path);
+  const unused = createMemo(() => {
+    const v = lastView();
+    return v ? unusedServices(v) : { paths: [], verified: true };
+  });
+  const port = createMemo(() => {
+    const v = lastView();
+    return v ? portLine(v) : undefined;
+  });
+  /** One live change of a module or service file on the card: one click, no confirm; the result stays on the row, then the card is read again. */
+  const live = (op: LiveOp, path: string) =>
+    run(`${LIVE_LABEL[op]}ing`, async () => {
+      const out = await transferBackend.live(op, [path]);
+      setLiveResults({ ...liveResults(), [path]: liveResult(op, path, out) });
+    });
+  const rowActions = (op: LiveOp, path: string) => ({
+    label: LIVE_LABEL[op],
+    title:
+      op === 'reload'
+        ? 'Load the file on the card again without a restart'
+        : op === 'unload'
+          ? 'Unload the module without a restart (its file stays on the card)'
+          : 'Load the module from the card without a restart',
+    disabled: !!busy(),
+    onClick: () => void live(op, path),
+  });
+  /** The popover lines of a module on the card: each service, with its Reload and the last result. */
+  const cardDependencies = (r: TransferRow) => {
+    const badge = dependencyBadge(r.card_services);
+    if (!badge) return undefined;
+    const items: DependencyItem[] = dependencyItems(r.card_services).map((it, i) => {
+      const sv = (r.card_services ?? [])[i]!;
+      const act = serviceAction(sv);
+      return {
+        line: it.line,
+        ...(act
+          ? { action: { ...rowActions(act.op, act.path), title: `Reload the ${sv.label} file on the card` } }
+          : {}),
+        ...(act && liveResults()[act.path] ? { result: liveResults()[act.path] } : {}),
+      };
+    });
+    return { ...badge, items };
+  };
   // the same selection model as the Samples lists: click, Shift, Cmd or Ctrl, a marquee, Cmd+A, Esc (no folders here)
   const lsel = createPaneSelect({
     keys: localKeys,
@@ -447,17 +501,6 @@ export default function ModulesMode(props: {
                   </div>
                 )}
               </For>
-              <Show when={tickedFit(v(), ticks())?.tone === 'warn' && tickedFit(v(), ticks())}>
-                {(f) => (
-                  <p
-                    class="fitbar"
-                    role="status"
-                    title={tickedLoad(v(), ticks()) ? `${f().text}\n${tickedLoad(v(), ticks())}` : f().text}
-                  >
-                    {f().text}
-                  </p>
-                )}
-              </Show>
             </>
           )}
         </Show>
@@ -502,8 +545,51 @@ export default function ModulesMode(props: {
         >
           <WaitNotice active={!!busy()} cancel={busy() !== 'Installing' && !readingAfterJob()} />
           <Show when={lastView()}>
+            <Show when={port()}>
+              {(pl) => (
+                <p
+                  class="unused-services port-line"
+                  classList={{ ok: pl().state === 'ok' }}
+                  role="status"
+                  title="The port file lets services run on the connected firmware"
+                >
+                  <span>{pl().text}</span>
+                  <Show when={pl().stale.length}>
+                    <button
+                      type="button"
+                      class="rowlink"
+                      disabled={writing(busy())}
+                      title="Tick the port files for another firmware for Delete"
+                      onClick={() => {
+                        setDelTicks(new Set(pl().stale));
+                        confirm.stop();
+                      }}
+                    >
+                      Select for delete
+                    </button>
+                  </Show>
+                </p>
+              )}
+            </Show>
+            <Show when={unused().paths.length}>
+              <p class="unused-services" role="status">
+                <span>{unusedServicesText(unused())}</span>
+                <button
+                  type="button"
+                  class="rowlink"
+                  disabled={writing(busy())}
+                  title="Tick these files for Delete"
+                  onClick={() => {
+                    setDelTicks(new Set(unused().paths));
+                    confirm.stop();
+                  }}
+                >
+                  Select for delete
+                </button>
+              </p>
+            </Show>
             <Show
-              when={deviceRows().length}
+              when={deviceGroupRows().length}
               fallback={
                 <p class="empty">
                   {browsing()
@@ -512,46 +598,60 @@ export default function ModulesMode(props: {
                 </p>
               }
             >
-              <ul class="rows">
-                <For each={deviceRows()}>
-                  {(r) => (
-                    <ListRow
-                      rowKey={r.on_card === 'no' ? undefined : r.path}
-                      selected={delTicks().has(r.path) || (!!filesId(r) && selectedId() === filesId(r))}
-                      onSelect={
-                        r.on_card === 'no'
-                          ? undefined
-                          : (e) => {
-                              const f = filesId(r);
-                              if (f) setSelectedId(f);
-                              else {
-                                setSelectedId(undefined);
-                                dsel.click(r.path, e);
-                              }
+              <For each={deviceGroupRows()}>
+                {(g) => (
+                  <div class="group">
+                    <h4>{g.group}</h4>
+                    <ul class="rows">
+                      <For each={g.rows}>
+                        {(r) => (
+                          <ListRow
+                            rowKey={r.on_card === 'no' ? undefined : r.path}
+                            selected={delTicks().has(r.path) || (!!filesId(r) && selectedId() === filesId(r))}
+                            onSelect={
+                              r.on_card === 'no'
+                                ? undefined
+                                : (e) => {
+                                    const f = filesId(r);
+                                    if (f) setSelectedId(f);
+                                    else {
+                                      setSelectedId(undefined);
+                                      dsel.click(r.path, e);
+                                    }
+                                  }
                             }
-                      }
-                      check={
-                        r.on_card === 'no'
-                          ? undefined
-                          : {
-                              label: `Delete ${label(r)}`,
-                              checked: delTicks().has(r.path),
-                              disabled: writing(busy()),
-                              onChange: () => dsel.tick(r.path),
+                            check={
+                              r.on_card === 'no'
+                                ? undefined
+                                : {
+                                    label: `Delete ${label(r)}`,
+                                    checked: delTicks().has(r.path),
+                                    disabled: writing(busy()),
+                                    onChange: () => dsel.tick(r.path),
+                                  }
                             }
-                      }
-                      name={label(r)}
-                      title={r.path}
-                      tags={deviceTags(r)}
-                      dependencies={dependencyBadge(r.card_services)}
-                      version={r.version ?? ''}
-                      size={formatBytes(r.file_size)}
-                      status={status(r)}
-                      phase={phase(r)}
-                    />
-                  )}
-                </For>
-              </ul>
+                            name={label(r)}
+                            title={r.path}
+                            tags={deviceTags(r, lastView()?.capacity)}
+                            dependencies={cardDependencies(r)}
+                            live={{
+                              actions: [
+                                ...liveActions(r).map((op) => rowActions(op, r.path)),
+                                ...pageOpenActions(r, props.pages),
+                              ],
+                              result: liveResults()[r.path],
+                            }}
+                            version={r.version ?? ''}
+                            size={formatBytes(r.file_size)}
+                            status={status(r)}
+                            phase={phase(r)}
+                          />
+                        )}
+                      </For>
+                    </ul>
+                  </div>
+                )}
+              </For>
             </Show>
           </Show>
         </DevicePane>

@@ -6,6 +6,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join, normalize } from 'node:path';
 import { DependencyType } from '@nx/devkit';
 import { testSourceGlobs } from './test-source.mjs';
+import { RUST_PIN } from './toolchain-pins.mjs';
 import { read } from './toml.mjs';
 
 // The packs whose `needs` verdict tests read from dist/bytes/pack-verdicts.json (one list: tests/regression/runtime/needs-packs.json).
@@ -14,6 +15,11 @@ const NEEDS_PACKS = JSON.parse(
 ).modules;
 
 const KINDS = ['dependencies', 'dev-dependencies', 'build-dependencies'];
+
+// The Nx project files of the crates are no build input: a target edit changes the task's own hash, never a binary. Without this
+// exclusion a `project.json` edit of a linked crate (patchkit, an emulator crate) selects every suite that consumes a build.
+// emud_key.py leaves the same files out of the daemon key.
+export const NOT_COMPILED = '!{workspaceRoot}/packages/**/project.json';
 
 // CLI builds into dist/ (gitignored). Copy then rename: a running process keeps the old file.
 const CLI = {
@@ -28,6 +34,7 @@ const CLI = {
       '^default',
       '{workspaceRoot}/config/test-source-patterns.json',
       '{workspaceRoot}/tools/nx/test-source.mjs',
+      NOT_COMPILED,
     ],
   },
   'plusdrive-format': {
@@ -38,13 +45,19 @@ const CLI = {
 };
 // The build of a CLI compiles the normal and build dependencies of its crates, never their dev-dependencies (test-support crates):
 // `^default` would add those, so the inputs name the closure of the other two kinds.
+// Cargo runs no npm package: without an `externalDependencies` entry Nx hashes every external dependency, and any npm bump re-keys the target.
+const NO_NPM = { externalDependencies: [] };
+// A target that runs tools/nx/rust-env.mjs also hashes smol-toml, which that script imports.
+const RUST_ENV_NPM = { externalDependencies: ['smol-toml'] };
 const BUILT_KINDS = ['dependencies', 'build-dependencies'];
-const builtInputs = (workspaceRoot, crateRoot, inputs) =>
-  inputs?.map((i) =>
+const builtInputs = (workspaceRoot, crateRoot, inputs) => [
+  ...(inputs ?? ['default', '^default']).map((i) =>
     i === '^default'
       ? { input: 'default', projects: pathDepNames(workspaceRoot, crateRoot, new Set(), BUILT_KINDS) }
       : i,
-  );
+  ),
+  NO_NPM,
+];
 const cliTarget = ({ build, bin, dir, key, inputs }) => ({
   executor: 'nx:run-commands',
   cache: false,
@@ -98,7 +111,7 @@ const CRATE_TARGETS = {
         '{workspaceRoot}/tools/nx/object-hash.mjs',
         { dependentTasksOutputFiles: '**/*', transitive: true },
       ],
-      dependsOn: [{ target: 'build-objects', projects: ['tag:acceptance-image'] }],
+      dependsOn: [{ target: 'build-objects', projects: ['tag:core-objects'] }],
       outputs: ['{workspaceRoot}/dist/bytes/core-objects.sha256'],
       options: { command: 'node tools/nx/device-bytes.mjs', cwd: '.' },
     },
@@ -179,6 +192,7 @@ const DAEMON_BUILD_SOURCES = [
   '{workspaceRoot}/packages/dksample/**/*',
   '{workspaceRoot}/packages/dkupload/**/*',
   '{workspaceRoot}/packages/patchkit/**/*',
+  NOT_COMPILED,
   '{workspaceRoot}/runtime/core/abi/{Cargo.toml,src/**/*}',
   '{workspaceRoot}/runtime/core/fit/{Cargo.toml,build.rs,src/**/*}',
   '{workspaceRoot}/runtime/core/sdk/{Cargo.toml,build.rs,src/**/*}',
@@ -202,7 +216,7 @@ export const DAEMON_NODSP_EXTRA = [
   '{workspaceRoot}/Cargo.lock',
   '{workspaceRoot}/rust-toolchain*',
   '{workspaceRoot}/.cargo/**/*',
-  '{workspaceRoot}/mise.toml',
+  '{workspaceRoot}/tools/nx/toolchain-pins.mjs',
   '{workspaceRoot}/tools/nx/cargo.mjs',
   '{workspaceRoot}/tools/nx/rust-env.mjs',
   '{workspaceRoot}/devices/**/*',
@@ -255,7 +269,7 @@ const GATE = {
       parallelism: true,
       description:
         'Builds digi-emud without a SHARC core (the daemon of the devices with `[capabilities] dsp = "none"`, which boot cold) into dist/bin/digi-emud-nodsp: the binary the daemons target builds for them.',
-      inputs: ['default', '^default', ...DAEMON_NODSP_EXTRA],
+      inputs: ['default', '^default', RUST_ENV_NPM, ...DAEMON_NODSP_EXTRA, RUST_PIN],
       // the binary and its hash: the key of the device tests of the no-DSP halves (device-test-keys.mjs, instead of daemon-test-<device>.key)
       outputs: ['{workspaceRoot}/dist/bin/digi-emud-nodsp', '{workspaceRoot}/dist/bytes/daemon-nodsp.sha256'],
       options: {
@@ -274,6 +288,7 @@ const GATE = {
     build: {
       executor: 'nx:run-commands',
       cache: false,
+      inputs: ['default', '^default', NOT_COMPILED],
       parallelism: true, // cargo jobs are capped by CARGO_BUILD_JOBS so it can build beside device tests
       // dist/coupled-dn2.json holds the sha256 of the built binary: the cache key of the targets that run it.
       outputs: ['{workspaceRoot}/dist/coupled-dn2.json'],
@@ -286,6 +301,7 @@ const GATE = {
     'build-dt2': {
       executor: 'nx:run-commands',
       cache: false,
+      inputs: ['default', '^default', NOT_COMPILED],
       parallelism: true,
       outputs: ['{workspaceRoot}/dist/coupled-dt2.json'],
       options: {
@@ -324,7 +340,7 @@ export const HERMETIC = {
   'dkrt-sdk': ['{workspaceRoot}/runtime/core/vectors/settings-vectors.json'],
   'dkrt-fit': ['{workspaceRoot}/runtime/core/vectors/fit-vectors.json'],
   'dkrt-lifecycle': [],
-  'device-profile': ['{workspaceRoot}/devices/digitakt-ii.toml', '{workspaceRoot}/devices/digitone-ii.toml'],
+  'device-profile': ['{workspaceRoot}/devices/*.toml'],
   dkupload: [],
   dksample: [],
   machine: [],
@@ -356,10 +372,35 @@ const COMPILE_SOURCE = {
     '{workspaceRoot}/runtime/core/vectors/settings-vectors.json',
     '{workspaceRoot}/tests/fixtures/ping-vectors.json', // flash_rpc.rs: `include_str!` in its unit test
     '{workspaceRoot}/devices/*.toml',
+    '{workspaceRoot}/devices/*.json', // cycle-factors.json: `include_str!`
     '{workspaceRoot}/tools/patchkit/toolchain/pins.toml',
     '{workspaceRoot}/tools/patchkit/toolchain/m68k-cf-none-elf-a2.json',
     '{workspaceRoot}/tools/patchkit/pk_toolchains.py',
   ],
+};
+
+// Crates whose library unit tests are cached while their integration tests (`tests/*.rs`, the binary's tests) stay uncached.
+// Unit tests of patchkit read the module library, ports, devices and the toolchain pins at run time; those files are inputs
+// besides what cargo compiles in (the list is also an input of the integration tests, which select on the same files). They read no firmware and no `out/` data
+// (checked with both absent); `DIGI_REQUIRE_TOOLCHAINS=1` makes a missing toolchain a failure, so no skip is ever cached.
+export const LIB_TESTS = {
+  patchkit: {
+    features: 'record-rules',
+    env: { DIGI_REQUIRE_TOOLCHAINS: '1' },
+    inputs: [
+      ...COMPILE_SOURCE.patchkit,
+      '{workspaceRoot}/{modules,runtime,services}/**/module.toml',
+      '{workspaceRoot}/{modules,runtime,services,ports/bindings}/**/build/**/*',
+      '{workspaceRoot}/{modules,runtime,services,ports/bindings}/**/src/**/*',
+      '{workspaceRoot}/{modules,runtime,services,ports/bindings}/**/include/**/*',
+      '{workspaceRoot}/tests/fixtures/{modules,runtime,services}/**/*',
+      '{workspaceRoot}/ports/*.toml',
+      '{workspaceRoot}/ports/fw/**/*',
+      '{workspaceRoot}/tools/patchkit/toolchain/**/*',
+      '{workspaceRoot}/config/test-source-patterns.json',
+      '{workspaceRoot}/runtime/core/vectors/workbench-vectors.json',
+    ],
+  },
 };
 
 // Normalized repo-relative roots of the path dependencies of a crate (all dependency tables).
@@ -409,7 +450,7 @@ export const standaloneRustTests = (workspaceRoot, root) => {
 };
 
 const rustInputs = (workspaceRoot) => {
-  const inputs = ['default', '^production', '{workspaceRoot}/Cargo.toml', '{workspaceRoot}/Cargo.lock'];
+  const inputs = ['default', '^production', '{workspaceRoot}/Cargo.toml', '{workspaceRoot}/Cargo.lock', RUST_ENV_NPM];
   if (existsSync(join(workspaceRoot, 'rust-toolchain.toml'))) inputs.push('{workspaceRoot}/rust-toolchain.toml');
   return inputs;
 };
@@ -425,6 +466,7 @@ export const createNodesV2 = [
         '^production',
         '{workspaceRoot}/Cargo.toml',
         '{workspaceRoot}/Cargo.lock',
+        NO_NPM,
         ...(existsSync(join(ctx.workspaceRoot, 'rust-toolchain.toml')) ? ['{workspaceRoot}/rust-toolchain.toml'] : []),
         { runtime: `rustup run ${rust} rustc -vV` },
         { runtime: 'node tools/nx/cargo-profile-env.mjs' },
@@ -436,42 +478,71 @@ export const createNodesV2 = [
         { env: 'RUSTC_WORKSPACE_WRAPPER' },
         { env: 'RUST_TEST_THREADS' },
       ];
+      const cachedTests = (name, command, extra = [], env) => ({
+        executor: 'nx:run-commands',
+        cache: true,
+        inputs: [...hermeticInputs, ...extra],
+        outputs: [],
+        options: { command, cwd: '.', ...(env && { env }) },
+      });
       const rustTests = (name) =>
         name in HERMETIC
-          ? {
-              executor: 'nx:run-commands',
-              cache: true,
-              inputs: [...hermeticInputs, ...HERMETIC[name]],
-              outputs: [],
-              options: {
-                command: `rustup run ${rust} cargo nextest run -p ${name} --release --locked --offline --target-dir dist/cargo-tests`,
-                cwd: '.',
-              },
-            }
-          : {
-              executor: 'nx:run-commands',
-              cache: false,
-              inputs: [
-                ...inputs,
-                '{workspaceRoot}/tools/nx/rust-env.mjs',
-                ...(COMPILE_SOURCE[name] ?? []),
-                ...(FIXTURE_SOURCE[name] ?? []),
-              ],
-              options: {
-                command: `node tools/nx/rust-env.mjs${name === 'sharc-native' || name === 'sharc-rig' ? ' --gen' : ''} -- cargo nextest run -p ${name}${name === 'patchkit' ? ' --features record-rules' : ''} --release --locked --offline`,
-                cwd: '.',
-                ...(name === 'patchkit' && { env: { DIGI_REQUIRE_TOOLCHAINS: '1' } }),
-              },
-            };
+          ? cachedTests(
+              name,
+              `rustup run ${rust} cargo nextest run -p ${name} --release --locked --offline --target-dir dist/cargo-tests`,
+              HERMETIC[name],
+            )
+          : name in LIB_TESTS
+            ? cachedTests(
+                name,
+                `rustup run ${rust} cargo nextest run -p ${name} --lib --features ${LIB_TESTS[name].features} --release --locked --offline --target-dir dist/cargo-tests`,
+                LIB_TESTS[name].inputs,
+                LIB_TESTS[name].env,
+              )
+            : {
+                executor: 'nx:run-commands',
+                cache: false,
+                inputs: [
+                  ...inputs,
+                  '{workspaceRoot}/tools/nx/rust-env.mjs',
+                  ...(COMPILE_SOURCE[name] ?? []),
+                  ...(FIXTURE_SOURCE[name] ?? []),
+                ],
+                options: {
+                  command: `node tools/nx/rust-env.mjs${name === 'sharc-native' || name === 'sharc-rig' ? ' --gen' : ''} -- cargo nextest run -p ${name} --release --locked --offline`,
+                  cwd: '.',
+                },
+              };
+      // The rest of a crate with cached library tests: tests/*.rs and the binary's tests (firmware, toolchains, out/ data), uncached.
+      const rustTestsIntegration = (name) => ({
+        executor: 'nx:run-commands',
+        cache: false,
+        inputs: [
+          ...inputs,
+          '{workspaceRoot}/tools/nx/rust-env.mjs',
+          ...(COMPILE_SOURCE[name] ?? []),
+          ...(FIXTURE_SOURCE[name] ?? []),
+          // The integration tests scan the module library, the devices and the ports at run time: an edit there selects them
+          // (the library tests list the same files).
+          ...LIB_TESTS[name].inputs,
+          '{workspaceRoot}/devices/**/*',
+        ],
+        options: {
+          command: `node tools/nx/rust-env.mjs -- cargo nextest run -p ${name} --bins --test '*' --features ${LIB_TESTS[name].features} --release --locked --offline`,
+          cwd: '.',
+          env: LIB_TESTS[name].env,
+        },
+      });
       const projects = {};
       for (const root of read(ctx.workspaceRoot, f).workspace?.members ?? []) {
         const { name } = read(ctx.workspaceRoot, join(root, 'Cargo.toml')).package;
         projects[root] = {
           name,
           root,
-          tags: ['rust'],
+          tags: ['rust', ...(name in HERMETIC || name in LIB_TESTS ? ['rust-cached'] : [])],
           targets: {
             ...(!NO_TESTS.has(name) && { 'rust-tests': rustTests(name) }),
+            ...(name in LIB_TESTS && { 'rust-tests-integration': rustTestsIntegration(name) }),
             ...(CLI[name] && {
               cli: cliTarget({ ...CLI[name], inputs: builtInputs(ctx.workspaceRoot, root, CLI[name].inputs) }),
             }),

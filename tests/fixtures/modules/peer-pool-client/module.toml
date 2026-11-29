@@ -11,9 +11,6 @@ ports = ["st-1.42"]
 requires = []
 conflicts = []
 
-[targets]
-"st-1.42" = "experimental"
-
 [[object]]
 path = "build/client.dko.json"
 sources = ["src/client.c"]

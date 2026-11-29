@@ -17,7 +17,8 @@ export const hasDspChoice = (d: Pick<DeviceRecord, 'capabilities' | 'container'>
   processorsOf(d).some(({ role }) => role !== 'main');
 
 /** The tick and the Metrics line say "DSP" on every device: one controller flag, one name. */
-export const audioProcessorLabel = (_d?: Pick<DeviceRecord, 'capabilities' | 'container'>): string => processorLabels.dsp;
+export const audioProcessorLabel = (_d?: Pick<DeviceRecord, 'capabilities' | 'container'>): string =>
+  processorLabels.dsp;
 
 /** What the flag runs on this device, for the tooltip: the SHARC DSP, or the peer CPU that mixes the voices. */
 export const audioProcessorKind = (d?: Pick<DeviceRecord, 'capabilities' | 'container'>): string =>

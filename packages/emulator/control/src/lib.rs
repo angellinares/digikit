@@ -27,6 +27,7 @@ pub mod runtime_patch;
 #[cfg(all(feature = "server", unix))]
 pub mod server;
 pub mod sharc_profile;
+pub mod snapshot_store;
 
 pub use controller::{
     CardSource, Command, Config, Handle, JsonReply, Mode, Reply, ScenarioSetup, load_scenario,

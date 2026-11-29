@@ -18,21 +18,21 @@ pnpm nx:pilot run core/peer-audio:test-host
 The tests drive the transmitter and receiver, check the commands, their bounds and the acknowledgment, and verify that the copied receiver has only position-relative relocations. To build the same image as normal emulator autopatch offline:
 
 ```sh
-dist/patchkit/patchkit apply --firmware firmware/Syntakt_OS1.42.syx \
-  --set emulator --image-only -o out/syntakt-emulator.syx
+dist/patchkit/patchkit apply --firmware firmware/<stock image of the peer-CPU device>.syx \
+  --set emulator --image-only -o out/peer-emulator.syx
 ```
 
 This image does not install a content machine and is not a hardware release.
 
-In the bounded Syntakt 1.42 emulator check, both images ran the peer's audio interrupts without faults. Only the image with the transport initialized the mailbox. The emulated receiver acknowledged a four-frame PCM write and a publish command (version 5 commands; version 6 has the pool commands instead).
+In the bounded emulator check of the peer-CPU device, both images ran the peer's audio interrupts without faults. Only the image with the transport initialized the mailbox. The emulated receiver acknowledged a four-frame PCM write and a publish command (version 5 commands; version 6 has the pool commands instead).
 
-The [picker and converter test](../../../docs/findings/161-syntakt-peer-picker.md) covers the card-loaded machines service in the rows image. It selects one digital track, triggers a note via the panel and verifies stock playback after module unload.
+The picker and converter test (the native peer picker finding in `docs/FINDINGS.md`) covers the card-loaded machines service in the rows image. It selects one digital track, triggers a note via the panel and verifies stock playback after module unload.
 
 ## Voice host
 
 The receiver is also the peer side of the machine voice host (`src/peer/host_body.h`, header-only and included by `frame.c` so the receiver stays one section, with the commands in `src/wire.h`). It plays digikit machines of the SDK contract (`dk_machine_desc`, `note_on`, `render` of `<dk/gen/machine.h>`, C compiled for the ColdFire) on the digital tracks that MAIN has bound to an installed voice type. A track bound to a type plays the voice and nothing else; every other track keeps the stock sound.
 
-- Input: after the stock render, the host reads the peer's copy of the stock MAIN-to-peer frame (`PeerFrame`, declared in `ports/fw/peer.toml`, address `stock_frame` of `[adapter.peer_audio]` in the device file, finding 164). A set bit of the start mask clears `state_clear_bytes` of the voice state and calls `note_on`; the release mask lowers `gate`; the kill mask ends the voice. Every frame calls `render` and writes the track's lane (32 words of Q31). A voice ends when `render` returns `DK_DONE`.
+- Input: after the stock render, the host reads the peer's copy of the stock MAIN-to-peer frame (`PeerFrame`, declared in `ports/fw/peer.toml`, address `stock_frame` of `[adapter.peer_audio]` in the device file, finding 165). A set bit of the start mask clears `state_clear_bytes` of the voice state and calls `note_on`; the release mask lowers `gate`; the kill mask ends the voice. Every frame calls `render` and writes the track's lane (32 words of Q31). A voice ends when `render` returns `DK_DONE`.
 - `dk_voice_in`: `pitch` is the frame's note (Q16) as semitones << 8 plus the TUNE word (frame word 1, knob position `tune_slot`, 1/256 semitone around `tune_center` = 0x4000; the TUNE knob is the tune slot, as `tune_slot` of the machine adapter, and no digikit parameter), `velocity` the frame's event velocity (already 0 .. 127 << 8), `block`, `track`, `gate`. The voice is mono (`out_r` is null; a stereo machine is refused at install).
 - Parameters: digikit parameters 0 to 6 are the frame halfwords of knob positions 1 to 7 (`param_slots` of `[modules.knobs]`, `[modules.frame]`): words 2, 3, 4, 5, 6, 8, 9 of the track's ten halfwords, table indices 19 to 23, 25, 26. Parameter 7 has no knob and reads 0 (clamped to its range). MAIN sends halfword 5 (parameter 3) as `0x7f00 - value` except for the machine types in `knob_invert_skip`, so the host turns it back. Each value is clamped to the machine's declared range, passed at install. The constants are generated into `build/gen/layout.h`, not written in the source.
 - Bind: the voice index of a track is its number, so a BIND of a track at or past the `voices` of its type is refused.
@@ -65,4 +65,4 @@ The host tests (`tests/frame-host.c`: lifecycle, token epochs, heap full, the de
 - One call in progress. Each operation is a small state machine: a call submits one command, a later call polls its ticket and goes on, and the call answers `DK_VH_LOADING` until the last command is acknowledged. A caller repeats the same call. A peer refusal ends it with an error and frees the type when the peer no longer holds it.
 - The mailbox is shared with the samples traffic, one command in flight. The host submits through the same `peer_audio_info` transport as the SampleStore (`sample_store.c`), so a command of another client in flight (or no peer frame yet) makes `submit` answer busy and the host answers `DK_VH_LOADING`; it never waits and never touches another client's ticket. While the host's own command is in flight, another client's `submit` finds the mailbox busy as before. A caller that stops calling an unfinished install leaves its command in flight until it calls `retire` for the type.
 
-`pnpm nx:pilot run core/peer-audio:test-host` also builds `tests/voice-host.c` natively with `voice_host.c` over a fake transport and a fake statistics window.
+The voice host test of the SHOT module (`pnpm nx:pilot run digikit/shot:test-host`) builds its `tests/peer-voice-host.c` natively with `voice_host.c` over a fake transport and a fake statistics window.

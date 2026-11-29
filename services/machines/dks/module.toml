@@ -107,8 +107,8 @@ entry = "mf_frametype"
 devices = ["dn2"]
 
 # The dispatch code of the machine voices (the part of core/dsp-voice behind its hook stubs: mask scan, contract adapter, output guard, breadcrumbs). The image keeps the stubs, the heartbeat and all data
-# of the adapter (on DN2 also the stereo code, which shares data with the dispatch both ways); the object reaches them through DSP imports (the table of core/dyndsp) and fills the slots the stubs read
-# (DT2 two, DN2 the render slot).
+# of the adapter (on a stereo device also the stereo code, which shares data with the dispatch both ways); the object reaches them through DSP imports (the table of core/dyndsp) and fills the slots the stubs read
+# (two on the first kind of device, the render slot on the other).
 [[fill]]
 slot = "voice_render"
 entry = "_dv_run"

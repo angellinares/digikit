@@ -259,6 +259,50 @@ mark = "V"
 rule = "fw/input:cf_func"
 
 [[anchor]]
+name = "cf.lfo.data.edge_mode3_neg"
+cpu = "cf"
+kind = "data"
+addr = 0x402227b8
+src = 0x4013972e
+len = 28
+sha256 = "02ea3093d44e59140378b16bccb58590bbd5931c31e9e8e643f47e929832ec5d"
+mark = "V"
+rule = "fw/lfo:cf_ptr"
+
+[[anchor]]
+name = "cf.lfo.data.edge_mode3_pos"
+cpu = "cf"
+kind = "data"
+addr = 0x4022279c
+src = 0x40139738
+len = 28
+sha256 = "3addfb141cd7c9c4c6543a82191a3707ac29c7a041217782e61d4d91c691aee8"
+mark = "V"
+rule = "fw/lfo:cf_ptr"
+
+[[anchor]]
+name = "cf.lfo.data.edge_mode4"
+cpu = "cf"
+kind = "data"
+addr = 0x40222780
+src = 0x40139708
+len = 28
+sha256 = "7af48b17226465d56ddec574f5e31aee97575345db042b114d5741c5041fc3fe"
+mark = "V"
+rule = "fw/lfo:cf_ptr"
+
+[[anchor]]
+name = "cf.lfo.data.wave_fn_table"
+cpu = "cf"
+kind = "data"
+addr = 0x402227d4
+src = 0x4013981a
+len = 28
+sha256 = "623728784f1b3ded41aa57d910dc490214a165891dd07521da3351eb8160d669"
+mark = "V"
+rule = "fw/lfo:cf_ptr"
+
+[[anchor]]
 name = "cf.lfo.data.wave_row.1"
 cpu = "cf"
 kind = "data"
@@ -289,6 +333,66 @@ mark = "D"
 rule = "fw/lfo:cf_words"
 
 [[anchor]]
+name = "cf.lfo.site.edge_mode3_neg.ref.1"
+cpu = "cf"
+kind = "code"
+addr = 0x4013972c
+len = 6
+sha256 = "51d61468a5aac150cfdefa80c94a0df1b78fb3d502bdd37c7f410b4a8809ae74"
+mark = "V"
+rule = "fw/lfo:cf_func"
+
+[[anchor]]
+name = "cf.lfo.site.edge_mode3_neg.ref.2"
+cpu = "cf"
+kind = "code"
+addr = 0x40139400
+len = 6
+sha256 = "792c05962efefc339a33424953709373b4683e1d3613670c4ec0b42b2c8b6dd2"
+mark = "V"
+rule = "fw/lfo:cf_func"
+
+[[anchor]]
+name = "cf.lfo.site.edge_mode3_pos.ref.1"
+cpu = "cf"
+kind = "code"
+addr = 0x40139736
+len = 6
+sha256 = "8bf019676a1a5da39da636f139a4696e883feee7b197f600b6123d901c4d6897"
+mark = "V"
+rule = "fw/lfo:cf_func"
+
+[[anchor]]
+name = "cf.lfo.site.edge_mode3_pos.ref.2"
+cpu = "cf"
+kind = "code"
+addr = 0x4013940c
+len = 6
+sha256 = "8bf019676a1a5da39da636f139a4696e883feee7b197f600b6123d901c4d6897"
+mark = "V"
+rule = "fw/lfo:cf_func"
+
+[[anchor]]
+name = "cf.lfo.site.edge_mode4.ref.1"
+cpu = "cf"
+kind = "code"
+addr = 0x40139706
+len = 6
+sha256 = "a4b7912aed7abac43bb102a3e0cf6a5d4708462dd01559390d78298cab44d8fa"
+mark = "V"
+rule = "fw/lfo:cf_func"
+
+[[anchor]]
+name = "cf.lfo.site.edge_mode4.ref.2"
+cpu = "cf"
+kind = "code"
+addr = 0x401393d6
+len = 6
+sha256 = "a4b7912aed7abac43bb102a3e0cf6a5d4708462dd01559390d78298cab44d8fa"
+mark = "V"
+rule = "fw/lfo:cf_func"
+
+[[anchor]]
 name = "cf.lfo.site.graph_vec"
 cpu = "cf"
 kind = "code"
@@ -299,123 +403,43 @@ mark = "D"
 rule = "fw/lfo:cf_func"
 
 [[anchor]]
-name = "cf.lfo.site.read_call"
+name = "cf.lfo.site.read.clamp"
 cpu = "cf"
 kind = "code"
-addr = 0x401394dc
-len = 6
-sha256 = "c0a706b60f9c27e1f571890d9d77c8f42996f8322e72546a961d07b7cbf026c1"
-mark = "D"
-rule = "fw/lfo:cf_func"
-
-[[anchor]]
-name = "cf.lfo.site.read_done"
-cpu = "cf"
-kind = "code"
-addr = 0x4013957a
+addr = 0x401393a0
 len = 2
-sha256 = "ee17b0047b7589b9069938d8417376f794a6d345a5f001b3b6fd12eea53343b6"
-mark = "D"
+sha256 = "4cd53691e3aeeb340b82a72a9a6a63018ab03ed3c8bd0a6effc95a6a1d4a7d20"
+mark = "V"
 rule = "fw/lfo:cf_func"
 
 [[anchor]]
-name = "cf.lfo.site.read_rand"
+name = "cf.lfo.site.tick.clamp"
 cpu = "cf"
 kind = "code"
-addr = 0x40139512
+addr = 0x401396a2
 len = 2
-sha256 = "24cc057006592d73549d88226a92fd10eda8dd626a46eb45597f31698e2a134e"
-mark = "D"
+sha256 = "c210719b43c1aeb43033a95a7868462566e9db8b117acfa325c761eb8685a2ff"
+mark = "V"
 rule = "fw/lfo:cf_func"
 
 [[anchor]]
-name = "cf.lfo.site.read_slew"
+name = "cf.lfo.site.wave_fn_table.ref.1"
 cpu = "cf"
 kind = "code"
-addr = 0x4013954a
+addr = 0x40139818
 len = 6
-sha256 = "c70bafcd9b83f19c3409f27d62a31aeb06ecbb344f945a3ac0c65426415afa6c"
-mark = "D"
+sha256 = "ac96cfb995bbc449746a4864268f365db805a04aa44ddcbfd52299552d7f3077"
+mark = "V"
 rule = "fw/lfo:cf_func"
 
 [[anchor]]
-name = "cf.lfo.site.read_start"
+name = "cf.lfo.site.wave_fn_table.ref.2"
 cpu = "cf"
 kind = "code"
-addr = 0x4013944e
+addr = 0x401394e6
 len = 6
-sha256 = "eca5788a5083a2d542dff91101cc2e2db9c148be4a0f54cad50b3a85327c7fce"
-mark = "D"
-rule = "fw/lfo:cf_func"
-
-[[anchor]]
-name = "cf.lfo.site.read_start_rand"
-cpu = "cf"
-kind = "code"
-addr = 0x4013946a
-len = 2
-sha256 = "43a286effac35df5d4864a650a8e64ba60367543d984a7b95f9ae0a8b702d4d8"
-mark = "D"
-rule = "fw/lfo:cf_func"
-
-[[anchor]]
-name = "cf.lfo.site.tick_call"
-cpu = "cf"
-kind = "code"
-addr = 0x40139804
-len = 6
-sha256 = "5da2f246bd0554f14f3b87368079683afcf6c40e86b4a0ceb45a30893729973c"
-mark = "D"
-rule = "fw/lfo:cf_func"
-
-[[anchor]]
-name = "cf.lfo.site.tick_done"
-cpu = "cf"
-kind = "code"
-addr = 0x4013989e
-len = 2
-sha256 = "ee17b0047b7589b9069938d8417376f794a6d345a5f001b3b6fd12eea53343b6"
-mark = "D"
-rule = "fw/lfo:cf_func"
-
-[[anchor]]
-name = "cf.lfo.site.tick_rand"
-cpu = "cf"
-kind = "code"
-addr = 0x40139832
-len = 2
-sha256 = "4b3aba416463a35ad7e1bfe3e19afa199ead5f048097b96b3f3242d25ce11e26"
-mark = "D"
-rule = "fw/lfo:cf_func"
-
-[[anchor]]
-name = "cf.lfo.site.tick_slew"
-cpu = "cf"
-kind = "code"
-addr = 0x4013986c
-len = 6
-sha256 = "1fb6b7f3a3c46442450b96690f2926e603a56bd138ee98c6e6e8e5f0d3449248"
-mark = "D"
-rule = "fw/lfo:cf_func"
-
-[[anchor]]
-name = "cf.lfo.site.tick_start"
-cpu = "cf"
-kind = "code"
-addr = 0x4013977e
-len = 6
-sha256 = "6ec1bf39f9f594432cfb13123de7a8956716f655210eee41d3b0b06a758cfa47"
-mark = "D"
-rule = "fw/lfo:cf_func"
-
-[[anchor]]
-name = "cf.lfo.site.tick_start_rand"
-cpu = "cf"
-kind = "code"
-addr = 0x4013979a
-len = 2
-sha256 = "43a286effac35df5d4864a650a8e64ba60367543d984a7b95f9ae0a8b702d4d8"
-mark = "D"
+sha256 = "ac96cfb995bbc449746a4864268f365db805a04aa44ddcbfd52299552d7f3077"
+mark = "V"
 rule = "fw/lfo:cf_func"
 
 [[anchor]]
@@ -4438,11 +4462,8 @@ check = "ca2fd00fa0011907"
 [[hook]]
 name = "cf.input.hook.key_event"
 site = "cf.input.site.key_event_walk"
-mode = "replace"
+mode = "before"
 clobbers = ["ccr"]
-len = 8
-kind = "tail"
-check = "3d25d06bf11f3a7b"
 
 [[hook]]
 name = "cf.lfo.hook.graph_vec"
@@ -4452,60 +4473,6 @@ clobbers = ["d6", "ccr"]
 len = 6
 kind = "tail"
 check = "b6318922cdf8d53b"
-
-[[hook]]
-name = "cf.lfo.hook.read_call"
-site = "cf.lfo.site.read_call"
-mode = "replace"
-clobbers = ["d0", "d2", "ccr"]
-len = 6
-kind = "raw"
-check = "c0a706b60f9c27e1"
-
-[[hook]]
-name = "cf.lfo.hook.read_slew"
-site = "cf.lfo.site.read_slew"
-mode = "replace"
-clobbers = ["d2", "ccr"]
-len = 6
-kind = "raw"
-check = "c70bafcd9b83f19c"
-
-[[hook]]
-name = "cf.lfo.hook.read_start"
-site = "cf.lfo.site.read_start"
-mode = "replace"
-clobbers = ["d2", "ccr"]
-len = 6
-kind = "raw"
-check = "eca5788a5083a2d5"
-
-[[hook]]
-name = "cf.lfo.hook.tick_call"
-site = "cf.lfo.site.tick_call"
-mode = "replace"
-clobbers = ["d0", "d2", "ccr"]
-len = 6
-kind = "raw"
-check = "5da2f246bd0554f1"
-
-[[hook]]
-name = "cf.lfo.hook.tick_slew"
-site = "cf.lfo.site.tick_slew"
-mode = "replace"
-clobbers = ["d2", "ccr"]
-len = 6
-kind = "raw"
-check = "1fb6b7f3a3c46442"
-
-[[hook]]
-name = "cf.lfo.hook.tick_start"
-site = "cf.lfo.site.tick_start"
-mode = "replace"
-clobbers = ["d2", "ccr"]
-len = 6
-kind = "raw"
-check = "6ec1bf39f9f59443"
 
 [[hook]]
 name = "cf.lfo.hook.wave_name"
@@ -4624,6 +4591,7 @@ mode = "before"
 name = "cf.menu.hook.settings_dtor"
 site = "cf.menu.fn.settings_dtor"
 mode = "before"
+clobbers = ["ccr"]
 
 [[hook]]
 name = "cf.menu.hook.settings_list.tail"

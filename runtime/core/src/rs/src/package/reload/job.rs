@@ -58,6 +58,12 @@ pub trait Ops {
     unsafe fn finish(&mut self, ok: bool, changed: bool);
     /// The block count, `None` without a block clock.
     fn blocks(&mut self) -> Option<u32>;
+    /// Number a new operation for the lifecycle events (`Rt::next_op`): the job takes one when it is queued and keeps it to its end.
+    unsafe fn next_op(&mut self) -> u32;
+    /// The job runs as operation `op` (`Rt::enter_op`): called at each pass until the job ends.
+    unsafe fn enter_op(&mut self, op: u32);
+    /// The job ended (`Rt::leave_op`).
+    unsafe fn leave_op(&mut self);
 }
 
 /// Where the job is (`RELOAD_STATE` step byte).
@@ -108,8 +114,8 @@ pub struct Job {
     progress: u32,
     /// The refusals before the file's own checks passed (`check` runs them once; a busy answer of the checks asks again on a later pass).
     pre: bool,
-    /// The reload of a service has made its call (`service.rs`): the menus are not asked again, the closure may be down.
-    called: bool,
+    /// Which step the log has a begin of ([`JobTrace`]).
+    trace: JobTrace,
 }
 
 /// What `poll` reads about the operation: a load has no old module, an unload no new file.
@@ -122,12 +128,13 @@ fn is_unload(op: u8) -> bool {
 fn is_reload(op: u8) -> bool {
     op as u32 == LIVE_RELOAD
 }
-/// A service record (a provider): its reload is one call (`service.rs`) over the closure.
-fn is_service_rec(rec: usize) -> bool {
-    rec != NO_REC && rec >= dkrt_abi::MAX_MODULES
-}
+
+use crate::package::loader::records::is_service_rec;
 
 mod service;
+mod trace;
+
+use trace::JobTrace;
 
 impl Job {
     /// A job in a given state, for the tests of `state` and `poll`'s readers.
@@ -143,7 +150,7 @@ impl Job {
     }
 
     pub const fn new() -> Job {
-        Job { step: step::IDLE, phase: 0, result: OK, torn: false, op: 0, serial: 0, done_serial: 0, done_result: OK, path: [0; 64], rec: NO_REC, sel: 0, start: None, passes: 0, progress: 0, pre: false, called: false }
+        Job { step: step::IDLE, phase: 0, result: OK, torn: false, op: 0, serial: 0, done_serial: 0, done_result: OK, path: [0; 64], rec: NO_REC, sel: 0, start: None, passes: 0, progress: 0, pre: false, trace: JobTrace::new() }
     }
 
     /// Queue job `op` for the module at `path` (NUL terminated, at most 63 bytes): a load of a file that no loaded module came from, or an unload or a reload of the module
@@ -194,8 +201,14 @@ impl Job {
         self.passes = 0;
         self.start = None;
         self.pre = false;
-        self.called = false;
+        self.trace.queued(o.next_op());
         OK
+    }
+
+    /// The step answered `E_BUSY`: note it, then count the pass (`timed_out`).
+    fn busy<O: Ops>(&mut self, o: &mut O) -> bool {
+        self.trace.busy(self);
+        self.timed_out(o)
     }
 
     /// One more pass of a wait: true when it has lasted too long, by the block count or, whatever that does, by the passes.
@@ -267,6 +280,15 @@ impl Job {
                 return self.refused(E_RELOAD_RETAINED);
             }
             if let Some(r) = o.refusal(rec) {
+                // a service says busy while work is in flight (its own `can_stop`): nothing changed, the refusals are asked again on a later pass while the service's tick runs
+                if r == E_BUSY && is_service_rec(self.rec) {
+                    if self.passes == 0 {
+                        self.wait_restart(o);
+                    }
+                    if !self.busy(o) {
+                        return;
+                    }
+                }
                 o.phase(0);
                 return self.refused(r);
             }
@@ -275,7 +297,7 @@ impl Job {
         }
         if !is_unload(self.op) {
             let r = o.check(self.op as u32, self.rec, self.sel, path);
-            if r == E_BUSY && !self.timed_out(o) {
+            if r == E_BUSY && !self.busy(o) {
                 // the store was busy: nothing changed, the checks run again on a later pass
                 return;
             }
@@ -294,11 +316,23 @@ impl Job {
         }
     }
 
-    /// One step. Called once per UI pass (`dkrt_tick`).
+    /// One step. Called once per UI pass (`dkrt_tick`). The log gets the begin of a step when the job reaches it and its end when the job leaves it.
     pub unsafe fn poll<O: Ops>(&mut self, o: &mut O) {
         if self.phase != 1 {
             return;
         }
+        let mut trace = self.trace;
+        o.enter_op(trace.op());
+        trace.sync(self);
+        self.poll_step(o);
+        trace.sync(self);
+        self.trace = trace;
+        if self.phase == 2 {
+            o.leave_op();
+        }
+    }
+
+    unsafe fn poll_step<O: Ops>(&mut self, o: &mut O) {
         let path = self.path.as_ptr();
         if self.step == step::CHECK {
             self.check(o);
@@ -307,13 +341,13 @@ impl Job {
             if r == OK {
                 self.wait_restart(o);
                 self.step = step::UNLOAD;
-            } else if r != E_BUSY || self.timed_out(o) {
+            } else if r != E_BUSY || self.busy(o) {
                 // the drain did not end: nothing was freed, the old module gets its tick and commands back
                 o.abort(self.rec);
                 self.end(o, r, false);
             }
         } else if self.step == step::UNLOAD {
-            if !self.torn && !self.called && o.menu_built(self.rec) {
+            if !self.torn && o.menu_built(self.rec) {
                 // a page of the module's menus was built during the drain: nothing was freed, the old module gets its tick and commands back
                 if o.retain_unload(self.rec) {
                     self.end(o, E_RELOAD_RETAINED, false);
@@ -337,7 +371,7 @@ impl Job {
                     self.wait_restart(o);
                     self.step = step::LOAD;
                 }
-            } else if r != E_BUSY || o.dsp_retained() || self.timed_out(o) {
+            } else if r != E_BUSY || o.dsp_retained() || self.busy(o) {
                 // `Rt::unload` answers E_BUSY only before `fini` (a file or I/O step of the module still runs, or the DSP rows cannot be cleared), so the old module is whole and gets
                 // its tick and commands back. A DSP loader that holds rows it could not clear is permanent: say so at once instead of waiting out the budget.
                 if o.retain_unload(self.rec) {
@@ -361,7 +395,7 @@ impl Job {
                 self.wait_restart(o);
                 self.progress = o.dsp_progress();
                 self.step = step::DSP;
-            } else if r == E_BUSY && !self.timed_out(o) {
+            } else if r == E_BUSY && !self.busy(o) {
                 // the install found a task not parked: nothing changed, the load runs again on a later pass
             } else {
                 self.end(o, r, false);

@@ -1,7 +1,10 @@
 export * from './dkupload-core.ts';
 export {
   H_ROLE,
+  MAX_SELECTION,
   PROVIDER_MAX,
+  QUERY_REPLY_MAX,
+  QUERY_REQUEST_MAX,
   RECORD_KIND,
   RESOURCE,
   RUNTIME_SERVICE_NAMES,
@@ -14,6 +17,7 @@ export * from './fault.ts';
 export * from './host-directory.ts';
 export * from './loads.ts';
 export * from './modules-reply.ts';
+export * from './lifecycle-event.ts';
 export * from './runtime-log.ts';
 export * from './runtime-events.ts';
 export {
@@ -41,3 +45,4 @@ export * from './bulk-select.ts';
 export * from './identify.ts';
 export * from './midi-out.ts';
 export * from './module-settings.ts';
+export * from './module-queries.ts';

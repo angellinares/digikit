@@ -3,6 +3,7 @@
 import { dirname } from 'node:path';
 import { packOut, packMap, servicesOut, manifestClosure, manifestArgs, packDevices } from './module-manifests.mjs';
 import { packSourceInputs } from './pack-inputs.mjs';
+import { RUST_PIN } from './toolchain-pins.mjs';
 
 // Commands run with cwd '.' (the workspace root); Nx accepts {workspaceRoot} only at the start of an option.
 export const PK = 'dist/patchkit/patchkit --root .';
@@ -39,7 +40,8 @@ export const BUILD_INPUTS = [
   '{workspaceRoot}/tools/patchkit/pk_toolchains.py',
   '{workspaceRoot}/.cargo/**/*',
   '{workspaceRoot}/rust-toolchain*',
-  '{workspaceRoot}/mise.toml',
+  '{workspaceRoot}/tools/nx/toolchain-pins.mjs',
+  RUST_PIN,
 ];
 
 // These commands receive an explicit library; shared devices, SDK and tool inputs stay conservative.
@@ -78,8 +80,9 @@ export const buildObjectsTarget = (workspaceRoot, byId, m, root, objects, coreBu
     'patchkit:cli',
     ...(m.requires ?? []).filter((id) => coreBuilds.has(id)).map((id) => `${id}:build-objects`),
   ],
-  // `patchkit build` also rewrites the system package object ([system_package]): a task that reads it names it through this target.
-  outputs: [...objects, ...[byId.get(m.id)?.doc.system_package].filter(Boolean)]
+  // `patchkit build` also rewrites the system package object ([system_package]) and the object the package links in
+  // ([package_part], the DIGIKIT menu): a task that reads one names it through this target.
+  outputs: [...objects, ...[byId.get(m.id)?.doc.system_package, byId.get(m.id)?.doc.package_part].filter(Boolean)]
     .filter((o) => o.sources?.length)
     .map((o) => `{workspaceRoot}/${root}/${o.path}`),
   options: {
@@ -124,6 +127,57 @@ export const packTarget = (workspaceRoot, byId, m, devices) => {
     },
   };
 };
+
+// A module with a `workbench.toml` keeps a generated `workbench/gen/settings.ts`; one with a `workbench/*.proto` keeps the protobuf-es files
+// and the methods list there. The check fails when one is missing or differs from what `patchkit workbench-ts` writes. It reads the
+// declaration files, everything in `workbench/` (the proto and the generated files), the SDK options schema, the generator of
+// packages/wire with its package.json (the protobuf-es version), the JS toolchain and the patchkit binary (the output of `patchkit:cli`).
+export const workbenchTsCheckTarget = (root) => ({
+  executor: 'nx:run-commands',
+  cache: true,
+  inputs: [
+    `{workspaceRoot}/${root}/workbench.toml`,
+    `{workspaceRoot}/${root}/module.toml`,
+    `{workspaceRoot}/${root}/workbench/**/*`,
+    '{workspaceRoot}/sdk/proto/**/*',
+    '{workspaceRoot}/packages/wire/scripts/*.ts',
+    '{workspaceRoot}/packages/wire/package.json',
+    'jsToolchain',
+    { dependentTasksOutputFiles: '**/*', transitive: true },
+  ],
+  dependsOn: ['patchkit:cli'],
+  outputs: [],
+  options: { command: `${PK} workbench-ts ${root} --check`, cwd: '.' },
+});
+
+// The page bundle of a module with `workbench/index.tsx`: one deterministic ES module (packages/module-ui/scripts/build-page.mjs) in dist/module-pages/<id>/,
+// which `patchkit dkmod export` packs and the site publishes. Inputs: the module's own sources and manifest, the script, and the packages Vite and the Solid
+// compiler read; `solid-js`, `@digi/module-ui` and the protobuf runtime stay external, so their sources are no input.
+export const pageBundleTarget = (root, id) => ({
+  executor: 'nx:run-commands',
+  cache: true,
+  inputs: [
+    `{workspaceRoot}/${root}/module.toml`,
+    `{workspaceRoot}/${root}/workbench/**/*`,
+    '{workspaceRoot}/packages/module-ui/scripts/build-page.mjs',
+    'jsToolchain',
+    { externalDependencies: ['vite', 'vite-plugin-solid'] },
+  ],
+  outputs: [`{workspaceRoot}/dist/module-pages/${id}`],
+  options: {
+    command: `node packages/module-ui/scripts/build-page.mjs ${root} dist/module-pages/${id}`,
+    cwd: '.',
+  },
+});
+
+// `.dkmod` export of a module: the patchkit binary packs the module folder (and the page bundle of a module with `workbench/index.tsx`, built first).
+// `mise run module:export -- ID [-o FILE]` runs it; arguments after `--` reach the binary. Not cached: the output path is the caller's.
+export const dkmodExportTarget = (id, hasPage) => ({
+  executor: 'nx:run-commands',
+  cache: false,
+  dependsOn: ['patchkit:cli', ...(hasPage ? ['page-bundle'] : [])],
+  options: { command: `${PK} dkmod export ${id}`, cwd: '.' },
+});
 
 // Returns undefined when no record names an alias with a known source module.
 export const packAliasesTarget = (workspaceRoot, byId, recs) => {

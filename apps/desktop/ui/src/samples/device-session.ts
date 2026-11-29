@@ -1,4 +1,12 @@
-import { DkError, failureModule, hasCap, identifyDevice, type DkSession, type LoadFailure } from '@digi/dk-session';
+import {
+  DkError,
+  failureModule,
+  hasCap,
+  identifyDevice,
+  storeFree,
+  type DkSession,
+  type LoadFailure,
+} from '@digi/dk-session';
 import type { Storage } from '@digi/devices';
 import { Sample, converterOf } from '@digi/dk-session/dksample';
 import {
@@ -15,6 +23,7 @@ import type { BulkLink } from '@digi/dk-session/bulk';
 import { registry } from '@digi/workbench-core/data/device-profiles.ts';
 import { errorLine, isCancelled } from '@digi/workbench-core/modules/backend.ts';
 import type { ConnectionApp } from '@digi/workbench-core/transfer/connection-state.ts';
+import { usageOf, type StoreUsage } from '@digi/workbench-core/target-ops/store.ts';
 import type { TransferBulk } from '@digi/workbench-core/transfer/env.ts';
 import type { LinkState } from '@digi/workbench-core/transfer/link-core.ts';
 import type { TargetBinding } from '@digi/workbench-core/transfer/target.ts';
@@ -64,6 +73,8 @@ interface Dependencies {
 export interface SampleDeviceSession {
   identify(): Promise<SampleDevice>;
   open(kind: SamplesKind, purpose: 'read' | 'write' | 'upload'): Promise<SamplesBackend>;
+  /** The store by kind and its free space, for the storage bar (read on the session of the last listing); none on a stock device. */
+  usage(): Promise<StoreUsage | undefined>;
   release(): Promise<void>;
 }
 
@@ -354,6 +365,16 @@ export function createSampleDeviceSessions({ sampleWasm, connection, bulk, write
           return { name, runtime, locations };
         }),
       open: (kind, purpose) => serial(() => open(kind, purpose)),
+      usage: () =>
+        serial(async () => {
+          const cache = await identify(undefined);
+          // a stock device has no runtime to ask: no bar
+          if (cache.runtime === null) return undefined;
+          const { s } = cache;
+          const info = await request(() => s.info())();
+          const cap = hasCap(info, 'CAPACITY') ? await request(() => s.capacity())() : null;
+          return usageOf(await request(() => s.list())(), storeFree(info, cap));
+        }),
       async release() {
         // Enumeration and the outgoing nonce cannot claim the slot after the binding has expired.
         await bulkWork?.catch(() => {});

@@ -18,6 +18,7 @@ dependencies = [
  "dkneeds",
  "dkrt-abi",
  "dkrt-fit",
+ "dkrt-fixture-local-payload",
  "dkrt-fixture-local-ping",
  "dkrt-fixture-local-step",
  "dkrt-lifecycle",
@@ -34,6 +35,7 @@ dependencies = [
  "dkrt-svc-samples-dks",
  "dkrt-svc-shortcuts-dks",
  "dkrt-test-support",
+ "serde_json",
  "toml",
 ]
 
@@ -51,6 +53,13 @@ version = "0.1.0"
 dependencies = [
  "dkneeds",
  "dkrt-sdk",
+]
+
+[[package]]
+name = "dkrt-fixture-local-payload"
+version = "0.1.0"
+dependencies = [
+ "dkrt-svc-rt",
 ]
 
 [[package]]
@@ -127,6 +136,8 @@ dependencies = [
 name = "dkrt-svc-lfo-dks"
 version = "0.1.0"
 dependencies = [
+ "dkneeds",
+ "dkrt-abi",
  "dkrt-sdk",
  "dkrt-svc-lfo",
  "dkrt-svc-rt",
@@ -259,6 +270,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "itoa"
+version = "1.0.18"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8f42a60cbdf9a97f5d2305f08a87dc4e09308d1276d28c869c684d7777685682"
+
+[[package]]
+name = "memchr"
+version = "2.8.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
+
+[[package]]
 name = "proc-macro2"
 version = "1.0.107"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -274,6 +297,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1fbf4db142a473a8d80c26bbf18454ed458bf8d26c8219c331daecfdbd079001"
 dependencies = [
  "proc-macro2",
+]
+
+[[package]]
+name = "serde"
+version = "1.0.229"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4148590afebada386688f18773da617792bf2ef03ffc1e4cbd2b1d45b023e0ba"
+dependencies = [
+ "serde_core",
 ]
 
 [[package]]
@@ -294,6 +326,19 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn",
+]
+
+[[package]]
+name = "serde_json"
+version = "1.0.151"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c841b55ecdae098c80dcae9cf767f6f8a0c2cdb3416bbef72181df4d0fe73f14"
+dependencies = [
+ "itoa",
+ "memchr",
+ "serde",
+ "serde_core",
+ "zmij",
 ]
 
 [[package]]
@@ -372,3 +417,9 @@ name = "winnow"
 version = "1.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8c3b93199df0ab874cdf0c6a94f0a0dc3423fe41f1cafb62b8bd7b1deb277aef"
+
+[[package]]
+name = "zmij"
+version = "1.0.23"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"

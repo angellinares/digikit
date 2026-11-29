@@ -1,30 +1,30 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { MS, emulatorClock, waitClock, type Device, type Session } from '@digi/test-support';
+import { MS, deviceIds, emulatorClock, waitClock, type Device, type Session } from '@digi/test-support';
 import type { RuntimeEvents } from '@digi/dk-session';
 import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
 import { selectDevices, skipEmptyHalf } from '@digi/regression/runtime/devices.ts';
 import { word } from '@digi/regression/runtime/guest-access.ts';
-import { installWithDebug, moduleArtifact, moduleStorePath } from '@digi/regression/runtime/install.ts';
+import { installWithDebug } from '@digi/regression/runtime/debug-install.ts';
+import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { liveOptions } from '@digi/regression/runtime/live-options.ts';
 import { pickSine } from '@digi/regression/runtime/panel-waits.ts';
 import { machineHash } from '@digi/regression/runtime/project-kit.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
-import { expectRuntimeBoot, withPatchedSession } from '@digi/regression/support.ts';
+import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
+import { withPatchedSession } from '@digi/regression/patched-session.ts';
 import { measure, parseFloatWav } from '../../../../packages/sharc-rig-kit/src/pcmpin.ts';
 
 // The voice path of the one fixture machine `test/sine`, end to end on every device: the same three facts on the SHARC devices (the SHARC voice) and on the
-// Syntakt (the peer voice, mono). The machine is installed on a running card and chosen with FUNC+SRC (SYN on the Syntakt) on track 1; the audio is the PCM tap
+// peer-CPU device (the peer voice, mono). The machine is installed on a running card and chosen with the machine key (FUNC+SRC or FUNC+SYN, by the device's key table) on track 1; the audio is the PCM tap
 // of the emulator. The DSP mode follows the capability `dsp` of the device: `sharc` is the coupled SHARC core, `peer` the patched image with the peer CPU running.
 
 const fixture = 'test/sine';
-const devices: readonly Device[] = ['dt2', 'dn2', 'st'];
+const devices: readonly Device[] = deviceIds();
 const selected = selectDevices(devices);
 skipEmptyHalf(selected, 'the voice path of test/sine');
 
-/** The list position of the first run-time machine: after the stock rows (finding 33; `pickSine` has the same defaults). Only the SHARC devices have a list of rows to count. */
-const DYNAMIC_ROW: Partial<Record<Device, number>> = { dt2: 7, dn2: 5 };
 /** The peer-owned words of PeerAudioWire (runtime/platform/peer-audio/src/wire.h): the installed voice types (bit n - 1 for type n) and the voices the host has started. */
 const PEER = { voiceTypes: 0x1f4, starts: 0x1f8 } as const;
 /** The note a trig key plays is the middle C of the machine contract's pitch word. */
@@ -69,7 +69,7 @@ for (const device of selected) {
       expect(after, `the emulator stalled during ${what}: MAIN icount stayed at ${before}`).toBeGreaterThan(before);
     }
 
-    /** Select `track` (the SHARC devices play the selected track from every trig key; the Syntakt has a key per track) and play one note into a PCM capture. */
+    /** Select `track` (the SHARC devices play the selected track from every trig key; the peer-CPU device has a key per track) and play one note into a PCM capture. */
     async function playNote(name: string, track: number): Promise<Note> {
       const { session, ui } = handle.runtime;
       const { client } = session;
@@ -109,7 +109,7 @@ for (const device of selected) {
       };
     }
 
-    /** Open the machine list on the selected track (FUNC+SRC, SYN on the Syntakt) and choose the fixture's row. */
+    /** Open the machine list on the selected track (FUNC and the machine key of the device) and choose the fixture's row. */
     async function chooseMachine() {
       const { ui } = handle.runtime;
       if (peer) {
@@ -121,7 +121,7 @@ for (const device of selected) {
         await ui.wait({ ms: 300, why: 'firmware redraw after a panel input (no page-change event)' });
         return;
       }
-      await pickSine(handle.runtime, DYNAMIC_ROW[device], 16);
+      await pickSine(handle.runtime, undefined, 16);
       if (type === undefined) throw new Error('no type was assigned to the fixture machine');
       const wanted = type;
       await events.until('MACHINE_CHANGE', (e) => e.args[0] === 0 && e.args[2] === wanted, {
@@ -173,7 +173,7 @@ for (const device of selected) {
     test('a trig on the fixture machine plays a sine at the note pitch and the fixed level', async () => {
       const note = await playNote('fixture', 1);
       const text = JSON.stringify(note);
-      if (peer) expect(note.starts, `the peer host started the voice (the emulator can count a double start, finding 161) ${text}`).toBeGreaterThanOrEqual(1);
+      if (peer) expect(note.starts, `the peer host started the voice (the emulator can count a double start, finding 162) ${text}`).toBeGreaterThanOrEqual(1);
       expect(note.hz, `a periodic signal is captured ${text}`).toBeGreaterThan(20);
       let expectedHz = 440 * 2 ** ((MIDI - 69) / 12);
       let tuneText = '';

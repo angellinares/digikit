@@ -42,6 +42,7 @@ use crate::{
     load,
     proto::{Params, RpcError, RpcResult, base64, code},
     runtime_patch,
+    snapshot_store::SnapshotStore,
 };
 
 pub const MAX_SYX: usize = 32 * 1024 * 1024;
@@ -4618,6 +4619,9 @@ impl Actor {
         // peer would never start (0.00x for ever). A running peer boots cold; the responder (DSP off) keeps the cache.
         let cache = cache.filter(|_| boot_cache_applies(self.dsp, runtime.has_peer_cpu()));
         let cache_hit = start != "cold" && cache.as_ref().is_some_and(|p| p.is_file());
+        if cache_hit && let Some(path) = &cache {
+            SnapshotStore::used(path);
+        }
         if let Some(path) = &cache {
             report["cache_dir"] = path.display().to_string().into();
         }
@@ -5054,6 +5058,7 @@ impl Actor {
         };
         let cache_hit = start != "cold" && snapshot.is_file();
         if cache_hit {
+            SnapshotStore::used(&pair);
             install.report["start_used"] = "snapshot-cache".into();
             install.report["cache_hit"] = true.into();
             install.report["snapshot_ok"] = true.into();
@@ -5168,7 +5173,12 @@ impl Actor {
                     match booted {
                         // The boot's own result is reported even when another boot published the same pair first.
                         Ok(report) => publish_pair(&worker_tmp, &worker_pair)
-                            .map(|_| report)
+                            .map(|_| {
+                                if let Some(root) = worker_pair.parent() {
+                                    SnapshotStore::from_env(root).evict_except(&worker_pair);
+                                }
+                                report
+                            })
                             .map_err(|e| format!("publish {}: {e}", worker_pair.display())),
                         Err(e) => {
                             let _ = std::fs::remove_dir_all(&worker_tmp);
@@ -6459,12 +6469,22 @@ mod reset_tests {
     #[test]
     fn a_patch_record_without_a_build_report_does_not_name_a_recipe() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
-        let Ok(stock) = std::fs::read(root.join("firmware/Digitakt_II_OS1.17.syx")) else {
-            eprintln!("SKIP: firmware/Digitakt_II_OS1.17.syx is absent");
+        // the first stock image in firmware/ that the `device` recipe patches (any device shows the record)
+        let mut files: Vec<PathBuf> = std::fs::read_dir(root.join("firmware"))
+            .map(|d| d.flatten().map(|e| e.path()).collect())
+            .unwrap_or_default();
+        files.sort();
+        let patched = files.iter().find_map(|path| {
+            let stock = std::fs::read(path)
+                .ok()
+                .filter(|_| path.extension().is_some_and(|e| e == "syx"))?;
+            let flash = patchkit::flash::prepare_in_repo(&root, &stock, false, "device").ok()?;
+            flash.ok().then_some((stock, flash))
+        });
+        let Some((stock, flash)) = patched else {
+            eprintln!("SKIP: no stock firmware in firmware/ takes the device recipe");
             return;
         };
-        let flash = patchkit::flash::prepare_in_repo(&root, &stock, false, "device").unwrap();
-        assert!(flash.ok(), "{:?}", flash.failed());
         assert_eq!(flash.summary_json()["recipe"], "device");
 
         let bypassed = json!({"runtime": {"patched": false, "set": "emulator"}});

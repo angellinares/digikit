@@ -39,11 +39,9 @@ import {
   freeText,
   freeLine,
   localTags,
-  tickedLoad,
   MODES,
   parseMode,
   storageLine,
-  tickedFit,
   warningText,
 } from '@digi/workbench-core/transfer/transfer-core.ts';
 
@@ -270,10 +268,10 @@ test('the tags: only what says something; the usual state has none', () => {
   assert.deepEqual(texts(localTags({ ...sine, on_card: 'other version' })), ['differs']);
   assert.match(localTags({ ...sine, on_card: 'other version' })[0].title!, /Install replaces it/);
   assert.deepEqual(texts(localTags({ ...sine0, test: true, on_card: 'yes' })), ['test', 'on device']);
-  const fit = localTags({ ...sine, warnings: ['arena 2 MiB is more than the free 1 MiB'] });
   assert.deepEqual(
-    [fit[0].text, fit[0].tone, fit[0].title],
-    ["won't fit", 'warn', 'arena 2 MiB is more than the free 1 MiB'],
+    texts(localTags({ ...sine, warnings: ['arena 2 MiB is more than the free 1 MiB'] })),
+    [],
+    'installing is limited by the card storage only: no capacity tag on the library side',
   );
   assert.deepEqual(
     texts(localTags({ ...sine, fits: true })),
@@ -331,43 +329,6 @@ test('the device line: the free space in GiB from 1 GiB up, the same line for bo
   assert.equal(freeLine(undefined), '');
 });
 
-test('the ticked modules together: the sum rule against the device limits, in list order', () => {
-  const caps = {
-    MODULES: { limit: 8, used: 3, largest: 0 }, // what is loaded now does not count: the next boot starts empty
-    SELECTION: { limit: 8, used: 3, largest: 0 },
-    ARENA: { limit: 524288, used: 9000, largest: 100 },
-    STAGE: { limit: 65536, used: 0, largest: 65536 },
-    DSP_AREA: { limit: 524288, used: 400000, largest: 100 },
-  };
-  const m = (id: string, dsp: number) =>
-    row(id, 'Machines', { label: id, needs: { file_size: 900, ARENA: 64, DSP_AREA: dsp, DSP_ALIGN: 8 } });
-  const v = {
-    device: 'dt2',
-    runtime: '0.3.0',
-    free_bytes: 0,
-    loaded: [],
-    capacity: caps,
-    card_only: [],
-    modules: [m('a', 300000), m('b', 300000), m('c', 1000)],
-  };
-  assert.equal(tickedFit({ ...v, capacity: null }, new Set(['a'])), null, 'no CAPACITY, no verdict');
-  assert.equal(tickedFit(v, new Set()), null, 'nothing ticked');
-  assert.deepEqual(tickedFit(v, new Set(['a'])), { text: 'The ticked module fits the device.', tone: 'ok' });
-  assert.deepEqual(tickedFit(v, new Set(['a', 'c'])), {
-    text: 'The 2 ticked modules fit the device together.',
-    tone: 'ok',
-  });
-  const two = tickedFit(v, new Set(['a', 'b']))!;
-  assert.equal(two.tone, 'warn');
-  assert.match(two.text, /^b does not fit with the ticked modules before it: DSP memory 293 KiB needed, 219 KiB free$/);
-  const alone = tickedFit({ ...v, modules: [m('big', 600000)] }, new Set(['big']))!;
-  assert.match(alone.text, /^big does not fit the device: DSP memory 586 KiB needed, 511 KiB free$/);
-  // the load after the next boot, shown beside a set that fits; none for a set that does not
-  assert.match(tickedLoad(v, new Set(['a', 'c']))!, /^DSP \d+%/);
-  assert.equal(tickedLoad(v, new Set(['a', 'b'])), null);
-  assert.equal(tickedLoad(v, new Set()), null);
-});
-
 test('the storage line of Modules mode: files on the card, their size and the free space; no memory wording', () => {
   // three files of 100 bytes on the card (machine, effect, junk), 1000 bytes free
   assert.equal(storageLine(view), 'Modules: 3 files, 300 B · 1000 B free');
@@ -408,48 +369,7 @@ test('services: selection count and the services to upload', () => {
   assert.deepEqual(installModules(sv, new Set(['a/pluck'])), ['a/pluck']);
 });
 
-test('services: tickedFit counts the services once and enforces the provider limit', () => {
-  const caps = {
-    MODULES: { limit: 8, used: 0, largest: 0 },
-    SELECTION: { limit: 8, used: 0, largest: 0 },
-    ARENA: { limit: 524288, used: 0, largest: 524288 },
-    STAGE: { limit: 65536, used: 0, largest: 65536 },
-    DSP_AREA: { limit: 524288, used: 0, largest: 524288 },
-  };
-  const needs = { file_size: 900, ARENA: 64, DSP_AREA: 8, DSP_ALIGN: 8 };
-  const v = {
-    ...sv,
-    capacity: caps,
-    modules: [
-      { ...pluck, needs },
-      { ...shot, needs },
-    ],
-  };
-  assert.deepEqual(tickedFit(v, new Set(['a/pluck'])), {
-    text: 'The ticked module and its 2 services fit the device.',
-    tone: 'ok',
-  });
-  assert.equal(
-    tickedFit(v, new Set(['a/pluck', 'a/shot']))!.text,
-    'The 2 ticked modules and their 2 services fit the device together.',
-  );
-  const many = Array.from({ length: PROVIDER_MAX + 1 }, (_, i) => ({ ...fx, stem: `s${i}`, label: `s${i} service` }));
-  const big = { ...v, modules: [{ ...pluck, needs, services: many }] };
-  assert.deepEqual(tickedFit(big, new Set(['a/pluck'])), {
-    text: `The selection needs more than ${PROVIDER_MAX} services.`,
-    tone: 'warn',
-  });
-  assert.equal(tickedLoad(big, new Set(['a/pluck'])), null);
-  // the memory of a service counts: a module that fits alone does not fit with a service that needs more DSP area than is left
-  const heavy = { ...fx, needs: { file_size: 900, ARENA: 64, DSP_AREA: 600000, DSP_ALIGN: 8 } };
-  const withHeavy = { ...v, modules: [{ ...pluck, needs, services: [heavy] }] };
-  const noFit = tickedFit(withHeavy, new Set(['a/pluck']))!;
-  assert.equal(noFit.tone, 'warn');
-  assert.match(noFit.text, /^The services of the ticked modules do not fit the device with them: /);
-  assert.equal(tickedLoad(withHeavy, new Set(['a/pluck'])), null);
-});
-
-test('services: refusal texts, the service mismatch tag, the needed-by tag', () => {
+test('services: refusal texts, the service mismatch tag, the needs tag', () => {
   const r = { module: 'pluck', service: 'machines' } as const;
   assert.equal(
     serviceRefusalText({
@@ -460,7 +380,7 @@ test('services: refusal texts, the service mismatch tag, the needed-by tag', () 
       runtimeAbi: '5dbf8e20',
       serviceAbi: '16be0e73',
     }),
-    'pluck not installed. It needs the machines service, and this workbench has no machines service for the running firmware (runtime 0.5.2, ABI 5dbf8e20; service built for 0.5.0, ABI 16be0e73). Nothing was uploaded for pluck.',
+    'pluck not installed. It needs the machines service, and this workbench has no machines service for the runtime on your device (runtime 0.5.2, ABI 5dbf8e20; service built for 0.5.0, ABI 16be0e73). Nothing was uploaded for pluck. Update the workbench, or flash a matching runtime from the Firmware page.',
   );
   assert.equal(
     serviceRefusalText({ module: 'pluck', service: 'fx', kind: 'missing' }),
@@ -489,10 +409,13 @@ test('services: refusal texts, the service mismatch tag, the needed-by tag', () 
   const [tag] = localTags({ ...pluck, service_refusal: refusal }).filter((t) => t.text === 'service mismatch');
   assert.equal(tag.tone, 'warn');
   assert.equal(tag.title, 'machines service built for 0.5.0 (ABI 16be0e73), device runtime is 0.5.2 (ABI 5dbf8e20)');
-  const dks = { ...row(null, 'Tools'), path: 'services/machines.dks', needed_by: ['shot'] };
+  const needy = {
+    ...row('someone/shot', 'Tools'),
+    card_services: [{ label: 'machines service', state: 'not on device' }],
+  } as TransferRow;
   assert.deepEqual(
-    deviceTags(dks).map((t) => [t.text, t.tone]),
-    [['needed by shot', 'dim']],
+    deviceTags(needy).map((t) => [t.text, t.tone]),
+    [['needs machines', 'warn']],
   );
   assert.equal(
     neededServiceText('machines', ['shot']),

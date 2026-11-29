@@ -1,4 +1,4 @@
-/* Host player of the SHOT peer voice (src/voice/peer/shot.c), driven by tests/voice.test.ts with the cases of tests/rig/shot.toml.
+/* Host player of the SHOT peer voice (src/voice/peer/shot.c), driven by the peer voice host test, tests/voice-*.test.ts with the cases of tests/rig/shot.toml.
    It reads a script on stdin, one command a line, and prints what the voice rendered:
      pcm INDEX FRAMES RATE TOKEN FILE   publish pool entry INDEX: the first FRAMES int16 values of FILE (the left plane), mono
      poke WORD VALUE                    write a word of the record of the first published entry

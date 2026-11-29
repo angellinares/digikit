@@ -17,8 +17,10 @@ const MERGE_TARGETS = [
   'build:ui',
   'check:ui',
   'rust-tests',
+  'rust-tests-integration',
   'catalog-check',
   'objects-check',
+  'repo-check',
   'pack',
   'test-device',
   'test-conformance',
@@ -41,9 +43,21 @@ const MERGE_TARGETS = [
 
 export const TIERS = {
   changed: {
-    targets: ['lint', 'fmt-check', 'rust-fmt', 'typecheck', 'test-host', 'python-checks', 'objects-check'],
+    targets: [
+      'lint',
+      'fmt-check',
+      'rust-fmt',
+      'typecheck',
+      'test-host',
+      'python-checks',
+      'objects-check',
+      'catalog-check',
+      'repo-check',
+    ],
     access: 'rw',
     narrow: false,
+    // The cached Rust unit tests (tag `rust-cached`) as a second command: a replay when their inputs did not change.
+    cachedRustTests: true,
   },
   // The merge tier selects device tests by ownership (tools/nx/test-subset.mjs `--gate`, docs/TESTING.md "Nx gate"):
   // `affected` runs every target below except `test-device` and `test-conformance`; `--all-affected` puts them back (the old selection).
@@ -130,6 +144,7 @@ export function pgoReport(read = pgoRead, env = process.env) {
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   let args = process.argv.slice(2);
   let allAffected = false;
+  let wide = false;
   const tierIndex = args.findIndex((arg) => arg === '--tier' || arg.startsWith('--tier='));
   let tier;
   if (tierIndex >= 0) {
@@ -143,6 +158,8 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     args = args.filter((_, i) => i !== tierIndex && (inline || i !== tierIndex + 1));
     allAffected = args.includes('--all-affected');
     args = args.filter((arg) => arg !== '--all-affected');
+    wide = args.includes('--wide');
+    args = args.filter((arg) => arg !== '--wide');
     process.env.DIGI_GATE_BASE ||= 'main';
     const targets = deviceByOwnership(tier, allAffected)
       ? tier.targets.filter((t) => t !== 'test-device' && t !== 'test-conformance').join(',')
@@ -176,15 +193,50 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       ? ['node', ['tools/nx/remote-cache.mjs', 'exec', '--access', tier.access, '--', 'pnpm', 'nx:pilot', ...command]]
       : ['pnpm', ['nx:pilot', ...command]];
   const commands = [tier?.runMany ? ['run-many', ...args] : ['affected', ...args]];
+  if (tier?.cachedRustTests) {
+    // Affected against the gate base, limited to the cached crates by excluding the others (`--projects` would reach cargo through `affected`).
+    commands.push([
+      'affected',
+      '--base',
+      process.env.DIGI_GATE_BASE,
+      '-t',
+      'rust-tests',
+      '--exclude',
+      '!tag:rust-cached',
+    ]);
+  }
   console.log(`gate: ${commands[0][0]} ${tier ? 'over the tier targets' : 'with the given arguments'}`);
   // The device tests the changed files select by ownership and the fixed smoke set: test-subset.mjs plans the run (it runs it itself, with the
   // remote cache and the compact output); the plan alone with --explain. Each command has its own trace dir and summary.
   const ownedCommand = deviceByOwnership(tier, allAffected)
     ? [
         'node',
-        ['tools/nx/test-subset.mjs', '--gate', '--base', process.env.DIGI_GATE_BASE, ...(explain ? [] : ['--run'])],
+        [
+          'tools/nx/test-subset.mjs',
+          '--gate',
+          '--base',
+          process.env.DIGI_GATE_BASE,
+          ...(wide ? ['--wide'] : []),
+          ...(explain ? [] : ['--run']),
+        ],
       ]
     : undefined;
+  // The fan-out guard first: a change that selects too many device tests fails in seconds, before any Nx target runs.
+  if (ownedCommand && !explain) {
+    const guard = spawnSync(
+      'node',
+      [
+        'tools/nx/test-subset.mjs',
+        '--gate',
+        '--base',
+        process.env.DIGI_GATE_BASE,
+        '--guard',
+        ...(wide ? ['--wide'] : []),
+      ],
+      { stdio: 'inherit' },
+    );
+    if (guard.status !== 0) process.exit(guard.status ?? 1);
+  }
   for (const command of [...commands, ...(ownedCommand ? [ownedCommand] : [])]) {
     const isArea = command === ownedCommand;
     const [file, fileArgs] = isArea ? command : wrap(styled(command));

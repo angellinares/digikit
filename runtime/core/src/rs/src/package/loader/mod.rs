@@ -12,7 +12,7 @@ use discover::Found;
 use dkrt_abi::plan::Verdict;
 use crate::package::handlers::{services, ServiceTable};
 use dkneeds::keys::Keys;
-use install::{Backend, CfItems, DspInstaller, Installer, PATCHES_MAX, SITES_MAX};
+use install::{Backend, CfItems, DspInstaller, Installer, Refusal, PATCHES_MAX, SITES_MAX};
 use role::{PlaceArgs, RoleSteps};
 use exports::Exports;
 use crate::package::resident::platform::TablePlatform;
@@ -67,12 +67,16 @@ pub(crate) mod discover;
 pub(crate) mod exports;
 pub(crate) mod install;
 mod live;
+mod op_clock;
 mod load;
 pub(crate) mod package;
 mod park;
 mod processor;
 pub(crate) use processor::ProcessorEvent;
+mod payload_walk;
+mod payloads;
 pub(crate) use package::PhaseKind;
+pub(crate) use payload_walk::PayloadWalk;
 mod plan;
 mod port;
 mod provider_reload;
@@ -230,6 +234,8 @@ pub struct Loader<P: PackagePlatform, M: Images, R: Registry> {
     sel_of_rec: [u8; MAX_MODULES],
     /// The steps of a teardown that ran for each record (`TORN_*`): a second `unload_body` after `E_BUSY` skips them, so `fini` and the role's undo run once.
     torn: [u8; records::REC_MAX],
+    /// The operation (a boot or the live job) the lifecycle events belong to (`Rt` enters and leaves it; the installer gate reads it).
+    ops: op_clock::OpClock,
     /// Host tests: the next this many restores answer busy, as when a task below the UI task is not parked (the gate itself is covered by `park_tests`).
     #[cfg(test)]
     busy_restores: u32,
@@ -242,7 +248,7 @@ pub struct Loader<P: PackagePlatform, M: Images, R: Registry> {
     split_apply: bool,
     /// The block of each module's records that `attach` applies (pointer and size), kept from the commit to the take-down.
     reg_block: [(*const u8, u32); MAX_MODULES],
-    processors: [Option<processor::Job>; MAX_MODULES],
+    processors: [processor::Job; MAX_MODULES],
     processor_work: u32,
 }
 
@@ -385,11 +391,12 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             dsp_install: DspInstaller::new(),
             sel_of_rec: [0; MAX_MODULES],
             torn: [0; records::REC_MAX],
+            ops: op_clock::OpClock::new(),
             saved_tick: [0; records::REC_MAX],
             drain_at: [None; records::REC_MAX],
             split_apply: false,
             reg_block: [(core::ptr::null(), 0); MAX_MODULES],
-            processors: [None; MAX_MODULES],
+            processors: [processor::Job::FREE; MAX_MODULES],
             processor_work: 0,
         }
     }

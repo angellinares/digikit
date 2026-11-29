@@ -1,7 +1,6 @@
 //! The checks of a service reload before anything changes (`Loader::provider_check`, `Loader::provider_prepare`): the new file of a loaded service is held to what its consumers
 //! already rely on, because the closure reload takes the consumers down first and a refusal after that leaves them down.
 use super::*;
-use super::live::imports_name;
 use core::mem::MaybeUninit;
 use dkrt_lifecycle::{LiveSet, PackageGraph};
 
@@ -60,7 +59,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     }
 
     /// The rules the new file `file` of service record `rec` (provider `j`) meets: the same name; no DSP part (`E_BOOT_ONLY`: the closure reload has no DSP step); every key and every export of the old table still there (a consumer's file
-    /// imports them by name); no import of the settings overlay (a service that keeps per-project state belongs to the boot's set, `E_BOOT_ONLY`); and every live package's needs
+    /// imports them by name); and every live package's needs
     /// still met by the providers with the new table in place (`E_MISSING`, `E_CONTRACT`: a consumer that needs an older major than the file offers). The span of the file's
     /// header table.
     pub(super) unsafe fn provider_rules(&self, j: usize, rec: usize, file: &[u8]) -> Result<(usize, usize), i32> {
@@ -90,9 +89,6 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         }
         if dropped {
             return Err(E_RELOAD_KEYS);
-        }
-        if imports_name(file, b"dkc_settings_overlay_set") {
-            return Err(E_BOOT_ONLY);
         }
         if self.interrupt_entered(&old) || self.interrupt_entered(&new) {
             return Err(E_BOOT_ONLY);
@@ -188,13 +184,21 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         }
     }
 
+    /// An arena block for the state a reload carries (`CarriedState`), and its release.
+    pub(crate) unsafe fn arena_alloc(&mut self, n: u32) -> Option<Block> {
+        self.m.alloc(n)
+    }
+    pub(crate) unsafe fn arena_free(&mut self, addr: dkrt_abi::dev_addr::DevAddr) {
+        self.m.free(addr)
+    }
+
     /// What the records of `members` (a closure: a service and its consumers) hold that its reload gives back before the files load again: (arena bytes of the image blocks and
     /// record blocks, DSP area bytes), as `own_use` counts them for one module.
     pub(crate) unsafe fn closure_own(&self, members: &[usize]) -> (u32, u32) {
         let block = |n: u32| if n == 0 { 0 } else { dkneeds::arena_block(n).unwrap_or(n) };
         let mut own = (0u32, 0u32);
         for &rec in members {
-            let (a, d) = if rec < MAX_MODULES { super::live::own_use(rec) } else { (block(records::module(rec).size), dsp::ds().mod_len[rec]) };
+            let (a, d) = if !records::is_service_rec(rec) { super::live::own_use(rec) } else { (block(records::module(rec).size), dsp::ds().mod_len[rec]) };
             own = (own.0 + a, own.1 + d);
         }
         own

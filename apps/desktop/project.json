@@ -2,6 +2,20 @@
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
   "name": "@digi/desktop",
   "implicitDependencies": ["@digi/workbench-core", "@digi/dk-session", "digiemu-desktop", "dkui-host", "dkprof"],
+  "namedInputs": {
+    "desktopPackages": [
+      {
+        "externalDependencies": [
+          "vite-plugin-solid",
+          "pixi.js",
+          "fft.js",
+          "@tauri-apps/api",
+          "@fontsource-variable/archivo",
+          "@fontsource/jetbrains-mono"
+        ]
+      }
+    ]
+  },
   "targets": {
     "build:ui": {
       "cache": true,
@@ -12,8 +26,10 @@
           "projects": ["@digi/workbench-core", "@digi/dk-session", "@digi/dkbs", "control-client"]
         },
         "jsToolchain",
+        "desktopPackages",
         "{workspaceRoot}/modules/*/*/*/module.toml",
         "{workspaceRoot}/modules/*/*/*/workbench.toml",
+        "{workspaceRoot}/modules/*/*/*/workbench/**/*",
         "{workspaceRoot}/config/emulator.json",
         "{workspaceRoot}/devices/*.toml",
         "{workspaceRoot}/devices/calibration/**/*",
@@ -53,15 +69,15 @@
     "check:ui": {
       "cache": true,
       "inputs": [
-        "{workspaceRoot}/tests/fixtures/modules/settings-a/module.toml",
-        "{workspaceRoot}/tests/fixtures/modules/settings-a/workbench.toml",
-        "{workspaceRoot}/tests/fixtures/modules/settings-a/workbench/*",
+        "{workspaceRoot}/modules/*/*/*/workbench/**/*",
+        "{workspaceRoot}/tests/fixtures/modules/*/workbench/**/*",
         "default",
         {
           "input": "production",
           "projects": ["@digi/workbench-core", "@digi/dk-session", "@digi/dkbs", "control-client"]
         },
         "jsToolchain",
+        "desktopPackages",
         "{workspaceRoot}/modules/*/*/*/module.toml",
         "{workspaceRoot}/modules/*/*/*/workbench.toml",
         "{workspaceRoot}/config/emulator.json",
@@ -77,16 +93,16 @@
       "description": "Host tests; the Log names tests load the real dkprof.wasm (dkprof:wasm, built on demand, keyed on the Rust crates below).",
       "dependsOn": [{ "projects": ["dkprof"], "target": "wasm" }],
       "inputs": [
-        "{workspaceRoot}/tests/fixtures/modules/settings-a/module.toml",
-        "{workspaceRoot}/tests/fixtures/modules/settings-a/workbench.toml",
-        "{workspaceRoot}/tests/fixtures/modules/settings-a/workbench/*",
+        "{workspaceRoot}/modules/*/*/*/workbench/**/*",
+        "{workspaceRoot}/tests/fixtures/modules/*/workbench/**/*",
         "{projectRoot}/ui/**/*",
         "!{projectRoot}/ui/dist/**/*",
         "{projectRoot}/package.json",
         "{projectRoot}/ui/tsconfig.json",
         "jsToolchain",
+        "desktopPackages",
         "{workspaceRoot}/vitest.host.config.ts",
-        "{workspaceRoot}/vitest.host.projects.json",
+        "{workspaceRoot}/vitest.host/desktop-host.json",
         "{workspaceRoot}/tsconfig*.json",
         {
           "externalDependencies": ["vitest"]
@@ -120,15 +136,15 @@
     },
     "typecheck": {
       "inputs": [
-        "{workspaceRoot}/tests/fixtures/modules/settings-a/module.toml",
-        "{workspaceRoot}/tests/fixtures/modules/settings-a/workbench.toml",
-        "{workspaceRoot}/tests/fixtures/modules/settings-a/workbench/*",
+        "{workspaceRoot}/modules/*/*/*/workbench/**/*",
+        "{workspaceRoot}/tests/fixtures/modules/*/workbench/**/*",
         "default",
         {
           "input": "production",
           "projects": ["@digi/workbench-core", "@digi/dk-session", "@digi/dkbs", "control-client"]
         },
-        "jsToolchain"
+        "jsToolchain",
+        "desktopPackages"
       ]
     }
   }

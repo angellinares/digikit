@@ -150,7 +150,10 @@ test('without options trackSetup checks a run-time machine type against the MODU
 
 test('RUN_TIME_TYPE_FIRST is dynamic_first of the machines type table', () => {
   const toml = readFileSync(new URL('../../../runtime/platform/rows/types.toml', import.meta.url), 'utf8');
-  const firsts = [...toml.matchAll(/^dynamic_first\s*=\s*(\d+)/gm)].map((m) => Number(m[1]));
+  // a table with `dynamic_first == stock_types` has no run-time range of its own (the emulator reservation proof of the peer device): not the digikit range
+  const firsts = [...toml.matchAll(/^stock_types\s*=\s*(\d+)[^\n]*\ndynamic_first\s*=\s*(\d+)/gm)]
+    .filter((m) => m[1] !== m[2])
+    .map((m) => Number(m[2]));
   assert.ok(firsts.length > 0);
   for (const f of firsts) assert.equal(f, RUN_TIME_TYPE_FIRST);
 });

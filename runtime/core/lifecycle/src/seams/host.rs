@@ -28,14 +28,33 @@ pub trait ProviderHost {
     /// `consumer` came up, once, after every one of its `services` is up (in the order of [`attach_rank`](ProviderHost::attach_rank), ties by id; none for a package that
     /// needs no service): the services receive its records. The host runs the whole walk, so that a record's place among the others in the file is kept across services (the
     /// rows the services share are numbered in that order). An error refuses the consumer and leaves nothing attached: the host undoes what the walk did.
-    fn attach(&mut self, consumer: PackageId, services: &[PackageId]) -> Result<(), Status>;
+    ///
+    /// `Ok(Step::Pending)` means the walk is not over (a service takes a payload over more than one UI pass): the manager calls `attach` again for the same consumer on later
+    /// passes (`PackageManager::step`) until it answers `Done` or an error, and the host keeps where it stands. Only the first call of a consumer is made inside its
+    /// bring-up, while the staged file is valid.
+    fn attach(
+        &mut self,
+        consumer: PackageId,
+        services: &[PackageId],
+    ) -> Result<dkrt_abi::provider::Step, Status>;
 
-    /// `consumer` goes down: its `services` free everything they hold for it (the walk of `attach` backwards). Called for a consumer that `attach` answered `Ok` for; repeating it
-    /// is harmless.
-    fn detach(&mut self, consumer: PackageId, services: &[PackageId]);
+    /// `consumer` goes down: its `services` free everything they hold for it (the walk of `attach` backwards). Called for a consumer that `attach` answered `Ok` for (`Done` or
+    /// `Pending`); repeating it is harmless. `Step::Pending` means a service is not done giving back (a payload retire): the take-down waits and calls `detach` again.
+    fn detach(&mut self, consumer: PackageId, services: &[PackageId]) -> dkrt_abi::provider::Step;
 
     /// Whether `package` may go down now (the service's `can_stop`).
     fn can_stop(&mut self, package: PackageId) -> Result<(), Status>;
+
+    /// A reload of `package` is about to stop it: its entries are restored and nothing enters the service any more, so its state is final. The host takes the
+    /// service's state aside for the new copy (`ProviderHost::import_state`). Called only for a reload, once for each package of the reload's take-down (also after
+    /// a busy restore was retried), never for an unload or the take-down of a failed bring-up. The default does nothing.
+    fn export_state(&mut self, _package: PackageId) {}
+
+    /// `package` has started and its declarations match, before its entries are installed: the host hands it the state `export_state` took aside, or none (a new
+    /// start, or bytes it cannot take). An error fails the start like a failed `start`: the closure goes down and nothing is public, and the copy is stopped and freed. `E_BUSY` is not retried: a copy that has just started has no work in flight, so a busy answer is a failure like any other. The default does nothing.
+    fn import_state(&mut self, _package: PackageId) -> Result<(), Status> {
+        Ok(())
+    }
 
     /// Last call before the entries are restored and the package is freed.
     fn stop(&mut self, package: PackageId);

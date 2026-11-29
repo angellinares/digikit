@@ -3,7 +3,7 @@
 
    Position-independent code, integer arithmetic only: no FPU, no table, no library call and no 64-bit type. The floats of the block are built from their bits.
    The frequency is 440 Hz * 2^((semitone - 69) / 12): the exponential is a Taylor series in Q28. The sine is a parabola with one correction step
-   (peak error 0.1 percent), from a phase of 24 bits per cycle. The voice does not read the gate (a Syntakt trig releases it after about 30 ms): it plays
+   (peak error 0.1 percent), from a phase of 24 bits per cycle. The voice does not read the gate (a trig of the peer-CPU device releases it after about 30 ms): it plays
    SINE_BLOCKS blocks of audio, then ends (DK_DONE). */
 #include <dk/gen/machine.h>
 #include <stddef.h>
@@ -109,7 +109,7 @@ SINE_TEXT int32_t sn_render(void *state, const dk_voice_in *in, const int32_t *p
         uint32_t h = u & 0x7fff;               /* Q15 position in the half cycle */
         uint32_t p = (4u * h * (32768u - h)) >> 15;
         uint32_t y = (25395u * p + 7373u * ((p * p) >> 15)) >> 15; /* 0 .. 32768 */
-        out[i] = y ? float_bits(y, 17) | ((u >> 15) << 31) : 0;     /* 0.25 * y / 32768 */
+        out[i] = y ? float_bits(y, 17) | ((u >> 15) << 31) : 0;    /* 0.25 * y / 32768 */
         s->phase = (s->phase + s->step) & 0xffffff;
     }
     return DK_OK;

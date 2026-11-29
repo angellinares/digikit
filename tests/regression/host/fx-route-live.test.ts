@@ -2,9 +2,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, test, vi } from 'vitest';
-import type { Device, Session } from '@digi/test-support';
+import { deviceIds, type Device, type Session } from '@digi/test-support';
 import { DkSession } from '@digi/dk-session';
-import { withWaitApi, type PatchedSession } from '../support.ts';
+import { withWaitApi } from '../wait-api.ts';
+import { type PatchedSession } from '../test-runtime.ts';
 import { fxProfile } from '../runtime/device-data.ts';
 import type { RuntimePlan } from '../runtime/runtime-plan.ts';
 
@@ -23,9 +24,12 @@ const fake = vi.hoisted(() => ({
 vi.mock('node:child_process', () => ({
   execFile: Object.assign(vi.fn(), { [Symbol.for('nodejs.util.promisify.custom')]: fake.exec }),
 }));
-vi.mock('../support.ts', async (original) => ({
+vi.mock('../reusable-session.ts', async (original) => ({
   ...(await original<object>()),
   withReusablePatchedSession: fake.fixture,
+}));
+vi.mock('../free-region-guard.ts', async (original) => ({
+  ...(await original<object>()),
   expectNoGuardHits: fake.noGuardHits,
 }));
 vi.mock('../runtime/runtime-plan.ts', async (original) => ({
@@ -220,15 +224,16 @@ for (const image of ['routes', 'track', 'track-base', 'plain', 'kit'] as const) 
 }
 
 test('route diagnostic text decodes big endian words and panel chords release on failure', async () => {
-  const { status, step } = fakeClock();
+  const { status, step, runUntil } = fakeClock();
   const session = {
     status,
-    options: { device: 'dn2' },
+    options: { device: deviceIds()[0]! },
     client: {
       memPeek: vi.fn(async () => 0x41420000),
       inputButton: vi.fn(async () => {}),
       inputTap: vi.fn().mockRejectedValue(new Error('panel failure')),
       step,
+      runUntil,
     },
   } as unknown as Session;
   expect(await readTextRows(session, 4096, 2, 4)).toEqual(['AB', 'AB']);

@@ -1,8 +1,0 @@
-{
-  "targets": {
-    "test-host": {
-      "dependsOn": ["digikit/shot:pack"],
-      "inputs": ["...", { "dependentTasksOutputFiles": "dist/modules/st/shot.dkm", "transitive": false }]
-    }
-  }
-}

@@ -299,8 +299,8 @@ value = "image.u32(this + 2) + params.count"
 width = 4
 devices = ["dn2"]
 
-# The slot is the knob position 0 .. 7; the table index (18 .. 23, 25, 26) is [modules.frame] of devices/syntakt.toml
-# (finding 164), the same as `rows_info` words 61 .. 63 and recipe code 0x109.
+# The slot is the knob position 0 .. 7; the table index (18 .. 23, 25, 26) is `[modules.frame]` of the peer-CPU device's file
+# (finding 165), the same as `rows_info` words 61 .. 63 and recipe code 0x109.
 # The peer-backed SYN preview uses only the audited slot, owner, range and
 # draw readers below. Other descriptor users, including stock edit paths, stay stock.
 [[section]]
@@ -442,7 +442,7 @@ id = "dp"
 count = "rows_b1"
 name = ""
 short = ""
-template = 0xd5       # the same placeholder on the Syntakt: knob position 6 is table index 25
+template = 0xd5       # the same placeholder on the peer-CPU device: knob position 6 is table index 25
 slot = 6
 min = 0
 max = 0
@@ -1155,7 +1155,7 @@ short = ""
 clone_of = 0
 devices = ["dt2", "dn2"]
 
-# Digitone II pages: one per machine at most (8). A free row names a machine no type has (0x7fffffff, not -1: a track
+# The pages of a device that has them: one per machine at most (8). A free row names a machine no type has (0x7fffffff, not -1: a track
 # without a sound reads -1), so the page code does not see it; `pages.dpg<N>.index` is the row.
 [[entry]]
 registry = "pages"

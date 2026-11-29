@@ -13,14 +13,29 @@
       },
       "description": "Device ids and names outside the allowed places may not grow beyond tools/nx/device-literals.baseline.json (reads every tracked file: not cached, and any tracked-file change selects it in the affected gate; `lint` depends on it)."
     },
+    "key-abi": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "{workspaceRoot}/tools/nx/key-abi.mjs",
+        "{workspaceRoot}/runtime/platform/input/src/cf/key_subscribers.h",
+        "{workspaceRoot}/services/shortcuts/src/key_abi.rs",
+        { "externalDependencies": [] }
+      ],
+      "outputs": [],
+      "options": {
+        "command": "node tools/nx/key-abi.mjs",
+        "cwd": "."
+      },
+      "description": "The numbers of services/shortcuts/src/key_abi.rs are those of runtime/platform/input/src/cf/key_subscribers.h (`lint` depends on it)."
+    },
     "test-source": {
       "executor": "nx:run-commands",
       "cache": true,
       "inputs": [
         "{workspaceRoot}/**/*.rs",
         "{workspaceRoot}/config/test-source-patterns.json",
-        "{workspaceRoot}/tools/nx/test-source.mjs"
-      ],
+        "{workspaceRoot}/tools/nx/test-source.mjs", { "externalDependencies": [] }],
       "outputs": [],
       "options": {
         "command": "node tools/nx/test-source.mjs --check",
@@ -28,8 +43,91 @@
       },
       "description": "Every Rust file that matches config/test-source-patterns.json is declared behind #[cfg(test)]: the daemon, patchkit and device-test keys leave such files out by name."
     },
+    "vitest-host": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "{workspaceRoot}/vitest.host/*.json",
+        "{workspaceRoot}/**/project.json",
+        "{workspaceRoot}/**/package.json",
+        "{workspaceRoot}/nx.json",
+        "{workspaceRoot}/tools/nx/*.mjs",
+        "{workspaceRoot}/{modules,runtime,services}/**/module.toml",
+        "{workspaceRoot}/tests/fixtures/modules/**/module.toml",
+        "{workspaceRoot}/**/Cargo.toml",
+        { "externalDependencies": [] }
+      ],
+      "outputs": [],
+      "options": {
+        "command": "node tools/nx/check-vitest-host.mjs",
+        "cwd": "."
+      },
+      "description": "Every target that runs a Vitest project of vitest.host/ names that project's file in its inputs, and every file has a target (reads the resolved project graph, so generated targets count)."
+    },
+    "device-keys": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "{workspaceRoot}/**/project.json",
+        "{workspaceRoot}/**/package.json",
+        "{workspaceRoot}/nx.json",
+        "{workspaceRoot}/tools/nx/*.{mjs,json}",
+        "{workspaceRoot}/config/test-source-patterns.json",
+        "{workspaceRoot}/{modules,runtime,services}/**/module.toml",
+        "{workspaceRoot}/tests/fixtures/modules/**/module.toml",
+        "{workspaceRoot}/**/Cargo.toml",
+        "{workspaceRoot}/{modules,runtime,services,tests,packages}/**/*.{ts,tsx}",
+        "{workspaceRoot}/devices/*.toml",
+        { "externalDependencies": [] }
+      ],
+      "outputs": [],
+      "options": {
+        "command": "node tools/nx/check-keys.mjs",
+        "cwd": "."
+      },
+      "description": "The key of every device-test half names the test file, the sources its record lists and the files its test imports (read independently of the import reader that builds the key); the devices a record declares are the ones the test source pins; the test-source exclusions of nx.json and of subjectInputs are the ones the rule derives (reads the resolved project graph)."
+    },
+    "runtime-areas": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "{workspaceRoot}/**/project.json",
+        "{workspaceRoot}/tools/nx/*.{mjs,json}",
+        "{workspaceRoot}/runtime/**/*",
+        "{workspaceRoot}/{modules,services}/**/module.toml",
+        "{workspaceRoot}/tests/fixtures/modules/**/module.toml",
+        "{workspaceRoot}/**/Cargo.toml",
+        { "externalDependencies": [] }
+      ],
+      "outputs": [],
+      "options": {
+        "command": "node tools/nx/check-areas.mjs",
+        "cwd": "."
+      },
+      "description": "Every tracked runtime file is in an area of tools/nx/runtime-areas.json or host-proven, and every test the map names exists in the project graph."
+    },
+    "test-host": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "{workspaceRoot}/vitest.host/nx-selection.json",
+        "{workspaceRoot}/tools/nx/*.{mjs,json}",
+        "{workspaceRoot}/tools/nx/tests/*",
+        "{workspaceRoot}/devices/*.toml",
+        "jsToolchain",
+        "{workspaceRoot}/vitest.host.config.ts",
+        { "externalDependencies": ["vitest"] }
+      ],
+      "outputs": [],
+      "options": {
+        "forwardAllArgs": false,
+        "command": "pnpm exec vitest run --config vitest.host.config.ts --project nx-selection",
+        "cwd": "."
+      },
+      "description": "Selector rules of the merge gate (platform areas, port-declaration users, device files) over fixture file lists."
+    },
     "lint": {
-      "dependsOn": ["device-literals", "test-source"],
+      "dependsOn": ["device-literals", "key-abi", "test-source", "vitest-host", "device-keys", "runtime-areas"],
       "executor": "nx:run-commands",
       "cache": true,
       "outputs": [],
@@ -46,7 +144,8 @@
         "{workspaceRoot}/**/*.vue",
         "{workspaceRoot}/**/*.svelte",
         "{workspaceRoot}/.oxlintrc.json",
-        "jsToolchain"
+        "jsToolchain",
+        "jsLintTooling"
       ],
       "options": {
         "command": "pnpm lint",
@@ -81,7 +180,8 @@
         "{workspaceRoot}/.prettierrc.json",
         "{workspaceRoot}/.prettierignore",
         "{workspaceRoot}/.oxlintrc.json",
-        "jsToolchain"
+        "jsToolchain",
+        "jsLintTooling"
       ],
       "options": {
         "command": "pnpm fmt:check",

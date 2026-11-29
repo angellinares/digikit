@@ -1,6 +1,7 @@
 ---
 name: digikit-module
-description: Create, build, check, pack, run, export or import a digikit content module (a machine, an effect with its own FX page and master or send routes, or a ColdFire service loaded from the card as a .dkm) for the Digitakt II or Digitone II. Use for module:new, module:check, module:pack, module:export, module:import, dk:run, the module.toml manifest, the machine contract (render, note_on, desc), the builder calls in init (dk_module_ctx_add_machine, dk_machine_add_page, dk_page_add_param, dk_module_ctx_add_fx, dk_fx_routes), module_ids.h, the [uses] lines and knob and parameter rules. Patched-in core modules: references/patched-in.md. Not for firmware analysis.
+description: >-
+  Create, build, check, pack, run, export or import a digikit content module (a machine, or an effect with its own FX page and master or send routes) for the Digitakt II or Digitone II. Use for module:new, module:check, module:pack, module:export, module:import, dk:run, the module.toml manifest, the machine contract (render, note_on, desc), the builder calls in init (dk_module_ctx_add_machine, dk_machine_add_page, dk_page_add_param, dk_module_ctx_add_fx, dk_fx_routes), module_ids.h, the [uses] lines and knob and parameter rules. Patched-in core modules: references/patched-in.md. Not for firmware analysis.
 ---
 
 # digikit modules
@@ -20,6 +21,8 @@ The packer infers the kind from what the module declares: `[[machine]]` makes a 
 
 The `core/*` modules are patched into the image. Changes to `core/*` are firmware work and need Em.
 
+A module that needs a resource or API no loaded service provides (a shared table, a firmware hook, a record kind with its own rule) needs a new or changed service: use the `digikit-service` skill. Check `sdk/sdk.toml` (`provided = true`) and `services/*` first.
+
 ## Workflow
 
 1. Create: `mise run module:new -- KIND AUTHOR/NAME [--dir DIR] [--title T] [--short S] [--no-build]` (guide 3). `KIND` is `machine`, `fx`, `tool` or `lfo-shape`.
@@ -32,7 +35,9 @@ The `core/*` modules are patched into the image. Changes to `core/*` are firmwar
    Word numbers go in a shared `src/NAME.h`. The declaration macros (`DK_MACHINE`, `DK_FX`, `DK_PAGE`, ...) are gone from run-time modules. A manifest with `[[voice]]`, `[[param]]` or `[[page]]` is refused.
 3. After a change to `module.toml`, `src/module.c`, `devices/*.toml` or `sdk/sdk.toml`: `mise run gen:modules` (`-- --check` lists stale files). Never edit `build/gen/`.
 4. Build: `mise run module:build -- PATH [--check]` (`patchkit build`; the objects go to `out/cache/dko/<id>/`, `patchkit dko show FILE` shows one). Pack and `dk:run` build what is stale, so this step is optional.
-5. Check, no emulator: `mise run module:check -- AUTHOR/NAME [--device dt2|dn2]` (guide 8). The module's own tests live in its `tests/` (`test_<name>_*.py` with a unique basename, `*.test.ts`, `scenarios/*.toml`); no list names them. Code outside the module folder never names the module (`check:layers`, rule `self-contained`; `host = true` exempts a host-protocol module); shared tests use `tests/fixtures/modules`.
+5. Check: `mise run module:check -- AUTHOR/NAME [--device dt2|dn2]` (guide 8). The module's own tests live in its `tests/` (`test_<name>_*.py` with a unique basename, `*.test.ts`, `scenarios/*.toml`); no list names them. Code outside the module folder never names the module (`check:layers`, rule `self-contained`; `host = true` exempts a host-protocol module); shared tests use `tests/fixtures/modules`.
+   When creating a machine or effect, customize the generated rig cases and expectations for the module before accepting its `test-dsp` results. Run shared `test-dsp-conformance` and complete the techno A/B and second listening source in [DSP quality and listening checks](../../../docs/MODULE-AUTHORING.md#dsp-quality-and-listening-checks).
+   Save `quality.json`, `quality.md` and `quality.html` with `mise run wb:cli -- module quality AUTHOR/NAME --out DIR --emit json,markdown,html`. Repeat `--comparison FILE` to link saved A/Bs and keep `quality-media/` with the report. In Workbench **DSP**, choose **Open report folder**, then use **Save to session** when a saved session is open. [Quality report workflow](../../../docs/INSTRUMENTATION.md#report-a-modules-declarative-dsp-checks)
 6. Pack: `mise run module:pack -- AUTHOR/NAME --device dt2|dn2 [--trace] [-o FILE.dkm]`. `--trace` is described under Tracing below.
 7. Run: start `mise run workbench` in another shell, then `mise run dk:run -- AUTHOR/NAME --emu --seconds 10`. On a device with the runtime:
    `mise run dk:run -- AUTHOR/NAME --port Digitakt`. Hardware is Em's decision every time; never flash anything.

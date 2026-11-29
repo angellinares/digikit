@@ -49,8 +49,11 @@
         "{projectRoot}/tsconfig.json",
         "{projectRoot}/site.config.mjs",
         "jsToolchain",
+        {
+          "externalDependencies": ["astro", "@astrojs/solid-js"]
+        },
         "{workspaceRoot}/vitest.host.config.ts",
-        "{workspaceRoot}/vitest.host.projects.json",
+        "{workspaceRoot}/vitest.host/web-transfer.json",
         "{workspaceRoot}/tsconfig*.json",
         {
           "externalDependencies": ["vitest"]
@@ -80,8 +83,18 @@
       }
     },
     "test-wasm": {
-      "description": "Tests that load the real public/*.wasm or run the patchkit command line: the Vitest project web-wasm (tests/*.wasm.test.ts).",
-      "dependsOn": ["patchkit-wasm"],
+      "description": "Tests that load the real public/*.wasm or run the patchkit binary (dist/patchkit/patchkit, built by patchkit:cli): the Vitest project web-wasm (tests/*.wasm.test.ts).",
+      "dependsOn": [
+        "patchkit-wasm",
+        {
+          "projects": ["patchkit"],
+          "target": "cli"
+        },
+        {
+          "projects": ["@digi/web"],
+          "target": "modules-bundle"
+        }
+      ],
       "inputs": [
         "{projectRoot}/src/**/*",
         "{projectRoot}/scripts/**/*",
@@ -97,10 +110,64 @@
           "dependentTasksOutputFiles": "apps/web/public/*.wasm",
           "transitive": true
         },
+        {
+          "dependentTasksOutputFiles": "dist/patchkit/patchkit"
+        },
         "jsToolchain",
         "{workspaceRoot}/vitest.host.config.ts",
-        "{workspaceRoot}/vitest.host.projects.json"
+        "{workspaceRoot}/vitest.host/web-wasm.json",
+        {
+          "dependentTasksOutputFiles": "dist/web-test/bundle.json"
+        },
+        {
+          "dependentTasksOutputFiles": "apps/web/public/modules/**/*"
+        }
       ]
+    },
+    "modules-bundle": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "description": "The module data of the site, built once: public/modules (bundle.json, index.json, the packed .dkm/.dks/ports and the module sources) and dist/web-test/bundle.json (every device, with the test fixtures) for the wasm tests. patchkit builds the stale content-module objects (m68k toolchain) and packs; the tests only read the outputs.",
+      "dependsOn": [
+        {
+          "projects": ["patchkit"],
+          "target": "cli"
+        }
+      ],
+      "inputs": [
+        "{projectRoot}/scripts/gen-modules.mjs",
+        "{projectRoot}/src/data/*.mjs",
+        "{projectRoot}/site.config.mjs",
+        "{projectRoot}/package.json",
+        "{workspaceRoot}/{modules,runtime,services}/**/*",
+        "!{workspaceRoot}/{modules,runtime,services}/**/tests/**/*",
+        "{workspaceRoot}/tests/fixtures/modules/**/*",
+        "{workspaceRoot}/{devices,ports,sdk}/**/*",
+        "{workspaceRoot}/packages/dkneeds/**/*",
+        "{workspaceRoot}/tools/patchkit/toolchain/**/*",
+        "{workspaceRoot}/tools/patchkit/pk_toolchains.py",
+        "{workspaceRoot}/mise.toml",
+        {
+          "dependentTasksOutputFiles": "dist/patchkit/patchkit"
+        },
+        {
+          "externalDependencies": ["smol-toml"]
+        },
+        {
+          "runtime": "node -p 'JSON.stringify({versions:process.versions,platform:process.platform,arch:process.arch})'"
+        },
+        {
+          "env": "DIGI_SITE_NO_FIXTURES"
+        }
+      ],
+      "outputs": ["{projectRoot}/public/modules", "{workspaceRoot}/dist/web-test"],
+      "options": {
+        "command": "node apps/web/scripts/gen-modules.mjs --test-bundle dist/web-test/bundle.json",
+        "cwd": ".",
+        "env": {
+          "DIGI_PATCHKIT": "dist/patchkit/patchkit"
+        }
+      }
     }
   }
 }

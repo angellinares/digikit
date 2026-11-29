@@ -1,10 +1,11 @@
 // What the tests that compare patchkit.wasm (or another wasm) with the patchkit command line share: the repository root, the wasm, the stock images
 // and a Python module runner. The tests skip when the wasm, an image or the CLI is absent.
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, readdirSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildModuleData } from '../../scripts/gen-modules.mjs';
 
 export const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
 export const wasmPath = join(root, 'apps/web/public/patchkit.wasm');
@@ -28,13 +29,37 @@ export const py = (module: string, ...args: string[]): string =>
     maxBuffer: 1 << 28,
   });
 
+/** The prebuilt patchkit binary: `DIGI_PATCHKIT`, else dist/patchkit/patchkit (`nx run patchkit:cli`; the `test-wasm` target depends on it). */
+export const patchkitBinary = (): string => {
+  const binary = process.env.DIGI_PATCHKIT || join(root, 'dist/patchkit/patchkit');
+  if (!existsSync(binary)) throw new Error(`missing ${binary}: run nx run patchkit:cli`);
+  return binary;
+};
+
+/** Run `patchkit --root <repository> args...` and return its stdout. */
+export const patchkit = (...args: string[]): string =>
+  execFileSync(patchkitBinary(), ['--root', root, ...args], {
+    cwd: root,
+    encoding: 'utf8',
+    maxBuffer: 1 << 28,
+  });
+
 /** A new temporary directory. */
 export const workDir = (prefix: string): string => mkdtempSync(join(tmpdir(), prefix));
 
-/** The patchkit module bundle the command line writes (`patchkit bundle`), at `<dir>/bundle.json`. */
-export function writeBundle(dir: string): string {
+/** The whole module bundle (every device, with the test fixtures) built by the Nx target `modules-bundle` (`gen-modules.mjs --test-bundle`); the tests only read it. */
+export const testBundlePath = join(root, 'dist/web-test/bundle.json');
+export const siteModulesDir = join(root, 'apps/web/public/modules');
+export const readTestBundle = (): any => {
+  if (!existsSync(testBundlePath)) throw new Error(`missing ${testBundlePath}: run nx run @digi/web:modules-bundle`);
+  return JSON.parse(readFileSync(testBundlePath, 'utf8'));
+};
+
+/** The module bundle at `<dir>/bundle.json`: a copy of the built one; with `extraRoots` (generated oracles) it is built here, since only the tests that use oracles need that. */
+export function writeBundle(dir: string, extraRoots: string[] = []): string {
   const path = join(dir, 'bundle.json');
-  py('tools.patchkit.patchkit', 'bundle', '-o', path);
+  if (extraRoots.length) writeFileSync(path, JSON.stringify(buildModuleData(root, undefined, { extraRoots }).bundle));
+  else copyFileSync(testBundlePath, path);
   return path;
 }
 

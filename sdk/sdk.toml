@@ -8,7 +8,9 @@
 table = "0.13.0"    # the least version a packed `.dkm` needs: `patchkit pack` writes at least this, so the loader refuses a module of an older MINOR (the 0.7 format, no header table, among them) with E_CONTRACT. It is the current MINOR: the loader accepts only the runtime's MAJOR and MINOR, so a module that links no import newer than the last MINOR needs this floor to load (raise it with `version` at every MINOR)
 service_registration = "0.12.1" # minimum runtime for callback ordering and service-local APIs
 resident_query = "0.12.2" # minimum runtime for the optional resident query facet
-version = "0.13.3"  # 0.x (stable is 1.0.0): a MINOR may break (an import changed or removed, the module file format, the store format, the SysEx protocol); a PATCH only adds
+workbench_typed = "0.13.4" # minimum runtime for a version 2 Workbench settings descriptor (integer, boolean and choice settings)
+workbench_queries = "0.13.5" # minimum runtime for a module that declares Workbench queries (dk_workbench_register_queries and the MODULE_UI call verb)
+version = "0.13.6"  # 0.x (stable is 1.0.0): a MINOR may break (an import changed or removed, the module file format, the store format, the SysEx protocol); a PATCH only adds
 # The one-version rule (docs/plans/sdk.md section 5.1): every `[[import]]` has `since`, the runtime version that added it (a string "0.7.0"; S3 is breaking, so every import has 0.7.0).
 # `patchkit pack` writes the newest `since` among the imports a module links into the `.dkm` header (word 0x30, the runtime version the module needs; bit 31 is the trace flag,
 # 0 when the module links no service import). The runtime loads a module only when that version has the runtime's MAJOR and MINOR and a PATCH at most the runtime's; otherwise
@@ -31,7 +33,7 @@ order = [
 ]
 
 [handle]
-types = ["dk_module_ctx", "dk_settings", "dk_files", "dk_sample_pool", "dk_ui", "dk_ui_menu", "dk_ui_view", "dk_input", "dk_usb_bulk", "dk_dsp_link", "dk_sdhc_large", "dk_machine", "dk_fx", "dk_page", "dk_param", "dk_page_frame", "dk_page_event", "dk_shortcut_def"]
+types = ["dk_module_ctx", "dk_workbench_query", "dk_settings", "dk_files", "dk_sample_pool", "dk_ui", "dk_ui_menu", "dk_ui_view", "dk_input", "dk_usb_bulk", "dk_dsp_link", "dk_sdhc_large", "dk_machine", "dk_fx", "dk_page", "dk_param", "dk_page_frame", "dk_page_event", "dk_shortcut_def"]
 services = ["runtime", "samples", "machines", "fx", "project", "ui", "input", "usb_bulk", "dsp_link", "sdhc_large", "shortcuts"]
 contexts = ["init", "ui", "io-step", "any", "isr"]
 
@@ -499,7 +501,15 @@ service = "runtime"
 since = "0.11.4"
 context = "init"
 sig = "i32 (dk_module_ctx *ctx, const u8 *descriptor, u32 size)"
-doc = "Register this content module's Workbench settings descriptor during init, once per load. The runtime copies the version 1 descriptor (up to 512 bytes); see the Workbench settings schema in the module authoring guide. Returns 0, DK_E_CONTEXT for the wrong owner or phase, DK_E_FORMAT for a bad descriptor, or DK_E_STATE if already registered. Workbench may read settings while a settings overlay is installed; use the device menu to edit them in that case."
+doc = "Register this content module's Workbench settings descriptor during init, once per load. The runtime copies the descriptor (up to 512 bytes; version 1 holds text and file-name settings, version 2 also integer, boolean and choice settings and needs runtime 0.13.4); see the Workbench settings schema in the module authoring guide. Returns 0, DK_E_CONTEXT for the wrong owner or phase, DK_E_FORMAT for a bad descriptor, or DK_E_STATE if already registered. Workbench may read settings while a settings overlay is installed; use the device menu to edit them in that case."
+
+[[import]]
+name = "dk_workbench_register_queries"
+service = "runtime"
+since = "0.13.5"
+context = "init"
+sig = "i32 (dk_module_ctx *ctx, const dk_workbench_query *table, u32 count)"
+doc = "Register this content module's Workbench query table during init, once per load, after `dk_workbench_register`. The runtime keeps the pointer (the table must stay valid while the module is loaded; it is not copied): `count` entries (1 to 16) of `dk_workbench_query` (<dk/query.h>: `{ call; u8 method; u8 reserved[3]; }`, 8 bytes, 2-byte aligned), `method` strictly increasing from 1. `call` runs on the UI task with `*out_len` set to the room in `out` and returns 0 with `*out_len` the reply length, or an error code the Workbench receives as refused. Returns 0, DK_E_CONTEXT for the wrong owner or phase, DK_E_FORMAT for a bad table, or DK_E_STATE if queries are registered already or no settings descriptor is."
 
 [[import]]
 name = "dk_settings_open"
@@ -728,6 +738,46 @@ since = "0.11.0"
 context = "ui"
 sig = "u32 ()"
 doc = "The state of the project service as bits: bit 0 a `.dkp` file is loaded for the current project, bit 1 the data has changes the file does not hold (written at the next successful stock save), bit 2 a write was deferred after 30 s of a busy store, bit 3 a file of the slot was not used (a stamp, device, version or crc mismatch)."
+
+[[import]]
+name = "dk_project_list"
+service = "project"
+provided = true
+wrapper = "glue"
+since = "0.13.5"
+context = "ui"
+sig = "i32 (u32 first_slot, void *out, u32 max)"
+doc = "The firmware's projects from slot `first_slot` upward into `out`, an array of `max` `dk_project_entry` (19 bytes: slot, flags, name length, 16 name bytes; <dk/platform/project.h>): the number written, at most `max`, empty slots skipped; call again with the last slot + 1 for the next page (the last slot is 127). The flags are DK_PROJECT_CURRENT, DK_PROJECT_DATA (a `.dkp` file of the slot is in the store) and DK_PROJECT_DATA_UNKNOWN (the first listing of the store folder has not ended: bit 1 is not known yet). No card access."
+
+[[import]]
+name = "dk_project_get"
+service = "project"
+provided = true
+wrapper = "glue"
+since = "0.13.5"
+context = "ui"
+sig = "i32 (u32 slot, void *out)"
+doc = "The summary of project `slot` into `out`, a `dk_project_summary` (name, save stamp, write counter, the module list with each module's id, store hash, number of settings entries and state; <dk/platform/project.h>). The current project is answered at once (0). For another slot the first call queues a read of its `.dkp` and returns DK_E_AGAIN, as does every call until the read ended; then 0, or DK_E_NOT_FOUND when the slot has no usable file or the firmware lists none. The service keeps one summary: a call for another slot replaces it, and a change of the slot's file drops it. A module's state is DK_PROJECT_MODULE_LOADED or DK_PROJECT_MODULE_UNKNOWN (the card is not looked at). DK_E_RANGE for a null `out`."
+
+[[import]]
+name = "dk_project_settings"
+service = "project"
+provided = true
+wrapper = "glue"
+since = "0.13.6"
+context = "ui"
+sig = "i32 (u32 slot, const u8 *module_id, u32 id_len, u32 version, u32 cursor, void *out, u32 max, u32 *next)"
+doc = "The saved settings of module `module_id` (`id_len` bytes, `<author>/<name>`, 1 to 31) in project `slot`, from entry `cursor` (0 for the first) into `out`, an array of `max` `dk_project_setting` (116 bytes: key without the module's prefix, full value length, the first 64 value bytes; <dk/platform/project.h>): the number written. `*next` (may be NULL) is the cursor of the next page, 0 when the module has no more entries. `version` is the write counter of the project (`dk_project_get`): a project that changed since answers DK_E_CHANGED and writes nothing (read the summary again). The current project answers at once from its live image. For another slot the first call queues a read of its `.dkp` and returns DK_E_AGAIN, as does every call until it ended; one read keeps at most 4 entries, so a page of another project can be shorter than `max` (continue with `*next`), and a call for another module or cursor reads the file again. DK_E_NOT_FOUND when the slot has no usable file, the firmware lists none or the project's module list does not hold the module. DK_E_RANGE for a null `module_id` or `out`, a `max` of 0 or an id of 0 or over 31 bytes."
+
+[[import]]
+name = "dk_project_read"
+service = "project"
+provided = true
+wrapper = "glue"
+since = "0.13.6"
+context = "ui"
+sig = "i32 (u32 slot, u32 version, u32 offset, u8 *out, u32 max, u32 *total)"
+doc = "The raw `.dkp` bytes of project `slot` from byte `offset` into `out` (`max` bytes at most): the number written, 0 at or past the end. `*total` (may be NULL) is the length of the whole file image. `version` is the write counter of the project (`dk_project_get`): a project that changed since answers DK_E_CHANGED and writes nothing (read the summary again). Every project, the open one too, is read from its `.dkp` on the card: the first call queues the read and returns DK_E_AGAIN, as does every call until it ended (the file of the open project holds its last save, not unsaved changes). One read keeps a window of at most 4096 bytes of the file, so a call can write less than `max` (continue at `offset` plus the number written); a call inside the window reads nothing again, a call for an offset outside it reads the file again. The settings and summary of the same slot share the read. DK_E_NOT_FOUND when the slot has no usable file or the firmware lists none. DK_E_RANGE for a null `out` or a `max` of 0."
 
 [[import]]
 name = "dk_param_get"
@@ -1881,6 +1931,26 @@ id = 65
 name = "VALUE_CHANGED"
 args = ["scope", "key", "old", "new", "generation"]
 
+# A step of the package lifecycle (docs/INSTRUMENTATION.md "Lifecycle events"), sent only while a log sink listens and never kept in the small ring.
+# `op`: one number for each boot, load, unload or reload, grouping its events (counts up from 1 for each boot and each live job). `name_hash`: FNV-1a of the file name of the package without its extension.
+# `info` bytes, low to high: phase (0 begin, 1 end, 2 note: a point with no end), step (`Step` of runtime/core/lifecycle: 1 place, 2 link, 3 start, 4 install, 5 activate, 6 attach, 7 detach,
+# 8 deactivate, 9 restore, 10 export_state, 11 import_state, 12 stop, 13 free, 14 dsp_load, 15 can_stop, 16 unbind, 17 park_wait, 18 busy_retry, 32 to 37 the steps of a live job: check, quiesce,
+# unload, load, dsp, done), kind (0 module, 1 service), package (the record number, 0xff when there is none: a load before its file is placed, a park wait). `status`: the status the call answered (0 success), on an end event.
+# `detail`: for a park wait the place of the task that is not parked in the port file's list, else 0. A begin without its end is a step that has not returned.
+[[log.kind]]
+id = 66
+name = "LIFECYCLE"
+args = ["op", "name_hash", "info", "status", "detail"]
+
+# The state a reload of a service handed to its next copy, or did not (docs/INSTRUMENTATION.md "Lifecycle events"; one event for each service of the reload that had bytes). `op`: the operation number of the
+# `LIFECYCLE` events of the same reload. `name_hash`: FNV-1a of the service's name. `outcome`: 0 the bytes went to the new copy, 1 dropped (the new copy has another name), 2 dropped (the
+# old layout is outside what the new copy accepts), 3 dropped (the new copy has no state part); a dropped copy got `import(None)` when it has the part. `version`: the layout of the old bytes.
+# `len`: their length in bytes.
+[[log.kind]]
+id = 67
+name = "STATE_CARRIED"
+args = ["op", "name_hash", "outcome", "version", "len"]
+
 [spans]             # the owners of the runtime's profiling spans that are not modules (the debug module's span table, docs/plans/profiling.md section 7.2)
 phases = ["early", "late", "last"]   # the service tick phases, owner 0x100 | p, in the order of `tick_phase` (runtime/core/abi/src/service.rs)
 polls = 4                            # the poll slots, owner 0x200 | i: POLLS of runtime/core/src/rs/src/state.rs. A slot holds whichever function registered with `dkrt_poll_add`, so the host names a poll by the function at that slot (address map), not from this file
@@ -1894,9 +1964,11 @@ read_max = 768      # bytes of one READ (and SETTINGS) reply
 peek_max = 512      # bytes of one PEEK reply
 max_request_wire = 40960  # the largest request on the wire, SysEx-encoded (40 KiB)
 max_reply_wire = 1024     # the largest reply on the wire, SysEx-encoded
+query_request_max = 149   # a module query: the request bytes after the call envelope (verb, record, instance, request id, method: 11 bytes of the 160-byte command body)
+query_reply_max = 870     # a module query: the reply bytes after the poll header ([state u8][runtime status i32][handler result i32]: 9 bytes of the 879-byte reply body)
 
 [protocol.commands] # command numbers; never reuse or renumber (additive only)
-MODULE_UI = 0x00    # describe or queue and poll an operation on the enrolled module named by slot and instance
+MODULE_UI = 0x00    # describe, queue and poll an operation, or call a query, on the enrolled module named by slot and instance. Call (verb 5): `[rec][instance u32][request id u32][method u8][request]`, at most `query_request_max` request bytes; one call is in flight for the whole device, a second call from any module answers E_BUSY until the first one's reply was polled or 2 s passed. Poll of a call (verb 4, `[rec][instance u32][request id u32]`): `[state u8]` 1 while queued or running, else `[0][runtime status i32][handler result i32][reply bytes]`, at most `query_reply_max` reply bytes; the runtime status is 0 when the handler ran (E_MODULE_UI_METHOD, E_MODULE_UI_TOO_BIG or E_NOT_FOUND when it did not) and the handler's own return value is only in the handler field; the poll releases the reply
 INFO = 0x01
 LIST = 0x02
 MODULES = 0x03      # the loaded modules with their ranges, types and faults
@@ -2004,6 +2076,8 @@ E_AGAIN = { code = -72, text = "usb_bulk_send: the engine refused and nothing is
 
 E_MODULE_UI_CONFLICT = { code = -88, text = "the module setting revision changed" }
 E_MODULE_UI_SCOPE = { code = -89, text = "project settings are active; change this setting on the device" }
+E_MODULE_UI_METHOD = { code = -90, text = "the module has no query with this method number" }
+E_MODULE_UI_TOO_BIG = { code = -91, text = "the query reply does not fit the reply budget" }
 
 [protocol.caps]     # INFO capability bits (bit numbers of the `caps` word)
 LOG = 0
@@ -2029,6 +2103,7 @@ LIVE = 19           # the LOAD and UNLOAD commands (a content module is loaded o
 
 MODULE_UI = 20      # loaded modules may expose public Workbench settings by instance
 MODULE_SECTIONS = 21 # a MODULES record ends with `u8 n_sections` and the sections of the services (runtime 0.13.0); a host that does not see this bit refuses the reply as an older layout
+MODULE_QUERIES = 22 # the MODULE_UI call verb: a loaded module answers read-only queries from its page (runtime 0.13.5)
 
 [capacity.kinds]   # the `kind` byte of a CAPACITY entry (u8 kind, u32 limit, u32 used, u32 largest); additive: a number is never reused.
                    # `fit = true`: a resource a fit looks at, with its `label` for a person (CAP_FIT in the generated code; a fit kind needs a label, a kind may have one without `fit`); every kind is in CAP_KINDS
@@ -2115,6 +2190,9 @@ param_rows = 16     # parameter rows core/rows reserves (tied to its manifest by
 page_rows = 8       # page rows core/rows reserves (Digitone II)
 machine_rows = 8    # run-time machine types core/rows reserves (tied to its manifest by packages/patchkit/tests/devdata.rs)
 stage_bytes = 131072  # the runtime's staging buffer: the largest .dkm file (patchkit refuses a larger one)
+machine_types = 64  # machine types the machines service lists (the stock types and the registry's rows): MAX_MACHINE_TYPES; an array size, no device limit
+machine_pages = 16  # pages one module declares for its machines: MAX_MACHINE_PAGES; an array size, no device limit
+shortcut_bindings = 16  # key bindings of all modules together in the shortcuts service: MAX_SHORTCUT_BINDINGS; an array size, no device limit
 
 [limits.format]     # format limits of the `.dkm` loader (packages/dkneeds, runtime/core/src/rs/src/loader.rs, dsp.rs, arena.rs); generated into every language
                     # (`patchkit gen`: dkneeds::NAME, dkproto.py, gen_proto.ts). Also generated, from other keys: MAX_VOICES ([limits.max] machine_rows) and MAX_FX ([limits.max] fx_slots).
@@ -2280,7 +2358,7 @@ E_TOO_BIG = { code = -13, text = "larger than the staging buffer" }
 E_TABLE_FULL = { code = -14, text = "no free module record" }
 E_LOST = { code = -15, text = "the sample backing was lost and the reload failed" }
 E_POOL = { code = -16, text = "the sample pool is full" }
-E_CHANGED = { code = -17, text = "the sample file differs from the selection snapshot" }
+E_CHANGED = { code = -17, text = "the data changed since it was read" }
 E_EXISTS = { code = -18, text = "the file exists already (dk_files_create does not overwrite)" }
 E_CONTEXT = { code = -19, text = "the call is not allowed in this context (dk_files_* writes run in an I/O step)" }
 E_NO_REGISTRY = { code = -20, text = "register records, but the image has no registry" }

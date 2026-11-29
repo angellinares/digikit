@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, test, vi } from 'vitest';
-import { emulatorClock, pollUntil, steppedClock, type Clock } from '../src/emulated-clock.ts';
+import { emulatorClock, pollUntil, type Clock } from '../src/emulated-clock.ts';
 import { MS } from '../src/session.ts';
 
 beforeEach(() => {
@@ -10,37 +10,12 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-test('steppedClock steps ceil(ms * MS) instructions in slices', async () => {
-  const steps: number[] = [];
-  let elapsed = 0;
-  const clock = steppedClock({
-    status: async () => ({ elapsed }),
-    client: {
-      runUntil: async ({ elapsed: at }: { elapsed: number }) => {
-        steps.push(at - elapsed);
-        elapsed = at;
-      },
-    },
-  } as never);
-  await clock.pause(1.5);
-  assert.deepEqual(steps, [Math.floor(1.5 * MS)]);
-  steps.length = 0;
-  await clock.pause(1200);
-  assert.deepEqual(steps, [500 * MS, 500 * MS, 200 * MS]);
-});
-
 test('emulatorClock steps a paused daemon and waits on a free one', async () => {
   let mode = 'paused';
   const steps: number[] = [];
-  let elapsed = 0;
   const clock = emulatorClock({
-    status: async () => ({ mode, elapsed }),
-    client: {
-      runUntil: async ({ elapsed: at }: { elapsed: number }) => {
-        steps.push(at - elapsed);
-        elapsed = at;
-      },
-    },
+    status: async () => ({ mode, elapsed: 0 }),
+    client: { runUntil: async ({ elapsed }: { elapsed: number }) => void steps.push(elapsed) },
   } as never);
   await clock.pause(2);
   assert.deepEqual(steps, [2 * MS]);

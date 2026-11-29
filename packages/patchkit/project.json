@@ -45,7 +45,37 @@
         "{workspaceRoot}/Cargo.lock",
         "{workspaceRoot}/.cargo/**/*",
         "{workspaceRoot}/rust-toolchain*",
-        "{workspaceRoot}/mise.toml",
+        { "runtime": "node tools/nx/toolchain-pins.mjs rust" },
+        {
+          "dependentTasksOutputFiles": "**/*",
+          "transitive": true
+        },
+        { "externalDependencies": [] }
+      ],
+      "dependsOn": ["cli"],
+      "outputs": [],
+      "options": {
+        "command": "for dir in runtime services; do dist/patchkit/patchkit --root . build --check --tree \"$dir\" || { echo \"A committed object under $dir is stale: run dist/patchkit/patchkit --root . build --tree $dir and commit the result.\" >&2; exit 1; }; done",
+        "cwd": "."
+      }
+    },
+    "repo-check": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "description": "Repository checks that are commands, not tests: every generated file is current (`gen --check`: module, SDK and firmware files, and the row layouts against the assembly that reads them), every service crate follows the service layout and declares what its manifest lists (`service-check`), every item of the runtime object has an owner in owners.toml (`owners`), and every gallery lists the devices of its manifest (`tools/nx/check-gallery.mjs`). Run with the packed patchkit CLI; takes about two seconds.",
+      "inputs": [
+        "default",
+        "{workspaceRoot}/{modules,runtime,services}/**/*",
+        "{workspaceRoot}/tests/fixtures/modules/**/module.toml",
+        "{workspaceRoot}/{devices,ports,sdk}/**/*",
+        "{workspaceRoot}/packages/dksharc/src/rules_table.rs",
+        "{workspaceRoot}/packages/dkneeds/src/gen_limits.rs",
+        "{workspaceRoot}/packages/dkupload/src/gen_proto.rs",
+        "{workspaceRoot}/packages/dk-session/src/gen_proto.ts",
+        "{workspaceRoot}/tools/device/dklog_kinds.py",
+        "{workspaceRoot}/tools/device/dkproto.py",
+        "{workspaceRoot}/tools/nx/{check-gallery,module-manifests}.mjs",
+        "{workspaceRoot}/packages/sharc-rig-kit/src/gallery-gaps.mjs",
         {
           "dependentTasksOutputFiles": "**/*",
           "transitive": true
@@ -54,7 +84,13 @@
       "dependsOn": ["cli"],
       "outputs": [],
       "options": {
-        "command": "for dir in runtime services; do dist/patchkit/patchkit --root . build --check --tree \"$dir\" || { echo \"A committed object under $dir is stale: run dist/patchkit/patchkit --root . build --tree $dir and commit the result.\" >&2; exit 1; }; done",
+        "commands": [
+          "dist/patchkit/patchkit --root . gen --check",
+          "dirs=; for m in services/*/dks/module.toml; do dirs=\"$dirs ${m%/dks/module.toml}\"; done; dist/patchkit/patchkit --root . service-check $dirs",
+          "node tools/nx/check-gallery.mjs",
+          "out=$(mktemp -d) && dist/patchkit/patchkit --root . owners runtime/core/build/runtime.dko.json --owners runtime/core/owners.toml --out \"$out\" > /dev/null; status=$?; rm -rf \"$out\"; exit $status"
+        ],
+        "parallel": false,
         "cwd": "."
       }
     },
@@ -68,7 +104,8 @@
         {
           "dependentTasksOutputFiles": "**/*",
           "transitive": true
-        }
+        },
+        { "externalDependencies": [] }
       ],
       "dependsOn": ["cli"],
       "outputs": ["{workspaceRoot}/dist/ports"],
@@ -87,7 +124,8 @@
         {
           "dependentTasksOutputFiles": "**/*",
           "transitive": true
-        }
+        },
+        { "externalDependencies": [] }
       ],
       "dependsOn": ["cli"],
       "outputs": ["{workspaceRoot}/dist/ports-test"],
@@ -110,7 +148,8 @@
         {
           "dependentTasksOutputFiles": "**/*.dks",
           "transitive": true
-        }
+        },
+        { "externalDependencies": [] }
       ],
       "dependsOn": [
         "cli",
@@ -148,7 +187,8 @@
         },
         {
           "runtime": "command -v wasm-opt >/dev/null && wasm-opt --version || echo no-wasm-opt"
-        }
+        },
+        { "externalDependencies": ["smol-toml"] }
       ],
       "outputs": [
         "{workspaceRoot}/apps/web/public/patchkit.wasm",

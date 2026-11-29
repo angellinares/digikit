@@ -956,13 +956,18 @@ summary = "t."
     }
 
     #[test]
-    fn syntakt_parameters_land_on_the_digital_knob_indices_not_the_filter() {
-        // devices/syntakt.toml: finding 164, the eight SYN knobs are table indices 18 .. 23, 25, 26
+    fn peer_frame_parameters_land_on_the_digital_knob_indices_not_the_filter() {
+        // the device file's `[modules.frame]` model (the one device that has it): the eight knobs are table indices 18 .. 23, 25, 26
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../devices");
         let ms = Models::from_dir(&root).unwrap();
         // the six parameters the least capable device takes go through `resolve`: slot and mirror of each
+        let framed = crate::devdata::all()
+            .iter()
+            .find(|d| d.capabilities.dsp == "peer")
+            .map(|d| d.short.clone())
+            .expect("a device whose DSP backend is the peer CPU");
         let r = resolve(&manifest(6, &[]), &ms).unwrap();
-        let st = r.iter().find(|x| x.dev == "st").unwrap();
+        let st = r.iter().find(|x| x.dev == framed).unwrap();
         assert_eq!(
             st.params
                 .iter()
@@ -971,7 +976,7 @@ summary = "t."
             [(1, 19), (2, 20), (3, 21), (4, 22), (5, 23), (6, 25)].map(|(s, m)| (s, Some(m)))
         );
         // all seven: knob position -> table index and frame word (word 0 is the machine type, word 1 TUNE, word 7 the gate)
-        let m = &ms.by_device["st"];
+        let m = &ms.by_device[&framed];
         assert_eq!(m.param_slots, [1, 2, 3, 4, 5, 6, 7]);
         let at = |n: usize| m.param_slots[n];
         let mirror: Vec<i64> = (0..7)

@@ -580,6 +580,18 @@ a channel by calling `dk_sink_set(channel, sink)` (an import, runtime 0.7.1). Th
   sets a sink in `init` may still clear it in `fini` itself.
 - Cost with no sink: a producer tests one word per channel and calls nothing.
 
+## Lifecycle events
+
+The runtime logs each step of the package lifecycle as a `LIFECYCLE` event (kind 66), so a host can see where a boot, a live load, an unload or a reload is and where it hangs.
+
+- **What.** The package manager reaches the world through four seams (place and free, link and unbind, install and restore, and the calls into the package's own code). Each call is announced with a `begin` event before it runs and answered with an `end` event, carrying the status, after it returns (`runtime/core/lifecycle`, `Traced`). The live job adds a begin and an end for each of its steps (check, quiesce, unload, load, dsp), a `done` note with the job's result, a `busy_retry` note each time it asks a step again after `E_BUSY`, and the installer adds a `park_wait` note (detail: the place of the task that is not parked) when a hook write waits for a task. A `note` has no end. The words are `op, name_hash, info, status, detail`; the kind's comment in `sdk/sdk.toml` lists the steps and the layout of `info`. `op` groups the events of one boot, load, unload or reload; `name_hash` is the FNV-1a of the package's file name without the extension (`nameHash` in dk-session), which a record number is not (the next package takes the number).
+- **Gating.** Events are sent only while a log sink listens (the debug module sets one when it loads; `dlog::log_on`). Without one a producer pays that one test and builds no event. They are never kept in the runtime's small ring, so a boot without a debug module is unchanged, and a debug module that loads later does not see the earlier events (the boot's, before it started). They are not error events and have no level.
+- **Reading them.** In the workbench log and `dklog` they show as `LIFECYCLE` with the fields `op, hash, phase, step, kind, package, status, detail`. In a test, `events.untilLifecycle(file, step, phase)` waits for one (`file` is the path or the name; the helper hashes it).
+- **A hang** is a `begin` without its `end`: the last `LIFECYCLE` event of the log that is a begin names the step, the package and the operation that has not returned. A step that answers busy ends with `status` `E_BUSY` and is asked again by the caller, so a run of end events with `E_BUSY` and `busy_retry` notes is a wait, not a hang.
+- **Place detail.** The `detail` word of a good place `end` is the device address the package's image was placed at, so a program counter seen in a device run maps to its package.
+- **State handoff.** A reload of a service that has the `State` part sends one `STATE_CARRIED` event (kind 67) for each service whose old copy exported bytes: `outcome` 0 when they went to the new copy, 1 to 3 when the runtime dropped them (another name, a layout outside the new copy's range, a new copy without the part). It is a normal event, not a stream: it is sent whether or not a sink listens, and only when bytes existed.
+- **Cost.** One more test of the log's sink word per seam call while nothing listens. With a sink, each call logs two events (32 bytes each, copied to the sink under the interrupt mask like any other event).
+
 ## `MACHINE_TYPE_EVICTED` of the machines service (E5d)
 
 Error event, arguments hash, type, why. The sticky map's own eviction logs it with why 0. The machines service logs it, once for each number until the number is parked again,
@@ -881,6 +893,47 @@ With JSON-only input it compares the saved levels and fingerprints without makin
 Band spectra describe the first analysis window. The report gives its frame count, and level
 measurements cover the render beyond that window.
 The plots and fingerprints summarize evidence. They do not establish that one version sounds better.
+
+### Report a module's declarative DSP checks
+
+Follow the repository setup in [README](../README.md#setup), including the toolchains and generated core.
+Run the following commands from the checkout root.
+
+```sh
+pnpm nx:pilot run patchkit:cli
+pnpm nx:pilot run sharc-rig:build
+mise run wb:cli -- module quality digikit/freqshift --out out/runs/shift-quality
+```
+
+The report runs the module's `tests/rig/*.toml` files through the same runner used by `rigSuite`.
+It writes `quality.json` (`dk.module-quality/1`) and `quality.md` with the inputs and steps,
+observed values and declared tolerances, case and check results, block and rig instruction counts,
+and hashes of the case files, linked builds and build tools. The raw effect tests run on the shared
+`fx` rig lane with a scratch or master tap. Machine cases identify their device and voice tap.
+Stereo machine cases report the primary voice's instruction counts.
+
+To link a saved audio comparison, add `--comparison PATH/TO/comparison.json`. Repeat the option
+for more comparisons. The report links the comparison, source artifacts, associated WAVs and plots
+for listening review. The reported DSP checks cover only the declarative cases.
+Standalone TypeScript tests, firmware validation and listening review have their own evidence.
+
+Use `--emit json,markdown,html` to also write `quality.html`. The default is `--emit json,markdown`.
+Pass any subset of the three formats to write just those files. For example:
+
+```sh
+mise run wb:cli -- module quality digikit/freqshift --out out/runs/shift-quality \
+  --comparison out/runs/shift-compare/comparison.json --emit json,html --format json
+```
+
+Open `quality.html` locally to inspect the rig checks, view the saved plots and switch between the
+original WAVs at the same playback time. Keep `quality-media/` beside the report when moving it.
+When HTML is requested, all emitted formats link to content-addressed copies of the comparison
+JSON, available WAVs and PNGs in that folder. The comparison JSON retains its original contents.
+Source artifact and case references retain their original paths. Missing or invalid media is
+reported separately from the DSP verdict.
+
+Failed checks, skipped cases, execution errors and absent cases produce a nonzero exit status
+and preserve the requested report files. `--format json` prints the outcome and output paths to the terminal.
 
 ### Listen to a send return
 

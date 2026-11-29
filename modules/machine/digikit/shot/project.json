@@ -2,6 +2,12 @@
   "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
   "name": "digikit/shot",
   "implicitDependencies": ["core/services/machines", "core/services/samples", "core/services/fx", "core/ui", "digikit/remote", "core/peer-audio", "dkrt-svc-machines", "dkrt-svc-samples", "dkrt-svc-fx"],
+  "targets": {
+    "test-host": {
+      "dependsOn": ["pack"],
+      "inputs": ["...", { "dependentTasksOutputFiles": "dist/modules/st/shot.dkm", "transitive": false }]
+    }
+  },
   "metadata": {
     "runtimeAcceptance": [
       {
@@ -100,30 +106,6 @@
           {
             "module": "digikit/debug",
             "reason": "loaded for its debug service (log and panel hooks the test uses); its own behaviour is not asserted here"
-          }
-        ]
-      }
-      ,
-      {
-        "files": ["tests/peer-picker.device.test.ts"],
-        "devices": ["st"],
-        "firmwareOnly": "the native picker routes a real panel trig to the peer and stock converter output resumes on unload",
-        "modules": ["test/peer-machine", "digikit/shot", "core/services/machines", "core/services/samples", "digikit/debug"],
-        "patchModules": ["core/peer-audio", "core/health", "core/input", "core/card-guard", "core/rows"],
-        "plusdrive": true,
-        "dksampleWasm": true,
-        "incidental": [
-          {
-            "module": "test/peer-machine",
-            "reason": "an independent card-installed renderer proves the same image can run a different client"
-          },
-          {
-            "module": "core/services/samples",
-            "reason": "publishes the fixture PCM; sample lease behavior is covered by samples tests"
-          },
-          {
-            "module": "digikit/debug",
-            "reason": "reports module load status"
           }
         ]
       }

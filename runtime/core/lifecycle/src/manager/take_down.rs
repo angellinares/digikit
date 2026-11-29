@@ -6,7 +6,7 @@ use crate::seams::{Linker, Manifest, PackageInstaller, Placer, ProviderHost};
 use crate::state::State;
 use crate::steps::Steps;
 use crate::PackageId;
-use dkrt_sdk::E_BUSY;
+use dkrt_abi::provider::Step;
 
 impl<M, P, L, I, H> PackageManager<M, P, L, I, H>
 where
@@ -32,6 +32,7 @@ where
             todo: order,
             rebuild: Steps::new(),
             down: Steps::new(),
+            by_manager: false,
         });
         self.run_pending_take_down()
     }
@@ -71,6 +72,7 @@ where
             todo: order,
             rebuild: Steps::new(),
             down: Steps::new(),
+            by_manager: false,
         });
         self.run_pending_take_down()
     }
@@ -86,14 +88,14 @@ where
         Ok(())
     }
 
-    /// Takes down the packages left in the pending work, in order. A busy restore keeps the work for a retry; at the end of a reload the packages come
+    /// Takes down the packages left in the pending work, in order. A busy restore or a pending detach keeps the work for a retry; at the end of a reload the packages come
     /// back up.
     pub(super) fn run_pending_take_down(&mut self) -> Result<Report, LifecycleError> {
         let mut work = self
             .pending_take_down
             .expect("run_pending_take_down needs a pending take-down");
         while let Some(&p) = work.todo.as_slice().first() {
-            let done = self.take_down_package(p);
+            let done = self.take_down_package(p, work.op == Op::Reload);
             self.pending_take_down = Some(work);
             done?;
             work.todo.remove(p);
@@ -126,18 +128,29 @@ where
     }
 
     /// Takes one package down from the state it reached: detach from the services it is attached to, release its claims and pools, restore its entries,
-    /// stop, unbind, free. A restore that does not finish leaves the package in `RestorePending` (still counted live); a retry starts at the restore.
-    pub(super) fn take_down_package(&mut self, p: PackageId) -> Result<(), LifecycleError> {
+    /// export its state (a reload), stop, unbind, free. A restore that does not finish leaves the package in `RestorePending` (still counted live); a retry starts at the restore.
+    pub(super) fn take_down_package(
+        &mut self,
+        p: PackageId,
+        reload: bool,
+    ) -> Result<(), LifecycleError> {
         let Some(state) = self.progress.state(p) else {
             self.live.remove(p);
             return Ok(());
         };
         if self.progress.attached(p) {
             let services = self.attach_order(p);
-            self.host.detach(p, services.as_slice());
+            if self.host.detach(p, services.as_slice()) == Step::Pending {
+                // a service is not done giving back (a payload retire): the package stays attached and counted live, and a retry asks again
+                self.progress.set(p, State::Detaching);
+                return Err(LifecycleError::Busy {
+                    package: p,
+                    task: None,
+                });
+            }
         }
         self.progress.set_attached(p, false);
-        // nothing is public while its entries are restored; a retry of a busy restore has done it
+        // nothing is public while its entries are restored; a retry of a busy restore has done it (a package that waited in `Detaching` has not)
         if state >= State::Activated && state < State::RestorePending {
             self.host.deactivate(p);
         }
@@ -147,11 +160,16 @@ where
         if state >= State::Installed {
             if let Err(error) = self.installer.restore(p) {
                 self.progress.set(p, State::RestorePending);
-                return Err(match error {
-                    InstallError::Backend(E_BUSY) => LifecycleError::Busy { package: p },
-                    error => LifecycleError::RestoreFailed { package: p, error },
+                return Err(if let InstallError::Busy { task } = error {
+                    LifecycleError::Busy { package: p, task }
+                } else {
+                    LifecycleError::RestoreFailed { package: p, error }
                 });
             }
+        }
+        if reload && state >= State::Started {
+            // final: the entries are back and nothing enters the service any more; a retry of a busy restore gets here once
+            self.host.export_state(p);
         }
         if state >= State::Started {
             self.host.stop(p);

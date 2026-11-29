@@ -1,0 +1,26 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "core/services/samples-peer-tests",
+  "tags": [
+    "test-only"
+  ],
+  "implicitDependencies": [
+    "core/services/samples",
+    "core/sample-pool",
+    "core/runtime-storage",
+    "dkrt-svc-samples"
+  ],
+  "metadata": {
+    "runtimeAcceptance": [
+      {
+        "files": ["peer-sample-pool.device.test.ts"],
+        "devices": ["st"],
+        "firmwareOnly": "the card-loaded service publishes after an acknowledgment from the real peer CPU",
+        "modules": ["test/peer-pool-client", "core/services/samples", "digikit/debug"],
+        "incidental": [{ "module": "digikit/debug", "reason": "reads the runtime log, not tested here" }],
+        "plusdrive": true,
+        "dksampleWasm": true
+      }
+    ]
+  }
+}

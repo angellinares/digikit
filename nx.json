@@ -3,7 +3,7 @@
   "cacheDirectory": ".nx/cache",
   "neverConnectToCloud": true,
   "analytics": false,
-  "plugins": ["./tools/nx/modules.mjs", "./tools/nx/cargo.mjs"],
+  "plugins": ["./tools/nx/modules.mjs", "./tools/nx/cargo.mjs", "./tools/nx/stock-inputs.mjs"],
   "release": {
     "groups": {
       "modules": {
@@ -45,17 +45,25 @@
       "{projectRoot}/**/*",
       "jsToolchain",
       "{workspaceRoot}/vitest.host.config.ts",
-      "{workspaceRoot}/vitest.host.projects.json",
       "{workspaceRoot}/tsconfig*.json",
       {
         "externalDependencies": ["vitest"]
       }
     ],
     "jsToolchain": [
-      "{workspaceRoot}/package.json",
-      "{workspaceRoot}/pnpm-lock.yaml",
       "{workspaceRoot}/pnpm-workspace.yaml",
       "{workspaceRoot}/nx.json",
+      {
+        "externalDependencies": [
+          "vitest",
+          "typescript",
+          "vite",
+          "@types/node",
+          "smol-toml",
+          "@napi-rs/canvas",
+          "solid-js"
+        ]
+      },
       {
         "runtime": "node -p 'JSON.stringify({versions:process.versions,platform:process.platform,arch:process.arch})'"
       },
@@ -79,6 +87,12 @@
       },
       {
         "env": "LC_ALL"
+      }
+    ],
+    "jsLintTooling": [
+      "{workspaceRoot}/package.json",
+      {
+        "externalDependencies": ["oxlint", "eslint-plugin-solid", "prettier", "prettier-plugin-astro"]
       }
     ],
     "production": [

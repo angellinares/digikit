@@ -3,7 +3,7 @@
 //! ports and modules, and a comma-separated module list, and reads the results back by pointer and length.
 //!
 //! Bundle: `{"ports": ["<port toml>", ...], "modules": [{"manifest": "<module.toml>", "files": {"build/x.dko.json": "<json>"}}]}`.
-//! (`tools/patchkit/patchkit.py bundle` and the gallery's build step, `apps/web/scripts/gen-modules.mjs`, make it from `ports/` and the committed module roots.)
+//! (The gallery's build step, `apps/web/scripts/gen-modules.mjs` `buildModuleData`, makes it from `ports/` and the committed module roots.)
 
 use crate::apply;
 use crate::error::{Error, Result, sha256_hex};
@@ -270,6 +270,17 @@ pub unsafe extern "C" fn pk_needs(dkm: *const u8, dkm_len: usize) -> i32 {
     set(crate::dkm::needs_json(dkm).map(|j| (vec![], j.to_string())))
 }
 
+/// Open a `.dkmod` (every check of `dkmod::Dkmod::read`): JSON `{id, version, author, type, page_sha256, files: [{path, sha256, size}], module_toml}` in
+/// `pk_plan_*`, or the reason in `pk_err_*` (1).
+///
+/// # Safety
+/// The range must be readable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn pk_dkmod_read(dkmod: *const u8, dkmod_len: usize) -> i32 {
+    let dkmod = unsafe { slice(dkmod, dkmod_len) };
+    set(crate::dkmod::Dkmod::read(dkmod).map(|d| (vec![], d.summary_json())))
+}
+
 /// The key rules of a `.dkm` (`keys_check_json` in dkm.rs): JSON `{repeat, shared, missing}` in `pk_plan_*`, or the reason in `pk_err_*` (1). `other_len` 0 means no other file
 /// (`shared` and `missing` are null).
 ///
@@ -359,6 +370,108 @@ pub unsafe extern "C" fn pk_prepare(
     };
     let set = String::from_utf8_lossy(set).to_string();
     self::set(prepare_bundle(stock, bundle, &set, restore != 0))
+}
+
+/// What `pk_cf_object` takes besides the ELF: the object's `source_sha256` and toolchain record.
+#[derive(Deserialize)]
+struct CfMeta {
+    source_sha256: String,
+    #[serde(default)]
+    toolchain: BTreeMap<String, String>,
+}
+
+/// The merged relocatable ELF of ColdFire C sources (what `ld -r` leaves after the compiler helpers are resolved) to the text of
+/// the `.dko.json` object `patchkit build` writes: prototype, link at the placeholder base, ISA re-decode, stamp. The compile and link
+/// steps run outside (the page drives cc1, as and ld as WebAssembly).
+pub fn cf_object_json(elf: &[u8], meta: &[u8]) -> Result<String> {
+    let m: CfMeta = serde_json::from_slice(meta)?;
+    let proto = crate::build::elf::proto_from_elf(elf)?;
+    crate::build::to_text(&crate::build::cf::dko_from_proto(
+        &proto,
+        m.source_sha256,
+        m.toolchain,
+    )?)
+}
+
+/// Pack module `id` of the bundle as a `.dkm` for `device` (empty: none), as `patchkit pack` does for its objects.
+pub fn pack_bundle(bundle: &[u8], id: &str, device: &str) -> Result<Vec<u8>> {
+    let (_, lib) = load(bundle)?;
+    let o = crate::pack::PackOptions {
+        device: (!device.is_empty()).then(|| device.to_string()),
+        ..Default::default()
+    };
+    Ok(crate::pack::pack_module(&lib, id, &o)?.bytes)
+}
+
+/// ColdFire object from a merged ELF (see `cf_object_json`): the text is in `pk_plan_*`.
+///
+/// # Safety
+/// The two ranges must be readable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn pk_cf_object(
+    elf: *const u8,
+    elf_len: usize,
+    meta: *const u8,
+    meta_len: usize,
+) -> i32 {
+    let (elf, meta) = unsafe { (slice(elf, elf_len), slice(meta, meta_len)) };
+    set(cf_object_json(elf, meta).map(|j| (vec![], j)))
+}
+
+/// Pack a module of the bundle as a `.dkm`: the file is in `pk_out_*`.
+///
+/// # Safety
+/// The three ranges must be readable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn pk_pack(
+    bundle: *const u8,
+    bundle_len: usize,
+    id: *const u8,
+    id_len: usize,
+    device: *const u8,
+    device_len: usize,
+) -> i32 {
+    let (bundle, id, device) = unsafe {
+        (
+            slice(bundle, bundle_len),
+            slice(id, id_len),
+            slice(device, device_len),
+        )
+    };
+    let (id, device) = (
+        String::from_utf8_lossy(id).to_string(),
+        String::from_utf8_lossy(device).to_string(),
+    );
+    set(pack_bundle(bundle, &id, &device).map(|b| (b, String::new())))
+}
+
+/// `build/gen/module_ids.h` of a module.toml (what `patchkit gen` writes before the build; empty when the module declares no machines, effects or
+/// records). The manifest is loaded without its objects: they are the build's output.
+pub fn module_ids_text(manifest: &str, id: &str) -> Result<String> {
+    let m = Module::from_parts_lenient(manifest, &|p| Err(Error(format!("no file {p}"))))?;
+    let lib = Library { modules: vec![m] };
+    Ok(crate::modgen::module_ids(&lib, id)?
+        .map(|(_, text)| text)
+        .unwrap_or_default())
+}
+
+/// The generated `module_ids.h` of a manifest: the text is in `pk_plan_*` (empty: the module has none).
+///
+/// # Safety
+/// The two ranges must be readable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn pk_module_ids(
+    manifest: *const u8,
+    manifest_len: usize,
+    id: *const u8,
+    id_len: usize,
+) -> i32 {
+    let (manifest, id) = unsafe { (slice(manifest, manifest_len), slice(id, id_len)) };
+    let (manifest, id) = (
+        String::from_utf8_lossy(manifest).to_string(),
+        String::from_utf8_lossy(id).to_string(),
+    );
+    set(module_ids_text(&manifest, &id).map(|t| (vec![], t)))
 }
 
 // ---- the sender -------------------------------------------------------------------------------------------------------------

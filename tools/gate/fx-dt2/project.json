@@ -2,6 +2,7 @@
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
   "name": "gate-fx-dt2",
   "description": "DT2 FX oracles with the sample card: the Vitest fx-dt2 suite and the DT2 tier runs.",
+  "implicitDependencies": ["digi-coupled"],
   "namedInputs": {
     "fxDt2": [
       "{workspaceRoot}/tools/__init__.py",
@@ -33,6 +34,7 @@
       "{workspaceRoot}/packages/emulator/sharc-stats/**/*",
       "{workspaceRoot}/packages/emulator/sharc-gen/**/*",
       "{workspaceRoot}/packages/emulator/sharc-fast-cl/**/*",
+      "!{workspaceRoot}/packages/emulator/**/project.json",
       "{workspaceRoot}/tests/scenarios/dn2.json",
       "{workspaceRoot}/devices/*.toml",
       "{workspaceRoot}/sdk/sdk.toml",
@@ -79,7 +81,7 @@
       "inputs": [
         "fxDt2",
         "jsToolchain",
-        { "dependentTasksOutputFiles": "**/*", "transitive": true },
+        { "dependentTasksOutputFiles": "dist/coupled-dt2.json", "transitive": false },
         { "runtime": "node tools/nx/coupled-inputs.mjs" },
         { "env": "DIGI_FX_SWEEP" },
         { "env": "DIGI_FX_NO_AOT_SUBSET" },
@@ -113,7 +115,7 @@
       "inputs": [
         "fxDt2",
         "jsToolchain",
-        { "dependentTasksOutputFiles": "**/*", "transitive": true },
+        { "dependentTasksOutputFiles": "dist/coupled-dt2.json", "transitive": false },
         { "runtime": "node tools/nx/coupled-inputs.mjs" },
         { "env": "DIGI_FX_SWEEP" },
         { "env": "DIGI_FX_NO_AOT_SUBSET" },
@@ -143,7 +145,7 @@
       "inputs": [
         "fxDt2",
         "jsToolchain",
-        { "dependentTasksOutputFiles": "**/*", "transitive": true },
+        { "dependentTasksOutputFiles": "dist/coupled-dt2.json", "transitive": false },
         { "runtime": "node tools/nx/coupled-inputs.mjs" },
         { "env": "DIGI_FX_SWEEP" },
         { "env": "DIGI_FX_NO_AOT_SUBSET" },

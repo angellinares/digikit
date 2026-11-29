@@ -1,21 +1,35 @@
-use super::{RtHost, RtInstallers, RtLinker, RtManifest, RtPlacer, Session};
+use super::pending_watch::PendingWatch;
+use super::session::Handle;
 use super::codes::code_of;
+use super::reload_state::ReloadState;
+use super::RtTrace;
+use super::{RtHost, RtInstallers, RtLinker, RtManifest, RtPlacer, Session};
+use crate::package::admission::Admission;
 use crate::package::dsp;
 use crate::package::handlers::ServiceTable;
 use crate::package::loader::{Images, Loader, PhaseKind, ProcessorEvent, Registry};
-use crate::package::admission::Admission;
-use dkrt_abi::package::PackageId;
-use dkrt_abi::plan::{Reason, Verdict};
-use dkrt_abi::package_platform::PackagePlatform;
-use dkrt_abi::MAX_MODULES;
-use dkrt_lifecycle::{LifecycleError, PackageManager, Refusal, Report};
-use dkrt_sdk::sel::Record;
 use core::mem::MaybeUninit;
 use core::ptr::addr_of_mut;
+use dkrt_abi::package::PackageId;
+use dkrt_abi::package_platform::PackagePlatform;
+use dkrt_abi::plan::{Reason, Verdict};
+use dkrt_abi::MAX_MODULES;
+use dkrt_lifecycle::{LifecycleError, PackageManager, Phase, Refusal, Report, Step, Trace, Traced};
+use dkrt_sdk::sel::Record;
 use dkrt_sdk::*;
 
+/// The UI passes (`PackageManager::step`) an attach may stay pending before its package is taken down: 6000 passes, a minute or more, since a payload that takes over a DSP range
+/// waits for the link.
+const ATTACH_PASSES: u32 = 6000;
+
 /// The package manager of the runtime over its seams.
-pub type Manager<P, M, R> = PackageManager<RtManifest<P, M, R>, RtPlacer<P, M, R>, RtLinker<P, M, R>, RtInstallers<P, M, R>, RtHost<P, M, R>>;
+pub type Manager<P, M, R> = PackageManager<
+    RtManifest<P, M, R>,
+    Traced<RtPlacer<P, M, R>, RtTrace<P, M, R>>,
+    Traced<RtLinker<P, M, R>, RtTrace<P, M, R>>,
+    Traced<RtInstallers<P, M, R>, RtTrace<P, M, R>>,
+    Traced<RtHost<P, M, R>, RtTrace<P, M, R>>,
+>;
 
 /// The runtime's package lifecycle: the session the seams share and the manager over them. It lives for the whole run: the boot brings the selection up through it, the live job loads,
 /// unloads and reloads modules through it, and the DSP loader reports a failed DSP part to it. It must not move once `init` has run (the seams point into the session).
@@ -26,10 +40,11 @@ pub struct Rt<P: PackagePlatform, M: Images, R: Registry> {
     up: bool,
     /// The take-down of a DSP part whose restore answered busy (a task below the UI task is not parked): the DSP load stays pending and a later UI pass finishes it.
     dsp_down: DspDown,
-    /// The reload of a service waits for a busy restore (`Rt::reload_closure`): the live job asks again on its next pass, and `dsp_step` leaves the manager's pending take-down to it.
-    pub(super) reloading: bool,
-    /// A reload of a service took a member down before it ended with a refusal.
-    pub(super) reload_torn: bool,
+    /// Where the reload of a service stands (`Rt::reload_closure`): whether the live job must ask again (`dsp_step` then leaves the manager's pending take-down to it) and whether a
+    /// member went down.
+    pub(super) reload: ReloadState,
+    /// What the log last said about the pending take-down that `dsp_step` retries every pass.
+    watch: PendingWatch,
 }
 
 /// A DSP part's take-down that waits for a busy restore (`Rt::take_down_dsp`): the record, its boot index, the failure code, the passes spent, and whether the load in flight
@@ -45,7 +60,14 @@ struct DspDown {
 }
 
 impl DspDown {
-    const NONE: Self = Self { live: false, in_flight: false, rec: 0, idx: 0, code: 0, tries: 0 };
+    const NONE: Self = Self {
+        live: false,
+        in_flight: false,
+        rec: 0,
+        idx: 0,
+        code: 0,
+        tries: 0,
+    };
 }
 
 /// How a take-down of a DSP part ended: `Done` with whether every record's memory is back, or `Busy` (the manager keeps the rest pending; `Rt::dsp_step` finishes it).
@@ -64,8 +86,8 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         Session::init(addr_of_mut!((*out).session), loader);
         addr_of_mut!((*out).up).write(false);
         addr_of_mut!((*out).dsp_down).write(DspDown::NONE);
-        addr_of_mut!((*out).reloading).write(false);
-        addr_of_mut!((*out).reload_torn).write(false);
+        addr_of_mut!((*out).reload).write(ReloadState::Idle);
+        addr_of_mut!((*out).watch).write(PendingWatch::new());
     }
 
     /// The lifecycle over `loader`, by value (host tests; nothing is started yet, so it may move until `boot`).
@@ -83,14 +105,26 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
     ///
     /// # Safety
     /// The loader outlives `self`, its tables do not change under the manifest's views except through `Rt`, and the paths stay valid while their module is up.
-    pub unsafe fn init(&mut self, paths: &[Option<*const u8>; MAX_MODULES], modules: usize) -> Result<(), LifecycleError> {
+    pub unsafe fn init(
+        &mut self,
+        paths: &[Option<*const u8>; MAX_MODULES],
+        modules: usize,
+    ) -> Result<(), LifecycleError> {
         for (k, p) in paths.iter().enumerate() {
             self.session.modules[k] = p.unwrap_or(core::ptr::null());
         }
         let manifest = RtManifest::of(&mut self.session, modules);
-        let (placer, linker, installers, host) = self.session.seams();
+        let (placer, linker, installers, host) = super::traced_seams(&mut self.session);
         self.up = false;
-        PackageManager::init(self.manager.as_mut_ptr(), manifest, placer, linker, installers, host)?;
+        PackageManager::init(
+            self.manager.as_mut_ptr(),
+            manifest,
+            placer,
+            linker,
+            installers,
+            host,
+            ATTACH_PASSES,
+        )?;
         self.up = true;
         Ok(())
     }
@@ -126,7 +160,12 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
     /// As for `init`; the boot hook's task, once per boot, after `read_tables` and `loader::find_providers`.
     #[inline(never)]
     pub unsafe fn boot(&mut self, rec: &Record) {
-        let mut caps = [DkrtCap { kind: 0, limit: 0, used: 0, largest: 0 }; CAP_MAX];
+        let mut caps = [DkrtCap {
+            kind: 0,
+            limit: 0,
+            used: 0,
+            largest: 0,
+        }; CAP_MAX];
         let n = crate::package::loader::boot_caps(&mut caps);
         self.boot_with(rec, &caps[..n]);
     }
@@ -142,6 +181,8 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         for k in 0..count.min(MAX_MODULES) {
             paths[k] = Some(rec.paths[k].as_ptr());
         }
+        let op = self.next_op();
+        self.enter_op(op);
         let init = self.init(&paths, count);
         self.session.begin_boot(caps, count);
         for k in 0..count {
@@ -158,7 +199,10 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         // loader's own code and logged, as the boot always did
         for j in 0..l.provider_count() {
             let id = PackageId((MAX_MODULES + j) as u8);
-            if !l.package_table(id).is_some_and(|t| dkneeds::keys::Keys::parse(t).is_ok()) {
+            if !l
+                .package_table(id)
+                .is_some_and(|t| dkneeds::keys::Keys::parse(t).is_ok())
+            {
                 roots[n] = id;
                 n += 1;
             }
@@ -182,16 +226,38 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         }
         self.report_boot(rec, report);
         crate::package::boot_idx::set(u32::MAX);
+        self.leave_op();
+    }
+
+    /// Number a new operation (a boot or a live job): its events carry the number once it is entered.
+    pub unsafe fn next_op(&mut self) -> u32 {
+        self.loader().next_op()
+    }
+
+    /// Operation `op` runs now: the events of the manager's seams and of the installer's gate carry its number until `leave_op`.
+    pub unsafe fn enter_op(&mut self, op: u32) {
+        self.loader().enter_op(op);
+    }
+
+    /// The running operation ended.
+    pub unsafe fn leave_op(&mut self) {
+        self.loader().leave_op();
     }
 
     /// The name hash of the service package `service` provides (0 when it provides none).
     unsafe fn provided_name(&self, service: PackageId) -> u32 {
-        self.mgr().and_then(|m| m.graph().node(service).and_then(|n| n.provides())).map_or(0, |a| a.name())
+        self.mgr()
+            .and_then(|m| m.graph().node(service).and_then(|n| n.provides()))
+            .map_or(0, |a| a.name())
     }
 
     /// The verdict the module states show for the package `id` the manager refused for `why`.
     unsafe fn verdict_of(&mut self, id: PackageId, why: &LifecycleError) -> Verdict {
-        let service = if let LifecycleError::NeedRefused { service, .. } = *why { service } else { id };
+        let service = if let LifecycleError::NeedRefused { service, .. } = *why {
+            service
+        } else {
+            id
+        };
         verdict_of(why, self.session.reason(id), self.provided_name(service))
     }
 
@@ -205,13 +271,30 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
             Err(e) => (&empty, Some(*e)),
         };
         let up = |id: PackageId| report.brought_up().as_slice().contains(&id);
-        let dsp_part = |id: PackageId| report.dsp_pending().as_slice().contains(&id);
-        let refusal = |id: PackageId| report.refused().iter().find(|r| r.package == id).map(|r| r.reason);
+        // a package whose DSP part or attach is not over is LOADING: the end of either is reported later (`dsp_step`)
+        let dsp_part = |id: PackageId| {
+            report.dsp_pending().as_slice().contains(&id)
+                || report.attaching().as_slice().contains(&id)
+        };
+        let refusal = |id: PackageId| {
+            report
+                .refused()
+                .iter()
+                .find(|r| r.package == id)
+                .map(|r| r.reason)
+        };
         let l = self.loader();
         // the providers: log only, in the order the manager tried them (a provider nothing needed was never tried)
-        let tried = report.brought_up().as_slice().iter().copied().chain(report.refused().iter().map(|r| r.package));
+        let tried = report
+            .brought_up()
+            .as_slice()
+            .iter()
+            .copied()
+            .chain(report.refused().iter().map(|r| r.package));
         for id in tried {
-            let Some(j) = (id.0 as usize).checked_sub(MAX_MODULES) else { continue };
+            let Some(j) = (id.0 as usize).checked_sub(MAX_MODULES) else {
+                continue;
+            };
             let res = if let Some(why) = refusal(id) {
                 code_of(&why)
             } else if dsp_part(id) {
@@ -233,7 +316,14 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
                 // refused because a need failed: the line names that need (the root cause), not the service's own hash
                 (self.provided_name(service), 0)
             } else {
-                (l.provided_hash(j), if ok { crate::package::loader::records::module(id.0 as usize).base } else { 0 })
+                (
+                    l.provided_hash(j),
+                    if ok {
+                        crate::package::loader::records::module(id.0 as usize).base
+                    } else {
+                        0
+                    },
+                )
             };
             crate::package::resident::boot::report_provider(l.provider_file(j), res, hash, base);
         }
@@ -267,8 +357,18 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
                 crate::package::resident::boot::states().finished(k, res);
                 res
             };
-            let missing = if res == E_IMPORT { self.session.outcome[k].missing } else { [0u8; NEEDS_LEN] };
-            crate::package::resident::boot::report_module(k, rec.paths[k].as_ptr(), res, &missing, &l.captured_name(k));
+            let missing = if res == E_IMPORT {
+                self.session.outcome[k].missing
+            } else {
+                [0u8; NEEDS_LEN]
+            };
+            crate::package::resident::boot::report_module(
+                k,
+                rec.paths[k].as_ptr(),
+                res,
+                &missing,
+                &l.captured_name(k),
+            );
         }
     }
 
@@ -294,7 +394,12 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
             return E_NOT_FOUND;
         };
         if m.live().contains(id) {
-            if !self.session.loader.as_mut().is_some_and(|l| l.package_retire_ready(id)) {
+            if !self
+                .session
+                .loader
+                .as_mut()
+                .is_some_and(|l| l.package_retire_ready(id))
+            {
                 return E_BUSY;
             }
             match m.take_down_closure(id) {
@@ -328,8 +433,17 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
     /// Load the file at `path` into selection index `k` as module record `k` (`Loader::live_prepare`, then `PackageManager::load`). `OK`, `LOADING` (the DSP part follows), or the
     /// refusal in the loader's codes.
     pub unsafe fn live_load(&mut self, k: usize, path: *const u8) -> i32 {
-        let mut caps = [DkrtCap { kind: 0, limit: 0, used: 0, largest: 0 }; CAP_MAX];
-        let n = crate::package::loader::live_capacity(&mut caps, (0, 0), crate::package::loader::dkrt_capacity_into);
+        let mut caps = [DkrtCap {
+            kind: 0,
+            limit: 0,
+            used: 0,
+            largest: 0,
+        }; CAP_MAX];
+        let n = crate::package::loader::live_capacity(
+            &mut caps,
+            (0, 0),
+            crate::package::loader::dkrt_capacity_into,
+        );
         self.live_load_with(k, path, &caps[..n])
     }
 
@@ -349,13 +463,27 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
 
     /// Load the new file of a reload into record `rec`, which `unload` took down (`Loader::reload_prepare`, then `PackageManager::load`).
     pub unsafe fn reload_load(&mut self, rec: usize, path: *const u8) -> i32 {
-        let mut caps = [DkrtCap { kind: 0, limit: 0, used: 0, largest: 0 }; CAP_MAX];
-        let n = crate::package::loader::live_capacity(&mut caps, (0, 0), crate::package::loader::dkrt_capacity_into);
+        let mut caps = [DkrtCap {
+            kind: 0,
+            limit: 0,
+            used: 0,
+            largest: 0,
+        }; CAP_MAX];
+        let n = crate::package::loader::live_capacity(
+            &mut caps,
+            (0, 0),
+            crate::package::loader::dkrt_capacity_into,
+        );
         self.reload_load_with(rec, path, &caps[..n])
     }
 
     /// `reload_load` against the live capacity `caps` (the old module's own blocks are given back already: it was taken down before).
-    pub unsafe fn reload_load_with(&mut self, rec: usize, path: *const u8, caps: &[DkrtCap]) -> i32 {
+    pub unsafe fn reload_load_with(
+        &mut self,
+        rec: usize,
+        path: *const u8,
+        caps: &[DkrtCap],
+    ) -> i32 {
         let r = self.loader().reload_prepare(rec, path);
         if r != OK {
             return r;
@@ -387,7 +515,9 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         l.set_phase(PhaseKind::Closed);
         match out {
             Ok(report) => {
-                if report.dsp_pending().as_slice().contains(&id) {
+                if report.dsp_pending().as_slice().contains(&id)
+                    || report.attaching().as_slice().contains(&id)
+                {
                     LOADING
                 } else {
                     OK
@@ -420,17 +550,52 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         }
     }
 
+    /// One retry of the pending take-down that logs nothing itself (the loader runs it as a quiet operation: the seams and the gate log nothing): a note says when the wait starts or changes and when it ends.
+    unsafe fn retry_quietly(&mut self, m: &mut Manager<P, M, R>) -> Result<Report, LifecycleError> {
+        let Some(package) = m.restore_pending() else {
+            return m.retry_pending();
+        };
+        let l = self.loader();
+        let name = Trace::name_of(&RtTrace::new(Handle(&mut self.session as *mut _)), package);
+        let op = l.op();
+        l.enter_quiet();
+        let r = m.retry_pending();
+        l.leave_quiet();
+        let (status, task) = match &r {
+            Ok(_) => (OK, None),
+            Err(LifecycleError::Busy { task, .. }) => (E_BUSY, *task),
+            Err(e) => (code_of(e), None),
+        };
+        if let Some(note) = self.watch.observe(package, status, task) {
+            if super::trace_on() {
+                let step = if note.waiting() { Step::ParkWait } else { Step::Restore };
+                super::trace_emit(op, Phase::Note, step, package, name, note.status, note.task);
+            }
+        }
+        r
+    }
+
     /// The modules `report` took down are marked taken down (`E_MISSING`) in the boot record; whether every one's memory is back.
     unsafe fn settle_down(&mut self, id: PackageId, report: &Report) -> bool {
+        self.settle_down_once(id, report, &mut 0)
+    }
+
+    /// `settle_down` for several refusals of one report: `done` holds the consumers already settled (bit n for module n), so a consumer in the `taken_down` list of every refusal is
+    /// dropped once, not once per refused package (a second drop of a `Dropped` processor job would not be reclaimed).
+    unsafe fn settle_down_once(&mut self, id: PackageId, report: &Report, done: &mut u32) -> bool {
         let mut reclaimed = true;
         for &d in report.taken_down().as_slice() {
             reclaimed &= !self.session.retained(d);
-            if d != id && (d.0 as usize) < MAX_MODULES {
-                // a consumer that went down with the package holds no processor any more
+            if d != id && (d.0 as usize) < MAX_MODULES && first_settle(done, d) {
+                // a consumer that went down with the package holds no processor any more; the retirement is silent (no trace), so it is the same for a quiet retry of a pending take-down
                 if let Some(l) = self.session.loader.as_mut() {
                     l.processor_dropped(d.0 as usize);
                 }
-                let k = self.session.loader.as_ref().map_or(u8::MAX, |l| l.sel_index(d.0 as usize));
+                let k = self
+                    .session
+                    .loader
+                    .as_ref()
+                    .map_or(u8::MAX, |l| l.sel_index(d.0 as usize));
                 if k != u8::MAX {
                     crate::package::resident::boot::report_taken_down(k as u32, E_MISSING);
                 }
@@ -439,9 +604,59 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         reclaimed
     }
 
+    /// One UI pass of what waits in the manager: the attaches that answered `Pending` (`PackageManager::step`). The end of each is reported to the boot record the way the end of a
+    /// DSP part is: a module that was LOADING is ACTIVE, or FAILED with the code of the refusal, and the modules that went down with a failed package are marked taken down.
+    pub(super) unsafe fn step_attaches(&mut self) {
+        let Some(m) = self.mgr() else {
+            return;
+        };
+        let report = m.step();
+        for &p in report.brought_up().as_slice() {
+            if let Some(idx) = self.boot_index(p) {
+                crate::package::resident::boot::report_dsp(idx, OK);
+            }
+        }
+        let mut settled = 0u32;
+        for r in report.refused() {
+            let code = code_of(&r.reason);
+            self.settle_down_once(r.package, &report, &mut settled);
+            if let Some(idx) = self.boot_index(r.package) {
+                crate::package::resident::boot::report_dsp(idx, code);
+            } else if let Some(j) = (r.package.0 as usize).checked_sub(MAX_MODULES) {
+                let l = self.loader();
+                crate::package::resident::boot::report_provider(
+                    l.provider_file(j),
+                    code,
+                    l.provided_hash(j),
+                    0,
+                );
+            }
+        }
+    }
+
+    /// The selection index of package `p` when it is a module that has one (the boot record's index).
+    unsafe fn boot_index(&self, p: PackageId) -> Option<u32> {
+        if (p.0 as usize) >= MAX_MODULES {
+            return None;
+        }
+        let k = self
+            .session
+            .loader
+            .as_ref()
+            .map_or(u8::MAX, |l| l.sel_index(p.0 as usize));
+        (k != u8::MAX).then_some(k as u32)
+    }
+
     /// The take-down of a DSP part waits for a busy restore: remember it, the DSP load stays pending.
     fn wait_down(&mut self, rec: usize, idx: u32, code: i32, in_flight: bool) {
-        self.dsp_down = DspDown { live: true, in_flight, rec, idx, code, tries: 0 };
+        self.dsp_down = DspDown {
+            live: true,
+            in_flight,
+            rec,
+            idx,
+            code,
+            tries: 0,
+        };
     }
 
     /// The end of a DSP part's take-down: the boot record gets the code and the DSP loader goes on (or stays retained when memory is not back).
@@ -476,10 +691,46 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
             }
             true
         } else if dsp::dequeue(rec) {
-            let idx = self.session.loader.as_ref().map_or(u8::MAX, |l| l.sel_index(rec)) as u32;
+            let idx = self
+                .session
+                .loader
+                .as_ref()
+                .map_or(u8::MAX, |l| l.sel_index(rec)) as u32;
             match self.take_down_dsp(rec) {
-                Down::Done(reclaimed) => self.end_down(DspDown { live: true, in_flight: false, rec, idx, code, tries: 0 }, reclaimed),
+                Down::Done(reclaimed) => self.end_down(
+                    DspDown {
+                        live: true,
+                        in_flight: false,
+                        rec,
+                        idx,
+                        code,
+                        tries: 0,
+                    },
+                    reclaimed,
+                ),
                 Down::Busy => self.wait_down(rec, idx, code, false),
+            }
+            true
+        } else if let Some(m) = self
+            .mgr()
+            .filter(|m| m.state_of(PackageId(rec as u8)) == Some(dkrt_lifecycle::State::Attaching))
+        {
+            // not a DSP load: an attach that stays pending (a payload) is given up the same way
+            let id = PackageId(rec as u8);
+            // a take-down already pending (or any refusal) leaves the attach as it was: the cancel is not done, the caller asks again
+            let Ok(report) = m.cancel_attach(
+                id,
+                LifecycleError::Failed {
+                    package: id,
+                    entering: dkrt_lifecycle::State::Active,
+                    status: code,
+                },
+            ) else {
+                return false;
+            };
+            self.settle_down(id, &report);
+            if let Some(idx) = self.boot_index(id) {
+                crate::package::resident::boot::report_dsp(idx, code);
             }
             true
         } else {
@@ -492,9 +743,12 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
     /// package's closure down through the manager (`take_down_dsp`) before the loader tells the boot record and starts the next load. After a permanent failure or the `GUARD_TICKS`
     /// timeout `dsp_down` is cleared while the manager keeps its pending take-down and retries it silently (acceptable: the retained state ends the session).
     pub unsafe fn dsp_step(&mut self, l: ServiceTable) {
+        self.step_attaches();
         if let Some(m) = self.mgr() {
-            if m.restore_pending().is_some() && !self.reloading {
-                let r = m.retry_pending();
+            // a take-down that another path ended leaves no stale wait behind
+            self.watch.follow(m.restore_pending());
+            if m.restore_pending().is_some() && !self.reload.is_waiting() {
+                let r = self.retry_quietly(m);
                 if self.dsp_down.live {
                     let mut w = self.dsp_down;
                     match r {
@@ -524,7 +778,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
                 crate::package::resident::boot::report_dsp(idx as u32, result);
             }
             // during a reload the job stays in `Reclaiming` and `advance_processor` emits `Retired` again on a later pass
-            Some(ProcessorEvent::Retired(_)) if self.reloading => {}
+            Some(ProcessorEvent::Retired(_)) if self.reload.is_waiting() => {}
             Some(ProcessorEvent::Retired(rec)) => {
                 let id = PackageId(rec as u8);
                 if self.session.retained(id) {
@@ -639,6 +893,14 @@ pub(crate) unsafe fn test_up(modules: usize, active: &[usize]) {
     }
 }
 
+/// Whether consumer `d` is settled for the first time in `done` (bit n for module n); marks it. A package at or past `MAX_MODULES` is not a consumer and is never marked.
+fn first_settle(done: &mut u32, d: PackageId) -> bool {
+    let bit = 1u32 << (d.0 as u32);
+    let first = *done & bit == 0;
+    *done |= bit;
+    first
+}
+
 /// One UI-loop pass of the DSP loader, through the lifecycle once the boot has started it (a safe boot has no DSP load and starts none).
 pub(crate) unsafe fn dsp_step() {
     if let Some(rt) = get() {
@@ -651,14 +913,60 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_consumer_of_two_refused_packages_is_settled_once() {
+        // two refused packages (1 and 2), each with the same taken-down list [3, 4, 1, 2]: every consumer's drop runs once over the whole step
+        let taken = [PackageId(3), PackageId(4), PackageId(1), PackageId(2)];
+        let mut done = 0u32;
+        let mut drops = [0u32; 8];
+        for refused in [PackageId(1), PackageId(2)] {
+            for &d in &taken {
+                if d != refused && first_settle(&mut done, d) {
+                    drops[d.0 as usize] += 1;
+                }
+            }
+        }
+        // 1 and 2 are each skipped as the refused package of their own pass but are consumers of the other's: once each too
+        assert_eq!(drops, [0, 1, 1, 1, 1, 0, 0, 0], "one drop per consumer");
+        assert_eq!(done, 0b11110);
+    }
+
+    #[test]
     fn the_graphs_refusals_are_the_planners_verdicts() {
         let p = PackageId(1);
         let graph = |r| verdict_of(&LifecycleError::Graph(r), None, 0);
-        assert_eq!(graph(Refusal::Unmet { package: p, service: 7 }), Verdict::Refused(Reason::NeedMissing(7)));
-        assert_eq!(graph(Refusal::Incompatible { package: p, service: 7 }), Verdict::Refused(Reason::NeedVersion));
-        assert_eq!(graph(Refusal::Cycle { package: p }), Verdict::Refused(Reason::NeedMissing(0)));
+        assert_eq!(
+            graph(Refusal::Unmet {
+                package: p,
+                service: 7
+            }),
+            Verdict::Refused(Reason::NeedMissing(7))
+        );
+        assert_eq!(
+            graph(Refusal::Incompatible {
+                package: p,
+                service: 7
+            }),
+            Verdict::Refused(Reason::NeedVersion)
+        );
+        assert_eq!(
+            graph(Refusal::Cycle { package: p }),
+            Verdict::Refused(Reason::NeedMissing(0))
+        );
         // a second provider of one service: the planner's `DuplicateOwner` with the service's hash
-        assert_eq!(graph(Refusal::DuplicateService { package: p, service: 7 }), Verdict::Refused(Reason::DuplicateOwner(7)));
-        assert_eq!(graph(Refusal::DuplicateService { package: p, service: 7 }).result(), E_PLAN_OWNER);
+        assert_eq!(
+            graph(Refusal::DuplicateService {
+                package: p,
+                service: 7
+            }),
+            Verdict::Refused(Reason::DuplicateOwner(7))
+        );
+        assert_eq!(
+            graph(Refusal::DuplicateService {
+                package: p,
+                service: 7
+            })
+            .result(),
+            E_PLAN_OWNER
+        );
     }
 }

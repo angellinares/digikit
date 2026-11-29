@@ -13,7 +13,7 @@ const ALL = [
   'PUSH D',
   ...[1, 2, 3, 10, 16].map((n) => `TRIG ${n}`),
 ];
-// PRESET and MOD are the keys of the Digitakt II and Digitone II panels that the Syntakt does not have.
+// PRESET and MOD are keys of the panels that have a PRESET key; the other panels do not have them.
 const ONLY_WITH_PRESET_KEY = ['PRESET', 'MOD'];
 
 test('every key name the device tests press resolves on each device', () => {

@@ -6,12 +6,11 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'vitest';
 import { H_ROLE, TABLE_VERSION } from '@digi/dk-session';
-import { groupOf } from '@digi/workbench-core/modules/dktransfer.ts';
+import { groupOf } from '@digi/workbench-core/modules/module-path.ts';
 import { DkNeeds } from '@digi/workbench-core/modules/dkneeds.ts';
 import type { Needs } from '@digi/workbench-core/modules/fit.ts';
-import { py, readBytes, wasmPath, workDir } from './support/patchkit-env.ts';
+import { patchkit, readBytes, wasmPath, workDir } from './support/patchkit-env.ts';
 
-const patchkit = (...args: string[]) => py('tools.patchkit.patchkit', ...args);
 const MODULES = ['test/sine', 'digikit/remote', 'test/dyn-dn2', 'test/dyn-demo'];
 
 test.skipIf(!existsSync(wasmPath))(

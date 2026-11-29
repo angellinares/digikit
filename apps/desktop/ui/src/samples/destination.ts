@@ -17,7 +17,15 @@ const deviceIdentity = ({ name, runtime }: SampleDevice) => ({ name, runtime, ha
 
 export type SamplePageState = Pick<
   TransferApp['state'],
-  'activeMode' | 'setDeviceInfo' | 'sampleLink' | 'setSampleLink' | 'busy' | 'setError' | 'stopWasAsked' | 'jobProgress'
+  | 'activeMode'
+  | 'setDeviceInfo'
+  | 'setSampleUsage'
+  | 'sampleLink'
+  | 'setSampleLink'
+  | 'busy'
+  | 'setError'
+  | 'stopWasAsked'
+  | 'jobProgress'
 >;
 
 function createPresentation() {
@@ -222,6 +230,9 @@ export function createSamplesDestination(
         } catch {
           // The listing can still be used when the target does not report free space.
         }
+        // the storage bar is the digikit store's: the stock slots have none, and a card that cannot be listed leaves the bar out
+        const bar = samples === 'digikit' ? await session.usage().catch(() => undefined) : undefined;
+        if (showing()) state().setSampleUsage(bar);
         if (showing()) {
           batch(() => {
             setEntries(listed);

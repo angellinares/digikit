@@ -2,6 +2,7 @@
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
   "name": "gate-pins",
   "description": "DN2 PCM pins: every scenario in tests/scenarios/dn2.json.",
+  "implicitDependencies": ["digi-coupled"],
   "targets": {
     "pins": {
       "executor": "nx:run-commands",
@@ -39,6 +40,7 @@
         "{workspaceRoot}/packages/emulator/sharc-stats/**/*",
         "{workspaceRoot}/packages/emulator/sharc-gen/**/*",
         "{workspaceRoot}/packages/emulator/sharc-fast-cl/**/*",
+        "!{workspaceRoot}/packages/emulator/**/project.json",
         "!{workspaceRoot}/{packages,modules}/**/{tests.rs,tests_*.rs,*_tests.rs,fake_*.rs}",
         "!{workspaceRoot}/{packages,modules}/**/tests/**/*.rs",
         "{workspaceRoot}/tests/scenarios/dn2.json",
@@ -69,7 +71,7 @@
         "{workspaceRoot}/tools/sharc_dev/sharc_visa_tables.py",
         "{workspaceRoot}/tools/sharc_dev/sharcimm.py",
         "{workspaceRoot}/tools/sharc_dev/sharcldr.py",
-        { "dependentTasksOutputFiles": "**/*", "transitive": true },
+        { "dependentTasksOutputFiles": "dist/coupled-*.json", "transitive": false },
         { "runtime": "node tools/nx/coupled-inputs.mjs" },
         { "env": "DIGI_FX_SWEEP" },
         { "env": "DIGI_FX_NO_AOT_SUBSET" },
@@ -86,8 +88,7 @@
         { "env": "SHARC_FAST_FALLBACK_REGIONS_2" },
         { "env": "SHARC_FAST_AUTO" },
         { "env": "SHARC_GEN_DIR" },
-        { "env": "UPDATE_GOLDENS" }
-      ],
+        { "env": "UPDATE_GOLDENS" }, { "externalDependencies": [] }],
       "options": {
         "command": "node tools/devtools/emu-slot.mjs -- uv run python -m tools.emulator.coupled scenario --all --no-build --jobs ${DIGI_JOBS:-4}",
         "cwd": "."

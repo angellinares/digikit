@@ -71,11 +71,7 @@
         "files": [
           "voice-path.device.test.ts"
         ],
-        "devices": [
-          "dt2",
-          "dn2",
-          "st"
-        ],
+        "devices": "all",
         "dsp": "sharc",
         "modules": [
           "test/sine",

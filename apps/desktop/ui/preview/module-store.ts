@@ -1,6 +1,4 @@
-import type { PreviewModulePages } from './module-pages';
-import { createPreviewSettings, previewSettingsSchemas } from './module-settings';
-import type { createMemorySettings } from '@digi/workbench-core/module-ui/memory-client.ts';
+import { previewSampleIds, previewSettingsSchemas } from './module-schemas';
 // The simulated card behind a preview target's DkSession. Its bytes survive a MIDI reopen and are shared by Transfer and Files.
 import {
   DkError,
@@ -15,7 +13,8 @@ import {
 } from '@digi/dk-session';
 import { CAP, MAX_CHUNK, PROTO_VERSION } from '@digi/dk-session/gen_proto';
 import type { DeviceProfile } from '@digi/workbench-core/data/device-profiles.ts';
-import { headerInfo, modulePath, portPath, servicePath } from '@digi/workbench-core/modules/dktransfer.ts';
+import { headerInfo, portPath, servicePath } from '@digi/workbench-core/modules/dktransfer.ts';
+import { modulePath } from '@digi/workbench-core/modules/module-path.ts';
 import { fakeDkm } from '@digi/workbench-core/target-ops/fake-store.ts';
 import { noteActivity } from '@digi/workbench-core/transfer/activity.ts';
 import type { PreviewLibrary } from './module-library';
@@ -105,7 +104,7 @@ async function serviceAbi(library: PreviewLibrary, device: string) {
   return null;
 }
 
-async function seedStore(library: PreviewLibrary, profile: DeviceProfile, pages: PreviewModulePages) {
+async function seedStore(library: PreviewLibrary, profile: DeviceProfile) {
   const device = profile.short;
   const files = new Map<string, Uint8Array>();
   const selected = new Map<string, Uint8Array | undefined>();
@@ -129,7 +128,12 @@ async function seedStore(library: PreviewLibrary, profile: DeviceProfile, pages:
     // Seed the real providers alongside the two demo modules, so Transfer and Files see the same card.
     if (outdated || installed) {
       const providers = [servicePath('machines')];
-      if (installed) providers.push(servicePath('samples'));
+      if (installed && sim.card !== 'incomplete') providers.push(servicePath('samples'));
+      if (sim.card === 'orphan') {
+        // a service file of the library that no module on the card needs
+        const spare = (await library.library.scan(device)).find((f) => /\/(lfo|fx|project)\.dks$/.test(f.path));
+        if (spare) providers.push(servicePath(spare.path.slice(spare.path.lastIndexOf('/') + 1, -'.dks'.length)));
+      }
       const firmware = profile.firmware.at(-1);
       if (firmware) providers.push(portPath(`${device}-${firmware.version}`));
       for (const path of providers) {
@@ -140,14 +144,18 @@ async function seedStore(library: PreviewLibrary, profile: DeviceProfile, pages:
     files.set('modules/tool/old-experiment.dkm', fakeDkm({ name: 'old/experiment', size: 5 * KiB }));
     if (outdated) files.set(`data/${outdated.id}/settings.bin`, Uint8Array.of(0, 1, 0, 8));
     files.set('samples/new/', new Uint8Array());
-    pages.seed(files, selected);
+    // The sample modules are installed and selected, so they load at boot like the others.
+    for (const id of previewSampleIds) {
+      const path = modulePath(id);
+      files.set(path, fakeDkm({ name: id }));
+      selected.set(path, undefined);
+    }
   }
   const abi = await serviceAbi(library, device);
-  const settings = new Map<string, ReturnType<typeof createMemorySettings>>();
-  return { files, selected, abi, settings, boot: bootModules(files, selected) };
+  return { files, selected, abi, boot: bootModules(files, selected) };
 }
 
-export function createPreviewStores(library: PreviewLibrary, pages: PreviewModulePages) {
+export function createPreviewStores(library: PreviewLibrary) {
   const stores = new Map<string, { revision: number; store: ReturnType<typeof seedStore> }>();
   const schemas = previewSettingsSchemas();
   let generation = 0;
@@ -155,7 +163,25 @@ export function createPreviewStores(library: PreviewLibrary, pages: PreviewModul
     for (const module of modules) {
       if (schemas.has(module.name)) module.uiInstance = ++generation;
     }
-    pages.boot(key, modules);
+  }
+
+  function cardOf(key: string, profile: DeviceProfile) {
+    const current = stores.get(key);
+    if (current?.revision === deviceRevision) return current.store;
+    const next = seedStore(library, profile).then((card) => {
+      if (stores.get(key)?.store === next) publishBoot(key, card.boot.modules);
+      return card;
+    });
+    stores.set(key, { revision: deviceRevision, store: next });
+    void next.catch(() => {
+      if (stores.get(key)?.store === next) stores.delete(key);
+    });
+    return next;
+  }
+
+  /** The names of the modules loaded on the simulated card of a target (`emulator` or `midi:PORT`). */
+  async function loadedModules(key: string, profile: DeviceProfile): Promise<string[]> {
+    return (await cardOf(key, profile)).boot.modules.map((m) => m.name);
   }
 
   async function restart(key: string) {
@@ -174,19 +200,7 @@ export function createPreviewStores(library: PreviewLibrary, pages: PreviewModul
     let pending = new AbortController();
     const cancel = session.cancelPending.bind(session);
     const limit = 82 * 1024;
-    const store = () => {
-      const current = stores.get(key);
-      if (current?.revision === deviceRevision) return current.store;
-      const next = seedStore(library, profile, pages).then((card) => {
-        if (stores.get(key)?.store === next) publishBoot(key, card.boot.modules);
-        return card;
-      });
-      stores.set(key, { revision: deviceRevision, store: next });
-      void next.catch(() => {
-        if (stores.get(key)?.store === next) stores.delete(key);
-      });
-      return next;
-    };
+    const store = () => cardOf(key, profile);
     const getFile = async (path: string) => {
       const bytes = (await store()).files.get(path);
       if (!bytes || path.endsWith('/'))
@@ -198,6 +212,19 @@ export function createPreviewStores(library: PreviewLibrary, pages: PreviewModul
     const read = async (path: string, offset: number, length: number) => {
       const bytes = await getFile(path);
       return { size: bytes.length, bytes: bytes.slice(offset, offset + Math.min(length, READ_MAX)) };
+    };
+
+    /** A live change of the preview card: the runtime's answer is set by `sim.live`; a change that works moves the module in or out of the loaded list. */
+    const live = async (op: 'load' | 'unload' | 'reload', path: string) => {
+      await wait(150, pending.signal);
+      if (sim.live === 'refuse') return { result: -12, unloaded: false };
+      if (sim.live === 'fail') return { result: -8, unloaded: op === 'reload' };
+      const card = await store();
+      const name = headerInfo(card.files.get(path) ?? new Uint8Array())?.name;
+      if (name && op === 'unload') card.boot.modules = card.boot.modules.filter((m) => m.name !== name);
+      if (name && op === 'load' && !card.boot.modules.some((m) => m.name === name))
+        card.boot.modules.push(...bootModules(card.files, new Map([[path, undefined]])).modules);
+      return { result: 0, unloaded: false };
     };
 
     return {
@@ -253,8 +280,13 @@ export function createPreviewStores(library: PreviewLibrary, pages: PreviewModul
       },
       read,
       async header(path) {
+        if (sim.card === 'incomplete' && path === 'modules/tool/old-experiment.dkm')
+          throw new DkError({ error: 'The card could not read this header.', kind: 'device' });
         return (await read(path, 0, HEADER_BYTES)).bytes;
       },
+      reloadAndWait: (path) => live('reload', path),
+      loadAndWait: (path) => live('load', path),
+      unloadAndWait: (path) => live('unload', path),
       async verify(path) {
         await wait(100, pending.signal);
         return fileHashHex(await getFile(path));
@@ -277,9 +309,6 @@ export function createPreviewStores(library: PreviewLibrary, pages: PreviewModul
         const { files } = await store();
         await wait(100, signal);
         files.delete(path);
-      },
-      moduleSettings(slot, instance, current) {
-        return createPreviewSettings(schemas, store, slot, instance, current);
       },
       async modules() {
         return (await store()).boot.modules;
@@ -327,5 +356,5 @@ export function createPreviewStores(library: PreviewLibrary, pages: PreviewModul
       },
     } satisfies Partial<DkSession>;
   }
-  return { storeSession, restart };
+  return { storeSession, restart, loadedModules };
 }

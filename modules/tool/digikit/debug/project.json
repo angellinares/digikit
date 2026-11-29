@@ -10,13 +10,16 @@
         "modules": ["digikit/debug"]
       },
       {
-        "files": ["tests/view-observer.device.test.ts"],
-        "modules": ["digikit/debug"]
-      },
-      {
-        "files": ["tests/profile-trace.device.test.ts"],
+        "files": ["tests/debug-observers.device.test.ts"],
         "dsp": "sharc",
-        "modules": ["digikit/debug"]
+        "firmwareOnly": "the firmware build emits lifecycle events to the debug module's log (a live load logs a begin and an end for each step, named by the module file), the observer's view snapshot equals the stock view stack, and the span table counts the module tick",
+        "modules": ["digikit/debug", "digikit/probe"],
+        "incidental": [
+          {
+            "module": "digikit/probe",
+            "reason": "the module that is unloaded and loaded again; it is only a package with an init that logs"
+          }
+        ]
       },
       {
         "files": [

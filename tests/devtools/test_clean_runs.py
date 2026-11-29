@@ -61,3 +61,14 @@ def test_orphans_only_digi_emud_with_parent_1():
         Proc(3, 99, 5, "digi-emud b"),
     ]
     assert [p.pid for p in clean_runs.orphans(procs)] == [1]
+
+
+def test_dated_run_dirs_by_age_at_depth_one_or_two(tmp_path):
+    (tmp_path / "all").mkdir()
+    old_top = make(tmp_path, "20261101-main", 30 * 24)
+    old_nested = make(tmp_path / "all", "20261102-120000", 30 * 24)
+    make(tmp_path, "20261120-new", 24)
+    make(tmp_path, "scratch-old", 30 * 24)  # not dated
+    found = clean_runs.dated_run_dirs(tmp_path, 14, [])
+    assert found == sorted([old_top.resolve(), old_nested.resolve()])
+    assert clean_runs.dated_run_dirs(tmp_path / "missing", 14, []) == []

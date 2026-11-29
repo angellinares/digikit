@@ -6,8 +6,9 @@
 // `--why` adds a line to each selected file: the names that selected it, and the changed files that selected it with `--base`.
 // `--base REF` (and `--gate`) adds the tests the changed files select by ownership (tools/nx/device-owners.mjs, docs/TESTING.md
 // "Device test selection"): the owned tests of the touched projects, the tests that name them, the tests that load a changed fixture
-// and the tests that import a changed file, plus the fixed smoke set gate-device-smoke when `affected` selects a device test. A changed
-// path no project owns, or that no test names, selects nothing and is printed. What `affected` selects and the gate skips is listed.
+// and the tests that import a changed file, plus the fixed smoke set gate-device-smoke when `affected` selects a device test. Runtime
+// source files are decided by area first (tools/nx/runtime-areas.json, docs/TESTING.md "Runtime areas"): the mapped tests of the area, or none for a host-proven
+// file (a file in neither fails the gate). A changed path no project owns, or that no test names, selects nothing and is printed. What `affected` selects and the gate skips is listed.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -15,6 +16,8 @@ import { fileURLToPath } from 'node:url';
 import { budget, startAtOnce, workCores } from './resources.mjs';
 import { closureFiles, testImportInputs } from './ts-imports.mjs';
 import { gateContext } from './gate-context.mjs';
+import { areaSelection, portAreaSelection } from './runtime-areas.mjs';
+import { applyConfinement, confinedToSelection, isDocumentationFile } from './selection-files.mjs';
 import { DEVICES, leavesOf, ownedConformance, ownershipSelection } from './device-owners.mjs';
 
 export { DEVICES };
@@ -27,6 +30,26 @@ export const FIXED = [
 
 // The fixed cross-service smoke set of the gate (tools/gate/device-smoke, docs/TESTING.md "Device smoke set").
 export const DEVICE_SMOKE = { project: 'gate-device-smoke', target: 'device' };
+
+// The most device test files one gate run selects before it asks for `--wide`. A shared input (a toolchain pin, a build recipe) can select
+// every device test; a run that wide is a decision, not an accident.
+export const FAN_OUT_LIMIT = 25;
+
+// The fan-out decision: `{ count, limit, top }` when the selected device test files exceed `limit`, else undefined. `top` lists the
+// changed files that selected the most files, `[{ file, selects }]`, largest first (at most `shown`).
+export const fanOut = (tests, limit = FAN_OUT_LIMIT, shown = 5) => {
+  if (tests.length <= limit) return undefined;
+  const per = new Map();
+  // A test selected by a name (`named`) and no changed file counts for that name.
+  for (const t of tests) {
+    const by = t.changed?.length ? t.changed : (t.named ?? []).map((n) => `named ${n}`);
+    for (const file of by) per.set(file, (per.get(file) ?? 0) + 1);
+  }
+  const top = [...per]
+    .map(([file, selects]) => ({ file, selects }))
+    .sort((a, b) => b.selects - a.selects || a.file.localeCompare(b.file));
+  return { count: tests.length, limit, top: top.slice(0, shown) };
+};
 
 // `projects`: [{ name, root, subjects, targets: string[], metadata }] (the nodes of the Nx project graph).
 // The device tests of the named projects: a project's own records and the records of every project that names it in
@@ -59,6 +82,10 @@ export const whyText = (t) =>
   ].join(', ');
 
 // The tasks of a selection by DSP mode, and how many start at once with the machine's core budget and slots.
+// Whether the fixed device smoke set joins: `affected` selects a device half, unless the change is confined to the gate's own selection
+// files (selection-files.mjs), which no device run proves.
+export const smokeSelected = (changed, affected) => !confinedToSelection(changed) && deviceHalves(affected).length > 0;
+
 export const modeSummary = (tests, work = workCores()) => {
   const count = { sharc: 0, zero: 0 };
   for (const t of tests) count[t.dsp] += t.targets.length;
@@ -164,10 +191,18 @@ export const skipText = (skipped) => {
 export const halvesOfDevices = (halves, devices) =>
   devices ? halves.filter((id) => devices.some((d) => id.endsWith(`--${d}`))) : halves;
 
-// Files changed since `base`: the tracked diff (committed and working tree) and the untracked files. `git`: runs git in `root`.
-export const changedFiles = (root, base, git = defaultGit) => [
-  ...new Set([...git(root, 'diff', '--name-only', base), ...git(root, 'ls-files', '--others', '--exclude-standard')]),
-];
+// Files changed since `base`, as `nx affected --base` sees them: the tracked diff of the working tree against the merge base of `base` and
+// HEAD (commits upstream of the merge base, such as a stale local main, do not count), plus the untracked files unless `untracked` is
+// false (the gate and `test:plan`: an untracked build dir or scratch file must not select device tests). `git`: runs git in `root`.
+export const changedFiles = (root, base, { untracked = true, git = defaultGit } = {}) => {
+  const [mergeBase] = git(root, 'merge-base', base, 'HEAD');
+  const tracked = git(root, 'diff', '--name-only', mergeBase ?? base);
+  const loose = git(root, 'ls-files', '--others', '--exclude-standard');
+  return {
+    files: [...new Set(untracked ? [...tracked, ...loose] : tracked)],
+    ignoredUntracked: untracked ? 0 : loose.length,
+  };
+};
 const defaultGit = (root, ...args) => {
   const done = spawnSync('git', args, { cwd: root, encoding: 'utf8' });
   if (done.status !== 0) throw new Error(`git ${args.join(' ')} failed:\n${done.stderr}`);
@@ -187,7 +222,7 @@ const gitShow = (root, ref, file) => {
 };
 const readIfExists = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : null);
 
-const loadProjects = (root) => {
+export const loadProjects = (root) => {
   const dir = resolve(root, 'out/runs/test-subset');
   mkdirSync(dir, { recursive: true });
   const file = resolve(dir, 'graph.json');
@@ -211,10 +246,14 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   const gate = args.includes('--gate');
   const at = args.indexOf('--base');
   const base = at >= 0 ? args[at + 1] : gate ? (process.env.DIGI_GATE_BASE ?? 'main') : undefined;
-  const flags = ['--run', '--why', '--gate', '--', '--base'];
+  const wide = args.includes('--wide');
+  const guardOnly = args.includes('--guard');
+  const flags = ['--run', '--why', '--gate', '--wide', '--guard', '--', '--base'];
   const names = args.filter((a, i) => !flags.includes(a) && !(at >= 0 && i === at + 1));
   if ((!names.length && !base) || (at >= 0 && !base) || names.some((t) => t.startsWith('-'))) {
-    console.error('usage: mise run test:subset -- [<project...>] [--base REF] [--why] [--run] [--gate]');
+    console.error(
+      'usage: mise run test:subset -- [<project...>] [--base REF] [--why] [--run] [--gate] [--wide] [--guard]',
+    );
     process.exit(2);
   }
   const root = resolve(fileURLToPath(import.meta.url), '../../..');
@@ -222,27 +261,45 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   let selection;
   if (base) {
     // Ownership gate (device-owners.mjs): what owns a changed file selects the tests; the named projects join as a union.
-    const changed = changedFiles(root, base);
+    const { files: changed, ignoredUntracked } = changedFiles(root, base, { untracked: !gate });
+    if (ignoredUntracked)
+      console.log(
+        `test:subset: ${ignoredUntracked} untracked file(s) ignored by the gate; a change to untracked inputs needs named targets`,
+      );
     const importInputs = testImportInputs(root);
     const ctx = gateContext(root, base);
+    // Runtime source files are decided by their area (runtime-areas.json); the rest by ownership.
+    const area = areaSelection(projects, changed);
+    if (area.unclassified.length) {
+      console.error(
+        `test:subset: runtime file(s) in no area and not host-proven: ${area.unclassified.slice(0, 10).join(' ')}; add them to tools/nx/runtime-areas.json`,
+      );
+      process.exit(2);
+    }
     const owned = ownershipSelection(projects, {
-      changed,
+      changed: changed.filter((f) => !area.governed.has(f)),
       closureOf: (projectRoot, file) => closureFiles(importInputs, `${projectRoot}/${file}`),
       portUsers: ctx.portUsers,
+      portEntries: ctx.portEntries,
       deviceOf: ctx.deviceOf,
       projectJsonOf: (file) => ({ before: gitShow(root, base, file), after: readIfExists(resolve(root, file)) }),
     });
+    // A changed port binding also selects the area of the platform module that declares it.
+    const declaring = portAreaSelection(projects, owned.mapped);
     const named = namedSelection(names, projects);
-    const seen = new Set();
-    selection = {
-      ...owned,
-      tests: [...owned.tests, ...named.tests].filter(
-        (t) => !seen.has(`${t.project}:${t.file}`) && seen.add(`${t.project}:${t.file}`),
-      ),
-      unknown: named.unknown,
-      deviceFiles: owned.devices,
+    // A change confined to the gate's own selection files selects no area or ownership test; named projects still join.
+    selection = applyConfinement(
+      {
+        ...owned,
+        tests: [...area.tests, ...declaring.tests, ...owned.tests],
+        unknown: named.unknown,
+        areaNotes: [...area.notes, ...declaring.notes],
+        deviceFiles: owned.devices,
+        changed,
+      },
+      named.tests,
       changed,
-    };
+    );
   } else
     selection = {
       ...namedSelection(names, projects),
@@ -266,11 +323,22 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     );
     process.exit(2);
   }
+  // The fan-out guard runs before anything slow (`affected`, the Nx targets): `--guard` stops after it.
+  const wideRun = base && !wide ? fanOut(tests) : undefined;
+  if (wideRun) {
+    console.error(
+      `test:subset: ${wideRun.count} device test files selected (limit ${wideRun.limit}). Changed files that select the most:\n` +
+        wideRun.top.map((t) => `  ${t.file}: ${t.selects} files`).join('\n') +
+        '\ntest:subset: narrow the change or its inputs, or pass --wide (mise run test -- --wide) to run them all.',
+    );
+    if (run || guardOnly) process.exit(2);
+  }
+  if (guardOnly) process.exit(0);
   // The merge gate (`--gate`) runs gate-smoke and gate-pins itself with the other targets; a named subset adds them when affected selects them.
   const affected = base ? affectedTasks(base) : new Set();
   const fixed = gate ? [] : affectedFixed(base ?? process.env.DIGI_GATE_BASE ?? 'main');
   // The device smoke set runs whenever `affected` selects a device half.
-  const smoke = base && deviceHalves(affected).length ? [DEVICE_SMOKE] : [];
+  const smoke = base && smokeSelected(selection.changed, affected) ? [DEVICE_SMOKE] : [];
   // A changed device file runs every device half `affected` selects of that device; the conformance tasks are those of
   // ownedConformance.
   const deviceHalvesOf = deviceFiles.length ? halvesOfDevices(deviceHalves(affected), deviceFiles) : [];
@@ -285,10 +353,14 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     ).values(),
   ];
   console.log(`test:subset: ${[...names, ...(base ? [`--base ${base}`] : [])].join(' ')}`);
+  for (const note of selection.areaNotes ?? []) console.log(`  ${note}`);
   for (const { file, project } of mapped.slice(0, 20)) console.log(`  owner ${project} <- ${file}`);
   if (mapped.length > 20) console.log(`  owner: ${mapped.length - 20} more changed files`);
   for (const { file, why } of (selection.unowned ?? []).slice(0, 20))
     console.log(`  unowned ${file} (${why}): selects no test`);
+  const docs = (selection.changed ?? []).filter(isDocumentationFile);
+  if (docs.length)
+    console.log(`  ${docs[0]}${docs.length > 1 ? ` and ${docs.length - 1} more` : ''}: documentation selects none`);
   for (const { file, project } of (selection.metadataOnly ?? []).slice(0, 20))
     console.log(`  metadata only ${project}: ${file} selects none (tags, subjects or reasons changed)`);
   for (const { file, project } of (selection.quiet ?? []).slice(0, 20))
@@ -309,7 +381,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     console.log(
       smoke.length
         ? `  ${DEVICE_SMOKE.project}: ${DEVICE_SMOKE.target} (${smokeHalves(projects).length} halves)`
-        : `  ${DEVICE_SMOKE.project}: not selected (no device input changed)`,
+        : `  ${DEVICE_SMOKE.project}: not selected (${confinedToSelection(selection.changed) ? 'only gate selection files and documentation changed' : 'no device input changed'})`,
     );
   if (base) {
     const skipped = skippedHalves(affected, pairs, smokeHalves(projects));

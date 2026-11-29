@@ -4,7 +4,7 @@
 // metadata.runtimeAcceptance), test-host, test-device and test-conformance (vitest directly, after the packs).
 // This file wires the plugin. Build and pack targets are in module-build.mjs, device-test cache keys in
 // device-test-keys.mjs, and the shape of device, conformance and test-only targets in device-tests.mjs.
-import { globSync, readFileSync } from 'node:fs';
+import { existsSync, globSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import {
   read,
@@ -16,7 +16,14 @@ import {
   isFixture,
   subjectsOf,
 } from './module-manifests.mjs';
-import { buildObjectsTarget, packTarget, packAliasesTarget } from './module-build.mjs';
+import {
+  buildObjectsTarget,
+  packTarget,
+  packAliasesTarget,
+  pageBundleTarget,
+  dkmodExportTarget,
+  workbenchTsCheckTarget,
+} from './module-build.mjs';
 import { packSourceInputs } from './pack-inputs.mjs';
 import {
   deviceTargets,
@@ -72,7 +79,10 @@ export const createNodesV2 = [
       .sort();
     const coreBuilds = new Set(
       [...byId]
-        .filter(([, { manifest, objects }]) => manifest.category === 'core' && objects.some((o) => o.sources?.length))
+        .filter(
+          ([, { manifest, objects, doc }]) =>
+            manifest.category === 'core' && [...objects, doc.package_part].some((o) => o?.sources?.length),
+        )
         .map(([id]) => id),
     );
     // Patch image composition follows module.requires, not acceptance-fixture graph edges.
@@ -124,6 +134,8 @@ export const createNodesV2 = [
         tags: ['module', `type:${m.type}`],
       };
       if (!isFixture(m) && m.category !== 'core') project.tags.push('release-module');
+      // every core module with a built object: the objects tools/nx/device-bytes.mjs hashes (tracked-objects.mjs, category core)
+      if (coreBuilds.has(m.id)) project.tags.push('core-objects');
       if (coreBuilds.has(m.id) && imageModules.has(m.id)) project.tags.push('acceptance-image');
       const tests = globSync('tests/**/*.test.ts', { cwd: join(ctx.workspaceRoot, root) }).filter(
         (t) =>
@@ -149,16 +161,48 @@ export const createNodesV2 = [
           coreManifests,
         );
       if (devices.length && packable.has(m.id)) targets.pack = packTarget(ctx.workspaceRoot, byId, m, devices);
+      // The merge gate's static checks run `lint`: it carries the generated-file check of a module with a Workbench declaration.
+      const hasQueries =
+        existsSync(join(ctx.workspaceRoot, root, 'workbench')) &&
+        readdirSync(join(ctx.workspaceRoot, root, 'workbench')).some((f) => f.endsWith('.proto'));
+      // The lint dependencies of the module's own checks: `lint` of a module with a Workbench declaration carries the generated-file check,
+      // and that of a module with a page builds its page bundle (the bundle command fails when two builds differ).
+      const lintDeps = [];
+      if (existsSync(join(ctx.workspaceRoot, root, 'workbench.toml')) || hasQueries) {
+        targets['workbench-ts-check'] = workbenchTsCheckTarget(root);
+        lintDeps.push('workbench-ts-check');
+      }
+      const hasPage = existsSync(join(ctx.workspaceRoot, root, 'workbench/index.tsx'));
+      if (hasPage) {
+        targets['page-bundle'] = pageBundleTarget(root, m.id);
+        lintDeps.push('page-bundle');
+      }
+      targets['dkmod-export'] = dkmodExportTarget(m.id, hasPage);
+      if (lintDeps.length) {
+        // Nx lets the project's own `lint` replace a target of this plugin, so such a lint must list the checks itself.
+        const own = projectFiles.find(([f]) => dirname(f) === root)?.[1].targets?.lint;
+        if (!own) targets.lint = { executor: 'nx:noop', cache: false, dependsOn: lintDeps };
+        else
+          for (const dep of lintDeps)
+            if (!own.dependsOn?.includes(dep))
+              throw new Error(
+                `${root}/project.json: its lint target must list ${dep} in dependsOn (the module has ${dep === 'page-bundle' ? 'workbench/index.tsx' : 'a workbench.toml or a workbench/*.proto'})`,
+              );
+      }
       const aliasesTarget = packAliasesTarget(ctx.workspaceRoot, byId, recs);
       if (aliasesTarget) targets['pack-aliases'] = aliasesTarget;
       if (shipped && hostTests.length)
         targets['test-host'] = {
           executor: 'nx:run-commands',
           cache: false,
-          inputs: ['hostTests'],
+          inputs: [
+            'hostTests',
+            '{workspaceRoot}/vitest.host/module-tests.json',
+            '{workspaceRoot}/vitest.host/module-pages.json',
+          ],
           outputs: [],
           options: {
-            command: `pnpm exec vitest run --config vitest.host.config.ts --project module-tests ${root}/`,
+            command: `pnpm exec vitest run --config vitest.host.config.ts --project module-tests --project module-pages ${root}/`,
             cwd: '.',
           },
         };
@@ -194,7 +238,10 @@ export const createNodesV2 = [
             ? {
                 executor: 'nx:noop',
                 cache: false,
-                inputs: packSourceInputs(ctx.workspaceRoot, byId, manifestClosure(byId, [m.id]), { privateOnly: true }),
+                inputs: [
+                  ...packSourceInputs(ctx.workspaceRoot, byId, manifestClosure(byId, [m.id]), { privateOnly: true }),
+                  { externalDependencies: [] }, // runs nothing: no npm package is an input
+                ],
                 dependsOn: [{ target: 'test-conformance-all', params: 'forward' }],
               }
             : conformanceTarget(ctx.workspaceRoot, root, m, f, importInputs);

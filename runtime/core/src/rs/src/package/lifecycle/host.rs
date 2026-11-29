@@ -1,9 +1,11 @@
+use super::carried_state::Donor;
+use super::service_copy::ServiceCopy;
 use super::session::Handle;
 use crate::package::handlers::services;
 use crate::package::loader::{Images, Registry};
 use dkrt_abi::package::PackageId;
 use dkrt_abi::package_platform::PackagePlatform;
-use dkrt_abi::provider::{Declarations, Status};
+use dkrt_abi::provider::{Declarations, Status, Step};
 use dkrt_lifecycle::{LiveSet, PackageGraph, ProviderHost};
 use dkrt_sdk::OK;
 
@@ -15,14 +17,15 @@ use dkrt_sdk::OK;
 /// - `activate` (`Loader::package_activate`) runs after the entries are installed: a service publishes its exports and resident query entry, and the package is live
 ///   (tick, listing client, intro). `deactivate` undoes it before the entries are restored.
 /// - `attach` applies the records of the consumer module, once, over the rows of the services it needs (`Loader::package_attach`): every row's `attach` in the order of the table,
-///   then each record in file order to the row that owns its kind (`Records::apply`), so rows the services share are numbered in the order of the file. The
-///   module's `start` only keeps its section. A module's needs cover the services that own its record kinds (patchkit packs a hard need for each loaded owner of a kind of its
+///   then each record in file order to the row that owns its kind (`Records::apply`), so rows the services share are numbered in the order of the file; then the payloads of its
+///   header table go to the services that own them (`Loader::package_attach_walk`), and the answer is `Pending` while a service takes one over more than one UI pass (the
+///   manager calls `attach` again, `PackageManager::step`). The module's `start` only keeps its section. A module's needs cover the services that own its record kinds (patchkit packs a hard need for each loaded owner of a kind of its
 ///   `KEYS`). The services' `module_commit` (the records' check, measure and write) still runs for every row in `start`.
 /// - `start_dsp` hands the DSP part of an active package to the DSP loader (`Loader::package_start_dsp`); it comes over the UI passes (`Rt::dsp_step`).
-/// - `detach` is `Provider::detach` of the same rows for the consumer's owner id, the last row first: the services free what they hold for it. The consumer's `stop` repeats it for
+/// - `detach` first has the owners of the consumer's payloads give them back (`Payloads::retire`, `Pending` while one is not done), then is `Provider::detach` of the same rows for the consumer's owner id, the last row first: the services free what they hold for it. The consumer's `stop` repeats it for
 ///   every row; it is idempotent.
 /// - `can_stop` of a module asks every row `Provider::can_stop` (a routed effect refuses): the manager asks every package it would take down. `can_stop` names no
-///   consumer, and no service refuses yet.
+///   consumer. `can_stop` of a service asks its own row only.
 /// - `stop` is `fini` and the rest of the unload (`Loader::package_stop`); it cannot refuse, so a record that still has a file or I/O step answers busy and the placer's
 ///   `free` repeats it.
 pub struct RtHost<P: PackagePlatform, M: Images, R: Registry>(Handle<P, M, R>);
@@ -73,28 +76,57 @@ impl<P: PackagePlatform, M: Images, R: Registry> ProviderHost for RtHost<P, M, R
         crate::package::provider_rows::rank_of(service.0 as usize)
     }
 
-    fn attach(&mut self, consumer: PackageId, services: &[PackageId]) -> Result<(), Status> {
+    fn attach(&mut self, consumer: PackageId, services: &[PackageId]) -> Result<Step, Status> {
         unsafe {
             let (s, l) = self.0.get();
-            let r = l.package_attach(consumer, services);
+            let r = l.package_attach_walk(consumer, services, &s.flight, &mut s.payloads);
             s.track(consumer, r)
         }
     }
 
-    fn detach(&mut self, consumer: PackageId, services: &[PackageId]) {
+    fn detach(&mut self, consumer: PackageId, services: &[PackageId]) -> Step {
         unsafe {
-            let (_, l) = self.0.get();
-            l.package_detach(consumer, services);
+            let (s, l) = self.0.get();
+            l.package_detach_walk(consumer, services, &mut s.payloads)
         }
     }
 
     fn can_stop(&mut self, package: PackageId) -> Result<(), Status> {
         if package.0 as usize >= dkrt_abi::MAX_MODULES {
-            return Ok(());
+            // a service answers for itself: `E_BUSY` is work in flight, which the live job asks again (a service that adopted no answer says OK)
+            return match ServiceCopy::of(package.0 as usize).map_or(OK, |c| unsafe { c.can_stop() }) {
+                OK => Ok(()),
+                status => Err(status),
+            };
         }
         match unsafe { services().can_stop() } {
             OK => Ok(()),
             status => Err(status),
+        }
+    }
+
+    fn export_state(&mut self, package: PackageId) {
+        unsafe {
+            let (s, _) = self.0.get();
+            if let Some(copy) = ServiceCopy::of(package.0 as usize) {
+                s.carried.export(package.0 as usize, &copy);
+            }
+        }
+    }
+
+    fn import_state(&mut self, package: PackageId) -> Result<(), Status> {
+        unsafe {
+            let (s, l) = self.0.get();
+            let Some(copy) = ServiceCopy::of(package.0 as usize) else {
+                return Ok(());
+            };
+            let (status, outcome) = s.carried.import(package.0 as usize, &copy);
+            super::trace::emit_state(l.op(), copy.name(), &outcome);
+            if status == OK {
+                Ok(())
+            } else {
+                Err(status)
+            }
         }
     }
 

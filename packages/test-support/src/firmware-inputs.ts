@@ -13,6 +13,11 @@ import { resolveTiers } from './emulator-config.ts';
 
 export type Device = 'dt2' | 'dn2' | 'st';
 
+/** The ids of the devices in the shared device registry (`devices/*.toml`), for tests that need any device. */
+export function deviceIds(): readonly Device[] {
+  return registry().ids as readonly Device[];
+}
+
 // (device, version) -> base .syx and ready dir. The ready dirs are `[acceptance] ready_dir` of the device files,
 // like FIRMWARE in tools/patchkit/pk_harness.py.
 // Override the ready dir with DIGI_PK_READY_<DEV>_<VER> (version without the dot).

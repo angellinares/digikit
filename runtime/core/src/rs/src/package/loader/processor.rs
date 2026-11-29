@@ -15,7 +15,10 @@ pub(super) struct Section {
 }
 
 #[derive(Clone, Copy)]
+#[repr(u8)]
 enum State {
+    /// No job in the slot; the zero value, so the loader's table stays all-zero and in bss.
+    Free,
     Staged,
     Activating(u16),
     Active,
@@ -31,6 +34,10 @@ pub(super) struct Job {
     kind: u32,
     provider: u32,
     state: State,
+}
+
+impl Job {
+    pub(super) const FREE: Job = Job { kind: 0, provider: 0, state: State::Free };
 }
 
 /// Backstop for a boot with a stalled peer or no firmware block clock.
@@ -132,6 +139,14 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         })
     }
 
+    fn job(&self, rec: usize) -> Option<Job> {
+        self.processors.get(rec).copied().filter(|j| !matches!(j.state, State::Free))
+    }
+
+    fn job_mut(&mut self, rec: usize) -> Option<&mut Job> {
+        self.processors.get_mut(rec).filter(|j| !matches!(j.state, State::Free))
+    }
+
     pub(super) unsafe fn stage_processor(&mut self, rec: usize, c: &Checked) -> i32 {
         let Some(section) = c.processor else {
             return OK;
@@ -147,17 +162,17 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         let bytes = section.code(c);
         let code = row.stage_processor(table.core, rec as u8 + 1, section.key, bytes);
         if code == OK {
-            self.processors[rec] = Some(Job {
+            self.processors[rec] = Job {
                 kind: section.kind,
                 provider: section.provider,
                 state: State::Staged,
-            });
+            };
         }
         code
     }
 
     pub(super) fn start_processor(&mut self, rec: usize) -> bool {
-        if let Some(Some(job)) = self.processors.get_mut(rec) {
+        if let Some(job) = self.job_mut(rec) {
             job.state = State::Activating(ACTIVATION_PASSES);
             self.processor_work |= 1 << rec;
             true
@@ -176,7 +191,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             let rec = pending.trailing_zeros() as usize;
             let bit = 1 << rec;
             pending &= !bit;
-            let Some(job) = self.processors[rec] else {
+            let Some(job) = self.job(rec) else {
                 self.processor_work &= !bit;
                 continue;
             };
@@ -187,7 +202,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
                 };
                 let mut job = job;
                 let result = job.finish_activation_step(result, remaining);
-                self.processors[rec] = Some(job);
+                self.processors[rec] = job;
                 if result == OK {
                     self.processor_work &= !bit;
                 }
@@ -200,12 +215,12 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
                 continue;
             } else if matches!(job.state, State::Retiring) && self.retire_processor(rec) == OK {
                 self.processor_work |= bit;
-                self.processors[rec] = Some(Job {
+                self.processors[rec] = Job {
                     state: State::Reclaiming,
                     ..job
-                });
+                };
             }
-            if self.processors[rec].is_some_and(|j| matches!(j.state, State::Reclaiming)) {
+            if self.job(rec).is_some_and(|j| matches!(j.state, State::Reclaiming)) {
                 // Leave the job in place until the package manager can reclaim the consumer.
                 retired.get_or_insert(ProcessorEvent::Retired(rec));
             }
@@ -214,8 +229,8 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     }
 
     pub(crate) fn cancel_processor(&mut self, rec: usize) -> bool {
-        match self.processors.get_mut(rec) {
-            Some(Some(job)) if matches!(job.state, State::Activating(_)) => {
+        match self.job_mut(rec) {
+            Some(job) if matches!(job.state, State::Activating(_)) => {
                 job.state = State::Retiring;
                 self.processor_work |= 1 << rec;
                 true
@@ -225,7 +240,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     }
 
     pub(super) unsafe fn drain_processor(&mut self, rec: usize) -> bool {
-        if let Some(Some(job)) = self.processors.get_mut(rec) {
+        if let Some(job) = self.job_mut(rec) {
             if matches!(job.state, State::Retiring | State::Dropped) {
                 return false;
             }
@@ -237,8 +252,8 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     }
 
     pub(crate) fn retain_processor_retirement(&mut self, rec: usize) -> bool {
-        match self.processors.get_mut(rec) {
-            Some(Some(job)) if matches!(job.state, State::Draining) => {
+        match self.job_mut(rec) {
+            Some(job) if matches!(job.state, State::Draining) => {
                 job.state = State::Retiring;
                 self.processor_work |= 1 << rec;
                 true
@@ -248,20 +263,19 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     }
 
     pub(crate) fn processor_retained(&self, rec: usize) -> bool {
-        self.processors.get(rec).is_some_and(|job| {
-            job.is_some_and(|j| matches!(j.state, State::Retiring | State::Reclaiming))
-        })
+        self.job(rec)
+            .is_some_and(|j| matches!(j.state, State::Retiring | State::Reclaiming))
     }
 
     /// Does record `rec` hold a processor job (staged, running or being retired)?
     pub(crate) fn processor_held(&self, rec: usize) -> bool {
-        self.processors.get(rec).is_some_and(|job| job.is_some())
+        self.job(rec).is_some()
     }
 
     /// A consumer went down with its package: its processor is retired. If the provider has not acknowledged yet, the job stays held in `Dropped` until it does.
     pub(crate) unsafe fn processor_dropped(&mut self, rec: usize) {
         if self.processor_held(rec) && self.retire_processor(rec) != OK {
-            if let Some(Some(job)) = self.processors.get_mut(rec) {
+            if let Some(job) = self.job_mut(rec) {
                 job.state = State::Dropped;
             }
             self.processor_work |= 1 << rec;
@@ -270,16 +284,16 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
 
     #[cfg(test)]
     pub(crate) fn hold_processor_for_test(&mut self, rec: usize) {
-        self.processors[rec] = Some(Job { kind: 0, provider: 0, state: State::Active });
+        self.processors[rec] = Job { kind: 0, provider: 0, state: State::Active };
     }
 
     pub(crate) fn processor_reclaimed(&mut self, rec: usize) {
-        self.processors[rec] = None;
+        self.processors[rec] = Job::FREE;
         self.processor_work &= !(1 << rec);
     }
 
     pub(super) unsafe fn retire_processor(&mut self, rec: usize) -> i32 {
-        let Some(Some(job)) = self.processors.get(rec).copied() else {
+        let Some(job) = self.job(rec) else {
             return OK;
         };
         if matches!(job.state, State::Reclaiming) {

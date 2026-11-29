@@ -7,10 +7,7 @@ import {
   DkSession,
   HEADER_BYTES,
   H_ROLE,
-  RECORD_KIND,
   RUNTIME_SERVICE_NAMES,
-  TABLE_MAGIC,
-  TABLE_VERSION,
   fileHashHex,
   fmtVersion,
   hasCap,
@@ -20,7 +17,10 @@ import {
   type ModuleStateName,
 } from '@digi/dk-session';
 import { LOAD_STATUS, STATUS } from '@digi/dk-session/gen_proto';
+import { KIND_FOLDER, groupOf, modulePath, type Group } from './module-path.ts';
 import { systemPackageReads } from '../runtime/system-package.ts';
+import type { StoreUsage } from '../target-ops/store.ts';
+import { usageOf } from '../target-ops/store.ts';
 import { fitsNow, keyWarnings, type Caps, type Needs } from './fit.ts';
 import {
   PORT_NAME,
@@ -39,8 +39,15 @@ import {
   type ServiceRefusal,
 } from './services.ts';
 import type { DkEntry, DkInfoFull, DkModule } from '@digi/dk-session';
-
-export type Group = 'Machines' | 'Effects' | 'Filters' | 'LFO shapes' | 'Tools' | 'Services';
+import {
+  OLDER_RUNTIME_TEXT,
+  checkCardFile,
+  checkModules,
+  hasHeaderTable,
+  serviceRefusalOf,
+  type Compatibility,
+  type CompatibilityTarget,
+} from '../library/compatibility.ts';
 
 /** One row of the list: a built module (`id` set) or a card file that matches none (`id` null). */
 export interface TransferRow {
@@ -92,6 +99,8 @@ export interface TransferView {
   coreOnly?: boolean;
   modules: TransferRow[];
   card_only: TransferRow[];
+  /** The store by kind (modules, services, data, samples, other) with its free space: the storage bar of the page. Absent when the card could not be listed. */
+  usage?: StoreUsage;
   /** Keep service files selectable when incomplete card reads prevent automatic service cleanup. */
   incomplete_card_needs?: boolean;
   /** The service refusals of the library modules (also on their rows); set only when the view was built with `InstallDeps`. */
@@ -149,59 +158,12 @@ export interface LibraryModule extends HeaderInfo {
   hash: string;
   file_size: number;
   bytes: Uint8Array;
+  /** Whether the target accepts the module (library/compatibility.ts); set when the view is built against a target. */
+  compatibility?: Compatibility;
 }
 
 const MAGIC = [0x44, 0x4b, 0x4d, 0x46]; // "DKMF"
-const KEYS_TAG = 3; // the KEYS entry of the header table (packages/dkneeds/src/keys.rs)
-
-/** Readers accept the header table versions 1 to TABLE_VERSION (a service is written with 2, a module with 1). */
-const tableVersionOk = (version: number): boolean => version >= 1 && version <= TABLE_VERSION;
-
-/** The group of a .dkm: Services when its role word (header 0x38) is 1, Machines when the KEYS entry of its header table (the header's 0x90 pair) has machine keys, Effects when it has effect keys, LFO shapes when it has LFO shape keys, else Tools.
- * Without the table (a header alone, or the table of runtime 0.7) it is Tools. */
-export function groupOf(f: Uint8Array): Group {
-  const v = new DataView(f.buffer, f.byteOffset, f.length);
-  if (f.length < HEADER_BYTES) return 'Tools';
-  const off = v.getUint32(0x90);
-  const size = v.getUint32(0x94);
-  if (size < 8 || off + size > f.length || v.getUint32(off) !== TABLE_MAGIC || !tableVersionOk(v.getUint16(off + 4)))
-    return 'Tools';
-  if (v.getUint32(H_ROLE) === 1) return 'Services';
-  const kinds = new Set<number>();
-  let at = off + 8;
-  for (let i = v.getUint16(off + 6); i > 0 && at + 8 <= off + size; i--) {
-    const tag = v.getUint16(at);
-    const count = v.getUint16(at + 2);
-    const len = v.getUint32(at + 4);
-    if (tag === KEYS_TAG) {
-      let g = at + 8;
-      for (let j = 0; j < count && g + 8 <= off + size; j++) {
-        const n = v.getUint32(g + 4);
-        if (n) kinds.add(v.getUint32(g));
-        g += 8 + 4 * n;
-      }
-    }
-    at += 8 + len;
-  }
-  if (kinds.has(RECORD_KIND.MACHINE)) return 'Machines';
-  if (kinds.has(RECORD_KIND.EFFECT)) return 'Effects';
-  if (kinds.has(RECORD_KIND.LFO_SHAPE)) return 'LFO shapes';
-  return 'Tools';
-}
-
-/** What to tell a person about a file with no header table or another table version: it was built for an older runtime (the loader's E_CONTRACT). */
-export const OLDER_RUNTIME_TEXT = 'module built for an older runtime: rebuild it';
-
-/** Whether the bytes (the header and the table behind it, as `groupOf` reads them) carry the header table of this runtime; false means `OLDER_RUNTIME_TEXT`. */
-export function hasHeaderTable(f: Uint8Array): boolean {
-  if (f.length < HEADER_BYTES) return false;
-  const v = new DataView(f.buffer, f.byteOffset, f.length);
-  const off = v.getUint32(0x90);
-  const size = v.getUint32(0x94);
-  return (
-    size >= 8 && off + size <= f.length && v.getUint32(off) === TABLE_MAGIC && tableVersionOk(v.getUint16(off + 4))
-  );
-}
+export { OLDER_RUNTIME_TEXT, hasHeaderTable };
 
 /** The header fields of a .dkm (its first 0xa0 bytes, or the whole file for the group); null when the bytes are not one. A port file (role 2) is not a module or a service: null. */
 export function headerInfo(h: Uint8Array): HeaderInfo | null {
@@ -214,38 +176,6 @@ export function headerInfo(h: Uint8Array): HeaderInfo | null {
     group: groupOf(h),
     size: v.getUint32(8),
   };
-}
-
-/** The folder of each kind of module under `modules/` (docs/design/taxonomy.md, "Card layout"). */
-export const KIND_FOLDER: Record<Exclude<Group, 'Services'>, string> = {
-  Machines: 'machine',
-  Effects: 'fx',
-  Filters: 'filter',
-  'LFO shapes': 'lfo-shape',
-  Tools: 'tool',
-};
-
-/** The longest module id: the module name the runtime keeps in 32 bytes, NUL included (`NAME_MAX` of the module header). */
-export const MODULE_ID_LIMIT = 31;
-/** The longest path of a selection entry: `SEL_PATH` is 56 bytes with the NUL (`gen_abi.rs`). */
-export const SELECTION_PATH_LIMIT = 55;
-
-/** The store path of a module: `modules/<kind>/<author>-<name>.dkm`, the file name the module id with "/" as "-". The kind is the group Transfer shows the module in (its records). A test may give its own `fileName`.
- * Throws a `request` error when the id is longer than 31 bytes or the path longer than 55 characters (a selection entry holds no more). */
-export function modulePath(id: string, group: Group = 'Tools', fileName: string = id.replace(/\//g, '-')): string {
-  const bytes = new TextEncoder().encode(id).length;
-  if (bytes > MODULE_ID_LIMIT)
-    throw new DkError({
-      error: `the module id "${id}" is ${bytes} bytes; an id may have at most ${MODULE_ID_LIMIT}`,
-      kind: 'request',
-    });
-  const path = `modules/${KIND_FOLDER[group === 'Services' ? 'Tools' : group]}/${fileName}.dkm`;
-  if (path.length > SELECTION_PATH_LIMIT)
-    throw new DkError({
-      error: `the store path ${path} is ${path.length} characters; a selection entry holds at most ${SELECTION_PATH_LIMIT}: shorten the module id`,
-      kind: 'request',
-    });
-  return path;
 }
 
 /** The path a module had before the kind folders: `modules/<last part of the id>.dkm`. */
@@ -449,6 +379,8 @@ export function mergeView(
       ...whyNot(m.path, loaded.includes(m.name)),
       ...cardServices(m.path),
     };
+    const refusal = serviceRefusalOf(m.compatibility);
+    if (refusal) row.service_refusal = refusal;
     row.warnings = [...(m.path_error ? [m.path_error] : []), ...fitWarnings(row, cap)];
     row.fits = cap === null ? null : row.warnings.length === 0;
     if (sv) {
@@ -481,7 +413,7 @@ export function mergeView(
       ...whyNot(c.path, h ? loaded.includes(h.name) : false),
       ...cardServices(c.path),
       // a file without the header table of this runtime was built for an older one
-      ...(h && !hasHeaderTable(headers[c.path]!) ? { warnings: [OLDER_RUNTIME_TEXT] } : {}),
+      ...(h && checkCardFile(headers[c.path]!).kind === 'refused' ? { warnings: [OLDER_RUNTIME_TEXT] } : {}),
       ...(sv && isForOtherFirmware(sv, c.path)
         ? { for_firmware: sv.portFw![c.path]! }
         : sv && isProvider(c.path) && sv.provides[c.path] !== undefined
@@ -510,8 +442,9 @@ export function requireRuntime(info: DkInfoFull): void {
 /** The store folder of the modules; a store of version 3 also has `samples/` (and the Samples mode lists that one). */
 export const MODULES_FOLDER = 'modules/';
 
-/** The module files of the store (the entries under `modules/`): by prefix when the runtime has FOLDERS, else all entries, filtered here. */
-export async function listModules(s: DkSession, info: DkInfoFull): Promise<DkEntry[]> {
+/** The module files of the store (the entries under `modules/`): by prefix when the runtime has FOLDERS, else all entries, filtered here; `all` is a listing the caller already has (one LIST per read). */
+export async function listModules(s: DkSession, info: DkInfoFull, all?: DkEntry[]): Promise<DkEntry[]> {
+  if (all) return all.filter((e) => e.path.startsWith(MODULES_FOLDER));
   if (hasCap(info, 'FOLDERS')) return s.list(MODULES_FOLDER);
   return (await s.list()).filter((e) => e.path.startsWith(MODULES_FOLDER));
 }
@@ -640,8 +573,9 @@ export const SERVICE_EXT = '.dks';
 /** The store path of a service: `services/<stem>.dks`. */
 export const servicePath = (stem: string): string => `${SERVICES_FOLDER}${stem}${SERVICE_EXT}`;
 
-/** The service files of the store (the entries under `services/`): by prefix when the runtime has FOLDERS, else all entries, filtered here. */
-export async function listServices(s: DkSession, info: DkInfoFull): Promise<DkEntry[]> {
+/** The service files of the store (the entries under `services/`): by prefix when the runtime has FOLDERS, else all entries, filtered here; `all` is a listing the caller already has (one LIST per read). */
+export async function listServices(s: DkSession, info: DkInfoFull, all?: DkEntry[]): Promise<DkEntry[]> {
+  if (all) return all.filter((e) => e.path.startsWith(SERVICES_FOLDER));
   if (hasCap(info, 'FOLDERS')) return s.list(SERVICES_FOLDER);
   return (await s.list()).filter((e) => e.path.startsWith(SERVICES_FOLDER));
 }
@@ -653,8 +587,9 @@ export const PORT_EXT = '.dkport';
 /** The store path of a port file: `ports/<stem>.dkport` (`<stem>` is `<device>-<version>`). */
 export const portPath = (stem: string): string => `${PORTS_FOLDER}${stem}${PORT_EXT}`;
 
-/** The port files of the store (the entries under `ports/`): by prefix when the runtime has FOLDERS, else all entries, filtered here. */
-export async function listPorts(s: DkSession, info: DkInfoFull): Promise<DkEntry[]> {
+/** The port files of the store (the entries under `ports/`): by prefix when the runtime has FOLDERS, else all entries, filtered here; `all` is a listing the caller already has (one LIST per read). */
+export async function listPorts(s: DkSession, info: DkInfoFull, all?: DkEntry[]): Promise<DkEntry[]> {
+  if (all) return all.filter((e) => e.path.startsWith(PORTS_FOLDER));
   if (hasCap(info, 'FOLDERS')) return s.list(PORTS_FOLDER);
   return (await s.list()).filter((e) => e.path.startsWith(PORTS_FOLDER));
 }
@@ -683,7 +618,7 @@ export function moduleFilePath(moduleId: string, name: string): string {
   return `${moduleFilesFolder(moduleId)}${name}`;
 }
 
-/** The files of a module under `data/<module id>/`: by prefix when the runtime has FOLDERS, else all entries, filtered here. */
+/** The files of a module under `data/<module id>/`: by prefix when the runtime has FOLDERS, else all entries, filtered here; `all` is a listing the caller already has (one LIST per read). */
 export async function listModuleFiles(s: DkSession, moduleId: string): Promise<DkEntry[]> {
   const folder = moduleFilesFolder(moduleId);
   const info = await s.info();
@@ -809,7 +744,9 @@ export async function buildView(
 ): Promise<TransferView> {
   const info = options.info ?? (await s.info());
   requireRuntime(info);
-  const modules = await listModules(s, info);
+  // one LIST of the whole store per read: the folders and the usage are cut from it
+  const everything = await s.list();
+  const modules = await listModules(s, info, everything);
   const pkg = systemPackageReads(info);
   const readLoaded = options.readLoaded ?? readLoadedModules;
   let loaded = (await readLoaded(s, info, pkg)).map((m) => m.name);
@@ -822,7 +759,7 @@ export async function buildView(
     ...(pkg.coreOnly ? { coreOnly: true } : {}),
     ...mergeView(library, modules, loaded, null, {}),
   });
-  const card = [...modules, ...(await listServices(s, info)), ...(await listPorts(s, info))];
+  const card = [...modules, ...(await listServices(s, info, everything)), ...(await listPorts(s, info, everything))];
   const capacity = await pkg.command('CAPACITY', () => s.capacity());
   const states = (await pkg.command('LOADS', () => s.loadStates())) ?? [];
   const cap = pkg.coreOnly ? null : (capacity ?? null);
@@ -863,25 +800,27 @@ export async function buildView(
       runtimeServices: deps?.runtimeServices,
     };
   }
+  // the model decides what each library module may do on this target (library/compatibility.ts)
+  let checked = library;
   if (deps) {
-    refused = resolveServices(
-      library.map((m) => ({ id: m.id, needs: readNeeds(m.bytes) })),
-      deps.services,
-      deps.runtimeIdentity(info),
-      deps.runtimeServices,
-      deps.ports,
-    ).refused;
+    const target: CompatibilityTarget = {
+      identity: deps.runtimeIdentity(info),
+      services: deps.services,
+      ports: deps.ports,
+      runtimeServices: deps.runtimeServices,
+    };
+    const compat = checkModules(library, target);
+    checked = library.map((m) => ({ ...m, compatibility: compat.get(m.id) }));
+    refused = checked.flatMap((m) => serviceRefusalOf(m.compatibility) ?? []);
   }
-  const merged = mergeView(library, card, loaded, cap, headers, states, sv);
-  for (const r of refused) {
-    const row = merged.modules.find((m) => m.id === r.module);
-    if (row) row.service_refusal = r;
-  }
+  const merged = mergeView(checked, card, loaded, cap, headers, states, sv);
+  const usage = usageOf(everything, storeFree(info, cap));
   return {
     ...identity,
     loaded,
     free_bytes: storeFree(info, cap).free,
     capacity: cap,
+    usage,
     ...(pkg.coreOnly ? { coreOnly: true } : {}),
     ...merged,
     ...(incompleteCardNeeds ? { incomplete_card_needs: true } : {}),

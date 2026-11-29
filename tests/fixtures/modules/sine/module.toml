@@ -6,7 +6,7 @@ category = "test"
 type = "machine"
 author = "digikit"
 status = "experimental"
-summary = "Test machine and template: a pitched sine of the SDK contract with one level parameter, the SHARC voice on DT2 and DN2, a peer voice on Syntakt, loaded at run time."
+summary = "Test machine and template: a pitched sine of the SDK contract with one level parameter, the SHARC voice on the SHARC devices, a peer voice on the peer-CPU device, loaded at run time."
 dynamic = true
 ports = ["dt2-1.17", "dn2-1.12", "st-1.42"]
 requires = []
@@ -17,7 +17,7 @@ conflicts = []
 "dn2-1.12" = "experimental"
 "st-1.42" = "experimental"
 
-# `patchkit pack test/sine --device dt2|dn2 -o sine.dkm` makes the .dkm; the digikit runtime sends the DSP object to the DSP and
+# `patchkit pack test/sine --device ID -o sine.dkm` makes the .dkm; the digikit runtime sends the DSP object to the DSP and
 # publishes the voice row and the machine row.
 # The machine is declared by builder calls in init (src/module.c). The id `sine` is what the keys hash; the DSP symbols of src/dsp/sine.s start with `sn`
 # (shared with other fixtures), so `dsp` names the prefix. `[uses.<device>]` is written by `mise run module:check`.

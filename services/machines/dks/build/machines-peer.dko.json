@@ -11710,7 +11710,7 @@
   },
   {
    "align": 16,
-   "hex": "0000000100010000000000000000000200010000000000000000000700010000000000000000000400010000000000000000000600010000000000000000000000000000000000000000000000000000",
+   "hex": "0000000100010000000000000000000200010000000000000000000900010000000000000000000400010000000000000000000600010000000000000000000000000000000000000000000000000000",
    "kind": "data",
    "name": ".rodata.global.1k",
    "size": 80
@@ -13403,7 +13403,7 @@
    "size": 24
   }
  ],
- "source_sha256": "aa0ca0d7b1bc9b85082c37de6350bea22bd814f58488bec77985775e389b9424",
+ "source_sha256": "7f007d0cdea9caf70a5de99aebaa00c1a2b42f8864b6a014cb80968587195511",
  "symbols": [
   {
    "global": false,
@@ -16823,7 +16823,7 @@
  "toolchain": {
   "exports": "DK_SVC_OWNER dk_machine_add_page dk_module dk_module_ctx_add_machine dk_page_add_param dk_page_bind dk_page_bind_local dk_page_canvas dk_param_get dk_param_glyph dk_param_latched dk_param_on_click dk_param_range dk_param_set dk_svc_abi dks_list_copy dks_native_code dks_native_descriptor dks_native_draw dks_native_overlay dks_native_page_count dks_page_key dks_page_turn machines_peer_picker",
   "instructions_redecoded": "18168",
-  "isa_check": "5583a571c169cbdacab519ac612d16b1e4baec6db02cf6861699e0c58d83b60c",
+  "isa_check": "6715397a9b416199b3a502af9977f8ca7f682a1d0d744b800b1dafaf1786a24b",
   "libgccjit_gcc": "37ea7cd851f04ee6a313c5067c9fde9328f876aa",
   "rustc": "rustc 1.101.0-nightly (6f5da406b 2026-10-10)",
   "rustc_codegen_gcc": "a7d8a5227b520187e3d93c1f7fc01dd1ba8659cf",

@@ -4,7 +4,16 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test, vi } from 'vitest';
-import { haveWasmAndImages as need, images, py, root, wasmPath, workDir, writeBundle } from './support/patchkit-env.ts';
+import {
+  haveWasmAndImages as need,
+  images,
+  patchkit,
+  py,
+  root,
+  wasmPath,
+  workDir,
+  writeBundle,
+} from './support/patchkit-env.ts';
 
 // Most tests here run the patchkit command line with execFileSync (two full patches per image for core/fx).
 // Vitest checks the limit only after a synchronous call returns, so the project's 120 s limit failed a correct
@@ -72,7 +81,7 @@ test.skipIf(!need)('wasm and CLI produce byte-identical output for core/fx', asy
     const fw = readFileSync(path);
     const out = join(work, `${name}.syx`);
     const plan = join(work, `${name}.plan.json`);
-    py('tools.patchkit.patchkit', 'patch', '--firmware', path, '--modules', 'core/fx', '-o', out, '--plan', plan);
+    patchkit('apply', '--firmware', path, '--modules', 'core/fx', '-o', out, '--plan', plan);
     const [fp, fl] = put(fw);
     const [bp, bl] = put(bundle);
     const [ip, il] = put(Buffer.from('core/fx'));
@@ -103,7 +112,7 @@ test.skipIf(!need)(
     for (const dev of ['dt2', 'dn2'] as const) {
       const out = join(work, `${dev}-machines.syx`);
       const plan = join(work, `${dev}-machines.plan.json`);
-      py('tools.patchkit.patchkit', 'patch', '--firmware', images[dev], '--modules', mods, '-o', out, '--plan', plan);
+      patchkit('apply', '--firmware', images[dev], '--modules', mods, '-o', out, '--plan', plan);
       const [fp, fl] = put(readFileSync(images[dev]));
       const [bp, bl] = put(bundle);
       const [ip, il] = put(Buffer.from(mods));
@@ -142,18 +151,7 @@ test.skipIf(!need)(
       const out = join(work, `${dev}-dynreg.syx`);
       const plan = join(work, `${dev}-dynreg.plan.json`);
       // the CLI prints what it added
-      const said = py(
-        'tools.patchkit.patchkit',
-        'patch',
-        '--firmware',
-        images[dev],
-        '--modules',
-        'core/rows',
-        '-o',
-        out,
-        '--plan',
-        plan,
-      );
+      const said = patchkit('apply', '--firmware', images[dev], '--modules', 'core/rows', '-o', out, '--plan', plan);
       // core/rows is the one module that reserves the rows: only the expansion it needs is added
       assert.match(said, /applied core\/expansion@[\d.]+, core\/rows@[\d.]+ to /);
       const [fp, fl] = put(readFileSync(images[dev]));
@@ -200,18 +198,7 @@ test.skipIf(!need)(
     const { x, put, get, text } = await load();
     const out = join(work, 'dt2-rd.syx');
     const plan = join(work, 'dt2-rd.plan.json');
-    py(
-      'tools.patchkit.patchkit',
-      'patch',
-      '--firmware',
-      images.dt2,
-      '--modules',
-      'test/registry-demo',
-      '-o',
-      out,
-      '--plan',
-      plan,
-    );
+    patchkit('apply', '--firmware', images.dt2, '--modules', 'test/registry-demo', '-o', out, '--plan', plan);
     const [fp, fl] = put(readFileSync(images.dt2));
     const [bp, bl] = put(bundle);
     const [ip, il] = put(Buffer.from('test/registry-demo'));
@@ -240,7 +227,7 @@ test.skipIf(!need)('wasm adds the requirements of the selection like the CLI', a
   ] as const) {
     const out = join(work, `${dev}-machine-only.syx`);
     // the CLI prints what it added
-    const said = py('tools.patchkit.patchkit', 'patch', '--firmware', images[dev], '--modules', mod, '-o', out);
+    const said = patchkit('apply', '--firmware', images[dev], '--modules', mod, '-o', out);
     assert.match(said, /added by requires: .*core\/fx/);
     const [fp, fl] = put(readFileSync(images[dev]));
     const [ip, il] = put(Buffer.from(mod));
@@ -259,10 +246,9 @@ test.skipIf(!need)('wasm adds the requirements of the selection like the CLI', a
 
 test.skipIf(!need)('wasm refuses what the CLI refuses', async () => {
   const work = workDir('pk-wasm-');
-  const bundlePath = join(work, 'bundle.json');
   // the DN2-only oracle is generated under out/modules (it holds a firmware word, so it is not committed)
   py('tools.patchkit.pk_oracle_dn2_half');
-  py('tools.patchkit.patchkit', 'bundle', '-o', bundlePath, '--modules-dir', join(root, 'out', 'modules'));
+  const bundlePath = writeBundle(work, [join(root, 'out', 'modules')]);
   const { x, put, text } = await load();
   const [fp, fl] = put(readFileSync(images.dt2));
   const [bp, bl] = put(readFileSync(bundlePath));
@@ -282,7 +268,7 @@ test.skipIf(!existsSync(wasmPath))(
       ['tests/fixtures/modules/sine', 'build/sine-dsp.dko.json', 'src/dsp/sine.s'],
     ];
     for (const [mod, object, source] of modules) {
-      py('tools.patchkit.patchkit', 'build', join(root, mod), '--force', '--out', work);
+      patchkit('build', join(root, mod), '--force', '--out', work);
       const expected = readFileSync(join(work, object), 'utf8');
       // the page has no directories: it passes every file the sources include, by the name they use
       const dirs = [
@@ -313,5 +299,26 @@ test.skipIf(!existsSync(wasmPath))(
     const [bp, bl] = put(Buffer.from(JSON.stringify({ sources: ['.SECTION/PM seg_pmco;\nDM(15, I4) = I0;\n'] })));
     assert.equal(x.pk_sharc_object(bp, bl), 1);
     assert.match(text(x.pk_err_ptr, x.pk_err_len), /^selas failed:/);
+  },
+);
+
+test.skipIf(!existsSync(wasmPath))(
+  'pk_dkmod_read reads a package the command line exported, and refuses a damaged one',
+  async () => {
+    const work = workDir('pk-dkmod-');
+    const file = join(work, 'a.dkmod');
+    patchkit('dkmod', 'export', 'test/sine', '-o', file);
+    const cli = JSON.parse(patchkit('dkmod', 'read', file));
+    const { x, put, text } = await load();
+    const bytes = readFileSync(file);
+    const [p, l] = put(bytes);
+    assert.equal(x.pk_dkmod_read(p, l), 0, text(x.pk_err_ptr, x.pk_err_len));
+    assert.deepEqual(JSON.parse(text(x.pk_plan_ptr, x.pk_plan_len)), cli);
+    assert.equal(cli.id, 'test/sine');
+    const damaged = Buffer.from(bytes);
+    damaged[Math.floor(damaged.length / 2)] ^= 0xff;
+    const [dp, dl] = put(damaged);
+    assert.equal(x.pk_dkmod_read(dp, dl), 1);
+    assert.ok(text(x.pk_err_ptr, x.pk_err_len).length > 0);
   },
 );

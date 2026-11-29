@@ -9,13 +9,26 @@ fn the_peer_samples_artifacts_agree_on_the_emulator_backing() {
         .iter()
         .find(|dev| dev.identity.capabilities.dsp == "peer")
         .expect("a peer audio target");
-    let Ok(raw) = std::fs::read(root.join("firmware/Syntakt_OS1.42.syx")) else {
+    let registry = Registry::from_dir(&root.join("ports")).unwrap();
+    // the stock image of the target's port (the hash identifies it, not the file name)
+    let raw = std::fs::read_dir(root.join("firmware"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| std::fs::read(e.path()).ok())
+        .find(|bytes| {
+            let sha = patchkit::error::sha256_hex(bytes);
+            registry
+                .ports
+                .iter()
+                .any(|p| p.port.device == target.short && p.port.syx_sha256 == sha)
+        });
+    let Some(raw) = raw else {
         return;
     };
     let Some(lib) = Library::scan_repo_or_skip(&root) else {
         return;
     };
-    let registry = Registry::from_dir(&root.join("ports")).unwrap();
     let packed = pack::pack_module(
         &lib,
         "core/services/samples",

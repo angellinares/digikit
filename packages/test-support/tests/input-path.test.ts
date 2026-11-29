@@ -2,10 +2,12 @@ import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import type { Clock } from '../src/emulated-clock.ts';
 import { panelInput, probeInput, remoteInput } from '../src/input-path.ts';
+import { deviceIds } from '../src/firmware-inputs.ts';
 import { button, encoder } from '../src/keys.ts';
 import { MS } from '../src/session.ts';
 
-const DEVICE = 'dn2';
+// any device: the tests check that the harness uses the session's device for key codes
+const DEVICE = deviceIds()[0]!;
 
 function manualClock(): Clock & { at: number } {
   const clock = {

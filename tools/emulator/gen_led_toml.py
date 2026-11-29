@@ -141,6 +141,7 @@ DEVICES = {
         names={},
         extra_leds={},
         indicators=range(41, 49),
+        aliases={"SYN": "SRC"},
     ),
     "digitone-ii": dict(
         short="dn2",
@@ -156,6 +157,7 @@ DEVICES = {
         names={7: "VOICE"},
         extra_leds={49: "ARP", 50: "PLUS", 51: "STACK", 52: "MINUS"},
         indicators=range(41, 49),
+        aliases={"SYN": "SRC"},
     ),
     "syntakt": dict(
         short="st",
@@ -165,6 +167,7 @@ DEVICES = {
         leds=SYNTAKT_LEDS,
         indicators=range(40, 44),
         header="syntakt",
+        aliases={"SRC": "SYN"},
     ),
 }
 
@@ -229,12 +232,7 @@ COMMON_ALIASES = {
     "PAGE TRIG": "TRIG",
     **{f"PUSH {c}": f"ENCODER {c} push" for c in "ABCDEFGH"},
 }
-# DT2 and DN2 share the code of the machine page key; its label is the firmware's SRC, DN2's faceplate prints SYN, the Syntakt's is SYN.
-DEVICE_ALIASES = {
-    "digitakt-ii": {"SYN": "SRC"},
-    "digitone-ii": {"SYN": "SRC"},
-    "syntakt": {"SRC": "SYN"},
-}
+# `aliases` of a device in DEVICES: the machine page key has one code on every device; its label is the firmware's SRC where the faceplate prints SRC and SYN where it prints SYN, and the other name is an alias.
 
 
 def led_index(dev: dict, code: int, led_name: str) -> int:
@@ -259,7 +257,7 @@ def main() -> None:
             keys.update(dev["extra"])
             leds = {**LED_NAMES, **dev["names"], **dev["extra_leds"]}
         out.append("[key_aliases]")
-        for alias, label in {**COMMON_ALIASES, **DEVICE_ALIASES[name]}.items():
+        for alias, label in {**COMMON_ALIASES, **dev["aliases"]}.items():
             out.append(f'"{alias}" = "{label}"')
         out.append("")
         for code in sorted(keys):
