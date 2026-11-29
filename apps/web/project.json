@@ -106,6 +106,10 @@
       "dependsOn": [
         "patchkit-wasm",
         {
+          "projects": ["test/settings-a"],
+          "target": "dkmod-export"
+        },
+        {
           "projects": ["patchkit"],
           "target": "cli"
         },
@@ -137,6 +141,9 @@
         "{workspaceRoot}/vitest.host/web-wasm.json",
         {
           "dependentTasksOutputFiles": "dist/web-test/bundle.json"
+        },
+        {
+          "dependentTasksOutputFiles": "out/patch/test-settings-a-0.1.0.dkmod"
         },
         {
           "dependentTasksOutputFiles": "apps/web/public/modules/**/*"
