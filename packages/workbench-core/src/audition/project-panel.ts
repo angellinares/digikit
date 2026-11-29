@@ -1,5 +1,5 @@
 // The stock project menus (SETTINGS > PROJECT) driven over `digikit/remote` keys and checked closed-loop on what `digikit/debug` shows over USB
-// (finding 160): the top view after each key, the transport, the current slot and the slot table by PEEK, and the runtime event that ends each flow.
+// (finding 168): the top view after each key, the transport, the current slot and the slot table by PEEK, and the runtime event that ends each flow.
 // The key codes come from the device file (`[input.keys]`), the addresses from its `[project_flow]`.
 // Menu layout: LOAD PROJECT lists the occupied slots in slot order, then CREATE NEW, and opens on the current slot's row, or the first row for a new project (the lists do not wrap);
 // SAVE PROJECT AS lists all slots and opens on the current slot (slot 0 when none is current). The list cursor is not readable: its row follows from the slot table.
@@ -282,7 +282,7 @@ export class ProjectPanel {
   }
 
   /**
-   * The main screen, then SETTINGS, PROJECT, then item 0 (LOAD PROJECT) or 1 (SAVE PROJECT AS). The PROJECT submenu keeps its cursor and does not wrap (finding 160),
+   * The main screen, then SETTINGS, PROJECT, then item 0 (LOAD PROJECT) or 1 (SAVE PROJECT AS). The PROJECT submenu keeps its cursor and does not wrap (finding 168),
    * and its cursor is not readable, so the navigation is absolute: UP two more times than it has items (a press lost during the menu's animation still leaves the
    * cursor on item 0), then DOWN to the item. LOAD and SAVE AS open the same view class, so a wrong item shows only on the list that opens (`load` stops on the name editor).
    */
@@ -325,7 +325,7 @@ export class ProjectPanel {
         throw new Error(`${what}: SAVE PROJECT AS opened instead of LOAD PROJECT. Nothing was saved.`);
       }
       if (top === views.confirm) {
-        // A dialog is answered only when its text is one the caller expects (finding 160): loading over the project this run created asks "SAVE '<name>'
+        // A dialog is answered only when its text is one the caller expects (finding 168): loading over the project this run created asks "SAVE '<name>'
         // BEFORE LOADING? Y/N" (YES would open SAVE PROJECT AS, so NO) and then "ANY CHANGES WILL BE LOST. PROCEED WITH LOADING? Y/N" (YES). Anything else stays unanswered.
         const text = await state.confirmText();
         const answer = answers.find((candidate) => candidate.text.test(text));

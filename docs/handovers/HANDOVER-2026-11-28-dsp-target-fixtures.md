@@ -19,7 +19,7 @@ The direct runner is integrated and proven on the emulator. Both drafts are appl
 
 ### Hardware-proven (2026-11-29, Em's Digitone II, DN2 1.12)
 
-The full USB target test passes on real hardware, all 10 ASCEND checks. It saves the user's project, runs CREATE NEW, plays a 21 s held MIDI note dry and wet over USB audio, and checks the sideband against the measured dry frequency (robust to device and host clock drift). It then loads the user's project back automatically, answering the device's dialogs only after reading their text (finding 160), and discards the test project; "Keep the test project" is optional. Also in that commit:
+The full USB target test passes on real hardware, all 10 ASCEND checks. It saves the user's project, runs CREATE NEW, plays a 21 s held MIDI note dry and wet over USB audio, and checks the sideband against the measured dry frequency (robust to device and host clock drift). It then loads the user's project back automatically, answering the device's dialogs only after reading their text (finding 168), and discards the test project; "Keep the test project" is optional. Also in that commit:
 - **Module preflight:** installs and enables missing modules with the user's OK.
 - **Audio:** recording uses the footer's target-driven USB audio.
 - **Reports:** USB runs publish `target-test.json` and the WAVs to `out/runs/dsp-target-*`.
@@ -29,13 +29,13 @@ The full USB target test passes on real hardware, all 10 ASCEND checks. It saves
 **Open:**
 - Sample-pool machines with `--project-flow` on the emulator: `digikit/remote` STATE and `test/track-select` share 0x3e.
 - Why a live Load returned −73 although the `fx` service was on the card. Likely a stale service file; revisit together with the other session's service hot reload.
-- Finding 160 facts are [D] until a second check against image bytes.
+- Finding 168 facts are [D] until a second check against image bytes.
 - Merge-gate prerequisites: the pre-existing oxlint error at `apps/desktop/ui/src/dsp/Audition.tsx` (`components-return-once`) and `module:check test/sine` stuck in `DSP_LOADING`. Coordinate a gate slot with session digitakt2-4e.
 - Syntakt: machine selection waits on that session's SETUP support (their finding 166).
 
 ### USB project flow: committed in `ff1727822` (2026-11-29)
 
-The review findings below are fixed closed-loop on [finding 160](../findings/160-project-flow-observability.md). A second review found no data-loss risk, and
+The review findings below are fixed closed-loop on [finding 168](../findings/168-project-flow-observability.md). A second review found no data-loss risk, and
 its four follow-ups are fixed. ASCEND now fits two whole sweep turns (capture limit 24 s). Next: Em's hardware run. After that, a merge gate (first fix
 the pre-existing oxlint error in `apps/desktop/ui/src/dsp/Audition.tsx:93`, `components-return-once`, and check `module:check test/sine`). Open: sample-pool
 machines and the flow (`digikit/remote` STATE and `test/track-select` share 0x3e).
@@ -51,7 +51,7 @@ machines and the flow (`digikit/remote` STATE and `test/track-select` share 0x3e
   5. CREATE NEW presses DOWN 128 times blind.
   6. "Read from log" can be stale.
 
-  [Finding 160](../findings/160-project-flow-observability.md) gives what makes most of these closed-loop over USB:
+  [Finding 168](../findings/168-project-flow-observability.md) gives what makes most of these closed-loop over USB:
   - PEEK reads the transport, the current slot and the slot table with names;
   - `VIEW_CHANGED` tells apart the list, the confirm dialog and the name editor, and an occupied save slot shows the confirm first.
 

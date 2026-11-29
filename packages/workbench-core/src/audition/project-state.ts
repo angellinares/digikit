@@ -1,5 +1,5 @@
 // What a USB host can read of the stock project flow with `digikit/debug`: the transport, the current project slot and the slot table by PEEK, and
-// the top view by the `ui.view` observer (finding 160). The addresses are the device file's `[project_flow."<version>"]`.
+// the top view by the `ui.view` observer (finding 168). The addresses are the device file's `[project_flow."<version>"]`.
 import {
   PollTimeout,
   ViewObserverUnsupported,

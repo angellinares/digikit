@@ -4,7 +4,7 @@
 import type { DeviceRecord, MidiParam, Registry } from '@digi/devices';
 import { parse as parseToml } from 'smol-toml';
 
-/** The firmware state that a USB host reads to drive and check the stock project menus (finding 160). */
+/** The firmware state that a USB host reads to drive and check the stock project menus (finding 168). */
 export interface ProjectFlowFacts {
   /** Two u32 words: both 0 when the transport is stopped. */
   transportWords: readonly number[];

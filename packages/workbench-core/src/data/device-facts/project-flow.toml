@@ -1,4 +1,4 @@
-# The stock project flow that the Workbench target test drives over USB (finding 160), read with PEEK and the `ui.view` observer.
+# The stock project flow that the Workbench target test drives over USB (finding 168), read with PEEK and the `ui.view` observer.
 # Workbench host code reads this file only (packages/workbench-core/src/data/workbench-devices.ts); no firmware, runtime, patchkit or
 # device test does, which is why it is not a device file. Tables are keyed by device id and firmware version: `[<id>."<version>"]`.
 # All **[D]**: measured on the emulator, not yet second-checked against image bytes.
