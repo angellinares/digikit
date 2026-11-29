@@ -14,13 +14,16 @@ import { projectPanelFor } from '../../packages/workbench-core/src/audition/proj
 /** The folder of the sample store that the set goes into. */
 const FOLDER = 'heavy';
 
-/** The run's options from the command line: --mib N (default 64), --seed N (default 1), --out DIR. */
+/** The run's options from the command line: --mib N (default 64), --seed N (default 1), --out DIR; `force` (--force-upload) sends every file, not only the missing or different ones. */
 export function heavyOptions(opts, fail) {
   const mib = opts.mib === undefined ? HEAVY_DEFAULT.totalBytes / (1 << 20) : Number(opts.mib);
   if (!Number.isFinite(mib) || mib <= 0 || mib > 512) fail('--mib is a number above 0 and up to 512');
   const seed = opts.seed === undefined ? HEAVY_DEFAULT.seed : Number(opts.seed);
   if (!Number.isInteger(seed) || seed < 0) fail('--seed is a non-negative integer');
-  return { ...HEAVY_DEFAULT, totalBytes: Math.round(mib * (1 << 20)), seed };
+  return {
+    spec: { ...HEAVY_DEFAULT, totalBytes: Math.round(mib * (1 << 20)), seed },
+    force: opts['force-upload'] === true,
+  };
 }
 
 /** The runtime facts INFO gives about memory. The runtime does not report which memory source it took, so that field is null and says why. */
@@ -39,7 +42,7 @@ function runtimeFacts(info) {
  * Runs the scenario on `session` and writes `report.json` to `outDir`. Returns the process status: 0 when every step passed, 1 otherwise.
  * `backend` is the samples backend (bulk or SysEx, already opened by the caller); `device` is the workbench record of the identified device.
  */
-export async function heavyLoadCommand({ session, device, backend, spec, outDir, fail, log }) {
+export async function heavyLoadCommand({ session, device, backend, spec, force = false, outDir, fail, log }) {
   const loaded = await session.modules();
   const missing = missingModules(loaded);
   if (missing.length > 0)
@@ -54,6 +57,7 @@ export async function heavyLoadCommand({ session, device, backend, spec, outDir,
   const plan = heavyPlan(spec);
   log(`${plan.length} samples, ${(planBytes(plan) / (1 << 20)).toFixed(1)} MiB of audio, seed ${spec.seed}`);
   let report;
+  let screen;
   const panel = await projectPanelFor(session, device);
   try {
     report = await withHeapMonitor(session, heapEvents, async (first) => {
@@ -68,6 +72,7 @@ export async function heavyLoadCommand({ session, device, backend, spec, outDir,
               backend,
               spec,
               folder: FOLDER,
+              force,
               onFile: async (index, total) => {
                 await heap.collect().catch(() => null);
                 if (index % 10 === 0 || index === total) log(`  uploaded ${index} of ${total}`);
@@ -76,6 +81,8 @@ export async function heavyLoadCommand({ session, device, backend, spec, outDir,
         }),
       );
     });
+    // a run that stopped leaves the device as it is (nothing is pressed to clean up): the report says what is on screen
+    if (report.outcome !== 'pass') screen = await panel.screen().catch((e) => `(unreadable: ${e.message})`);
   } finally {
     await panel.close().catch(() => undefined);
   }
@@ -87,6 +94,7 @@ export async function heavyLoadCommand({ session, device, backend, spec, outDir,
     audioBytes: planBytes(plan),
     ...runtimeFacts(info),
     ...report,
+    ...(screen === undefined ? {} : { screen }),
   };
   mkdirSync(outDir, { recursive: true });
   const file = path.join(outDir, 'report.json');
@@ -95,6 +103,7 @@ export async function heavyLoadCommand({ session, device, backend, spec, outDir,
   log(
     `result ${report.outcome}${report.stoppedAt ? ` at "${report.stoppedAt}"` : ''}; heap min free ${h.minFree ?? '?'} B, min largest ${h.minLargest ?? '?'} B, cut ${h.cut}, bad ${h.bad}, lost ${h.lost}`,
   );
+  if (screen !== undefined) log(`stopped; the device shows: ${screen}`);
   log(`report ${file}`);
   return report.outcome === 'pass' ? 0 : 1;
 }

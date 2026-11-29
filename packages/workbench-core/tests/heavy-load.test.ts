@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { PollTimeout, type Clock, type HeapSample, type RuntimeEvent } from '@digi/dk-session';
 import { drainHeap, HeapWatch } from '../src/audition/heavy-heap.ts';
 import { HeavyLoad, type HeavyStep } from '../src/audition/heavy-load.ts';
-import { heavySteps, highestFreeSlot, missingModules, type ScenarioPanel } from '../src/audition/heavy-scenario.ts';
+import { SCRATCH, heavySteps, missingModules, type ScenarioPanel } from '../src/audition/heavy-scenario.ts';
+import type { ConfirmPolicy } from '../src/audition/confirm-policy.ts';
 import { uploadHeavySet } from '../src/audition/heavy-upload.ts';
 import { heavyPlan, type HeavySpec } from '../src/audition/heavy-samples.ts';
 
@@ -140,41 +141,107 @@ describe('HeavyLoad', () => {
 });
 
 describe('heavy scenario steps', () => {
-  /** A panel that records the flows and shows a slot table. */
-  function fakePanel(slots: number[], current: number, failOn?: string) {
+  /** A panel that records the flows and the policies they got, and shows a slot table (`named`: slot to name, the others are `P<n>`). */
+  function fakePanel(slots: number[], current: number, failOn?: string, named: Record<number, string> = {}) {
     const calls: string[] = [];
-    const table = slots.map((slot) => ({ slot, name: `P${slot + 1}` }));
+    const policies: ConfirmPolicy[] = [];
+    const table = slots.map((slot) => ({ slot, name: named[slot] ?? `P${slot + 1}` }));
     const flow = (name: string) => async () => {
       calls.push(name);
       if (failOn === name.split(' ')[0]) throw new Error(`${name} failed`);
     };
     const panel = {
-      quiesce: async () => undefined,
+      quiesce: async (policy?: ConfirmPolicy) => (policy && policies.push(policy), undefined),
       snapshot: async () => ({ current, slots: table }),
-      createNew: flow('create'),
-      saveAs: async (slot: number) => {
+      createNew: async (o?: { policy: ConfirmPolicy }) => (policies.push(o!.policy), flow('create')()),
+      saveAs: async (slot: number, o?: { policy: ConfirmPolicy }) => {
+        policies.push(o!.policy);
         await flow(`saveAs ${slot}`)();
+        if (!table.some((entry) => entry.slot === slot)) table.push({ slot, name: SCRATCH.name });
         return {} as never;
       },
-      saveCurrent: async () => (calls.push('save'), { slot: 127, name: 'NEW' }),
-      load: async (slot: number) => (calls.push(`load ${slot}`), {} as never),
+      saveCurrent: async () => (calls.push('save'), { slot: SCRATCH.slot, name: SCRATCH.name }),
+      load: async (slot: number, o?: { policy: ConfirmPolicy }) => (
+        policies.push(o!.policy),
+        calls.push(`load ${slot}`),
+        {} as never
+      ),
     } as unknown as ScenarioPanel;
-    return { panel, calls };
+    return { panel, calls, policies };
   }
-  const upload = async () => ({ folder: 'heavy', files: 3, bytes: 100, link: 'sysex' });
+  const upload = async () => ({ folder: 'heavy', files: 3, uploaded: 3, skipped: 0, bytes: 100, link: 'sysex' });
+  const run = (steps: HeavyStep[]) => new HeavyLoad({ clock: fakeClock(), heap: batches() }).run(steps);
 
-  it('creates, saves into the highest free slot, loads another project and back, saves, and restores the original', async () => {
-    const { panel, calls } = fakePanel([0, 1, 127], 1);
-    const steps = heavySteps({ panel, upload, uploadBytes: 100 });
-    const report = await new HeavyLoad({ clock: fakeClock(), heap: batches() }).run(steps);
+  it('creates, saves into the scratch slot, loads another project and back, saves, and restores the original', async () => {
+    const { panel, calls } = fakePanel([0, 1], 1);
+    const report = await run(heavySteps({ panel, upload, uploadBytes: 100 }));
     expect(report.outcome).toBe('pass');
-    // the saved project sits in slot 126 (0-based): 127 is taken
-    expect(calls).toEqual(['create', 'saveAs 126', 'load 0', 'load 126', 'save', 'load 1']);
+    expect(calls).toEqual(['create', `saveAs ${SCRATCH.slot}`, 'load 0', `load ${SCRATCH.slot}`, 'save', 'load 1']);
+  });
+
+  it('gives every flow a policy that lets only the scratch project (and the new project this run created) go', async () => {
+    const { panel, policies } = fakePanel([0, 1], 1);
+    await run(heavySteps({ panel, upload, uploadBytes: 100 }));
+    const policy = policies[0]!;
+    expect(new Set(policies).size).toBe(1);
+    expect(policy.discardIf({ slot: SCRATCH.slot, name: SCRATCH.name })).toBe(true);
+    expect(policy.discardIf({ slot: 1, name: 'P2' })).toBe(false);
+    // the scratch slot with another name is a foreign project
+    expect(policy.discardIf({ slot: SCRATCH.slot, name: 'MINE' })).toBe(false);
+    expect(policy.overwriteIf?.({ slot: SCRATCH.slot, name: SCRATCH.name })).toBe(true);
+    expect(policy.overwriteIf?.({ slot: SCRATCH.slot, name: 'MINE' })).toBe(false);
+    expect(policy.overwriteIf?.({ slot: 5, name: SCRATCH.name })).toBe(false);
+  });
+
+  it('lets a new project go only between CREATE NEW and SAVE AS of this run', async () => {
+    const { panel } = fakePanel([0, 1], 1);
+    const seen: Record<string, boolean> = {};
+    for (const flow of ['createNew', 'saveAs', 'load'] as const) {
+      const inner = panel[flow] as (...args: never[]) => Promise<unknown>;
+      (panel as Record<string, unknown>)[flow] = async (...args: unknown[]) => {
+        const o = args.at(-1) as { policy: ConfirmPolicy };
+        seen[flow] ??= o.policy.discardIf({ slot: -1 });
+        return inner(...(args as never[]));
+      };
+    }
+    await run(heavySteps({ panel, upload, uploadBytes: 100 }));
+    expect(seen).toEqual({ createNew: false, saveAs: true, load: false });
+  });
+
+  it('stops before the upload when a foreign project sits in the scratch slot', async () => {
+    const { panel, calls } = fakePanel([0, SCRATCH.slot], 0, undefined, { [SCRATCH.slot]: 'MINE' });
+    let uploaded = false;
+    const report = await run(
+      heavySteps({ panel, upload: async () => ((uploaded = true), await upload()), uploadBytes: 1 }),
+    );
+    expect(report.stoppedAt).toBe('prepare: main screen, no late load');
+    expect(report.steps[0]!.error).toMatch(/holds 'MINE', not the test's scratch project/);
+    expect(uploaded).toBe(false);
+    expect(calls).toEqual([]);
+  });
+
+  it('starts from the scratch project of an earlier run, overwrites it, and restores no project of the user', async () => {
+    const { panel, calls } = fakePanel([0, SCRATCH.slot], SCRATCH.slot, undefined, { [SCRATCH.slot]: SCRATCH.name });
+    const report = await run(heavySteps({ panel, upload, uploadBytes: 1 }));
+    expect(report.outcome).toBe('pass');
+    expect(calls).toEqual(['create', `saveAs ${SCRATCH.slot}`, 'load 0', `load ${SCRATCH.slot}`, 'save']);
+    expect(report.steps.at(-1)!.detail).toMatchObject({ skipped: expect.stringContaining('no project of the user') });
+  });
+
+  it('fails the save step when the device names the saved project differently', async () => {
+    const { panel } = fakePanel([0, 1], 1);
+    const snapshot = panel.snapshot;
+    panel.snapshot = async () => {
+      const state = await snapshot();
+      return { ...state, slots: state.slots.map((e) => (e.slot === SCRATCH.slot ? { ...e, name: 'OTHER' } : e)) };
+    };
+    const report = await run(heavySteps({ panel, upload, uploadBytes: 1 }));
+    expect(report.stoppedAt).toBe('save as the scratch slot');
   });
 
   it('stops before the project flows when the upload fails, and after CREATE NEW when SAVE AS fails', async () => {
-    const a = fakePanel([0], 0);
-    const failed = await new HeavyLoad({ clock: fakeClock(), heap: batches() }).run(
+    const a = fakePanel([0, 1], 0);
+    const failed = await run(
       heavySteps({
         panel: a.panel,
         upload: async () => {
@@ -185,19 +252,18 @@ describe('heavy scenario steps', () => {
     );
     expect(failed.stoppedAt).toBe('upload samples');
     expect(a.calls).toEqual([]);
-    const b = fakePanel([0], 0, 'saveAs');
-    const saveFailed = await new HeavyLoad({ clock: fakeClock(), heap: batches() }).run(
-      heavySteps({ panel: b.panel, upload, uploadBytes: 1 }),
-    );
-    expect(saveFailed.stoppedAt).toBe('save as free slot');
-    expect(b.calls).toEqual(['create', 'saveAs 127']);
+  });
+
+  it('stops when SAVE AS fails after CREATE NEW', async () => {
+    const b = fakePanel([0, 1], 0, 'saveAs');
+    const saveFailed = await run(heavySteps({ panel: b.panel, upload, uploadBytes: 1 }));
+    expect(saveFailed.stoppedAt).toBe('save as the scratch slot');
+    expect(b.calls).toEqual(['create', `saveAs ${SCRATCH.slot}`]);
   });
 
   it('refuses a device with no saved project to load', async () => {
     const { panel, calls } = fakePanel([], -1);
-    const report = await new HeavyLoad({ clock: fakeClock(), heap: batches() }).run(
-      heavySteps({ panel, upload, uploadBytes: 1 }),
-    );
+    const report = await run(heavySteps({ panel, upload, uploadBytes: 1 }));
     expect(report.stoppedAt).toBe('prepare: main screen, no late load');
     expect(calls).toEqual([]);
   });
@@ -206,23 +272,19 @@ describe('heavy scenario steps', () => {
     expect(missingModules([{ name: 'digikit/debug' }])).toEqual(['digikit/remote']);
     expect(missingModules([{ name: 'digikit/remote' }, { name: 'digikit/debug' }])).toEqual([]);
   });
-
-  it('finds the highest free slot', () => {
-    expect(highestFreeSlot([{ slot: 127 }, { slot: 126 }])).toBe(125);
-    expect(highestFreeSlot(Array.from({ length: 128 }, (_, slot) => ({ slot })))).toBeUndefined();
-  });
 });
 
 describe('uploadHeavySet', () => {
   const spec: HeavySpec = { totalBytes: 1 << 20, minSeconds: 0.1, maxSeconds: 0.3, seed: 3 };
 
-  function fakeBackend(pending: boolean, commitLeft = 0) {
+  function fakeBackend(pending: boolean, commitLeft = 0, same = new Set<string>()) {
     const puts: string[] = [];
     let commits = 0;
     const backend = {
       prepare: (name: string) => ({ name: name.replace(/\.wav$/, ''), stored: new Uint8Array(0) }),
       sizeOf: () => 10,
       list: async () => [{ name: heavyPlan(spec)[0]!.name, kind: 'file' as const, size: 1 }],
+      sameOnDevice: (file: { name: string }) => same.has(file.name),
       mkdir: async () => {},
       put: async (
         _folder: string,
@@ -248,7 +310,39 @@ describe('uploadHeavySet', () => {
     expect(puts[0]).toMatch(/replace defer/); // the name was on the device already
     expect(commits()).toBe(1);
     expect(progress.at(-1)).toBe(plan.length);
-    expect(result).toEqual({ folder: 'heavy', files: plan.length, bytes: 10 * plan.length, link: 'bulk' });
+    expect(result).toEqual({
+      folder: 'heavy',
+      files: plan.length,
+      uploaded: plan.length,
+      skipped: 0,
+      bytes: 10 * plan.length,
+      link: 'bulk',
+    });
+  });
+
+  it('skips the files the device holds identically, sends the missing and different ones, and counts both', async () => {
+    const plan = heavyPlan(spec);
+    const same = new Set(plan.slice(1).map((item) => item.name));
+    const { backend, puts } = fakeBackend(false, 0, same);
+    const progress: number[] = [];
+    const result = await uploadHeavySet({ backend, spec, folder: 'heavy', onFile: async (i) => void progress.push(i) });
+    expect(puts).toEqual([`${plan[0]!.name} replace defer`]);
+    expect(result).toMatchObject({ files: plan.length, uploaded: 1, skipped: plan.length - 1, bytes: 10 });
+    expect(progress).toHaveLength(plan.length);
+  });
+
+  it('sends every file when forced, and nothing when all are identical', async () => {
+    const plan = heavyPlan(spec);
+    const all = new Set(plan.map((item) => item.name));
+    const forced = fakeBackend(false, 0, all);
+    const f = await uploadHeavySet({ backend: forced.backend, spec, folder: 'heavy', force: true });
+    expect(forced.puts).toHaveLength(plan.length);
+    expect(f).toMatchObject({ uploaded: plan.length, skipped: 0 });
+    const none = fakeBackend(true, 0, all);
+    const n = await uploadHeavySet({ backend: none.backend, spec, folder: 'heavy' });
+    expect(none.puts).toEqual([]);
+    expect(none.commits()).toBe(0);
+    expect(n).toMatchObject({ uploaded: 0, skipped: plan.length, bytes: 0 });
   });
 
   it('does not commit when no file was held, and fails when the device still holds files back', async () => {

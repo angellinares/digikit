@@ -3,11 +3,12 @@
 `wb heavy-load` loads a device with a large deterministic sample set and drives the stock project menus over USB, while the debug module's heap monitor watches the firmware heap. It runs on hardware only (the emulator fixture for the same set is `tests/regression`).
 
 ```sh
-node tools/devtools/wb.mjs --port SUB heavy-load [--mib N] [--seed N] [--out DIR] [--bulk auto|off|force] [--bulk-bin PATH]
+node tools/devtools/wb.mjs --port SUB heavy-load [--mib N] [--seed N] [--force-upload] [--out DIR] [--bulk auto|off|force] [--bulk-bin PATH]
 ```
 
 - `--port SUB`: part of the device's MIDI port name (required; there is no default so a wrong device is never driven).
 - `--mib N`: audio in the set, default 64 (up to 512). `--seed N`: the set's seed, default 1; the same seed and size give the same files on every host.
+- `--force-upload`: send every file. Without it only the files the device lacks or holds with another size or content hash are sent (one listing, compared by name, size and hash); the step reports `uploaded` and `skipped`.
 - `--out DIR`: where `report.json` goes, default `out/runs/heavy-load/<timestamp>`.
 - `--bulk`: as for `wb samples put`. Without a bulk link the set goes over SysEx, and the command warns that it is slow.
 
@@ -17,22 +18,26 @@ node tools/devtools/wb.mjs --port SUB heavy-load [--mib N] [--seed N] [--out DIR
 - A debug module that has the heap monitor (`HEAP_CHANGED`). The monitor is switched on for the run and put back after (it is transient).
 - A device file with `[project_flow]` for the running firmware, a sample store with folders (`DT2`, `DN2`), and at least one saved project besides a free slot to save into.
 - `apps/web/public/dksample.wasm` (`mise run wasm:dksample`) and the `dkmidi` / `dkbulk` binaries, as for `wb samples`.
-- The device on the main screen with no open dialog. A confirm dialog is never answered for you: the run stops and names the step.
+- The device on the main screen. A confirm dialog is answered only over the test's scratch project (below); anything else is never answered: the run presses nothing, stops, names the step, and the report's `screen` says what the device shows.
+
+## Scratch project
+
+The test owns one project: slot 128 (`SCRATCH` in `heavy-scenario.ts`), named `NEW PROJECT` (the name editor's default; the name is not typed, and the save step fails if the device names it otherwise). Only this project may be discarded (NO on "Save before loading", YES on "changes will be lost") or overwritten (SAVE AS onto its slot), and so may the new project the run itself created before it is saved. If the current project is any other one when a dialog opens, or slot 128 holds a project with another name, the run stops before anything is discarded. A rerun starts from a clean state: it returns to the main screen, resolves an open dialog under the same policy, and reuses the scratch slot and the uploaded files.
 
 ## Scenario
 
 Each step has a result (`pass`, `fail`, or `stall`), a duration, and the lowest free heap the monitor saw during it. The first step that does not pass ends the run; nothing is pressed again after a missing event.
 
 1. prepare: main screen, no late load; read the current project and pick another saved project.
-2. upload samples (the set, into the `heavy` folder).
+2. upload samples (the set, into the `heavy` folder; files already identical on the device are skipped).
 3. create new project (LOAD PROJECT > CREATE NEW).
-4. save as free slot (SAVE PROJECT AS the highest free slot).
+4. save as the scratch slot (SAVE PROJECT AS slot 128).
 5. load another project.
 6. load the saved project.
 7. save the project again (SAVE PROJECT).
 8. load the original project (the one that was current at the start).
 
-The project saved in step 4 stays on the device, and so does the sample folder; remove them by hand (`wb samples rm heavy`).
+The scratch project stays on the device, and so does the sample folder (the next run reuses both); remove the folder by hand (`wb samples rm heavy`).
 
 A stall is a step that gives no event or result within its bound: the panel's own event waits (30 s), or the step bound (90 s for a project flow; for the upload at least 10 minutes, longer for a slow link). The report names the step.
 
