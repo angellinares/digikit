@@ -9,8 +9,8 @@ use std::collections::BTreeMap;
 
 const STOCK: &str = "Syntakt_OS1.42.syx";
 const STOCK_ROWS: u32 = 505;
-/// Eight run-time machine types of eight parameters each.
-const RUN_TIME_ROWS: u32 = 64;
+/// The parameter rows devices/syntakt.toml reserves.
+const RUN_TIME_ROWS: u32 = 16;
 const ROW: u32 = 52;
 const STOCK_TYPES: u32 = 45;
 const FIRST_TYPE: u32 = 64;
@@ -132,7 +132,7 @@ fn the_descriptor_table_copy_has_the_stock_rows_and_the_run_time_rows_and_every_
     assert_eq!(params["count"], RUN_TIME_ROWS);
     // a run-time row starts as a copy of its template (stock code 0xd5): the owner word is the template's
     let template = main.u32s(base + 0xd5 * ROW, 1)[0];
-    for k in [0, 7, 63] {
+    for k in [0, 7, RUN_TIME_ROWS - 1] {
         assert_eq!(
             main.u32s(base + (STOCK_ROWS + k) * ROW, 1)[0],
             template,
