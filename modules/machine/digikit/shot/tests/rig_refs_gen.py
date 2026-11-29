@@ -35,10 +35,10 @@ ALL, PAIRED = rig_devices()
 
 
 def slug(device: str) -> str:
-    return label(device).replace(" ", "-")
+    return device_label(device).replace(" ", "-")
 
 
-def label(device: str) -> str:
+def device_label(device: str) -> str:
     """How a case and its tables name a device: by what its adapter renders, not by its id."""
     return "left and right" if device in PAIRED else "left only"
 
@@ -161,7 +161,7 @@ def generate(check: bool) -> None:
         if device in PAIRED:
             checks.append(eq(table(f"default-{slug(device)}-r", wr), channel="right"))
         case(
-            f"default parameters play the whole sample ({label(device)})",
+            f"default parameters play the whole sample ({device_label(device)})",
             [device],
             [pool_text()],
             [{"note": 60, "vel": 100, "params": DEF, "blocks": 8 + first}],
@@ -221,7 +221,7 @@ def generate(check: bool) -> None:
             ),
         ]
         case(
-            f"two SMP values pick two records ({label(device)})",
+            f"two SMP values pick two records ({device_label(device)})",
             [device],
             pools,
             [
@@ -261,7 +261,7 @@ def generate(check: bool) -> None:
             (0x13C9, "second"),
         ]
         case(
-            f"an unpublished SMP plays the nearest published entry below it, else above ({label(device)})",
+            f"an unpublished SMP plays the nearest published entry below it, else above ({device_label(device)})",
             [device],
             pools,
             [
@@ -320,7 +320,7 @@ def generate(check: bool) -> None:
                 'kind = "peak"\nchannel = "right"\nblocks = [2, 3]\nmax = 0',
             ]
         case(
-            f"a stale token is silent and ends the voice ({label(device)})",
+            f"a stale token is silent and ends the voice ({device_label(device)})",
             [device],
             [pool_text()],
             [
@@ -351,7 +351,7 @@ def generate(check: bool) -> None:
         )
     for device in ALL:
         case(
-            f"instruction count is inside the ceiling ({label(device)})",
+            f"instruction count is inside the ceiling ({device_label(device)})",
             [device],
             [pool_text()],
             [{"note": 60, "vel": 100, "blocks": 2}],
