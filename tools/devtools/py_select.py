@@ -558,9 +558,6 @@ def python_tests(files: list[str], full: bool) -> list[str]:
     return [path for path, _ in python_test_plan(files, full)]
 
 
-INTEGRATION_MARK = re.compile(r"pytest\.mark\.integration\b")
-
-
 def integration_scope(path: str) -> str:
     """`all` for a test file whose tests are all marked integration (a module `pytestmark`), `some` for a file
     with marked tests, `none` otherwise."""
@@ -575,7 +572,14 @@ def integration_scope(path: str) -> str:
             and "integration" in (ast.get_source_segment(text, node) or "")
         ):
             return "all"
-    return "some" if INTEGRATION_MARK.search(text) else "none"
+    marked = any(
+        isinstance(n, ast.Attribute)
+        and n.attr == "integration"
+        and isinstance(n.value, ast.Attribute)
+        and n.value.attr == "mark"
+        for n in ast.walk(ast.parse(text))
+    )  # a `pytest.mark.integration` in code, not the words in a string
+    return "some" if marked else "none"
 
 
 def level_tests(tests: list[str], level: str | None) -> list[str]:
