@@ -62,3 +62,9 @@ export async function readHeapRange(read: ReadWord, literalAddress: number): Pro
 /** The firmware heap's range on a running session of `device`: the descriptor comes from the port anchor of its firmware. */
 export const liveHeapRange = (session: Session, device: Device, firmware: string): Promise<[number, number]> =>
   readHeapRange((address) => word(session, address), portAnchorAddress(device, firmware, 'cf.mem.site.heap.desc_lit'));
+
+/** The arena's bounds [lo, hi) as the runtime published them in `DKRT_MEM` (the plan must carry that symbol); the `arena` words of `DKRT_STATE` are no longer written. */
+export const arenaBounds = async (session: Session, plan: RuntimePlan): Promise<[number, number]> => {
+  const cell = await liveMemory(session, plan);
+  return [cell.arenaBase, cell.arenaBase + cell.arenaLen];
+};

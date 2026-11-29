@@ -15,7 +15,7 @@ import {
   sweepMachineList,
   type PanelMachine,
 } from './project-kit.ts';
-import { packageSymbol, planSymbol, type RuntimePlan } from './runtime-plan.ts';
+import { packageSymbol, type RuntimePlan } from './runtime-plan.ts';
 
 /**
  * The ColdFire memory audit (port of tools/patchkit/pk_digikit_memaudit.py).
@@ -93,12 +93,6 @@ export function whoWrote(pc: number, modules: Pick<DkModule, 'name' | 'cf_base' 
   for (const m of modules) if (m.cf_base <= pc && pc < m.cf_base + m.cf_size) return `module ${m.name}`;
   for (const c of code) if (c.lo <= pc && pc < c.hi) return `patch ${c.owner}`;
   return 'stock';
-}
-
-/** The arena bounds the runtime keeps in `DKRT_STATE` (words 7 and 8). */
-export async function arenaBounds(session: Session, plan: RuntimePlan): Promise<[number, number]> {
-  const state = planSymbol(plan, 'DKRT_STATE');
-  return [await word(session, state + 28), await word(session, state + 32)];
 }
 
 /**
