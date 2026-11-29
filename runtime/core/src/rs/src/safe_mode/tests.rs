@@ -458,6 +458,22 @@ fn every_way_a_package_is_refused_is_a_core_only_boot_with_its_own_cause() {
     }
 }
 
+#[test]
+fn a_refused_claim_of_the_runtimes_memory_is_a_core_only_boot_that_never_reads_the_package() {
+    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    unsafe {
+        let f = fresh_card();
+        hooks::without_package(|| {
+            let env = FakeBootEnv::new(&f);
+            env.memory.set(Err(crate::memory::MemoryRefusal::NoBlock));
+            let b = boot_with(&f, &env, End::Early);
+            assert_eq!((b.safe, b.core_only, b.reason, b.cause, b.loaded), (true, true, SAFE_CORE_ONLY, CORE_DAMAGED, false), "no block, no room: the cause of a package that cannot be placed");
+            let steps = env.steps.borrow().clone();
+            assert!(steps.contains(&"memory") && !steps.contains(&"stage1") && !steps.contains(&"package"), "{steps:?}");
+        });
+    }
+}
+
 /// A fault or a hang in the package's entry never returns, so the boot is counted before the package starts: the record holds the count when the entry runs, boot after boot
 /// until the counter reaches `CORE_ONLY_AFTER` and the boot runs no package code at all.
 #[test]

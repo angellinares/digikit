@@ -261,6 +261,46 @@ fn a_fact_that_devices_disagree_on_becomes_data_of_the_device_object() {
     assert_eq!(keys, ["0x13", "0x14"]);
 }
 
+/// `[memory] runtime_buffers` is the capability the runtime reads: the word of each device object follows its file, the committed files are all "static", and a word that is
+/// neither "static" nor "heap", or a runtime target without the table, is refused at gen time.
+#[test]
+fn runtime_buffers_is_a_known_word_and_reaches_the_device_object() {
+    let Some(mut lib) = Library::scan_repo_or_skip(&root()) else {
+        return;
+    };
+    lib.lower(&Models::from_dir(&root().join("devices")).unwrap())
+        .unwrap();
+    let (first, second) = device_texts();
+    // the words of every device object, sorted
+    let words = |a: &str, b: &str| -> Vec<String> {
+        let facts = Facts::from_texts([a, b]).unwrap();
+        let files = devgen::generate(&lib, &facts, "core/runtime").unwrap();
+        let mut out: Vec<String> = files
+            .iter()
+            .filter(|f| f.0.starts_with("build/gen/device-"))
+            .map(|f| {
+                let l = f.1.lines().find(|l| l.contains("RUNTIME_BUFFERS")).unwrap();
+                l.split_whitespace().nth(2).unwrap().trim_end_matches(',').to_string()
+            })
+            .collect();
+        out.sort();
+        out
+    };
+    assert_eq!(words(&first, &second), ["0x0", "0x0"], "the committed files keep the runtime's bss");
+    let heap = second.replace("runtime_buffers = \"static\"", "runtime_buffers = \"heap\"");
+    assert_ne!(heap, second);
+    assert_eq!(words(&first, &heap), ["0x0", "0x1"], "one device on the heap, the other not");
+
+    for (what, bad) in [
+        ("an unknown word", second.replace("runtime_buffers = \"static\"", "runtime_buffers = \"ddr\"")),
+        ("a runtime target without [memory]", second.replace("[memory]\nruntime_buffers = \"static\"", "")),
+    ] {
+        assert_ne!(bad, second, "{what}: the test text did not change");
+        let e = Facts::from_texts([first.as_str(), bad.as_str()]).unwrap_err().0;
+        assert!(e.contains("runtime_buffers"), "{what}: {e}");
+    }
+}
+
 fn device_texts() -> (String, String) {
     (
         std::fs::read_to_string(root().join("devices/digitakt-ii.toml")).unwrap(),
