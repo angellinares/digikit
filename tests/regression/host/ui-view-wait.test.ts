@@ -12,13 +12,24 @@ function rig(script: StackView[][], lag: number) {
   let stack = script[0]!;
   let step = 0;
   let pending = -1;
-  const input = { tap: async () => void (pending = lag), button: async () => {}, turn: async () => {} } as unknown as Input;
+  const input = {
+    tap: async () => void (pending = lag),
+    button: async () => {},
+    turn: async () => {},
+  } as unknown as Input;
   const views = async () => {
     if (pending === 0) stack = script[++step]!;
     if (pending >= 0) pending--;
     return stack;
   };
-  const ui = new Ui(input, clock, () => undefined, () => {}, { status: async () => ({}) } as never, views);
+  const ui = new Ui(
+    input,
+    clock,
+    () => undefined,
+    () => {},
+    { status: async () => ({}) } as never,
+    views,
+  );
   return { ui, clock };
 }
 
