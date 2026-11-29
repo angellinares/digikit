@@ -1157,7 +1157,7 @@ Each is the rung C flow with the run-time pluck on track 1: 19,574 dispatches an
 
 Runtime 4 adds two commands to the upload protocol (SELECT writes the selection record, RESTART does what APPLY & RESTART does; docs/design/digikit-upload.md),
 so a module goes from source to running with one command and no menu. One flash of the runtime-4 image, then no further flash for a module change.
-Rehearsed in the emulator on 2026-10-19 (scenarios `menu-dkrun-pluck` and `upload-screenshot`); **the device has not run it yet**.
+Rehearsed in the emulator on 2026-10-19 (the former Python scenario `menu-dkrun-pluck`, since ported to TypeScript, and `upload-screenshot`); **the device has not run it yet**.
 
 **1. Build and check the image** (the rung C module list; nothing else changed except the runtime, 3 to 4):
 

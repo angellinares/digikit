@@ -64,6 +64,24 @@
       },
       {
         "files": [
+          "select-usb.device.test.ts"
+        ],
+        "dsp": "zero",
+        "firmwareOnly": "the USB SELECT writes the record the next boot of the real firmware reads, and that boot reports every module of the selection loaded (MOD_LOAD)",
+        "modules": [
+          "digikit/debug",
+          "test/c-demo"
+        ],
+        "incidental": [
+          {
+            "module": "digikit/debug",
+            "reason": "loaded for its log: the events say when each module of the selection is in; its own behaviour is not asserted here"
+          }
+        ],
+        "plusdrive": true
+      },
+      {
+        "files": [
           "heap-claim.device.test.ts"
         ],
         "dsp": "zero",

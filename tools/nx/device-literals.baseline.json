@@ -1074,7 +1074,7 @@
   "tools/patchkit/pk_digikit_cost.py": 2,
   "tools/patchkit/pk_digikit_prof.py": 1,
   "tools/patchkit/pk_digikit_project.py": 7,
-  "tools/patchkit/pk_digikit_scen.py": 15,
+  "tools/patchkit/pk_digikit_scen.py": 12,
   "tools/patchkit/pk_digikit_upload.py": 2,
   "tools/patchkit/pk_dkrt.py": 5,
   "tools/patchkit/pk_dkrt_boot.py": 25,
