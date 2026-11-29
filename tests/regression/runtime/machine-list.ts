@@ -12,6 +12,7 @@ import type { Until } from './ui.ts';
 import { deviceProfile } from './device-data.ts';
 import { word } from './guest-access.ts';
 import { stableFrameHash, type Rt } from './panel-waits.ts';
+import { pollEmulated } from './waits.ts';
 
 /**
  * Panel navigation that waits on the firmware's view stack instead of time: the steps of a test that picks a machine in the machine list (the SRC or SYN page chooser) or
@@ -199,4 +200,40 @@ export async function peerKnobWord(rt: Rt, device: Device, track: number, positi
     pa.main_frame +
     2 * (frame.base + frame.stride * (track - 1) + position + frame.gap * Math.floor(position / frame.group));
   return ((await word(rt.session, (at & ~3) >>> 0)) >>> (at & 2 ? 0 : 16)) & 0xffff;
+}
+
+/**
+ * A knob halfword as the track stores it: the block MAIN builds the frame from, which the firmware's setter (`cf.param.fn.set_stored`) writes
+ * (`0x800021b0 + 0x1c + 2 * index + 0x8e * track0`, index = `mirror_base + position + gap * floor(position / group)`; [modules.frame]).
+ */
+export async function storedKnobWord(rt: Rt, device: Device, track: number, position: number): Promise<number> {
+  const frame = deviceProfile(device).modules!.frame!;
+  const index = frame.mirror_base + position + frame.gap * Math.floor(position / frame.group);
+  const at = 0x800021b0 + 0x1c + 2 * index + 0x8e * (track - 1);
+  return ((await word(rt.session, (at & ~3) >>> 0)) >>> (at & 2 ? 0 : 16)) & 0xffff;
+}
+
+/**
+ * Wait until MAIN's frame word of a knob has caught up with the stored word. MAIN slews the working copy toward the stored value every tick (the frame handler,
+ * coefficient 0x3d7), so a note played before that sounds the glide, not the value. Returns the settled word.
+ */
+export async function settledKnobWord(
+  rt: Rt,
+  device: Device,
+  track: number,
+  position: number,
+  emulatedMs = 5000,
+): Promise<number> {
+  return pollEmulated(
+    rt.session,
+    async () => {
+      const [frame, stored] = [
+        await peerKnobWord(rt, device, track, position),
+        await storedKnobWord(rt, device, track, position),
+      ];
+      return frame === stored ? stored : undefined;
+    },
+    (settled) => settled !== undefined,
+    { emulatedMs, message: `the frame word of knob ${position} of track ${track} reaches the stored word` },
+  ) as Promise<number>;
 }
