@@ -2070,7 +2070,7 @@ impl Actor {
             let elapsed = self
                 .runtime
                 .as_ref()
-                .map_or(0, Runtime::elapsed_instructions);
+                .map_or(0, Runtime::elapsed_emulated);
             self.place_input(
                 None,
                 Action::Button {
