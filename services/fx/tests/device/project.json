@@ -111,7 +111,7 @@
         ]
       },
       {
-        "firmwareOnly": "the send bus wired through the patched stock image: zero, other and full amounts as PCM (the gain law is on the rig)",
+        "firmwareOnly": "the send bus wired through the patched stock image: zero, other and full amounts as PCM, and on the device that sums the send over voice slots the release-tail chord and free voice slots (the gain law and the slot sum are on the rig)",
         "files": [
           "fx-send.device.test.ts"
         ],
@@ -126,32 +126,6 @@
           "tools/patchkit/hook_ab.py"
         ],
         "plusdrive": true,
-        "incidental": [
-          {
-            "module": "core/services/machines",
-            "reason": "loaded as the machine host the fixtures need; the machines service is not exercised here"
-          }
-        ]
-      },
-      {
-        "files": [
-          "fx-send-dn2.device.test.ts"
-        ],
-        "devices": [
-          "dn2"
-        ],
-        "dsp": "sharc",
-        "modules": [
-          "test/dyn-fx-gain",
-          "test/sine",
-          "core/services/fx",
-          "core/services/machines"
-        ],
-        "sources": [
-          "tools/patchkit/hook_ab.py"
-        ],
-        "plusdrive": true,
-        "firmwareOnly": "the release-tail chord sums on the send bus as PCM (the gain law and the slot sum are on the rig)",
         "incidental": [
           {
             "module": "core/services/machines",

@@ -9,11 +9,21 @@ import { capture } from '@digi/regression/runtime/note-capture.ts';
 import { dspWords, runFrames, rows } from '@digi/regression/runtime/dsp-state.ts';
 import { inspect } from '@digi/regression/runtime/fx-evidence.ts';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
+import { type PatchedSession } from '@digi/regression/test-runtime.ts';
 import { withGainFxSession } from '@digi/regression/runtime/fx-live.ts';
+import { hasSlotBus } from '@digi/regression/runtime/device-data.ts';
+import { chordCase } from './fx-send-chord.ts';
 
 for (const device of DEVICES) {
   describe(`${device.toUpperCase()} ${FIRMWARE[device]} FX SEND`, () => {
-    const context = withGainFxSession(device, 'FX SEND zero/dry/other/full', { initial: 'wet', requireAudible: true });
+    // sine list position on the track page (the legacy fx-send scenario lists)
+    const hint = device === 'dt2' ? 7 : 5;
+    // every capture of the amounts case is audible; the free voice slots of the chord case are silent by design
+    const audible = new WeakSet<PatchedSession>();
+    const context = withGainFxSession(device, 'FX SEND zero/dry/other/full', {
+      initial: 'wet',
+      requireAudible: (runtime) => audible.has(runtime),
+    });
     // The rig (fx-send.rig.test.ts) proves the squared gain law ('the gain is the amount squared over 127 squared') and the routine's indexing
     // ('only tracks with an amount contribute'). The device cases prove the bus wiring through the patched stock image: zero equals dry bit for bit,
     // `other` (track 0 amount 0, track 1 amount 127, sine on track 0) is also bit-identical to dry, which is the only real-bus proof of track
@@ -22,7 +32,6 @@ for (const device of DEVICES) {
       const { fixture, plan, dry, wet, slots, artifacts, rememberEpoch } = context;
       // Legacy fx-send-{dt2,dn2}.toml list positions. This is the accepted audible-input
       // contract; direct selected-type observations remain in the legacy basic dry/full legs.
-      const hint = device === 'dt2' ? 7 : 5;
       const initial = fixture.runtime;
       const pcm = new Map<string, string>();
       let previous = initial;
@@ -43,6 +52,7 @@ for (const device of DEVICES) {
           await expect(previous.dk.info()).rejects.toThrow();
         }
         previous = runtime;
+        audible.add(runtime);
         const state = await inspect(runtime, plan, slots, amount !== null, artifacts, `send-${tag}`);
         rememberEpoch(state.epoch);
         if (amount !== null) {
@@ -89,5 +99,12 @@ for (const device of DEVICES) {
       // comparator mismatch (its nonzero CLI exit) as an analysis failure.
       expect(full, 'full return changes dry PCM').not.toBe(0);
     });
+
+    // the release-tail chord and the idle voice slots read the voice slot bus, which the port of a device names (DN2)
+    test.skipIf(!hasSlotBus(device, FIRMWARE[device]))(
+      'sums a release-tail chord and leaves free voice slots silent on the send route',
+      () => chordCase(context, device, hint, audible),
+      300_000,
+    );
   });
 }
