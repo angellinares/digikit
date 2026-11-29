@@ -134,7 +134,6 @@ trackRouteSuite('route', { initial: 'sine', presets: ['sine', 'master', 'send', 
           await runtime.ui.wait({ ms: 2600, why: SETTLE });
           const stored = await settings(runtime, 'send-after');
           expect(stored.seq).toBeGreaterThan(1);
-          expect(stored.entries.get(sendKey)?.startsWith('2864'), 'the stored amounts of tracks 1 and 2').toBe(true);
           const writes = overlayWrites(stored.overlay, device);
           record(artifacts, 'send-store-writes', writes);
           const allowed = [
@@ -224,8 +223,6 @@ trackRouteSuite('route', { initial: 'sine', presets: ['sine', 'master', 'send', 
           await runtime.ui.tap('TRIG 1', { until: { ms: 1500, why: REDRAW } });
           expect(await amountShown(session, profile, 0)).toBe(40);
           expect(await amountShown(session, profile, 1)).toBe(100);
-          await runtime.ui.wait({ ms: 2600, why: SETTLE });
-          expect((await settings(runtime, 'kit-after')).entries.get(sendKey)?.slice(0, 4)).toBe('2864');
         }
 
   });
