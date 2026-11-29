@@ -226,7 +226,9 @@ const PEER_VOICE_BIND = 12;
 export function installedPeerSlot(before: number, after: number): number {
   const added = (after & ~before) >>> 0;
   if (added === 0 || (added & (added - 1)) !== 0)
-    throw new Error(`exactly one voice slot must appear: voiceTypes 0x${(before >>> 0).toString(16)} -> 0x${(after >>> 0).toString(16)}`);
+    throw new Error(
+      `exactly one voice slot must appear: voiceTypes 0x${(before >>> 0).toString(16)} -> 0x${(after >>> 0).toString(16)}`,
+    );
   return 32 - Math.clz32(added);
 }
 
