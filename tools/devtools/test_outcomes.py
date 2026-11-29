@@ -275,7 +275,7 @@ def run_one(
     (out / "xml").mkdir(parents=True, exist_ok=True)
     xml = out / "xml" / f"{slug}.xml"
     cmd = [
-        sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider",
+        sys.executable, "-m", "pytest", "-q", "--color=no", "-p", "no:cacheprovider",
         f"--junitxml={xml}", *pytest_args, rel,
     ]  # fmt: skip
     start = time.monotonic()
