@@ -103,16 +103,11 @@ export async function heavyLoadCommand({
   const info = await session.info();
   const carriers = await projectCarriers(host, info.port);
   const carrierIds = carriers.map((m) => m.id);
-  let noService = projectServiceProblem(loaded, carrierIds);
-  if (noService) {
-    const onCard = new Set((await session.list()).map((c) => c.path));
-    const carrier = carriers.find((m) => onCard.has(m.path));
-    if (!carrier) fail(noService, 1);
-    log(`loading ${carrier.id} (brings in the project service)`);
-    const { result } = await session.loadAndWait(carrier.path);
-    noService = projectServiceProblem(await session.modules(), carrierIds);
-    if (noService) fail(`${noService} (live load of ${carrier.path} gave result ${result})`, 1);
-  }
+  const noService = projectServiceProblem(loaded, carrierIds);
+  if (noService)
+    log(
+      `warning: the project service is not running (${noService}); project steps are judged by the popup text (LOAD OK / SAVE OK) instead of PROJECT_LOADED/PROJECT_SAVED`,
+    );
   const clock = session.clock;
   const heapEvents = new RuntimeEvents(session, clock);
   const heap = new HeapWatch(drainHeap(heapEvents));
@@ -167,6 +162,7 @@ export async function heavyLoadCommand({
     device: device.id,
     at: new Date().toISOString(),
     spec,
+    projectService: !noService,
     samples: plan.length,
     audioBytes: planBytes(plan),
     ...runtimeFacts(info),
