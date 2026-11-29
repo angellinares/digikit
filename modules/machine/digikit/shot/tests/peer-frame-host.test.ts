@@ -8,7 +8,7 @@ const directory = import.meta.dirname;
 const root = join(directory, "../../../../..");
 const peerAudio = join(root, "runtime/platform/peer-audio");
 
-test("a store sample published into SHOT's pool is audible through the real peer frame code once SHOT is bound, and the frame word of SMP and a takeover decide it", () => {
+test("a store sample published into SHOT's pool is audible through the real peer frame code once SHOT is bound, and the frame word of SMP and a takeover by the pool owner keeps it", () => {
   const build = mkdtempSync(join(tmpdir(), "shot-peer-frame-"));
   try {
     const binary = join(build, "peer-frame-host");

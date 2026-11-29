@@ -106,7 +106,8 @@ static unsigned payload(uint16_t *out)
 
 static unsigned generation_counter;
 
-static int32_t install_shot(unsigned type)
+/* `adopt`: the INSTALL offset, 1 when the owner of the pool installs again (the pool kept by a retire with offset 1 is the install's). */
+static int32_t install_shot(unsigned type, unsigned adopt)
 {
     static uint16_t words[(PEER_VOICE_HEADER_BYTES + PA_VOICE_CODE_BYTES) / 2 + 8];
     unsigned count = payload(words);
@@ -120,7 +121,7 @@ static int32_t install_shot(unsigned type)
     }
     wire.pcm[PEER_AUDIO_VOICE_RANGES + SHOT_P_SMP] = (SHOT_POOL_ENTRIES - 1) << 8;
     wire.pcm[PEER_AUDIO_VOICE_RANGES + SHOT_P_PLAY] = 3 << 8;
-    return send(PEER_AUDIO_VOICE_INSTALL, type, generation, 0, count);
+    return send(PEER_AUDIO_VOICE_INSTALL, type, generation, adopt, count);
 }
 
 /* A 440 Hz sine of SAMPLE_FRAMES frames at 48 kHz into pool entry `index` of `type`, through the mailbox as the sample store does. */
@@ -181,7 +182,7 @@ static int32_t trigger_peak(unsigned track)
 static void a_published_sample_is_audible_after_the_machine_is_chosen(void)
 {
     reset();
-    assert(install_shot(1) == PEER_AUDIO_OK);
+    assert(install_shot(1, 0) == PEER_AUDIO_OK);
     publish_sine(1, 0);
     assert(send(PEER_AUDIO_VOICE_BIND, 1, 0, 0, TRACK) == PEER_AUDIO_OK);
     knobs(TRACK, 0);
@@ -192,24 +193,38 @@ static void a_published_sample_is_audible_after_the_machine_is_chosen(void)
 static void a_stray_smp_word_is_silent(void)
 {
     reset();
-    assert(install_shot(1) == PEER_AUDIO_OK);
+    assert(install_shot(1, 0) == PEER_AUDIO_OK);
     publish_sine(1, 0);
     assert(send(PEER_AUDIO_VOICE_BIND, 1, 0, 0, TRACK) == PEER_AUDIO_OK);
     knobs(TRACK, 0x4000);
     assert(trigger_peak(TRACK) == 0);
 }
 
-/* The type is parked (retire, silent install) and taken over again after the sample was published: the install empties the pool of the type. */
-static void a_takeover_after_the_publish_empties_the_pool(void)
+/* MAIN's takeover by the owner of the pool: the type is parked (retire, silent install) and taken over again after the sample was published. The pool belongs to the owner, so
+ * MAIN keeps it across the retire and the install (offset 1): the published entry is still there, audible, without a new load. */
+static void a_takeover_by_the_same_owner_keeps_the_pool(void)
 {
     reset();
-    assert(install_shot(1) == PEER_AUDIO_OK);
+    assert(install_shot(1, 0) == PEER_AUDIO_OK);
+    publish_sine(1, 0);
+    assert(send(PEER_AUDIO_VOICE_RETIRE, 1, 0, 1, 0) == PEER_AUDIO_OK);
+    wire.pcm[0] = 0;
+    assert(send(PEER_AUDIO_VOICE_INSTALL, 1, 99, 1, 0) == PEER_AUDIO_OK); /* parked */
+    assert(send(PEER_AUDIO_VOICE_RETIRE, 1, 0, 1, 0) == PEER_AUDIO_OK);
+    assert(install_shot(1, 1) == PEER_AUDIO_OK);
+    assert(send(PEER_AUDIO_VOICE_BIND, 1, 0, 0, TRACK) == PEER_AUDIO_OK);
+    knobs(TRACK, 0);
+    assert(trigger_peak(TRACK) > 1000000);
+}
+
+/* Another owner (MAIN passes no keep) gets an empty pool: the previous owner's sample is not audible. */
+static void a_takeover_by_another_owner_empties_the_pool(void)
+{
+    reset();
+    assert(install_shot(1, 0) == PEER_AUDIO_OK);
     publish_sine(1, 0);
     assert(send(PEER_AUDIO_VOICE_RETIRE, 1, 0, 0, 0) == PEER_AUDIO_OK);
-    wire.pcm[0] = 0;
-    assert(send(PEER_AUDIO_VOICE_INSTALL, 1, 99, 0, 0) == PEER_AUDIO_OK); /* parked */
-    assert(send(PEER_AUDIO_VOICE_RETIRE, 1, 0, 0, 0) == PEER_AUDIO_OK);
-    assert(install_shot(1) == PEER_AUDIO_OK);
+    assert(install_shot(1, 0) == PEER_AUDIO_OK);
     assert(send(PEER_AUDIO_VOICE_BIND, 1, 0, 0, TRACK) == PEER_AUDIO_OK);
     knobs(TRACK, 0);
     assert(trigger_peak(TRACK) == 0);
@@ -219,7 +234,8 @@ int main(void)
 {
     a_published_sample_is_audible_after_the_machine_is_chosen();
     a_stray_smp_word_is_silent();
-    a_takeover_after_the_publish_empties_the_pool();
+    a_takeover_by_the_same_owner_keeps_the_pool();
+    a_takeover_by_another_owner_empties_the_pool();
     puts("ok");
     return 0;
 }

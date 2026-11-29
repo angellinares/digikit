@@ -28,6 +28,11 @@ typedef struct VoiceHostState {
     /* The one call in progress: its identity, the step it is at and the command in flight. */
     uint8_t op, phase, replace, have_ticket;
     uint8_t type, target_state, target_voices, rebind_next;
+    /* The pool of the type belongs to its owner, not to one install: the call in progress keeps it across the retire and install (the same owner installs again with the same pool
+     * geometry) or empties it. `pool_*` is the geometry of the pool each type holds on the peer (installed or kept); `target_pool_*` that of the install in progress. */
+    uint8_t keep_pool;
+    uint8_t pool_entries[PEER_AUDIO_VOICE_TYPES], target_pool_entries;
+    uint32_t pool_offset[PEER_AUDIO_VOICE_TYPES], target_pool_offset;
     uint32_t ticket, arg, generation, words, sent;
     uint16_t ranges[2 * PEER_AUDIO_VOICE_RANGES];
     uint8_t staging

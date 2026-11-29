@@ -45,13 +45,19 @@ static PEER_TEXT void end_voices(PeerVoiceHost *host, uint32_t type)
 }
 
 static PEER_TEXT int32_t install(PeerVoiceHost *host, PeerPool *pool, volatile PeerAudioWire *wire,
-                                 uint8_t *arena, volatile PeerAudioStats *stats, uint32_t type)
+                                 uint8_t *arena, const uint8_t *heap,
+                                 volatile PeerAudioStats *stats, uint32_t type)
 {
     PeerVoiceType *t = &host->type[type - 1];
+    /* offset 1: MAIN installs the type again for the owner whose pool a retire kept. */
+    const uint32_t adopt = wire->offset == 1;
     const uint16_t *words = (const uint16_t *)slot_base(arena, type);
     uint32_t count = wire->count;
     if (count == 0) {
-        pool_reset_type(pool, type);
+        if (!adopt) {
+            pool_reset_type(pool, type);
+            t->keep_offset = t->keep_entries = 0;
+        }
         /* The silent type: no code and no states. The host never calls it; its tracks play silence.
          * The type stays reserved until it is retired; a later install with code takes it over. */
         t->silent = 1;
@@ -127,8 +133,15 @@ static PEER_TEXT int32_t install(PeerVoiceHost *host, PeerPool *pool, volatile P
     t->window_faults = 0;
     t->staged_generation = 0;
     t->staged_words = 0;
-    pool_reset_type(pool, type); /* only now: a refused install leaves the pool as it was */
+    /* only now: a refused install leaves the pool as it was */
     pool_clear_tables(arena, type, t);
+    if (adopt && pool_entries != 0 && t->keep_entries == pool_entries &&
+        t->keep_offset == pool_offset) {
+        pool_adopt(pool, arena, heap, type, t);
+    } else {
+        pool_reset_type(pool, type);
+    }
+    t->keep_offset = t->keep_entries = 0;
     flush_code((const uint8_t *)words, PEER_VOICE_HEADER_BYTES + code_bytes);
     stats->type[type - 1].faults = 0;
     stats->disabled &= ~(1u << (type - 1));
@@ -142,8 +155,16 @@ static PEER_TEXT int32_t retire(PeerVoiceHost *host, PeerPool *pool, volatile Pe
 {
     PeerVoiceType *t = &host->type[type - 1];
     end_voices(host, type);
-    pool_reset_type(pool, type);
     pool_clear_tables(arena, type, t);
+    if (wire->offset == 1) { /* the pool stays for the same owner's next install */
+        if (t->pool_entries) {
+            t->keep_offset = t->pool_offset;
+            t->keep_entries = t->pool_entries;
+        }
+    } else {
+        pool_reset_type(pool, type);
+        t->keep_offset = t->keep_entries = 0;
+    }
     t->pool_offset = t->pool_entries = 0;
     t->active = 0;
     t->silent = 0;
@@ -159,7 +180,7 @@ static PEER_TEXT int32_t retire(PeerVoiceHost *host, PeerPool *pool, volatile Pe
 
 static inline __attribute__((always_inline)) int32_t
 peer_voice_command(PeerVoiceHost *host, PeerPool *pool, volatile PeerAudioWire *wire,
-                   uint8_t *arena, volatile PeerAudioStats *stats)
+                   uint8_t *arena, const uint8_t *heap, volatile PeerAudioStats *stats)
 {
     uint32_t op = wire->command;
     uint32_t type = wire->bank;
@@ -200,7 +221,7 @@ peer_voice_command(PeerVoiceHost *host, PeerPool *pool, volatile PeerAudioWire *
     if (t->active)
         return PEER_AUDIO_IN_USE;
     if (op == PEER_AUDIO_VOICE_INSTALL)
-        return install(host, pool, wire, arena, stats, type);
+        return install(host, pool, wire, arena, heap, stats, type);
     if (op != PEER_AUDIO_VOICE_WRITE)
         return PEER_AUDIO_INVALID;
     uint32_t generation = wire->generation;

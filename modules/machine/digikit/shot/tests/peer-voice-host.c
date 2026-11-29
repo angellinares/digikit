@@ -313,6 +313,84 @@ static void test_silent_voice_reserves_parks_and_is_taken_over(void)
     assert(host->bound[1] == 0);
 }
 
+static const Logged *logged_command(uint32_t command)
+{
+    for (unsigned i = 0; i < logged; ++i)
+        if (log_[i].command == command)
+            return &log_[i];
+    assert(!"command not sent");
+    return 0;
+}
+
+static void with_pool(Voice *v, uint32_t entries)
+{
+    put32(v->bytes + 4 * PEER_VOICE_W_POOL_OFFSET, 64);
+    put32(v->bytes + 4 * PEER_VOICE_W_POOL_ENTRIES, entries);
+}
+
+static void park(uint32_t owner, uint32_t type)
+{
+    dk_voice_install silent = {.owner = owner};
+    unsigned calls;
+    assert(install_first(&silent, &type) == DK_VH_LOADING);
+    assert(install_until_done(&silent, &type, &calls) == DK_OK);
+}
+
+/* The pool belongs to the owner of the type, not to one install: MAIN keeps the sample store entries of the type, and has the peer keep the pool (offset 1 of RETIRE and INSTALL),
+ * when the same owner takes the type over with the same pool geometry; another owner, another geometry or no owner empties both. */
+static void test_the_pool_stays_for_the_same_owner_and_geometry(void)
+{
+    static Voice v;
+    SampleStoreEntry *entry = &sample_store_state.entry[0][0];
+    reset();
+    make_voice(&v, 16, 2, 128);
+    with_pool(&v, 1);
+    v.req.owner = 50;
+    assert(install_ok(&v, 1) == 1);
+    entry->token = 7;
+    entry->frames = 8;
+
+    /* parked and taken over by the same owner: kept */
+    logged = 0;
+    park(50, 1);
+    assert(logged_command(PEER_AUDIO_VOICE_RETIRE)->offset == 1);
+    assert(logged_command(PEER_AUDIO_VOICE_INSTALL)->offset == 1);
+    assert(entry->token == 7 && owner_map.owner[0] == 50);
+    logged = 0;
+    assert(install_ok(&v, 1) == 1);
+    assert(logged_command(PEER_AUDIO_VOICE_RETIRE)->offset == 1);
+    assert(logged_command(PEER_AUDIO_VOICE_INSTALL)->offset == 1);
+    assert(entry->token == 7 && entry->frames == 8 && owner_map.owner[0] == 50);
+
+    /* another pool geometry: emptied */
+    park(50, 1);
+    with_pool(&v, 2);
+    logged = 0;
+    assert(install_ok(&v, 1) == 1);
+    assert(logged_command(PEER_AUDIO_VOICE_RETIRE)->offset == 0);
+    assert(logged_command(PEER_AUDIO_VOICE_INSTALL)->offset == 0);
+    assert(entry->token == 0 && entry->frames == 0);
+    entry->token = 9;
+
+    /* another owner after the retire: emptied, and the new owner owns the type */
+    park(50, 1);
+    v.req.owner = 51;
+    logged = 0;
+    assert(install_ok(&v, 1) == 1);
+    assert(logged_command(PEER_AUDIO_VOICE_RETIRE)->offset == 0);
+    assert(logged_command(PEER_AUDIO_VOICE_INSTALL)->offset == 0);
+    assert(entry->token == 0 && owner_map.owner[0] == 51);
+
+    /* no owner: nothing is kept */
+    entry->token = 9;
+    park(51, 1);
+    v.req.owner = 0;
+    logged = 0;
+    assert(install_ok(&v, 1) == 1);
+    assert(logged_command(PEER_AUDIO_VOICE_RETIRE)->offset == 0);
+    assert(entry->token == 0);
+}
+
 static void test_refusals_send_nothing(void)
 {
     reset();
@@ -888,6 +966,7 @@ int main(int argc, char **argv)
     test_the_type_is_exact_or_refused();
     test_silent_voice_reserves_parks_and_is_taken_over();
     test_refusals_send_nothing();
+    test_the_pool_stays_for_the_same_owner_and_geometry();
     test_a_refusal_of_the_peer_frees_the_type_and_the_host();
     test_retire_is_loading_until_the_peer_answers_and_then_frees();
     test_the_dsp_host_offers_both_parts();

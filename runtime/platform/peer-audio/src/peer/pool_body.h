@@ -60,6 +60,24 @@ static PEER_TEXT void pool_hide(uint8_t *arena, uint32_t type, const PeerVoiceTy
     }
 }
 
+/* The entry is visible in the table of every voice of the type: ready last. `base` is the low 32 bits of the heap address of its PCM. */
+static PEER_TEXT void pool_show(uint8_t *arena, uint32_t type, const PeerVoiceType *t,
+                                uint32_t index, const PeerPoolEntry *e, uint32_t base)
+{
+    for (uint32_t track = 0; track < t->voices; ++track) {
+        volatile dk_sample_pool_entry *p = &pool_table(arena, type, t, track)[index];
+        p->ready = 0;
+        p->token = e->epoch;
+        p->frames = e->frames;
+        p->rate = e->rate;
+        p->channels = 1;
+        p->fmt = DK_SAMPLE_POOL_FMT_PCM16;
+        p->base_l = base;
+        p->base_r = base;
+        p->ready = 1; /* last */
+    }
+}
+
 /* Every table of a type that has a pool is empty. */
 static PEER_TEXT void pool_clear_tables(uint8_t *arena, uint32_t type, const PeerVoiceType *t)
 {
@@ -90,6 +108,17 @@ static PEER_TEXT void pool_reset_type(PeerPool *pool, uint32_t type)
 {
     for (uint32_t index = 0; index < PEER_AUDIO_POOL_ENTRIES; ++index)
         pool_free(pool, (type - 1) * PEER_AUDIO_POOL_ENTRIES + index);
+}
+
+/* A type installed again by the owner whose pool a retire kept (same geometry): its published entries are visible in the tables of the new install. */
+static PEER_TEXT void pool_adopt(const PeerPool *pool, uint8_t *arena, const uint8_t *heap,
+                                 uint32_t type, const PeerVoiceType *t)
+{
+    for (uint32_t index = 0; index < t->pool_entries; ++index) {
+        const PeerPoolEntry *e = &pool->entry[(type - 1) * PEER_AUDIO_POOL_ENTRIES + index];
+        if (e->state == PEER_POOL_PUBLISHED)
+            pool_show(arena, type, t, index, e, (uint32_t)(uintptr_t)(heap + e->start));
+    }
 }
 
 /* The entry holds nothing from now on. A published entry is hidden at once (ready 0, the token of the next epoch: the voices of the type read ready and token before every read, so
@@ -198,18 +227,7 @@ peer_pool_commit(const PeerVoiceHost *host, PeerPool *pool, uint8_t *arena, cons
     PeerPoolEntry *e = &pool->entry[id];
     const PeerVoiceType *t = &host->type[type - 1];
     uint32_t base = (uint32_t)(uintptr_t)(heap + e->start);
-    for (uint32_t track = 0; track < t->voices; ++track) {
-        volatile dk_sample_pool_entry *p = &pool_table(arena, type, t, track)[index];
-        p->ready = 0;
-        p->token = e->epoch;
-        p->frames = e->frames;
-        p->rate = e->rate;
-        p->channels = 1;
-        p->fmt = DK_SAMPLE_POOL_FMT_PCM16;
-        p->base_l = base;
-        p->base_r = base;
-        p->ready = 1; /* last */
-    }
+    pool_show(arena, type, t, index, e, base);
     e->state = PEER_POOL_PUBLISHED;
 }
 

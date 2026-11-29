@@ -102,6 +102,8 @@ static void forget_type(VoiceHostState *h, uint32_t type)
                              type); /* the peer empties the pool of a type it retires */
     h->type_state[type - 1] = VH_FREE;
     h->type_voices[type - 1] = 0;
+    h->pool_entries[type - 1] = 0;
+    h->pool_offset[type - 1] = 0;
     owner_map_drop(&owner_map, type);
     for (uint32_t track = 0; track < PEER_AUDIO_TRACKS; ++track)
         if (h->bound[track] == type)
@@ -120,11 +122,15 @@ static int32_t install_steps(VoiceHostState *h)
         case PH_RETIRE_OLD:
             /* A parked or silent type that gets code (or a voice that is parked) is retired first;
              * the tracks bound to it are bound again when the new voice is in. */
-            status = command(h, PEER_AUDIO_VOICE_RETIRE, type, 0, 0, 0, 0, 0);
+            status = command(h, PEER_AUDIO_VOICE_RETIRE, type, 0, h->keep_pool, 0, 0, 0);
             if (status != DK_OK)
                 return status;
             h->replace = 0;
-            sample_store_forget_type(&sample_store_state, type);
+            if (!h->keep_pool) {
+                sample_store_forget_type(&sample_store_state, type);
+                h->pool_entries[type - 1] = 0;
+                h->pool_offset[type - 1] = 0;
+            }
             /* the old owner goes; the new one commits with the install */
             owner_map_release(&owner_map, type);
             h->phase = h->words ? PH_WRITE : PH_INSTALL;
@@ -146,12 +152,17 @@ static int32_t install_steps(VoiceHostState *h)
             uint8_t ranges[4 * PEER_AUDIO_VOICE_RANGES];
             for (uint32_t i = 0; i < 2 * PEER_AUDIO_VOICE_RANGES; ++i)
                 put16(ranges + 2 * i, h->ranges[i]);
-            status = command(h, PEER_AUDIO_VOICE_INSTALL, type, h->generation, 0, h->words, ranges,
-                             sizeof(ranges));
+            status = command(h, PEER_AUDIO_VOICE_INSTALL, type, h->generation, h->keep_pool,
+                             h->words, ranges, sizeof(ranges));
             if (status != DK_OK)
                 return status;
-            sample_store_forget_type(&sample_store_state,
-                                     type); /* the install empties the pool on the peer */
+            if (!h->keep_pool)
+                sample_store_forget_type(&sample_store_state,
+                                         type); /* the install empties the pool on the peer */
+            if (h->words) {
+                h->pool_entries[type - 1] = h->target_pool_entries;
+                h->pool_offset[type - 1] = h->target_pool_offset;
+            }
             h->type_state[type - 1] = h->target_state;
             h->type_voices[type - 1] = h->target_voices;
             owner_map_commit(&owner_map);
@@ -289,6 +300,17 @@ int32_t voice_host_install(void *ctx, const dk_voice_install *req, uint32_t *typ
     if (owned != DK_OK)
         return owned;
 
+    /* The pool stays when the owner of the type installs it again (a parked type is taken over, or a voice is parked) and the new voice has the pool the type holds. */
+    h->keep_pool = held != VH_FREE && req->owner != 0 && owner_map.owner[type - 1] == req->owner;
+    h->target_pool_entries = 0;
+    h->target_pool_offset = 0;
+    if (!silent) {
+        h->target_pool_entries = (uint8_t)header_word(req->payload, PEER_VOICE_W_POOL_ENTRIES);
+        h->target_pool_offset = header_word(req->payload, PEER_VOICE_W_POOL_OFFSET);
+        if (h->target_pool_entries == 0 || h->target_pool_entries != h->pool_entries[type - 1] ||
+            h->target_pool_offset != h->pool_offset[type - 1])
+            h->keep_pool = 0;
+    }
     h->type = (uint8_t)type;
     h->replace = held != VH_FREE;
     h->phase = h->replace ? PH_RETIRE_OLD : silent ? PH_INSTALL : PH_WRITE;

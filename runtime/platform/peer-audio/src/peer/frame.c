@@ -8,7 +8,7 @@ command(volatile PeerAudioWire *wire, PeerAudioState *state, int16_t pcm[PEER_AU
 {
     uint32_t op = wire->command;
     if (op >= PEER_AUDIO_VOICE_WRITE && op <= PEER_AUDIO_VOICE_COUNT)
-        return peer_voice_command(&state->voices, &state->pool, wire, arena, stats);
+        return peer_voice_command(&state->voices, &state->pool, wire, arena, (uint8_t *)pcm, stats);
     if (op >= PEER_AUDIO_POOL_RESERVE && op <= PEER_AUDIO_POOL_CLEAR)
         return peer_pool_command(&state->voices, &state->pool, wire, arena, (uint8_t *)pcm);
     if (op == PEER_AUDIO_WRITE_RENDERER)

@@ -226,13 +226,16 @@ static void ranges_in_pcm(const VoiceSpec *s)
     }
 }
 
+/* The `offset` of the INSTALL command: 1 when the owner of the pool installs again and adopts the pool a retire kept. */
+static unsigned install_offset;
+
 static int32_t install_words(unsigned type, const VoiceSpec *s, const uint16_t *words,
                              unsigned count)
 {
     unsigned generation = ++generation_counter;
     assert(stage(type, generation, words, count) == PEER_AUDIO_OK);
     ranges_in_pcm(s);
-    return send(PEER_AUDIO_VOICE_INSTALL, type, generation, 0, count);
+    return send(PEER_AUDIO_VOICE_INSTALL, type, generation, install_offset, count);
 }
 
 static int32_t install(unsigned type, const VoiceSpec *s)
@@ -1243,6 +1246,84 @@ static void test_install_and_retire_reset_the_pool(void)
     assert(pool_record(1, 0, 1)->ready == 0 && pool_record(1, 0, 1)->frames == 0);
 }
 
+/* The pool belongs to the owner of the type, not to one install: a retire with offset 1 keeps it, and the install that adopts it (offset 1, the same pool geometry) shows the published
+ * entries in the tables of its voices. Any other install after such a retire (another owner, another geometry) or a retire with offset 0 empties it. */
+static void publish_entry(unsigned type, unsigned index, unsigned frames)
+{
+    uint32_t token = pool_reserve(type, index, frames);
+    assert(pool_write(type, index, token, 0, frames, 0) == PEER_AUDIO_OK);
+    assert(pool_send(PEER_AUDIO_POOL_PUBLISH, type, index, token, 0, 0) == PEER_AUDIO_OK);
+}
+
+static void test_a_kept_pool_survives_the_same_owners_next_install(void)
+{
+    reset();
+    pool_install(1);
+    publish_entry(1, 0, 8);
+    publish_entry(1, 2, 16);
+    uint32_t token = pool_record(1, 0, 2)->token;
+    uint32_t base = pool_record(1, 0, 2)->base_l;
+    assert(send(PEER_AUDIO_VOICE_RETIRE, 1, 0, 1, 0) == PEER_AUDIO_OK);
+    assert(state.pool.used == 2 && !state.voices.type[0].active);
+    assert(pool_send(PEER_AUDIO_POOL_RESERVE, 1, 0, 44100, 0, 10) == PEER_AUDIO_INVALID);
+    VoiceSpec spec = good_spec();
+    install_offset = 1;
+    assert(install(1, &spec) == PEER_AUDIO_OK);
+    install_offset = 0;
+    assert(state.pool.used == 2 && state.pool.entry[0].state == PEER_POOL_PUBLISHED);
+    for (unsigned track = 0; track < PEER_AUDIO_TRACKS; ++track) {
+        assert(pool_record(1, track, 0)->ready == 1 && pool_record(1, track, 0)->frames == 8);
+        assert(pool_record(1, track, 2)->ready == 1 && pool_record(1, track, 2)->frames == 16);
+        assert(pool_record(1, track, 2)->token == token &&
+               pool_record(1, track, 2)->base_l == base);
+        assert(pool_record(1, track, 1)->ready == 0);
+    }
+    /* parked in between (a silent install) and taken over again */
+    assert(send(PEER_AUDIO_VOICE_RETIRE, 1, 0, 1, 0) == PEER_AUDIO_OK);
+    wire.pcm[0] = 0;
+    assert(send(PEER_AUDIO_VOICE_INSTALL, 1, 1, 1, 0) == PEER_AUDIO_OK);
+    assert(state.pool.used == 2);
+    assert(send(PEER_AUDIO_VOICE_RETIRE, 1, 0, 1, 0) == PEER_AUDIO_OK);
+    install_offset = 1;
+    assert(install(1, &spec) == PEER_AUDIO_OK);
+    install_offset = 0;
+    assert(state.pool.used == 2 && pool_record(1, 1, 2)->ready == 1);
+}
+
+static void test_a_kept_pool_is_emptied_unless_the_install_adopts_it(void)
+{
+    /* another owner: the install does not adopt */
+    reset();
+    pool_install(1);
+    publish_entry(1, 0, 8);
+    assert(send(PEER_AUDIO_VOICE_RETIRE, 1, 0, 1, 0) == PEER_AUDIO_OK);
+    VoiceSpec spec = good_spec();
+    assert(install(1, &spec) == PEER_AUDIO_OK);
+    assert(state.pool.used == 0 && pool_record(1, 0, 0)->ready == 0);
+    /* a retire without keep */
+    publish_entry(1, 0, 8);
+    assert(send(PEER_AUDIO_VOICE_RETIRE, 1, 0, 0, 0) == PEER_AUDIO_OK);
+    assert(state.pool.used == 0);
+    install_offset = 1; /* nothing was kept: nothing to adopt */
+    assert(install(1, &spec) == PEER_AUDIO_OK);
+    install_offset = 0;
+    assert(state.pool.used == 0 && pool_record(1, 0, 0)->ready == 0);
+    /* another geometry: the pool is not the kept one */
+    publish_entry(1, 0, 8);
+    assert(send(PEER_AUDIO_VOICE_RETIRE, 1, 0, 1, 0) == PEER_AUDIO_OK);
+    spec.pool_entries = VOICE_POOL_ENTRIES - 1;
+    install_offset = 1;
+    assert(install(1, &spec) == PEER_AUDIO_OK);
+    install_offset = 0;
+    assert(state.pool.used == 0 && pool_record(1, 0, 0)->ready == 0);
+    /* a silent install that does not keep empties it too */
+    publish_entry(1, 0, 8);
+    assert(send(PEER_AUDIO_VOICE_RETIRE, 1, 0, 1, 0) == PEER_AUDIO_OK);
+    wire.pcm[0] = 0;
+    assert(send(PEER_AUDIO_VOICE_INSTALL, 1, 1, 0, 0) == PEER_AUDIO_OK);
+    assert(state.pool.used == 0);
+}
+
 /* A type without a pool has no pool commands. */
 static void test_pool_needs_a_voice_with_a_pool(void)
 {
@@ -1280,6 +1361,8 @@ int main(void)
     test_a_voice_that_checks_goes_silent_on_a_hidden_entry();
     test_replacing_an_entry_does_not_wait_for_a_looping_voice();
     test_install_and_retire_reset_the_pool();
+    test_a_kept_pool_survives_the_same_owners_next_install();
+    test_a_kept_pool_is_emptied_unless_the_install_adopts_it();
     test_pool_needs_a_voice_with_a_pool();
     return 0;
 }
