@@ -18,7 +18,7 @@ import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
 import { withPatchedSession } from '@digi/regression/patched-session.ts';
 import { measure, parseFloatWav } from '../../../../../../packages/sharc-rig-kit/src/pcmpin.ts';
 import { MS, emulatorClock, scheduledTurns, repoRoot, waitClock } from '@digi/test-support';
-import { afterAll, describe, expect, test } from 'vitest';
+import { afterAll, expect, test } from 'vitest';
 
 // SHOT plays a sample of the digikit store on the Syntakt: the samples service publishes the pool entry to the peer, SHOT's voice renders it,
 // and the stock TUNE knob of the track (knob position 0) folds into the pitch like on a stock machine.
