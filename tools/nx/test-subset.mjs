@@ -18,6 +18,7 @@ import { closureFiles, testImportInputs } from './ts-imports.mjs';
 import { gateContext, selectableChanges } from './gate-context.mjs';
 import { areaSelection, portAreaSelection } from './runtime-areas.mjs';
 import { applyConfinement, confinedToSelection, isDocumentationFile } from './selection-files.mjs';
+import { narrowToPrimary, primaryDevice } from './primary-device.mjs';
 import { DEVICES, leavesOf, ownedConformance, ownershipSelection } from './device-owners.mjs';
 
 export { DEVICES };
@@ -250,18 +251,20 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   const at = args.indexOf('--base');
   const base = at >= 0 ? args[at + 1] : gate ? (process.env.DIGI_GATE_BASE ?? 'main') : undefined;
   const wide = args.includes('--wide');
+  const allDevices = args.includes('--all-devices');
   const guardOnly = args.includes('--guard');
-  const flags = ['--run', '--why', '--gate', '--wide', '--guard', '--', '--base'];
+  const flags = ['--run', '--why', '--gate', '--wide', '--all-devices', '--guard', '--', '--base'];
   const names = args.filter((a, i) => !flags.includes(a) && !(at >= 0 && i === at + 1));
   if ((!names.length && !base) || (at >= 0 && !base) || names.some((t) => t.startsWith('-'))) {
     console.error(
-      'usage: mise run test:subset -- [<project...>] [--base REF] [--why] [--run] [--gate] [--wide] [--guard]',
+      'usage: mise run test:subset -- [<project...>] [--base REF] [--why] [--run] [--gate] [--wide] [--all-devices] [--guard]',
     );
     process.exit(2);
   }
   const root = resolve(fileURLToPath(import.meta.url), '../../..');
   const projects = loadProjects(root);
   let selection;
+  let primary;
   if (base) {
     // Ownership gate (device-owners.mjs): what owns a changed file selects the tests; the named projects join as a union.
     const head = process.env.DIGI_GATE_HEAD || undefined;
@@ -297,11 +300,16 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     // A changed port binding also selects the area of the platform module that declares it.
     const declaring = portAreaSelection(projects, owned.mapped);
     const named = namedSelection(names, projects);
+    // The primary-device policy (primary-device.mjs): the ownership and area tests keep the halves of the primary device, plus those of a
+    // device whose port entries changed; named projects keep every half.
+    const policy = { primary: primaryDevice(root), extra: owned.halfDevices, allDevices };
+    primary = policy;
+    const narrow = (list) => narrowToPrimary(list, policy);
     // A change confined to the gate's own selection files selects no area or ownership test; named projects still join.
     selection = applyConfinement(
       {
         ...owned,
-        tests: [...area.tests, ...declaring.tests, ...owned.tests],
+        tests: narrow([...area.tests, ...declaring.tests, ...owned.tests]),
         unknown: named.unknown,
         areaNotes: [...area.notes, ...declaring.notes],
         deviceFiles: owned.devices,
@@ -375,6 +383,10 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     console.log(`  metadata only ${project}: ${file} selects none (tags, subjects or reasons changed)`);
   for (const { file, project } of (selection.quiet ?? []).slice(0, 20))
     console.log(`  no test names ${project}: ${file} selects none (smoke and the full tier cover it)`);
+  if (primary && !primary.allDevices)
+    console.log(
+      `  primary device ${primary.primary}: other halves run for tests of other devices, everyDevice records${primary.extra.length ? `, and ${primary.extra.join(' ')} (port entries changed)` : ''}; --all-devices runs every half`,
+    );
   if (deviceFiles.length) console.log(`  device files: every affected half of ${deviceFiles.join(' ')}`);
   if (base)
     console.log(

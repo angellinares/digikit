@@ -175,6 +175,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   let args = process.argv.slice(2);
   let allAffected = false;
   let wide = false;
+  let allDevices = false;
   // The last --level wins, so `mise run test:plan -- --level test` overrides the task's own.
   let levelName;
   for (let i = 0; i < args.length;) {
@@ -206,6 +207,8 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     args = args.filter((arg) => arg !== '--all-affected');
     wide = args.includes('--wide');
     args = args.filter((arg) => arg !== '--wide');
+    allDevices = args.includes('--all-devices');
+    args = args.filter((arg) => arg !== '--all-devices');
     process.env.DIGI_GATE_BASE ||= 'main';
     const targets = deviceByOwnership(tier, allAffected)
       ? tier.targets.filter((t) => t !== 'test-device' && t !== 'test-conformance').join(',')
@@ -258,6 +261,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
           '--base',
           process.env.DIGI_GATE_BASE,
           ...(wide ? ['--wide'] : []),
+          ...(allDevices ? ['--all-devices'] : []),
           ...(explain ? [] : ['--run']),
         ],
       ]
