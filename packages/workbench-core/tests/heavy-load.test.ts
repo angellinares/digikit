@@ -44,18 +44,18 @@ describe('HeapWatch', () => {
   });
 
   it('reads HEAP_CHANGED events without taking other events, and reports a log that lost events', async () => {
-    const seen: number[] = [];
+    const accepted: boolean[] = [];
     const events = {
       tryUntil: async (kind: string, match: (e: RuntimeEvent) => boolean) => {
         expect(kind).toBe('HEAP_CHANGED');
         for (const free of [300, 200])
-          match({ kind: 'HEAP_CHANGED', args: [0, free, free] } as unknown as RuntimeEvent) && seen.push(free);
+          accepted.push(match({ kind: 'HEAP_CHANGED', args: [0, free, free] } as unknown as RuntimeEvent));
         return null;
       },
     };
     const watch = new HeapWatch(drainHeap(events));
     expect(await watch.collect()).toBe(200);
-    expect(seen).toEqual([]);
+    expect(accepted).toEqual([false, false]); // nothing is taken from the queue
     const lossy = new HeapWatch(
       drainHeap({
         tryUntil: async () => {
