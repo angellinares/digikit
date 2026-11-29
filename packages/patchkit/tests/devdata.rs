@@ -261,7 +261,7 @@ fn a_fact_that_devices_disagree_on_becomes_data_of_the_device_object() {
     assert_eq!(keys, ["0x13", "0x14"]);
 }
 
-/// `[memory] runtime_buffers` is the capability the runtime reads: the word of each device object follows its file (the Digitakt II file says "heap", the Digitone II file "static"), and a word that is
+/// `[memory] runtime_buffers` is the capability the runtime reads: the word of each device object follows its file (the first committed file says "heap", the second "static"), and a word that is
 /// neither "static" nor "heap", or a runtime target without the table, is refused at gen time.
 #[test]
 fn runtime_buffers_is_a_known_word_and_reaches_the_device_object() {

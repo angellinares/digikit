@@ -505,7 +505,9 @@ def proof(
     package = be32(mem, MEM_PACKAGE_BASE)
     # a static device claims inside its reserve; a heap device claims one block of the firmware's heap, so neither block is in the reserve and the package follows the arena
     where = (
-        not (lo <= arena < hi) and not (lo <= package < hi) and package >= arena + ARENA_BYTES
+        not (lo <= arena < hi)
+        and not (lo <= package < hi)
+        and package >= arena + ARENA_BYTES
         if heap_device
         else lo <= arena and package + PACKAGE_BYTES <= hi
     )

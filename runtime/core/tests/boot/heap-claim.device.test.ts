@@ -5,7 +5,8 @@ import { repoRoot } from '@digi/test-support';
 import { parse } from 'smol-toml';
 import { expect, test } from 'vitest';
 import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
-import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
+import { cardRig } from '@digi/regression/runtime/card-rig.ts';
+import { describeOn } from '@digi/regression/runtime/devices.ts';
 import { word } from '@digi/regression/runtime/guest-access.ts';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
@@ -34,10 +35,17 @@ const USER = 'test/project-user';
 const SAMPLE_DIR = 'heap-claim';
 const ramp = (n: number) => Uint8Array.from({ length: n }, (_, i) => (i * 31 + 7) & 255);
 
-cardRigs(
-  'runtime memory from the firmware heap',
-  { dsp: 'zero', roots: RT, symbols: [...CARD_SYMBOLS, 'DKRT_MEM', 'DKRT_RESERVE'], initial: () => ({}), project: true, uploads: true, relaxFs: true },
-  (h) => {
+// the device whose file says `runtime_buffers = "heap"`: the one the record of this file runs on
+describeOn('dt2', 'the heap device: runtime memory from the firmware heap', () => {
+  const h = cardRig('dt2', 'runtime memory from the firmware heap', {
+    dsp: 'zero',
+    roots: RT,
+    symbols: [...CARD_SYMBOLS, 'DKRT_MEM', 'DKRT_RESERVE'],
+    initial: () => ({}),
+    project: true,
+    uploads: true,
+    relaxFs: true,
+  });
     test('the boot claims the arena and the package block from the heap, and a project with a sample in the pool loads', async () => {
       const rt = await h.load('heap-claim', { modules: [USER], selection: [h.mod(USER).name] });
       const { session } = rt;
@@ -74,5 +82,4 @@ cardRigs(
       expect(await read(cell.arena_base), 'the claim did not move').toBe(arena);
       await session.expectNoFault('project with a sample loaded on the heap device');
     }, 900_000);
-  },
-);
+});
