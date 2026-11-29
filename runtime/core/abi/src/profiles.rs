@@ -92,9 +92,9 @@ pub const ST: DeviceProfile = DeviceProfile {
     keep_bytes: 0x1000,
     esdhc_base: 0xfc0cc000,
     dsp_block_cycles: 0,
-    stock_machine_types: 0,
-    dyn_type_first: 0,
-    dyn_types: 0,
+    stock_machine_types: 45,
+    dyn_type_first: 64,
+    dyn_types: 8,
     tracks: 0,
     key_codes: [
         0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 12, 0, 13, 0, 0, 17, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,

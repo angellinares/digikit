@@ -1896,13 +1896,16 @@ pub fn stock_types(lib: &Library, dev: &str) -> Result<i64> {
 /// The constants of one device.
 fn constants(lib: &Library, dev: &str, e: &Entry) -> Result<Vec<C>> {
     let has_dsp = e.caps & DEV_HAS_DSP != 0;
-    // run-time machine types exist only where the DSP does
-    let (first, last) = if has_dsp {
+    // run-time machine types exist where the DSP does, and on a device whose image reserves machine rows (`[rows]`
+    // reservation or limit of `machine_rows`, the first capacity word): the peer-CPU device's rows image
+    let reserved_types = e.rows.caps.first().copied().unwrap_or(0);
+    let has_types = has_dsp || reserved_types > 0;
+    let (first, last) = if has_types {
         dyn_range(lib, dev)?
     } else {
         (0, -1)
     };
-    let stock = if has_dsp { stock_types(lib, dev)? } else { 0 };
+    let stock = if has_types { stock_types(lib, dev)? } else { 0 };
     let (store_first, store_sectors) = match &e.store {
         Some(s) => {
             if s.selection_sectors != 2 {
@@ -1949,10 +1952,15 @@ fn constants(lib: &Library, dev: &str, e: &Entry) -> Result<Vec<C>> {
             abi["MACHINE_ROWS"]
         ));
     }
-    if e.limits.machine_rows != n {
+    // with a DSP the resident limit is the count; a device that only reserves rows in its image says it in `[rows]`
+    let have = if has_dsp {
+        e.limits.machine_rows
+    } else {
+        reserved_types
+    };
+    if have != n {
         return Err(err!(
-            "{dev}: [limits] machine_rows is {}, but core/rows types.toml reserves {n} run-time machine types (dynamic_first ..= last)",
-            e.limits.machine_rows
+            "{dev}: [limits] machine_rows (or the [rows] reservation of a device without a DSP) is {have}, but core/rows types.toml reserves {n} run-time machine types (dynamic_first ..= last)"
         ));
     }
     let name_word = k
@@ -1992,17 +2000,17 @@ fn constants(lib: &Library, dev: &str, e: &Entry) -> Result<Vec<C>> {
         c(
             "STOCK_MACHINE_TYPES",
             stock as u64,
-            "core/rows types.toml stock_types (0: no DSP)",
+            "core/rows types.toml stock_types (0: no run-time machine types)",
         ),
         c(
             "DYN_TYPE_FIRST",
             first as u64,
-            "core/rows types.toml dynamic_first (0: no DSP)",
+            "core/rows types.toml dynamic_first (0: no run-time machine types)",
         ),
         c(
             "DYN_TYPE_LAST",
             last as u64,
-            "core/rows types.toml last (0: no DSP)",
+            "core/rows types.toml last (0: no run-time machine types)",
         ),
         c(
             "DYN_TYPES",
