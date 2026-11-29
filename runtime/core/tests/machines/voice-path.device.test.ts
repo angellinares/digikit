@@ -9,7 +9,7 @@ import { word } from '@digi/regression/runtime/guest-access.ts';
 import { installWithDebug } from '@digi/regression/runtime/debug-install.ts';
 import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { liveOptions } from '@digi/regression/runtime/live-options.ts';
-import { openMachineList, viewWatch, waitPeerBind } from '@digi/regression/runtime/machine-list.ts';
+import { installedPeerSlot, openMachineList, viewWatch, waitPeerBind } from '@digi/regression/runtime/machine-list.ts';
 import { pickSine } from '@digi/regression/runtime/panel-waits.ts';
 import { machineHash } from '@digi/regression/runtime/project-kit.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
@@ -110,29 +110,20 @@ for (const device of selected) {
       };
     }
 
-    /** The type the machines service assigned to the fixture on the peer-CPU device. */
-    async function peerType() {
-      const hash = machineHash(fixture, 'sine');
-      const assigned = await events.until(
-        'MACHINE_TYPE_ASSIGNED',
-        (e) => ((e.args[0]! >>> 0) & 0xffffff) === hash,
-        { withinMs: 1000 },
-      );
-      return assigned.args[1]!;
-    }
+    /** The peer's voice slot of the fixture, from the installed-slot bits (set by the first test). */
+    let peerSlot = 0;
 
     /** Open the machine list on the selected track (FUNC and the machine key of the device) and choose the fixture's row. */
     async function chooseMachine() {
       const rt = handle.runtime;
       if (peer) {
         // The peer device offers the fixture as the appended digikit row; every step waits on the menu cursor or the firmware's view stack, and the pick shows as the peer's VOICE_BIND.
-        const wanted = await peerType();
         await withViewObserver(rt.dk, events, async (_initial, generation) => {
           const list = await openMachineList(rt, viewWatch(rt.dk, generation), 0);
           await list.moveToRuntimeRow();
           await list.confirm();
         });
-        await waitPeerBind(rt, mailbox(), wanted, 0);
+        await waitPeerBind(rt, mailbox(), peerSlot, 0);
         return;
       }
       await pickSine(handle.runtime, undefined, 16);
@@ -168,10 +159,12 @@ for (const device of selected) {
       const { session } = handle.runtime;
       if (peer) {
         // The voice host reports the type installed once the machines service has installed the voice over VOICE_WRITE and VOICE_INSTALL.
-        await pollEmulated(session, () => word(session, mailbox() + PEER.voiceTypes), (n) => n !== 0, {
+        const installed = await pollEmulated(session, () => word(session, mailbox() + PEER.voiceTypes), (n) => n !== 0, {
           emulatedMs: 20_000,
           message: 'the peer voice host reports the fixture voice type installed',
         });
+        // The peer's voice commands name its slot of the voice arena, not the run-time type (the bit that appeared).
+        peerSlot = installedPeerSlot(0, installed);
       } else {
         const assigned = await events.until(
           'MACHINE_TYPE_ASSIGNED',
