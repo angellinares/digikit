@@ -20,7 +20,7 @@ import { RuntimeEvents } from '@digi/dk-session';
 const MODULES = ['test/c-demo'];
 const STABLE_BLOCKS = 300;
 
-cardRigs('USB select and restart', { dsp: 'zero', relaxFs: true, roots: RT, symbols: [...CARD_SYMBOLS] }, (h) => {
+cardRigs('USB select and restart', { dsp: 'zero', roots: RT, symbols: [...CARD_SYMBOLS] }, (h) => {
   test('SELECT over USB writes the selected modules as the record, and the next boot loads them', async () => {
     const debug = h.mod(DEBUG_MODULE);
     const set = MODULES.map((id) => h.mod(id));
