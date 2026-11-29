@@ -392,6 +392,106 @@ class CfFacts:
     def bytes_at(self, addr: int, n: int) -> bytes:
         return self.main[addr - self.base : addr - self.base + n]
 
+    def funcs_by_hash(self, reloc_hash: str) -> list[int]:
+        """Entries of the functions whose relocation-insensitive hash is RELOC_HASH, in address order."""
+        rows = self.db.sql(
+            "SELECT entry_sw FROM func_hash WHERE image=? AND reloc_hash=? ORDER BY entry_sw",
+            self.image,
+            reloc_hash,
+        )
+        return [int(r[0]) for r in rows]
+
+    def func_by_hash(self, reloc_hash: str, ordinal: int | None = None) -> int:
+        return select_by_ordinal(
+            self.funcs_by_hash(reloc_hash),
+            ordinal,
+            f"reloc_hash {reloc_hash[:12]}..",
+            self.image,
+        )
+
+    def func_at(self, pc: int) -> tuple[int, str] | None:
+        """(entry, reloc_hash) of the function that contains PC, or None."""
+        rows = self.db.sql(
+            "SELECT f.entry_sw, h.reloc_hash FROM functions f JOIN func_hash h"
+            " ON h.image=f.image AND h.entry_sw=f.entry_sw"
+            " WHERE f.image=? AND f.entry_sw<=? AND f.end_sw>?",
+            self.image,
+            pc,
+            pc,
+        )
+        return (int(rows[0][0]), rows[0][1]) if rows else None
+
+
+class Dsp(SharcFuncs):
+    """The DSP boot stream plus its sharcdb."""
+
+    def __init__(self, blob: bytes, image: str):
+        from tools.patchkit import dsp_patch
+
+        super().__init__(image)
+        self.stream = dsp_patch.Stream(blob)
+        self._dsp_patch = dsp_patch
+
+    def byte_addr(self, pc: int) -> int:
+        return self._dsp_patch.pc_address(pc, self.stream.present)
+
+
+def select_by_ordinal(
+    entries: list[int], ordinal: int | None, what: str, where: str
+) -> int:
+    """The function to use among ENTRIES (address order): the ORDINAL-th, or the only one when ORDINAL is None."""
+    if ordinal is None:
+        if len(entries) != 1:
+            raise ResolveError(f"{what} matches {len(entries)} functions in {where}")
+        return entries[0]
+    if not 0 <= ordinal < len(entries):
+        raise ResolveError(
+            f"{what} matches {len(entries)} function(s) in {where} (ordinal {ordinal})"
+        )
+    return entries[ordinal]
+
+
+class CfFacts:
+    """Reset-path facts of one MAIN OS image (tools/coldfire/regions.py)."""
+
+    def __init__(self, name: str, main: bytes):
+        from tools.coldfire import regions
+
+        self.name = name
+        self.main = main
+        self.base = regions.MAIN_BASE
+
+    @functools.cached_property
+    def analysis(self) -> dict:
+        """The region analysis of the image (slow: it scans the whole image); only the reset and cave rules need it."""
+        from tools.coldfire import regions
+
+        return regions.analyse(self.name)
+
+    @functools.cached_property
+    def reset(self) -> dict:
+        return self.analysis["reset"]
+
+    @functools.cached_property
+    def db(self):
+        from tools.coldfire import cf
+
+        return cf.load(f"{self.name}-emac").db
+
+    def bytes_at(self, addr: int, n: int) -> bytes:
+        return self.main[addr - self.base : addr - self.base + n]
+
+    def in_function(self, addr: int) -> bool:
+        """Whether a function of the image's cfdb contains ADDR."""
+        image = f"{self.name}-emac"
+        return (
+            self.db.execute(
+                "SELECT 1 FROM functions WHERE image=? AND entry<=? AND ?<end LIMIT 1",
+                (image, addr, addr),
+            ).fetchone()
+            is not None
+        )
+
     def funcs_by_hash(self, h: str) -> list[int]:
         """Entries of the functions whose cfdb h_strict is H, in address order."""
         image = f"{self.name}-emac"
@@ -508,14 +608,21 @@ def param_table(cf: CfFacts, rule: dict) -> tuple[int, int]:
     return int.from_bytes(m.group(2), "big"), int.from_bytes(m.group(1), "big")
 
 
+def is_address_operand(prev: bytes) -> bool:
+    """Whether the opcode word PREV, just before a 32-bit word, takes it as an operand: an effective address
+    that is absolute long (`lea`, `pea`, `move`, `cmp`..) or an immediate, or `addi.l #imm,Dn`."""
+    w = int.from_bytes(prev, "big")
+    return (w & 0x3F) in (0x39, 0x3C) or (w & 0xFFF8) == 0x0680
+
+
 def scan_param_sites(
-    main: bytes, main_base: int, t1: int, count: int
+    main: bytes, main_base: int, t1: int, count: int, row: int = PARAM_ROW
 ) -> tuple[list[int], list[tuple[int, int]]]:
     """The same scan as `params::scan` in packages/patchkit: references into the table and clamp bounds."""
     import numpy as np
 
     end = min(t1 - main_base, len(main))
-    hi = t1 + count * PARAM_ROW
+    hi = t1 + count * row
     refs: list[int] = []
     bounds: list[tuple[int, int]] = []
     for start in (0, 2):  # 2-aligned words: two 4-aligned passes
@@ -554,9 +661,32 @@ def resolve_cf_multi(cf: CfFacts, rule: dict, known: dict[str, dict]) -> list[di
     row count that clamps an index (7-byte code anchors: opcode, immediate, next opcode byte; the immediate is
     `image.u32(this + 2)`). `exclude_anchors = [...]` drops sites inside those (already resolved) anchors, for
     code the module replaces whole.
+
+    A table with another row size (the peer-CPU device's 52 bytes) names its data anchor, `table = "<anchor>"`, and its
+    `row` size: the count is the anchor's length over the row size. For such a table `first_rows = N` keeps only the
+    references into its first N rows (the references that fix a later row stay on the original), and `operands_only`
+    keeps only the references that are the operand of an instruction (`is_address_operand`: a word of data that looks
+    like an address is none; the cfdb cannot tell, it does not hold all the code).
     """
-    t1, count = param_table(cf, rule)
-    refs, bounds = scan_param_sites(cf.main, cf.base, t1, count)
+    if "table" in rule:
+        if rule["table"] not in known:
+            raise ResolveError(
+                f"{rule['name']}: table names {rule['table']}, which no earlier rule resolves"
+            )
+        row = int(rule["row"])
+        t1 = known[rule["table"]]["addr"]
+        count = known[rule["table"]]["len"] // row
+    else:
+        row = PARAM_ROW
+        t1, count = param_table(cf, rule)
+    refs, bounds = scan_param_sites(cf.main, cf.base, t1, count, row)
+    if "first_rows" in rule:
+        refs = [
+            r for r in refs
+            if int.from_bytes(cf.bytes_at(r, 4), "big") - t1 < int(rule["first_rows"]) * row
+        ]
+    if rule.get("operands_only"):
+        refs = [r for r in refs if is_address_operand(cf.bytes_at(r - 2, 2))]
     skip = []
     for n in rule.get("exclude_anchors", []):
         if n not in known:

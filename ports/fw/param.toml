@@ -185,3 +185,53 @@ rule = { kind = "cf_func", hash = "07272125f8a2f0b7838ed1d7e2cd27c6", offset = 6
 mark = "D"
 users = ["core/rows"]
 doc = "Tests whether a code is backed by sound storage. The inclusive clamp is at +2 and the descriptor-table operand at +22."
+
+# ---- Syntakt 1.42: the whole descriptor table is relocated (core/rows), and the readers by code and the per-code table of the UI follow ----
+
+[[fn]]
+name = "cf.param.fn.value_class_b"
+cpu = "cf"
+devices = ["st"]
+rule = { kind = "cf_func", hash = "3aee6f8d83176002d789e3a9bc5c379a", offset = 0, len = 10 }
+mark = "D"
+users = ["core/rows"]
+doc = "FUN_4007bbe2(code): the second reader of the per-code value-class table (row +0x14, 0x54 bytes per code); it clamps the code with the same `cmpi.l #0x1f9,D1` at +4."
+
+[[hook]]
+name = "cf.param.hook.value_class_b"
+site = "cf.param.fn.value_class_b"
+offset = 4
+cpu = "cf"
+mode = "before"
+regs = { in = ["d1"], clobbers = ["d1"] }
+devices = ["st"]
+mark = "D"
+users = ["core/rows"]
+doc = "The clamp of the second value-class reader, with the parameter code in d1. The hook maps a reserved code to its template, as cf.param.hook.value_class does."
+
+[[sites]]
+name = "cf.param.sites.descriptor_table.ref"
+cpu = "cf"
+devices = ["st"]
+rule = { kind = "cf_params_refs", table = "cf.param.data.descriptor_table", row = 52, first_rows = 1, operands_only = true, exclude_anchors = [
+  "cf.param.site.descriptor.direct.0", "cf.param.site.descriptor.direct.1", "cf.param.fn.descriptor.range",
+  "cf.param.site.syn_table.lt.0", "cf.param.site.syn_table.lt.1", "cf.param.site.syn_table.lt.2", "cf.param.site.syn_table.lt.3", "cf.param.site.syn_table.lt.4", "cf.param.site.syn_table.lt.5",
+  "cf.param.site.syn_table.le.browser_sound_owner",
+] }
+mark = "D"
+users = ["core/rows"]
+doc = "Every absolute reference of the code into the first row of the descriptor table (the table start, or a field of row 0), in address order, except those inside the sites above, which have write ops of their own. The nine references that fix a later stock row stay on the original table."
+
+[[sites]]
+name = "cf.param.sites.descriptor_table.bound"
+cpu = "cf"
+devices = ["st"]
+rule = { kind = "cf_params_bounds", table = "cf.param.data.descriptor_table", row = 52, operands_only = true, exclude_anchors = [
+  "cf.param.fn.value_class", "cf.param.fn.value_class_b",
+  "cf.param.site.descriptor.direct.0", "cf.param.site.descriptor.direct.1", "cf.param.fn.descriptor.range",
+  "cf.param.site.syn_table.lt.0", "cf.param.site.syn_table.lt.1", "cf.param.site.syn_table.lt.2", "cf.param.site.syn_table.lt.3", "cf.param.site.syn_table.lt.4", "cf.param.site.syn_table.lt.5",
+  "cf.param.site.syn_table.le.browser_sound_owner",
+] }
+mark = "D"
+users = ["core/rows"]
+doc = "Every clamp bound of the descriptor table's readers (a 7-byte `cmpi.l`/`cmpa.l #count` or `#count - 1`, followed by scs, scc, bhi or bls), except those inside the sites above. The compares that end a loop over the stock rows (bne) are no clamp and stay."

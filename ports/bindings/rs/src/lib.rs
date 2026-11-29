@@ -652,6 +652,8 @@ pub mod param {
 
     // cf.param.fn.value_class: no sig yet
 
+    // cf.param.fn.value_class_b: no sig yet
+
     unsafe extern "C" {
         /// The stock parameter table (60-byte rows on Digitakt II and Digitone II, 52 on Syntakt), by its reader. The LFO service reads its address to name stock WAVE rows in the RAM copy.
         #[link_name = "cf.param.data.descriptor_table"]

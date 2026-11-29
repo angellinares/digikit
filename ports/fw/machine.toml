@@ -1143,3 +1143,48 @@ rule = { kind = "cf_func", hash = "06f6d09ab6517bbe49d264867bca5c50", offset = 0
 mark = "V"
 users = ["core/rows"]
 doc = "Syntakt: `pea (0x708).w`, the size the boot code clears table A with (45 types * 40 bytes); core/rows writes the word (row count * 40)."
+
+# ---- Syntakt 1.42: the readers that index a table by machine type and have no bound of their own to raise (core/rows hooks them) ----
+
+[[site]]
+name = "cf.machine.site.gain_index"
+cpu = "cf"
+devices = ["st"]
+rule = { kind = "cf_func", hash = "2a14eac2d1fde73fe5ffa022bd7e5e0b", offset = 4, len = 6 }
+mark = "D"
+users = ["core/rows"]
+doc = "Syntakt: `lea (0x401e0b80).l,A0` of FUN_40097b08(id, sample), the per-type gain (45 longs, D0 = id) applied with `msac.l`."
+
+[[hook]]
+name = "cf.machine.hook.gain_index"
+site = "cf.machine.site.gain_index"
+cpu = "cf"
+mode = "before"
+regs = { in = ["d0"], clobbers = ["d0"] }   # d0 := the neutral entry for an id past the table, on purpose
+devices = ["st"]
+mark = "D"
+context = "task"   # [O] not traced to one task: the safe class
+users = ["core/rows"]
+doc = "Before the gain table's address is loaded: an id of 45 or more is read as entry 0 (no stock gain), so the table is never read past its end."
+
+[[site]]
+name = "cf.machine.site.track_type_store"
+cpu = "cf"
+devices = ["st"]
+rule = { kind = "cf_func", hash = "ff329ec5c957756d5cf81e689262d0e7", offset = 0x28, len = 6 }
+mark = "D"
+users = ["core/rows"]
+doc = "Syntakt: `move.b (A1),(0,A0,D2*1)` and `move.l D2,D0` of FUN_400a313c(record, track): the type byte at record + 0xa2 is stored in the track type array at 0x80002f50 (A1 = that byte, A0 = the array, D2 = the track, at most 11)."
+
+[[hook]]
+name = "cf.machine.hook.track_type_store"
+site = "cf.machine.site.track_type_store"
+cpu = "cf"
+mode = "replace"
+exits = ["cf.machine.site.track_type_store + 6"]
+regs = { in = ["a0", "a1", "d2"], clobbers = ["d0", "ccr"] }   # the stock move.l d2,d0 is repeated; continues at site+6
+devices = ["st"]
+mark = "D"
+context = "task"   # [O] not traced to one task: the safe class
+users = ["core/rows"]
+doc = "The store of a track's machine type: the tracks 8 .. 11 take no type of 64 or more (the store is skipped), the digital tracks 0 .. 7 take any."
