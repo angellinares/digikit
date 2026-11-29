@@ -308,6 +308,12 @@ value = 5
 doc = "DkrtBootInfo.core_cause: the card could not be read for the package; the next boot asks again."
 
 [[const]]
+name = "CORE_MEMORY"
+type = "u32"
+value = 6
+doc = "DkrtBootInfo.core_cause: the runtime's own memory could not be claimed (the memory seam refused), so no package block exists; the next boot claims again."
+
+[[const]]
 name = "FAULT_ROWS"
 type = "usize"
 value = 4

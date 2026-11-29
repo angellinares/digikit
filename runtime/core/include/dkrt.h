@@ -105,6 +105,8 @@
 #define DKRT_CORE_DAMAGED 4
 /* DkrtBootInfo.core_cause: the card could not be read for the package; the next boot asks again. */
 #define DKRT_CORE_UNREADABLE 5
+/* DkrtBootInfo.core_cause: the runtime's own memory could not be claimed (the memory seam refused), so no package block exists; the next boot claims again. */
+#define DKRT_CORE_MEMORY 6
 /* Rows of DkrtDiag.fault_text. */
 #define DKRT_FAULT_ROWS 4
 /* Boots in a row that did not stay up for STABLE_BLOCKS after which the next one is safe mode. */

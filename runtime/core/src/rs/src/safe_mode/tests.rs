@@ -446,6 +446,7 @@ fn every_way_a_package_is_refused_is_a_core_only_boot_with_its_own_cause() {
             (PackageStatus::Incompatible, CORE_INCOMPATIBLE),
             (PackageStatus::Damaged, CORE_DAMAGED),
             (PackageStatus::Unreadable, CORE_UNREADABLE),
+            (PackageStatus::MemoryRefused, CORE_MEMORY),
         ] {
             let f = fresh_card();
             hooks::without_package(|| {
@@ -467,7 +468,7 @@ fn a_refused_claim_of_the_runtimes_memory_is_a_core_only_boot_that_never_reads_t
             let env = FakeBootEnv::new(&f);
             env.memory.set(Err(crate::memory::MemoryRefusal::NoBlock));
             let b = boot_with(&f, &env, End::Early);
-            assert_eq!((b.safe, b.core_only, b.reason, b.cause, b.loaded), (true, true, SAFE_CORE_ONLY, CORE_DAMAGED, false), "no block, no room: the cause of a package that cannot be placed");
+            assert_eq!((b.safe, b.core_only, b.reason, b.cause, b.loaded), (true, true, SAFE_CORE_ONLY, CORE_MEMORY, false), "a refused claim is its own cause, not a damaged package");
             let steps = env.steps.borrow().clone();
             assert!(steps.contains(&"memory") && !steps.contains(&"stage1") && !steps.contains(&"package"), "{steps:?}");
         });

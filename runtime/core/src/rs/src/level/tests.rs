@@ -92,6 +92,7 @@ fn core_only_reason_codes_are_the_boot_info_causes() {
     assert_eq!(CoreOnlyReason::PackageIncompatible.code(), CORE_INCOMPATIBLE);
     assert_eq!(CoreOnlyReason::PackageDamaged.code(), CORE_DAMAGED);
     assert_eq!(CoreOnlyReason::PackageUnreadable.code(), CORE_UNREADABLE);
+    assert_eq!(CoreOnlyReason::MemoryUnavailable.code(), CORE_MEMORY);
 }
 
 #[test]
@@ -251,7 +252,7 @@ fn only_a_normal_boot_or_one_the_counter_caused_counts_itself() {
     ] {
         assert_eq!(Level::Safe(reason).counts_boot(), counts, "{reason:?}");
     }
-    for reason in [CoreOnlyReason::PackageMissing, CoreOnlyReason::PackageIncompatible, CoreOnlyReason::PackageDamaged, CoreOnlyReason::PackageUnreadable] {
+    for reason in [CoreOnlyReason::PackageMissing, CoreOnlyReason::PackageIncompatible, CoreOnlyReason::PackageDamaged, CoreOnlyReason::PackageUnreadable, CoreOnlyReason::MemoryUnavailable] {
         assert!(!Level::CoreOnly(reason).counts_boot(), "{reason:?}: a card state is no crash");
     }
     assert!(!Level::CoreOnly(CoreOnlyReason::Crashes).counts_boot(), "a core-only boot keeps the counter where it is");
@@ -259,7 +260,7 @@ fn only_a_normal_boot_or_one_the_counter_caused_counts_itself() {
 
 #[test]
 fn every_core_only_boot_keeps_the_counter() {
-    for reason in [CoreOnlyReason::Crashes, CoreOnlyReason::PackageMissing, CoreOnlyReason::PackageIncompatible, CoreOnlyReason::PackageDamaged, CoreOnlyReason::PackageUnreadable] {
+    for reason in [CoreOnlyReason::Crashes, CoreOnlyReason::PackageMissing, CoreOnlyReason::PackageIncompatible, CoreOnlyReason::PackageDamaged, CoreOnlyReason::PackageUnreadable, CoreOnlyReason::MemoryUnavailable] {
         assert!(Level::CoreOnly(reason).keeps_counter(), "{reason:?}");
     }
     assert!(!Level::Safe(SafeReason::Counter).keeps_counter());

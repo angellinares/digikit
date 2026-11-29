@@ -182,7 +182,7 @@ mod package_block {
             let mut s = Stage1::new(StorageSource::new(&card), PackagePlacer::new(), &mut chunk);
             assert_eq!(s.load(), PackageStatus::Ok);
             let (entry, _) = s.placed().expect("a placed package has its entry");
-            assert_eq!(entry.get() - h.entry - HEADER_BYTES as u32, block.get(), "the package starts at the claimed block");
+            assert_eq!(entry.get() - h.entry - dkrt_sdk::syspkg::body::HEADER_BYTES as u32, block.get(), "the package starts at the claimed block");
             s.abandon();
             memory.release();
         });

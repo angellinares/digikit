@@ -100,6 +100,8 @@ pub const CORE_INCOMPATIBLE: u32 = 3;
 pub const CORE_DAMAGED: u32 = 4;
 /// DkrtBootInfo.core_cause: the card could not be read for the package; the next boot asks again.
 pub const CORE_UNREADABLE: u32 = 5;
+/// DkrtBootInfo.core_cause: the runtime's own memory could not be claimed (the memory seam refused), so no package block exists; the next boot claims again.
+pub const CORE_MEMORY: u32 = 6;
 /// Rows of DkrtDiag.fault_text.
 pub const FAULT_ROWS: usize = 4;
 /// Boots in a row that did not stay up for STABLE_BLOCKS after which the next one is safe mode.

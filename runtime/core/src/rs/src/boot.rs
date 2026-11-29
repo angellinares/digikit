@@ -144,7 +144,7 @@ pub(crate) unsafe fn run<E: BootEnv>(env: &E) {
     };
     let valid = rec.is_some();
     let mut r = rec.unwrap_or(Record::empty());
-    // the runtime's own memory, before stage 1 needs the package block. A refusal is reported and leaves the blocks empty: stage 1 finds no room (a damaged package) and the boot runs core-only
+    // the runtime's own memory, before stage 1 needs the package block. A refusal is reported and leaves the blocks empty: the boot runs core-only with its own cause (`CoreOnlyReason::MemoryUnavailable`), not a damaged package
     let memory = env.claim_memory();
     if let Err(refusal) = memory {
         crate::state::log_at(logk::L_ERROR as u32, b"memory refused\0".as_ptr(), refusal.code());
@@ -186,7 +186,7 @@ pub(crate) unsafe fn run<E: BootEnv>(env: &E) {
         panic_seen: fault::seen().panic != 0,
         boot_counter: r.boot_counter,
         // no block, no package: the status stage 1 gives a package that has no room
-        package: if memory.is_ok() { env.load_package() } else { PackageStatus::Damaged },
+        package: if memory.is_ok() { env.load_package() } else { PackageStatus::MemoryRefused },
     });
     dlog::ev(
         logk::BOOT_RECORD,
