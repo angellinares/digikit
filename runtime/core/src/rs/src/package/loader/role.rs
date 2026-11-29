@@ -276,6 +276,10 @@ pub(super) unsafe fn filter_hooks<P: PackagePlatform, M: Images, R: Registry>(l:
         from += 1;
         if it.tag == tag::SLOTS {
             if !dkneeds::keys::slot_for_device(it.b, l.p.device_id()) {
+                if keys.nforeign < crate::package::collect::KeysCopy::FOREIGN_MAX {
+                    keys.foreign[keys.nforeign] = (it.a, crate::package::collect::SLOT_ASIDE);
+                    keys.nforeign += 1;
+                }
                 continue;
             }
             it.b &= !dkneeds::keys::SLOT_DEVICES_MASK;
@@ -287,6 +291,11 @@ pub(super) unsafe fn filter_hooks<P: PackagePlatform, M: Images, R: Registry>(l:
                 None => false,
             };
             if gone {
+                // the firmware lacks the hook: the table copy drops the item, and so does the commit a declaration of it (a hook that only some firmwares have is `optional`)
+                if keys.nforeign < crate::package::collect::KeysCopy::FOREIGN_MAX {
+                    keys.foreign[keys.nforeign] = (it.a, it.b);
+                    keys.nforeign += 1;
+                }
                 continue;
             }
         }

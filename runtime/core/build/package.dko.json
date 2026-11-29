@@ -3588,21 +3588,21 @@
   },
   {
    "addend": 0,
-   "offset": 306,
+   "offset": 340,
    "section": ".text._RINvNtNtNtCsacrnCRhYs1l_4dkrt7package6loader4role12filter_hooksNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1H_12RealRegistryEB8_",
    "symbol": "_RNvMs_NtCs7RjeRL46GKI_7dkneeds4keysNtB4_4Keys9find_site",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 338,
+   "offset": 404,
    "section": ".text._RINvNtNtNtCsacrnCRhYs1l_4dkrt7package6loader4role12filter_hooksNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1H_12RealRegistryEB8_",
    "symbol": ".sec..rodata.global.12",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 350,
+   "offset": 416,
    "section": ".text._RINvNtNtNtCsacrnCRhYs1l_4dkrt7package6loader4role12filter_hooksNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1H_12RealRegistryEB8_",
    "symbol": "_RNvNtCs6uNbiqmv1Ak_4core9panicking18panic_bounds_check",
    "type": "cf.32"
@@ -21081,275 +21081,268 @@
   },
   {
    "addend": 0,
-   "offset": 122,
+   "offset": 118,
    "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
    "symbol": "_RNvMs1_NtCsaGmOzcP47sg_8dkrt_abi7serviceNtB5_7Declare7same_as",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 154,
+   "offset": 150,
    "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
    "symbol": "_RNvMs1_NtCsaGmOzcP47sg_8dkrt_abi7serviceNtB5_7Declare16provider_row_ptr",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 218,
+   "offset": 214,
    "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
    "symbol": "_RNvNtNtCsaGmOzcP47sg_8dkrt_abi8provider3row5check",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 298,
+   "offset": 294,
    "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
    "symbol": "_RNvMNtNtCsaGmOzcP47sg_8dkrt_abi8provider6handleNtB2_14ProviderHandle7resolve",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 344,
+   "offset": 340,
    "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
    "symbol": ".sec..rodata.global.12",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 358,
+   "offset": 354,
    "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
    "symbol": "_RNvNtCs6uNbiqmv1Ak_4core9panicking18panic_bounds_check",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 470,
+   "offset": 466,
    "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
    "symbol": ".sec..rodata.global.12",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 484,
+   "offset": 480,
    "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
    "symbol": "_RNvNtCs6uNbiqmv1Ak_4core9panicking18panic_bounds_check",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 504,
+   "offset": 496,
    "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
    "symbol": "_RNvMNtCsaGmOzcP47sg_8dkrt_abi4keysNtB2_8KeysCopy22lists_for_other_device",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 666,
+   "offset": 636,
+   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
+   "symbol": "_RNvMNtCsaGmOzcP47sg_8dkrt_abi4keysNtB2_8KeysCopy22lists_for_other_device",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 708,
    "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
    "symbol": ".sec..rodata.global.12",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 680,
+   "offset": 722,
    "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
    "symbol": "_RNvNtCs6uNbiqmv1Ak_4core9panicking18panic_bounds_check",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 728,
+   "offset": 810,
    "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
    "symbol": ".sec..rodata.global.12",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 740,
+   "offset": 824,
    "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
    "symbol": "_RNvNtCs6uNbiqmv1Ak_4core9panicking18panic_bounds_check",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 826,
+   "offset": 844,
    "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
    "symbol": ".sec..rodata.global.12",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 840,
+   "offset": 856,
    "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
    "symbol": "_RNvNtCs6uNbiqmv1Ak_4core9panicking18panic_bounds_check",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 940,
+   "offset": 942,
    "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
    "symbol": ".sec..rodata.global.12",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 954,
+   "offset": 956,
    "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
    "symbol": "_RNvNtCs6uNbiqmv1Ak_4core9panicking18panic_bounds_check",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1044,
+   "offset": 1056,
    "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
    "symbol": ".sec..rodata.global.12",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1058,
+   "offset": 1070,
    "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
    "symbol": "_RNvNtCs6uNbiqmv1Ak_4core9panicking18panic_bounds_check",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1064,
+   "offset": 1160,
    "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
    "symbol": ".sec..rodata.global.12",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1078,
+   "offset": 1174,
    "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
    "symbol": "_RNvNtCs6uNbiqmv1Ak_4core9panicking18panic_bounds_check",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1344,
+   "offset": 1180,
    "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
    "symbol": ".sec..rodata.global.12",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1356,
+   "offset": 1194,
    "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
    "symbol": "_RNvNtCs6uNbiqmv1Ak_4core9panicking18panic_bounds_check",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1362,
+   "offset": 1460,
    "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
    "symbol": ".sec..rodata.global.12",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1376,
+   "offset": 1472,
    "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
    "symbol": "_RNvNtCs6uNbiqmv1Ak_4core9panicking18panic_bounds_check",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1476,
+   "offset": 1478,
    "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
    "symbol": ".sec..rodata.global.12",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1490,
+   "offset": 1492,
+   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
+   "symbol": "_RNvNtCs6uNbiqmv1Ak_4core9panicking18panic_bounds_check",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 1592,
+   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
+   "symbol": ".sec..rodata.global.12",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 1606,
    "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
    "symbol": "_RNvNtCs6uNbiqmv1Ak_4core9panicking18panic_bounds_check",
    "type": "cf.32"
   },
   {
    "addend": 48,
-   "offset": 1524,
+   "offset": 1640,
    "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
    "symbol": ".sec..bss._RNvNtNtCsacrnCRhYs1l_4dkrt7package13provider_rows4LIVE",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1534,
+   "offset": 1650,
    "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
    "symbol": ".sec..bss._RNvNtNtCsacrnCRhYs1l_4dkrt7package12gen_services4ROWS",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1576,
+   "offset": 1692,
    "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
    "symbol": ".sec..bss._RNvNtNtNtCsacrnCRhYs1l_4dkrt7package8resident5table5TABLE",
    "type": "cf.32"
   },
   {
    "addend": 48,
-   "offset": 1594,
+   "offset": 1710,
    "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
    "symbol": ".sec..bss._RNvNtNtCsacrnCRhYs1l_4dkrt7package13provider_rows4LIVE",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1604,
+   "offset": 1720,
    "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
    "symbol": ".sec..bss._RNvNtNtCsacrnCRhYs1l_4dkrt7package12gen_services4ROWS",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1620,
-   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
-   "symbol": ".sec..rodata.global.12",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 1634,
-   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
-   "symbol": "_RNvNtCs6uNbiqmv1Ak_4core9panicking18panic_bounds_check",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 1706,
-   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
-   "symbol": ".sec..bss._RNvNtNtCsacrnCRhYs1l_4dkrt7package13provider_rows4LIVE",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 1722,
-   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
-   "symbol": ".sec..rodata.global.12",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
    "offset": 1736,
    "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
-   "symbol": "_RNvNtCs6uNbiqmv1Ak_4core9panicking18panic_bounds_check",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 1806,
-   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
    "symbol": ".sec..rodata.global.12",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 1820,
+   "offset": 1750,
    "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
    "symbol": "_RNvNtCs6uNbiqmv1Ak_4core9panicking18panic_bounds_check",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 1822,
+   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
+   "symbol": ".sec..bss._RNvNtNtCsacrnCRhYs1l_4dkrt7package13provider_rows4LIVE",
    "type": "cf.32"
   },
   {
@@ -21368,308 +21361,336 @@
   },
   {
    "addend": 0,
-   "offset": 1878,
-   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
-   "symbol": ".sec..text._RNvXNtNtNtCsacrnCRhYs1l_4dkrt7package6loader5seamsNtB2_10RealImagesNtB2_6Images5alloc",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 1992,
-   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
-   "symbol": ".sec..text._RNvXs_NtNtNtCsacrnCRhYs1l_4dkrt7package6loader5seamsNtB4_12RealRegistryNtB4_8Registry13module_commit",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 2018,
-   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
-   "symbol": ".sec..text._RNvMNtNtCsacrnCRhYs1l_4dkrt7package7collectNtB2_7Collect13write_generic",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 2046,
-   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
-   "symbol": ".sec..text._RNvXNtNtNtCsacrnCRhYs1l_4dkrt7package6loader5seamsNtB2_10RealImagesNtB2_6Images4free",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 2074,
-   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
-   "symbol": ".sec..text._RNvMNtNtCsacrnCRhYs1l_4dkrt7package7collectNtB2_7Collect13write_generic",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 2144,
-   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
-   "symbol": ".sec..text._RNvXs_NtNtNtCsacrnCRhYs1l_4dkrt7package6loader5seamsNtB4_12RealRegistryNtB4_8Registry13module_commit",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 2172,
-   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
-   "symbol": ".sec..data._RNvNtNtCsacrnCRhYs1l_4dkrt7package8boot_idx8BOOT_IDX",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 2226,
-   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
-   "symbol": ".sec..bss._RNvNtNtNtCsacrnCRhYs1l_4dkrt7package8resident5table5TABLE",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 2296,
-   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
-   "symbol": "_RNvNtCsaGmOzcP47sg_8dkrt_abi3mem4wr32",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 2320,
-   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
-   "symbol": ".sec..bss._RNvNtNtNtCsacrnCRhYs1l_4dkrt7package8resident5table5TABLE",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 2356,
-   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
-   "symbol": ".sec..bss._RNvNtNtNtCsacrnCRhYs1l_4dkrt7package8resident5table5TABLE",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 2382,
-   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
-   "symbol": ".sec..text._RNvNtNtCsacrnCRhYs1l_4dkrt7package13provider_rows5table",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 2402,
-   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
-   "symbol": "_RNvNtCsaGmOzcP47sg_8dkrt_abi3mem4rd32",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 2422,
-   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
-   "symbol": "_RNvNtCsaGmOzcP47sg_8dkrt_abi3mem4rd32",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 2440,
-   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
-   "symbol": "_RNvNtCsaGmOzcP47sg_8dkrt_abi3mem4rd32",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 2456,
-   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
-   "symbol": "_RNvNtCsaGmOzcP47sg_8dkrt_abi3mem4rd32",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 2600,
-   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
-   "symbol": "_RNvNtCsaGmOzcP47sg_8dkrt_abi3mem4rd32",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 2614,
-   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
-   "symbol": "_RNvNtCsaGmOzcP47sg_8dkrt_abi3mem4rd32",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 2638,
-   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
-   "symbol": "_RNvMNtNtCsaGmOzcP47sg_8dkrt_abi8provider6handleNtB2_14ProviderHandle5kinds",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 2708,
+   "offset": 1922,
    "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
    "symbol": ".sec..rodata.global.12",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 2718,
+   "offset": 1936,
    "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
    "symbol": "_RNvNtCs6uNbiqmv1Ak_4core9panicking18panic_bounds_check",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 2756,
+   "offset": 1954,
    "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
-   "symbol": "_RNvMNtNtCsaGmOzcP47sg_8dkrt_abi8provider6handleNtB2_14ProviderHandle5check",
+   "symbol": ".sec..rodata.global.12",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 2822,
+   "offset": 1968,
    "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
-   "symbol": ".sec..text._RNvXNtNtNtCsacrnCRhYs1l_4dkrt7package6loader5seamsNtB2_10RealImagesNtB2_6Images4free",
+   "symbol": "_RNvNtCs6uNbiqmv1Ak_4core9panicking18panic_bounds_check",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 2856,
+   "offset": 1994,
    "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
-   "symbol": ".sec..text._RNvXNtNtNtCsacrnCRhYs1l_4dkrt7package6loader5seamsNtB2_10RealImagesNtB2_6Images4free",
+   "symbol": ".sec..text._RNvXNtNtNtCsacrnCRhYs1l_4dkrt7package6loader5seamsNtB2_10RealImagesNtB2_6Images5alloc",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 2876,
-   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
-   "symbol": ".sec..text._RNvXNtNtNtCsacrnCRhYs1l_4dkrt7package6loader5seamsNtB2_10RealImagesNtB2_6Images4free",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 2924,
-   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
-   "symbol": ".sec..bss._RNvNtNtCsacrnCRhYs1l_4dkrt7package7collect6BLOCKS",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 2974,
-   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
-   "symbol": ".sec..bss._RNvNtNtCsacrnCRhYs1l_4dkrt7package12gen_services4ROWS",
-   "type": "cf.32"
-  },
-  {
-   "addend": 51,
-   "offset": 2982,
-   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
-   "symbol": ".sec..bss._RNvNtNtCsacrnCRhYs1l_4dkrt7package13provider_rows4LIVE",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 2996,
-   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
-   "symbol": ".sec..bss._RNvNtNtCsacrnCRhYs1l_4dkrt7package13provider_rows4LIVE",
-   "type": "cf.32"
-  },
-  {
-   "addend": 56,
-   "offset": 3008,
-   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
-   "symbol": ".sec..bss._RNvNtNtCsacrnCRhYs1l_4dkrt7package13provider_rows4LIVE",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 3150,
-   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
-   "symbol": ".sec..bss._RNvNtNtCsacrnCRhYs1l_4dkrt7package12gen_services4ROWS",
-   "type": "cf.32"
-  },
-  {
-   "addend": 52,
-   "offset": 3186,
-   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
-   "symbol": ".sec..bss._RNvNtNtCsacrnCRhYs1l_4dkrt7package13provider_rows4LIVE",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 3204,
-   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
-   "symbol": ".sec..bss._RNvNtNtCsacrnCRhYs1l_4dkrt7package13provider_rows4LIVE",
-   "type": "cf.32"
-  },
-  {
-   "addend": 60,
-   "offset": 3216,
-   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
-   "symbol": ".sec..bss._RNvNtNtCsacrnCRhYs1l_4dkrt7package13provider_rows4LIVE",
-   "type": "cf.32"
-  },
-  {
-   "addend": 48,
-   "offset": 3226,
-   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
-   "symbol": ".sec..bss._RNvNtNtCsacrnCRhYs1l_4dkrt7package13provider_rows4LIVE",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 3234,
-   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
-   "symbol": ".sec..bss._RNvNtNtNtCsacrnCRhYs1l_4dkrt7package8resident5table5TABLE",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 3302,
-   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
-   "symbol": "_RNvMNtCsaGmOzcP47sg_8dkrt_abi7serviceNtB2_10RecordSink7measure",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 3356,
+   "offset": 2108,
    "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
    "symbol": ".sec..text._RNvXs_NtNtNtCsacrnCRhYs1l_4dkrt7package6loader5seamsNtB4_12RealRegistryNtB4_8Registry13module_commit",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 3382,
+   "offset": 2134,
    "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
    "symbol": ".sec..text._RNvMNtNtCsacrnCRhYs1l_4dkrt7package7collectNtB2_7Collect13write_generic",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 3482,
+   "offset": 2162,
+   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
+   "symbol": ".sec..text._RNvXNtNtNtCsacrnCRhYs1l_4dkrt7package6loader5seamsNtB2_10RealImagesNtB2_6Images4free",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 2190,
+   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
+   "symbol": ".sec..text._RNvMNtNtCsacrnCRhYs1l_4dkrt7package7collectNtB2_7Collect13write_generic",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 2260,
    "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
    "symbol": ".sec..text._RNvXs_NtNtNtCsacrnCRhYs1l_4dkrt7package6loader5seamsNtB4_12RealRegistryNtB4_8Registry13module_commit",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 3548,
+   "offset": 2288,
    "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
-   "symbol": ".sec..text._RNvXs_NtNtNtCsacrnCRhYs1l_4dkrt7package6loader5seamsNtB4_12RealRegistryNtB4_8Registry13module_commit",
+   "symbol": ".sec..data._RNvNtNtCsacrnCRhYs1l_4dkrt7package8boot_idx8BOOT_IDX",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 3596,
+   "offset": 2342,
+   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
+   "symbol": ".sec..bss._RNvNtNtNtCsacrnCRhYs1l_4dkrt7package8resident5table5TABLE",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 2412,
+   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
+   "symbol": "_RNvNtCsaGmOzcP47sg_8dkrt_abi3mem4wr32",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 2436,
+   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
+   "symbol": ".sec..bss._RNvNtNtNtCsacrnCRhYs1l_4dkrt7package8resident5table5TABLE",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 2472,
+   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
+   "symbol": ".sec..bss._RNvNtNtNtCsacrnCRhYs1l_4dkrt7package8resident5table5TABLE",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 2498,
    "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
    "symbol": ".sec..text._RNvNtNtCsacrnCRhYs1l_4dkrt7package13provider_rows5table",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 3620,
+   "offset": 2518,
+   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
+   "symbol": "_RNvNtCsaGmOzcP47sg_8dkrt_abi3mem4rd32",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 2538,
+   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
+   "symbol": "_RNvNtCsaGmOzcP47sg_8dkrt_abi3mem4rd32",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 2556,
+   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
+   "symbol": "_RNvNtCsaGmOzcP47sg_8dkrt_abi3mem4rd32",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 2572,
+   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
+   "symbol": "_RNvNtCsaGmOzcP47sg_8dkrt_abi3mem4rd32",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 2716,
+   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
+   "symbol": "_RNvNtCsaGmOzcP47sg_8dkrt_abi3mem4rd32",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 2730,
+   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
+   "symbol": "_RNvNtCsaGmOzcP47sg_8dkrt_abi3mem4rd32",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 2754,
+   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
+   "symbol": "_RNvMNtNtCsaGmOzcP47sg_8dkrt_abi8provider6handleNtB2_14ProviderHandle5kinds",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 2824,
+   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
+   "symbol": ".sec..rodata.global.12",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 2834,
+   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
+   "symbol": "_RNvNtCs6uNbiqmv1Ak_4core9panicking18panic_bounds_check",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 2872,
+   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
+   "symbol": "_RNvMNtNtCsaGmOzcP47sg_8dkrt_abi8provider6handleNtB2_14ProviderHandle5check",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 2938,
+   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
+   "symbol": ".sec..text._RNvXNtNtNtCsacrnCRhYs1l_4dkrt7package6loader5seamsNtB2_10RealImagesNtB2_6Images4free",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 2972,
+   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
+   "symbol": ".sec..text._RNvXNtNtNtCsacrnCRhYs1l_4dkrt7package6loader5seamsNtB2_10RealImagesNtB2_6Images4free",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 2992,
+   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
+   "symbol": ".sec..text._RNvXNtNtNtCsacrnCRhYs1l_4dkrt7package6loader5seamsNtB2_10RealImagesNtB2_6Images4free",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 3040,
+   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
+   "symbol": ".sec..bss._RNvNtNtCsacrnCRhYs1l_4dkrt7package7collect6BLOCKS",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 3090,
+   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
+   "symbol": ".sec..bss._RNvNtNtCsacrnCRhYs1l_4dkrt7package12gen_services4ROWS",
+   "type": "cf.32"
+  },
+  {
+   "addend": 51,
+   "offset": 3098,
+   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
+   "symbol": ".sec..bss._RNvNtNtCsacrnCRhYs1l_4dkrt7package13provider_rows4LIVE",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 3112,
+   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
+   "symbol": ".sec..bss._RNvNtNtCsacrnCRhYs1l_4dkrt7package13provider_rows4LIVE",
+   "type": "cf.32"
+  },
+  {
+   "addend": 56,
+   "offset": 3124,
+   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
+   "symbol": ".sec..bss._RNvNtNtCsacrnCRhYs1l_4dkrt7package13provider_rows4LIVE",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 3266,
+   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
+   "symbol": ".sec..bss._RNvNtNtCsacrnCRhYs1l_4dkrt7package12gen_services4ROWS",
+   "type": "cf.32"
+  },
+  {
+   "addend": 52,
+   "offset": 3302,
+   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
+   "symbol": ".sec..bss._RNvNtNtCsacrnCRhYs1l_4dkrt7package13provider_rows4LIVE",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 3320,
+   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
+   "symbol": ".sec..bss._RNvNtNtCsacrnCRhYs1l_4dkrt7package13provider_rows4LIVE",
+   "type": "cf.32"
+  },
+  {
+   "addend": 60,
+   "offset": 3332,
+   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
+   "symbol": ".sec..bss._RNvNtNtCsacrnCRhYs1l_4dkrt7package13provider_rows4LIVE",
+   "type": "cf.32"
+  },
+  {
+   "addend": 48,
+   "offset": 3342,
+   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
+   "symbol": ".sec..bss._RNvNtNtCsacrnCRhYs1l_4dkrt7package13provider_rows4LIVE",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 3350,
+   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
+   "symbol": ".sec..bss._RNvNtNtNtCsacrnCRhYs1l_4dkrt7package8resident5table5TABLE",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 3418,
+   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
+   "symbol": "_RNvMNtCsaGmOzcP47sg_8dkrt_abi7serviceNtB2_10RecordSink7measure",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 3472,
+   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
+   "symbol": ".sec..text._RNvXs_NtNtNtCsacrnCRhYs1l_4dkrt7package6loader5seamsNtB4_12RealRegistryNtB4_8Registry13module_commit",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 3498,
+   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
+   "symbol": ".sec..text._RNvMNtNtCsacrnCRhYs1l_4dkrt7package7collectNtB2_7Collect13write_generic",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 3598,
+   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
+   "symbol": ".sec..text._RNvXs_NtNtNtCsacrnCRhYs1l_4dkrt7package6loader5seamsNtB4_12RealRegistryNtB4_8Registry13module_commit",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 3664,
+   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
+   "symbol": ".sec..text._RNvXs_NtNtNtCsacrnCRhYs1l_4dkrt7package6loader5seamsNtB4_12RealRegistryNtB4_8Registry13module_commit",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 3712,
+   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
+   "symbol": ".sec..text._RNvNtNtCsacrnCRhYs1l_4dkrt7package13provider_rows5table",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 3736,
    "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
    "symbol": ".sec..text._RNvNtNtCsacrnCRhYs1l_4dkrt7package8registry10apply_with",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 3652,
+   "offset": 3768,
    "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
    "symbol": ".sec..text._RNvXNtNtNtCsacrnCRhYs1l_4dkrt7package6loader5seamsNtB2_10RealImagesNtB2_6Images4free",
    "type": "cf.32"
@@ -38226,10 +38247,10 @@
   },
   {
    "align": 2,
-   "hex": "4fefffac48d744fc246f005c2f2f005841ef00244eb900000000207900000000206800504e902f002f0a4eb900000000282a05584fef000c4a8467124dea01d82c0a0686000005587a014284606e254405584cd744fc4fef00544e75487900000000487800402f054eb90000000002833fffffff703fb084650000d6700e4c040800204041e801d83f4200302f4700322f430036d1ca20ef003020ef003420ef003830af003c5284baaa055864a04dee000e20055280bc8e67a22a00204e2f5800302f5800342f5800383f50003c34162e2e0002262e000671c27207b280678e71c27205b2806626207900000000206800504e902f002f034eb900000000508f4a0067a40283ff00ffff6000ff6871c27206b2806600ff5e028300ffffff4aaf00206700ff502f07486f002441ef00464eb900000000508f4a6f003e6700ff36102f0053080000006600ff5e6000ff26487900000000487800402f044eb900000000",
+   "hex": "4fefffac48d744fc246f005c2f2f005841ef00244eb900000000207900000000206800504e902f002f0a4eb900000000282a05584fef000c4a8467124dea01d82c0a0686000005587a014284606e254405584cd744fc4fef00544e75487900000000487800402f054eb90000000002833fffffff703fb08465000118700e4c040800204041e801d83f4200302f4700322f430036d1ca20ef003020ef003420ef003830af003c5284baaa055864a04dee000e20055280bc8e67a22a00204e2f5800302f5800342f5800383f50003c34162e2e0002262e000671c27207b280678e71c27205b2806648207900000000206800504e902f002f034eb900000000508f4a006622202a01d47217b280659ae788204041e80100d1ca208770ff2140000452aa01d460820283ff00ffff6000ff4671c27206b2806600ff3c028300ffffff4aaf00206700ff2e2f07486f002441ef00464eb900000000508f4a6f003e6700ff14102f0053080000006700ff08202a01d47217b2806500ff30e788204041e80100d1ca20872143000452aa01d46000ff18487900000000487800402f044eb900000000",
    "kind": "text",
    "name": ".text._RINvNtNtNtCsacrnCRhYs1l_4dkrt7package6loader4role12filter_hooksNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1H_12RealRegistryEB8_",
-   "size": 354
+   "size": 420
   },
   {
    "align": 2,
@@ -40116,10 +40137,10 @@
   },
   {
    "align": 2,
-   "hex": "4e56fa6848d73cfc2f2e000c4eb900000000204028680028246e001045ea02cc2d4afa9c487803862f0a486efad84eb9000000004fef00104aaefe58672e45eefad82d4afaa02e0e0687fffffe587a014282206e00142d48fa98600001ea2d42fe58327c00014a8266000122246e0014486a01d8486efad84eb900000000508f4a00670002647a07baae000c650004682f2efa9c41eefaba4eb900000000588f4a6efaba67000c102a2efabc4a8567000c067c07bcae000c6400034a202e0018d08cb08c55c2750284802c2efac02f022f0c2f0541eeff3e4eb9000000004fef000c4aaeff3e67000658222eff46202e000c5180767c4c030800246e000841f2080a4a50670002feb2a80002660002f6204ad1c036280014282800162f062f022f0c2f0541eefec44eb900000000242efec64fef00104a6efec46700049a4a82660002c4246e0010242a02c04a8267000b7c600002b248790000000048780040487800404eb900000000928c3080214200062141000ab3eefe586400fef05289700ed1aefaa0beaefaa067ca206efaa03010242800062228000a77c07804b88367c877c07a05ba83672277c07c06bc83671e77c07807b88367167a0cba8366ac4281243c00ffffff700660a0928c609c948c609848790000000048780040487800404eb900000000267c00ffffff2f0b2f042f2efa984eb9000000004fef000c4a006672703fb082650000cc3d43fe5e2d44fe602d46fe64700e4c02080041f6080043eefe5e41e8fad820d920d920d930915282baaefe586400fe2445ea000e5285b5c7678e41eefe5e224a20d920d920d930913612282a00022c2a000671c3720cb280678271c37206b2806696264697cc6000ff7a206efa98202805584a8067b2206efa9841e801d83a7c00419bc070403d43faa4602248790000000048780040487800404eb900000000b08d6784538041e8000e4a8067de73d07606b68166eab8a8000266e4b7e8000666de362efaa46000ff30487900000000487800402f024eb900000000266efe584a8b671245eefad87e419e8b7640286e00146000017a246e0014222a05584a81670001e2280a0684000001d87e419e81200b720e4c01080041eefaca45f008007a40243cfffffe58d48e604848790000000048780040487800404eb900000000b1ca677441e8000eb1c267e071d0b28066eeb6a8000266e8b9e8000666e2bbe8000a66dcbe85674a538506840000000e4a85672a2c0441eefe98224420d920d920d930914a8b6730262efe9a286efe9e2a6efea241eefad873eefe9860ae48790000000048780040487800404eb90000000042817001603443eefeb6204622d822d822d8329043eefeb641eefea620d920d920d93091342efea6222efea842007601c083b780e18875c28082246e000825403cb025413cb474b120024cee3cfcfa684e5e4e7548790000000048780040487800404eb90000000048790000000048780040487800404eb900000000b3c067000086538041e8000e4a8067dc2d48fa9875d0b48166e6b8a8000266e0baa8000666dabbe8000a66d4246efa9cbe836700fe94538345ea000e4a8367982c0a321271c1740ab48067e471c1780bb88067dc41eefe6c224a20d920d920d93091202c05584a806720282efe6e2a2efe722a6efe7641ec01d8327c004193c0704073c12d4afa9c608643eefe8a204622d822d822d8329043eefe8a41eefe7a20d920d920d93091342efe7a222efe7c70016000fefe70016000ff04262e000c51837007b083653c727c4c013800226e0008d3c342021342007a246e0010202a064c4a806700fb70206e001041e802cc74419480704006830000002a266e00082a436036487900000000487800082f034eb90000000048790000000048780040487800404eb900000000b4806700fb28538041e8000e4a8067dc73d0760cb68166e81229007a7b817808b885670005f22e2800022c2800062a28000a79817607b68465242204780a4c04180045f51800d5cb248725460004154500081229007a52811341007a60a24879000000004878000873812f014eb90000000043eefec641eefeee20d920d920d920d920d920d920d920d920d920912279000000004a89672a41f900000000720992897008600a538041e800284a80673eb4906700083eb28066ec7008b0896700082c2079000000002028002820404e902d40fa9c2239000000004a81672441f900000000327c000993c17008602448790000000048780008487800084eb9000000002001600005d6538041e800284a806742b490670000acb3c066ec7008b0816700009a7a01b7854a4556c544854a4356c044804a00670007e420042d40fa982641538b43f900000000204942807f859bcd603648790000000048780008487800084eb9000000007c01bd854a4556c544857b85ba87620004b2b08b678452805c8858897a08ba80671e3a106700076a7c01bb864a4657c644867d86bc8767c82a2800026000076648790000000048780008487800084eb90000000074b26000057c74b46000057648790000000048780008487800084eb900000000242eff426000fcc02a2eff562f0b2f0341eeff7a4eb900000000508f4a6eff7a6700041e246eff7c282eff802d44faa842aeffc842aeffcc42aeffd02d4aff842d4bff887c102d46ff8c42aeff9042aeff9442aeff9842aeff9c70012d40ffa02d4cffa4222e00182d41ffa8206e00142d48ffac43eeff842d49ffb0486effa02f2e000c2f034eb90000000028004fef000c4a8066000666486eff842f2e00104eb900000000508fb7eeff8c6608baaeff90670000e22f2efaa82f034eb900000000508f74fb6000fbfe280e0684ffffff842f042f2e00104eb9000000002a2eff942d45fa9c2c2eff982d46faa02a2eff9c2d45faa47c022d46ffb42d4cffb8206e00182d48ffbc246e00142d4affc02d44ffc4486effb42f2e000c2f034eb9000000004fef00144a80666497cb22407207b2ae000c640002ea41f9000000002d50fac4202efaa0e188222efaa448414241808180aefa9c2d40fac82d49facc2d4bfad0246e000841ea51542d50fad4207900000000486efac4487800044878002c206800a84e904fef000c6000fb3824006000fb32282eff942d44fa9c2c2eff982d46faa0282eff9c2d44faa42f3c444b52472f0a4bf9000000004e95280a5884487800012f044e952c0a508643f90000000020512028005020404e902f002f064e952e0a06870000000c2f052f074e9543f90000000020514fef00202028005020404e902a0041eeffe04eb900000000226effe02d49fa982a6effe42f0a4eb900000000588f0c80444b52476600018c2f044eb900000000588f7201b2806600017a2f064eb900000000588fb0856600018a2f074eb900000000588f7820b880650001584a806700015253802d40fab042847c102a2efaa82d45fa942d42fab4604e242efa942d42faa8242efab4bc8b660001282d4affec282e00182d44fff04287600000c62a2efa94be8d640000a2b4a8000466000094b4aefaa862000112dc82b8aefab067ba5284bc8b620000d0240b94862d42faa87a07ba82640000ca487268004eb9000000002d40faac487268044eb9000000002400508f4a8d670000b22a2efa9842872f054eb90000000020402001588f4a81671a42812d40fa90202efaacb0906700ff7e52815088b2aefa9066ec5287068500000028be8d66c8246efa942d4afaa860702d45faa8606a4879000000002f0d2f074eb90000000052877c08bc87670003044a8d67f22c2efa984285486effec2f072f2effe82f064eb90000000028004fef00104a80662c5285068600000028ba8d66d860c22a2efa942d45faa860122c2efa942d46faa86008246efa942d4afaa878fb2f2efaa82f034eb900000000508f24046000f8f6242efa942d42faa860e078eb60de2f2efaa82f034eb900000000508f24046000f8d42f2efaa82f034eb900000000508f24046000f8c0262e000ce78b204341e851b0d1ee0008208a214b0004600002d4222e000ce7892041d1fc000000002080214b00046000fd0274b66000f88874f86000f882b4a9003c6400fb52b081640000ae7a284c0158002445d5fc000000002a41dbfc000000007a064c0158002645d7fc000000002a01e58d2045d1fc000000002d48fa98538141eeff1620eaffd820eaffdc20eaffe020eaffe420eaffe820eaffec20eafff020eafff420eafff820aafffc7afeba816700fb3043eeff16204a20d920d920d920d920d920d920d920d920d920911b55000136abfffa276bfffc0002206efa982150000445eaffd8538d5d8b59882d48fa98b08166882d42feee72284c0018002041d1fc0000000020c243eefef220d920d920d920d920d920d920d920d92091222e000c528141f9000000001181080072064c0018002041d1fc0000000030832144000241f90000000021820c0052b90000000042822079000000002f2efa9c2068002c4e90588f6000f48a246e0010242a02c04a826600f7447007b0ae000c640e246e001074fb4aaa02c46600f72e240e0682ffffff4a20424eb90000000042aeff662d4cff6a222e00182d41ff6e246e00142d4aff722d42ff76262e00080683000051f2486eff662f2e000c2f034eb90000000024004fef000c4a806600f6dc486eff4a2f2e00104eb900000000266eff52508f7010b08b6500fa0242aeffd442aeffd842aeffdc42aeff8442aeff882d40ff8c42aeff9042aeff9442aeff9842aeff9c72012d41ffa02d4cffa4282e00182d44ffa82d4affac41eeff842d48ffb0486effa02f2e000c2f034eb9000000004fef000c4a806700fa6424006000f65a78022d44ffb42d4cffb82a2e00182d45ffbc206e00142d48ffc043eeff842d49ffc4486effb42f2e000c2f034eb90000000028004fef000c4a806600fd36206e00084a2851f0670a7007b0ae000c6400fd4a280e0684fffffff420444eb9000000002f0c2f0b2f0a202e000c528071802f002f044eb90000000028004fef00144a806600fd02202efaa86000fa342f2efaa82f034eb900000000508f24046000f5b874b26000f5b274b46000f5ac7c01bd854a4557c544857b85ba876700fd222a0dbaaefa986700fd106300f8646000fd1042806000f81c",
+   "hex": "4e56fa6848d73cfc2f2e000c4eb900000000204028680028246e001045ea02cc2d4afa9c487803862f0a486efad84eb9000000004fef00104aaefe58672a45eefad82d4afaa02e0e0687fffffe587a0142832a6e0014600001e82d43fe58327c00014a8366000122246e0014486a01d8486efad84eb900000000508f4a00670002dc7a07baae000c650004e02f2efa9c41eefaba4eb900000000588f4a6efaba67000c882a2efabc4a8567000c7e7c07bcae000c640003c2202e0018d08cb08c55c2750284802c2efac02f022f0c2f0541eeff3e4eb9000000004fef000c4aaeff3e670006d0222eff46202e000c5180767c4c030800246e000841f2080a4a5067000376b2a800026600036e204ad1c036280014282800162f062f022f0c2f0541eefec44eb900000000242efec64fef00104a6efec4670005124a826600033c246e0010242a02c04a8267000bf46000032a48790000000048780040487800404eb900000000928c3080214200062141000ab3eefe586400fef05289700ed1aefaa0beaefaa067ca206efaa03010242800062228000a77c07804b88367c877c07a05ba83672277c07c06bc83671e77c07807b88367167a0cba8366ac4281243c00ffffff700660a0928c609c948c609848790000000048780040487800404eb900000000264697cc2f0b2f042f0d4eb9000000004fef000c4a00660000aa703fb083650001463d42fe5e2d44fe602d46fe64700e4c03080041f6080043eefe5e41e8fad820d920d920d930915283baaefe586400fe2645ea000e5285b5c7679041eefe5e224a20d920d920d930913412282a00022c2a000671c2720cb280673c71c27206b2806700ff7c71c27205b280668c4878ffff2f042f0d4eb9000000004fef000c4a006700ff76266d055841ed01d842803d42fa9860000086267c00ffffff6000ff44202d05584a80678041ed01d87241928070402d41fa983d42faa4602648790000000048780040487800404eb900000000b0aefa986700ff52538041e8000e4a8067da73d07406b48166e6b8a8000266e0b7e8000666da342efaa46000fefc342efa986000fef47240b280671673d07405b4816722528041e8000eb08b6700ff0a60e448790000000048780040487800404eb900000000b8a8000267c2528041e8000e60d6487900000000487800402f034eb900000000266efe584a8b671245eefad87e419e8b7640286e00146000017a246e0014222a05584a81670001e2280a0684000001d87e419e81200b720e4c01080041eefaca45f008007a40243cfffffe58d48e604848790000000048780040487800404eb900000000b1ca677441e8000eb1c267e071d0b28066eeb6a8000266e8b9e8000666e2bbe8000a66dcbe85674a538506840000000e4a85672a2c0441eefe98224420d920d920d930914a8b6730262efe9a286efe9e2a6efea241eefad873eefe9860ae48790000000048780040487800404eb90000000042817001603443eefeb6204622d822d822d8329043eefeb641eefea620d920d920d93091342efea6222efea842007601c083b780e18875c28082246e000825403cb025413cb474b120024cee3cfcfa684e5e4e7548790000000048780040487800404eb90000000048790000000048780040487800404eb900000000b3c067000086538041e8000e4a8067dc2d48fa9875d0b48166e6b8a8000266e0baa8000666dabbe8000a66d4246efa9cbe836700fe94538345ea000e4a8367982c0a321271c1740ab48067e471c1780bb88067dc41eefe6c224a20d920d920d93091202c05584a806720282efe6e2a2efe722a6efe7641ec01d8327c004193c0704073c12d4afa9c608643eefe8a204622d822d822d8329043eefe8a41eefe7a20d920d920d93091342efe7a222efe7c70016000fefe70016000ff04262e000c51837007b083653c727c4c013800226e0008d3c342021342007a246e0010202a064c4a806700faf8206e001041e802cc74419480704006830000002a266e00082a436036487900000000487800082f034eb90000000048790000000048780040487800404eb900000000b4806700fab0538041e8000e4a8067dc73d0760cb68166e81229007a7b817808b885670005f22e2800022c2800062a28000a79817607b68465242204780a4c04180045f51800d5cb248725460004154500081229007a52811341007a60a24879000000004878000873812f014eb90000000043eefec641eefeee20d920d920d920d920d920d920d920d920d920912279000000004a89672a41f900000000720992897008600a538041e800284a80673eb4906700083eb28066ec7008b0896700082c2079000000002028002820404e902d40fa9c2239000000004a81672441f900000000327c000993c17008602448790000000048780008487800084eb9000000002001600005d6538041e800284a806742b490670000acb3c066ec7008b0816700009a7a01b7854a4556c544854a4356c044804a00670007e420042d40fa982641538b43f900000000204942807f859bcd603648790000000048780008487800084eb9000000007c01bd854a4556c544857b85ba87620004b2b08b678452805c8858897a08ba80671e3a106700076a7c01bb864a4657c644867d86bc8767c82a2800026000076648790000000048780008487800084eb90000000074b26000057c74b46000057648790000000048780008487800084eb900000000242eff426000fcc02a2eff562f0b2f0341eeff7a4eb900000000508f4a6eff7a6700041e246eff7c282eff802d44faa442aeffc842aeffcc42aeffd02d4aff842d4bff887c102d46ff8c42aeff9042aeff9442aeff9842aeff9c70012d40ffa02d4cffa4222e00182d41ffa8206e00142d48ffac43eeff842d49ffb0486effa02f2e000c2f034eb90000000028004fef000c4a8066000666486eff842f2e00104eb900000000508fb7eeff8c6608baaeff90670000e22f2efaa42f034eb900000000508f74fb6000fbfe280e0684ffffff842f042f2e00104eb9000000002a2eff942d45fa982c2eff982d46fa9c2a2eff9c2d45faa07c022d46ffb42d4cffb8206e00182d48ffbc246e00142d4affc02d44ffc4486effb42f2e000c2f034eb9000000004fef00144a80666497cb22407207b2ae000c640002ea41f9000000002d50fac4202efa9ce188222efaa048414241808180aefa982d40fac82d49facc2d4bfad0246e000841ea51542d50fad4207900000000486efac4487800044878002c206800a84e904fef000c6000fb3824006000fb32282eff942d44fa982c2eff982d46fa9c282eff9c2d44faa02f3c444b52472f0a4bf9000000004e95280a5884487800012f044e952c0a508643f90000000020512028005020404e902f002f064e952e0a06870000000c2f052f074e9543f90000000020514fef00202028005020404e902a0041eeffe04eb900000000226effe02d49faa82a6effe42f0a4eb900000000588f0c80444b52476600018c2f044eb900000000588f7201b2806600017a2f064eb900000000588fb0856600018a2f074eb900000000588f7820b880650001584a806700015253802d40fab042847c102a2efaa42d45fa942d42fab4604e242efa942d42faa4242efab4bc8b660001282d4affec282e00182d44fff04287600000c62a2efa94be8d640000a2b4a8000466000094b4aefaa462000112dc82b8aefab067ba5284bc8b620000d0240b94862d42faa47a07ba82640000ca487268004eb9000000002d40faac487268044eb9000000002400508f4a8d670000b22a2efaa842872f054eb90000000020402001588f4a81671a42812d40fa90202efaacb0906700ff7e52815088b2aefa9066ec5287068500000028be8d66c8246efa942d4afaa460702d45faa4606a4879000000002f0d2f074eb90000000052877c08bc87670003044a8d67f22c2efaa84285486effec2f072f2effe82f064eb90000000028004fef00104a80662c5285068600000028bbc566d860c22a2efa942d45faa460122c2efa942d46faa46008246efa942d4afaa478fb2f2efaa42f034eb900000000508f24046000f8f6242efa942d42faa460e078eb60de2f2efaa42f034eb900000000508f24046000f8d42f2efaa42f034eb900000000508f24046000f8c0262e000ce78b204341e851b0d1ee0008208a214b0004600002d4222e000ce7892041d1fc000000002080214b00046000fd0274b66000f88874f86000f882b4a9003c6400fb52b081640000ae7a284c0158002445d5fc000000002a41dbfc000000007a064c0158002645d7fc000000002a01e58d2045d1fc000000002d48fa98538141eeff1620eaffd820eaffdc20eaffe020eaffe420eaffe820eaffec20eafff020eafff420eafff820aafffc7afeba816700fb3043eeff16204a20d920d920d920d920d920d920d920d920d920911b55000136abfffa276bfffc0002206efa982150000445eaffd8538d5d8b59882d48fa98b08166882d42feee72284c0018002041d1fc0000000020c243eefef220d920d920d920d920d920d920d920d92091222e000c528141f9000000001181080072064c0018002041d1fc0000000030832144000241f90000000021820c0052b90000000042822079000000002f2efa9c2068002c4e90588f6000f412246e0010242a02c04a826600f7447007b0ae000c640e246e001074fb4aaa02c46600f72e240e0682ffffff4a20424eb90000000042aeff662d4cff6a222e00182d41ff6e246e00142d4aff722d42ff76262e00080683000051f2486eff662f2e000c2f034eb90000000024004fef000c4a806600f6dc486eff4a2f2e00104eb900000000266eff52508f7010b08b6500fa0242aeffd442aeffd842aeffdc42aeff8442aeff882d40ff8c42aeff9042aeff9442aeff9842aeff9c72012d41ffa02d4cffa4282e00182d44ffa82d4affac41eeff842d48ffb0486effa02f2e000c2f034eb9000000004fef000c4a806700fa6424006000f65a78022d44ffb42d4cffb82a2e00182d45ffbc206e00142d48ffc043eeff842d49ffc4486effb42f2e000c2f034eb90000000028004fef000c4a806600fd36206e00084a2851f0670a7007b0ae000c6400fd4a280e0684fffffff420444eb9000000002f0c2f0b2f0a202e000c528071802f002f044eb90000000028004fef00144a806600fd02202efaa46000fa342f2efaa42f034eb900000000508f24046000f5b874b26000f5b274b46000f5ac7c01bd854a4557c544857b85ba876700fd222a0dbaaefa986700fd106300f8646000fd1042806000f81c",
    "kind": "text",
    "name": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader6commitINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1I_12RealRegistryE6commitB8_",
-   "size": 3718
+   "size": 3834
   },
   {
    "align": 2,
@@ -44133,7 +44154,7 @@
    "size": 24
   }
  ],
- "source_sha256": "65a90c146397f261685c0d81cf2b856a497acd1614bfca7a06e5391378d7aa70",
+ "source_sha256": "8a051c5788d6c8ae463d5bc1670576aea6a65c129a278921d5d43ebd7edf7fa7",
  "symbols": [
   {
    "global": false,
@@ -50702,8 +50723,8 @@
  ],
  "toolchain": {
   "exports": "DKPKG_TABLE DKRT_CTXS DKRT_DSP DKRT_PROVIDERS DKRT_TABLE_BAD DKRT_TICKS dk_dsp_stats_ctl dk_dsp_stats_read dk_ui_choice dk_ui_confirm dk_ui_core_handle dk_ui_menu_add_action dk_ui_menu_add_submenu dk_ui_menu_add_text dk_ui_menu_check dk_ui_menu_close dk_ui_menu_is_open dk_ui_menu_new dk_ui_menu_open dk_ui_menu_refresh dk_ui_menu_select dk_ui_stock_row dkpkg_entry dkrt_blocks dkrt_boot_info dkrt_boot_name dkrt_capacity dkrt_diag dkrt_dsp_stats_feed dkrt_fit dkrt_fx dkrt_health dkrt_live dkrt_live_state dkrt_menu_built dkrt_menu_release dkrt_module dkrt_module_header dkrt_poll_add dkrt_poll_remove dkrt_restart dkrt_scan dkrt_scan_reads dkrt_selection_get dkrt_selection_set dkrt_service_query dkrt_settings_flush dkrt_settings_put dkrt_status",
-  "instructions_redecoded": "64793",
-  "isa_check": "d822b470a576c6e2c66d79e7a58ef320d04af66e3f2b575b536ba3608a94e320",
+  "instructions_redecoded": "64854",
+  "isa_check": "3c029b945e162152678683fdf606aa764cf697c328c4213404d6adf27a327e43",
   "libgccjit_gcc": "37ea7cd851f04ee6a313c5067c9fde9328f876aa",
   "rustc": "rustc 1.101.0-nightly (6f5da406b 2026-10-10)",
   "rustc_codegen_gcc": "a7d8a5227b520187e3d93c1f7fc01dd1ba8659cf",

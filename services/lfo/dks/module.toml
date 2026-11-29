@@ -18,7 +18,7 @@ conflicts = []
 "dn2-1.12" = "experimental"
 
 # The UI hooks it takes (ports/fw/lfo.toml): UI-task sites of the MOD page, listed in the port file. They have no `handler`: each is a routine of this file (`src/hooks-ui.s`) that runs in
-# place of the first six bytes of a stock function and leaves into the stock code through the end of its site. DT2 binds two sites, DN2 three. `init` repeats them with dk_service_declare_hook (`service!`).
+# place of the first six bytes of a stock function and leaves into the stock code through the end of its site. DT2 binds two sites, DN2 three: `wave_name3` is `optional` (it installs where the port declares its site). `init` repeats them with dk_service_declare_hook (`service!`).
 [[hook]]
 name = "cf.lfo.hook.wave_name"
 entry = "lfo_ui_name4"
@@ -26,7 +26,7 @@ entry = "lfo_ui_name4"
 [[hook]]
 name = "cf.lfo.hook.wave_name3"
 entry = "lfo_ui_name3"
-devices = ["dn2"]
+optional = true
 
 [[hook]]
 name = "cf.lfo.hook.graph_vec"

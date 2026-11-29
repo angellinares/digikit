@@ -570,9 +570,12 @@ The manifest has `[module]`, `[targets]`, `[[object]]`, `[[op]]`, `[[claim]]`, `
   `install_patches` over all providers), the stock copy of each site and its check value are checked outside the interrupt mask, nothing is written when one differs (`E_HOOK_STOCK`, or `E_FORMAT` for a declared
   length that is not the site's, `E_RANGE` for a patch on a hook site, a hook on a patch site, or a value wider than its length), and one mask holds only the compare of the live bytes with the saved copy, the writes and the flush. The restore
   writes the saved bytes back, the patches in the reverse of the order they went in, then the hooks, before the service's `fini`. `patchkit service-check` compares `[[patch]]` and `patches` per device.
-- **Hooks per device.** One `.dks` serves both devices. `[[hook]]` in the module's `module.toml` has `devices`; the `service!`
-  call lists `(name, entry)` for every device, `(name, entry, dt2)` or `(name, entry, dn2)` for one, and declares at `init` those of
-  the running device. The packer writes the device set of each hook into the file: an item of `HOOKS` is `{name hash, word}`,
+- **Hooks per device.** One `.dks` serves every device. `[[hook]]` in the module's `module.toml` has `devices` (a device set), `when = { sample_pool = "ddr" }` (a capability
+  filter: the devices whose `[capabilities]` key has the word; an unknown key or word, or one no runtime device has, is refused at pack time; not with `devices`) or `optional = true`
+  (a hook only some firmwares have: it installs on a device exactly when that device's port declares the hook's own site; no mask; not with `devices` or `when`); `[[fill]]` and
+  `[[patch]]` take `devices` and `when`. The `service!` call lists `(name, entry)` for every device, `(name, entry, sample_pool = "ddr")` for a capability and `(name, entry, optional)` for an
+  optional hook, and declares all of them at `init`: the filter is resolved by the packer into the device mask, and the commit drops the declarations of hooks, patches and fills that the table lists for another
+  device only and of hooks that the port file lists as absent. A hook that is not `optional` has a site on every committed port of the devices it is for (`patchkit service-check`). The packer writes the device set of each hook into the file: an item of `HOOKS` is `{name hash, word}`,
   and the top byte of the word is a device mask (bit `id - 1` of the runtime id of the device, `[digikit] id`; 0: every device), the low
   24 bits the entry's image offset. A hook name may appear once per disjoint device set; the loader takes the entry for its own device (`HOOK_ENTRY_MASK`) and refuses a duplicate. The port file's `absent` flag says which hooks the firmware has, and a hook that the port
   file does not list at all refuses the service file (`E_IMPORT`).

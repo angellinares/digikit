@@ -8,6 +8,9 @@ use std::path::{Path, PathBuf};
 /// The two devices of the checker's per-device lists, in its order.
 const DEV_A: &str = "dt2";
 const DEV_B: &str = "dn2";
+/// The capability filters that name those devices (`devices/*.toml` `[capabilities]`): DEV_A backs its samples with the stock slots, DEV_B with a DDR range.
+const CAP_A: &str = "sample_pool = \"stock\"";
+const CAP_B: &str = "sample_pool = \"ddr\"";
 
 fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -149,20 +152,20 @@ fn service_hooks_equal_the_hook_entries_per_device() {
     let (dir, sdk) = service("hooks-equal", &[]);
     fs::write(
         dir.join("dks/src/lib.rs"),
-        call("(\"cf.a.hook.x\", hooks::x), (\"cf.a.hook.y\", hooks::y, dn2)"),
+        call("(\"cf.a.hook.x\", hooks::x), (\"cf.a.hook.y\", hooks::y, sample_pool = \"ddr\")"),
     )
     .unwrap();
     fs::write(dir.join("dks/src/hooks.rs"), "").unwrap();
     append(&dir.join("dks/module.toml"), &entry("cf.a.hook.x", ""));
     append(
         &dir.join("dks/module.toml"),
-        &entry("cf.a.hook.y", &format!("devices = [\"{DEV_B}\"]\n")),
+        &entry("cf.a.hook.y", &format!("when = {{ {CAP_B} }}\n")),
     );
     assert_eq!(problems(&dir, &sdk), Vec::<String>::new());
     // the call has a hook the manifest has not, and the manifest has one the call has not, each for its device
     fs::write(
         dir.join("dks/src/lib.rs"),
-        call("(\"cf.a.hook.x\", hooks::x), (\"cf.a.hook.y\", hooks::y, dt2)"),
+        call("(\"cf.a.hook.x\", hooks::x), (\"cf.a.hook.y\", hooks::y, sample_pool = \"stock\")"),
     )
     .unwrap();
     let found = problems(&dir, &sdk);
@@ -284,7 +287,7 @@ fn service_fills_equal_the_manifest_entries() {
     fs::write(dir.join("dks/src/hooks.rs"), "").unwrap();
     fs::write(
         dir.join("dks/src/lib.rs"),
-        call("fills = [(\"frametype\", hooks::f, dn2)]"),
+        call("fills = [(\"frametype\", hooks::f, sample_pool = \"ddr\")]"),
     )
     .unwrap();
     // the call has a fill the manifest has not
@@ -505,7 +508,10 @@ fn a_fill_names_the_devices_of_the_adapter_slot_it_fills() {
     // a slot on dn2 only: a fill for dn2 agrees
     let (dir, sdk, adapters) = adapters_with("fill-ok", "devices = [\"dn2\"]");
     append(&dir.join("dks/module.toml"), &fill("devices = [\"dn2\"]\n"));
-    call_with(&dir, "fills = [(\"frametype\", hooks::e, dn2)]");
+    call_with(
+        &dir,
+        "fills = [(\"frametype\", hooks::e, sample_pool = \"ddr\")]",
+    );
     assert_eq!(
         check_with_root(&dir, &sdk, &adapters).unwrap(),
         Vec::<String>::new()

@@ -77,8 +77,8 @@ installer calls
   flush 0x4010e1b0 16
   flush 0x400e3610 16
   restore
-  flush blk13+0 5652
-  flush blk13+0 5652
+  flush blk13+0 5540
+  flush blk13+0 5540
   flush blk16+0 118
   flush blk16+0 118
   flush blk18+0 134
@@ -142,7 +142,7 @@ arena blocks
   0x00800000 272 bytes
   0x00a00000 20320 bytes
   0x00b00000 128 bytes
-  0x00d00000 5664 bytes
+  0x00d00000 5552 bytes
   0x00e00000 96 bytes
   0x01000000 128 bytes
   0x01200000 144 bytes
@@ -176,7 +176,7 @@ records
   8 core/services/machines services/machines.dks version 0x802 base 0x00400000 size 87764 fini 0x004081fc
   9 core/services/fx services/fx.dks version 0x900 base 0x00700000 size 51548 fini 0x007043b0
   10 core/services/lfo services/lfo.dks version 0x900 base 0x00a00000 size 20314 fini 0x00a00c54
-  11 test/local-ping services/local-ping.dks version 0x10200 base 0x00d00000 size 5652 fini 0x00d0009e
+  11 test/local-ping services/local-ping.dks version 0x10200 base 0x00d00000 size 5540 fini 0x00d0009e
   12 port ports/dn2-1.12.dkport version 0x100 base 0x00100000 size 200 fini 0x00000000
 card sectors
   5094 b6b695370e18
@@ -208,7 +208,7 @@ arena blocks
   0x00800000 272 bytes
   0x00a00000 20320 bytes
   0x00b00000 128 bytes
-  0x00d00000 5664 bytes
+  0x00d00000 5552 bytes
   0x00e00000 96 bytes
   0x01000000 128 bytes
   0x01200000 144 bytes
@@ -242,7 +242,7 @@ records
   8 core/services/machines services/machines.dks version 0x802 base 0x00400000 size 87764 fini 0x004081fc
   9 core/services/fx services/fx.dks version 0x900 base 0x00700000 size 51548 fini 0x007043b0
   10 core/services/lfo services/lfo.dks version 0x900 base 0x00a00000 size 20314 fini 0x00a00c54
-  11 test/local-ping services/local-ping.dks version 0x10200 base 0x00d00000 size 5652 fini 0x00d0009e
+  11 test/local-ping services/local-ping.dks version 0x10200 base 0x00d00000 size 5540 fini 0x00d0009e
   12 port ports/dn2-1.12.dkport version 0x100 base 0x00100000 size 200 fini 0x00000000
 card sectors
   5094 b6b695370e18
@@ -269,7 +269,7 @@ arena blocks
   0x00800000 272 bytes
   0x00a00000 20320 bytes
   0x00b00000 128 bytes
-  0x00d00000 5664 bytes
+  0x00d00000 5552 bytes
   0x00e00000 96 bytes
   0x01000000 128 bytes
   0x01200000 144 bytes
@@ -300,7 +300,7 @@ records
   8 core/services/machines services/machines.dks version 0x802 base 0x00400000 size 87764 fini 0x004081fc
   9 core/services/fx services/fx.dks version 0x900 base 0x00700000 size 51548 fini 0x007043b0
   10 core/services/lfo services/lfo.dks version 0x900 base 0x00a00000 size 20314 fini 0x00a00c54
-  11 test/local-ping services/local-ping.dks version 0x10200 base 0x00d00000 size 5652 fini 0x00d0009e
+  11 test/local-ping services/local-ping.dks version 0x10200 base 0x00d00000 size 5540 fini 0x00d0009e
   12 port ports/dn2-1.12.dkport version 0x100 base 0x00100000 size 200 fini 0x00000000
 card sectors
   5094 b6b695370e18
@@ -332,7 +332,7 @@ arena blocks
   0x00800000 272 bytes
   0x00a00000 20320 bytes
   0x00b00000 128 bytes
-  0x00d00000 5664 bytes
+  0x00d00000 5552 bytes
   0x00e00000 96 bytes
   0x01000000 128 bytes
   0x01200000 144 bytes
@@ -366,7 +366,7 @@ records
   8 core/services/machines services/machines.dks version 0x802 base 0x00400000 size 87764 fini 0x004081fc
   9 core/services/fx services/fx.dks version 0x900 base 0x00700000 size 51548 fini 0x007043b0
   10 core/services/lfo services/lfo.dks version 0x900 base 0x00a00000 size 20314 fini 0x00a00c54
-  11 test/local-ping services/local-ping.dks version 0x10200 base 0x00d00000 size 5652 fini 0x00d0009e
+  11 test/local-ping services/local-ping.dks version 0x10200 base 0x00d00000 size 5540 fini 0x00d0009e
   12 port ports/dn2-1.12.dkport version 0x100 base 0x00100000 size 200 fini 0x00000000
 card sectors
   5094 b6b695370e18
@@ -394,7 +394,7 @@ arena blocks
   0x00800000 272 bytes
   0x00a00000 20320 bytes
   0x00b00000 128 bytes
-  0x00d00000 5664 bytes
+  0x00d00000 5552 bytes
   0x00e00000 96 bytes
   0x01000000 128 bytes
   0x01200000 144 bytes
@@ -425,7 +425,7 @@ records
   8 core/services/machines services/machines.dks version 0x802 base 0x00400000 size 87764 fini 0x004081fc
   9 core/services/fx services/fx.dks version 0x900 base 0x00700000 size 51548 fini 0x007043b0
   10 core/services/lfo services/lfo.dks version 0x900 base 0x00a00000 size 20314 fini 0x00a00c54
-  11 test/local-ping services/local-ping.dks version 0x10200 base 0x00d00000 size 5652 fini 0x00d0009e
+  11 test/local-ping services/local-ping.dks version 0x10200 base 0x00d00000 size 5540 fini 0x00d0009e
   12 port ports/dn2-1.12.dkport version 0x100 base 0x00100000 size 200 fini 0x00000000
 card sectors
   5094 b6b695370e18
