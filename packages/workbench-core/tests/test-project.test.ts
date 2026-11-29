@@ -226,6 +226,8 @@ function device(options: {
   /** The rows of SETTINGS (a patched device carries rows of its own) and the row it was left on. */
   settingsRows?: string[];
   settingsCursor?: number;
+  /** NO on "Save before loading" over a saved project discards its changes and loads (the stock behaviour finding 168 describes). */
+  noLoads?: boolean;
 }) {
   const V = { main: 1, settings: 2, project: 3, list: 4, nameEditor: 5, confirm: 6, progress: 7, other: 8 };
   const keys = {
@@ -253,6 +255,7 @@ function device(options: {
     pending: undefined as number | undefined,
     stage: 1,
     dialog: '',
+    overwrite: false,
   };
   let t = 0;
   const top = () => stack[stack.length - 1]!;
@@ -270,7 +273,13 @@ function device(options: {
       stack.pop();
       return void stack.push(V.list);
     }
-    if (name === 'YES' && top() === V.confirm && state.pending !== undefined) {
+    if (name === 'YES' && top() === V.confirm && state.overwrite) {
+      state.overwrite = false;
+      stack.pop();
+      return void stack.push(V.nameEditor);
+    }
+    const discards = options.noLoads && name === 'NO' && state.dialog.startsWith('SAVE') && state.stage === 1;
+    if ((name === 'YES' || discards) && top() === V.confirm && state.pending !== undefined) {
       stack.length = 1;
       state.current = state.pending;
       return void queue.push(event('PROJECT_LOADED', state.current));
@@ -295,12 +304,19 @@ function device(options: {
     }
     if (top() === V.confirm) return void stack.pop();
     if (top() === V.nameEditor) {
-      state.slots.push(state.cursor);
+      if (!state.slots.includes(state.cursor)) state.slots.push(state.cursor);
       state.current = state.cursor;
       if (!options.dropEvents) queue.push(event('PROJECT_SAVED', state.cursor));
       return void stack.pop();
     }
-    if (top() === V.list && state.mode === 'save') return void stack.push(V.nameEditor);
+    if (top() === V.list && state.mode === 'save') {
+      if (state.slots.includes(state.cursor) && state.cursor !== state.current) {
+        state.overwrite = true;
+        state.dialog = 'OVERWRITE PROJECT? Y/N';
+        return void stack.push(V.confirm);
+      }
+      return void stack.push(V.nameEditor);
+    }
     if (top() === V.list && options.confirmOnLoad) {
       state.pending = state.cursor < rows().length ? rows()[state.cursor]! : -1;
       state.stage = state.current < 0 ? 0 : 1;
@@ -421,8 +437,60 @@ describe('ProjectPanel', () => {
     // "Save before loading" is answered NO, "changes will be lost" YES.
     expect(created.pressed.slice(-3)).toEqual(['YES', 'NO', 'YES']);
     const saved = device({ slots: [0, 3], current: 3, confirmOnLoad: true });
-    await expect(saved.panel.load(0, { discardCreated: true })).rejects.toThrow(/slot byte reads 3, not -1.*SAVE 'P4'/);
+    await expect(saved.panel.load(0, { discardCreated: true })).rejects.toThrow(/The device is asking.*SAVE 'P4'/);
     expect(saved.pressed.at(-1)).toBe('YES');
+  });
+
+  describe('with a confirm policy', () => {
+    // the scratch project of these tests is slot 3 ('P4')
+    const scratch = {
+      discardIf: (project: { slot: number; name?: string }) => project.slot === 3 && project.name === 'P4',
+      overwriteIf: (entry: { slot: number; name: string }) => entry.slot === 3 && entry.name === 'P4',
+    };
+
+    it('answers NO to "save before loading" over the scratch project, and the load completes', async () => {
+      const d = device({ slots: [0, 3], current: 3, confirmOnLoad: true, noLoads: true });
+      expect(slotOf(await d.panel.load(0, { policy: scratch }))).toBe(0);
+      expect(d.pressed.slice(-2)).toEqual(['YES', 'NO']);
+      expect(d.state.current).toBe(0);
+    });
+
+    it('stops with no NO pressed when the current project is not the scratch project', async () => {
+      const d = device({ slots: [0, 3], current: 0, confirmOnLoad: true, noLoads: true });
+      await expect(d.panel.load(3, { policy: scratch })).rejects.toThrow(/The device is asking.*SAVE 'P1'/);
+      expect(d.pressed).not.toContain('NO');
+      expect(d.state.current).toBe(0);
+    });
+
+    it('does not discard a new project by policy alone, only when the policy says so', async () => {
+      const d = device({ slots: [0], current: -1, confirmOnLoad: true });
+      await expect(d.panel.load(0, { policy: scratch })).rejects.toThrow(/The device is asking/);
+      expect(d.pressed).not.toContain('NO');
+    });
+
+    it('resolves a dialog that is already open at the start (resume) only over the scratch project', async () => {
+      const mine = device({ slots: [0, 3], current: 3, confirmOnLoad: true, noLoads: true });
+      await expect(mine.panel.load(0)).rejects.toThrow(/The device is asking/);
+      await expect(mine.panel.toMain()).rejects.toThrow(/The device is asking/);
+      expect(await mine.panel.quiesce(scratch)).toBe(0);
+      expect(mine.pressed.at(-1)).toBe('NO');
+      const foreign = device({ slots: [0, 3], current: 0, confirmOnLoad: true, noLoads: true });
+      await expect(foreign.panel.load(3)).rejects.toThrow(/The device is asking/);
+      const before = foreign.pressed.length;
+      await expect(foreign.panel.quiesce(scratch)).rejects.toThrow(/The device is asking/);
+      expect(foreign.pressed).toHaveLength(before);
+    });
+
+    it('overwrites an occupied slot in SAVE AS only when the policy owns its project', async () => {
+      const foreign = device({ slots: [0, 4], current: 0 });
+      await expect(foreign.panel.saveAs(4, { policy: scratch })).rejects.toThrow(/already holds the project 'P5'/);
+      expect(foreign.pressed).toEqual([]);
+      const own = device({ slots: [0, 3], current: 0 });
+      expect(slotOf(await own.panel.saveAs(3, { policy: scratch }))).toBe(3);
+      // slot 3's row, the overwrite confirm, the name editor: three YES in a row, then NO back to the main screen
+      expect(own.pressed.join(' ')).toMatch(/YES YES YES (NO ?)+$/);
+      expect(own.state.slots.filter((slot) => slot === 3)).toHaveLength(1);
+    });
   });
 
   it('stops without a further YES when the save event never comes', async () => {
