@@ -55,10 +55,10 @@ afterAll(async () => void (await (await shared)?.close()));
 
 /** The fixtures: the exported `.dkmod` (`dkmod-export`) and the native pack output (`pack`) of each. */
 const fixtures = [
-  { name: 'c-demo', dkmod: 'out/patch/test-c-demo-0.1.0.dkmod', native: (d: string) => `dist/modules/${d}/c-demo.dkm` },
+  { name: 'c-demo', dkmod: 'dist/dkmod/test-c-demo-0.1.0.dkmod', native: (d: string) => `dist/modules/${d}/c-demo.dkm` },
   {
     name: 'settings-a',
-    dkmod: 'out/patch/test-settings-a-0.1.0.dkmod',
+    dkmod: 'dist/dkmod/test-settings-a-0.1.0.dkmod',
     native: (d: string) => `dist/modules/${d}/settings-a.dkm`,
   },
 ];
@@ -94,7 +94,7 @@ test('a module of another id made from the files of settings-a compiles in WebAs
   const patchkit = patchkitTools(
     await WebAssembly.instantiate(await WebAssembly.compile(read('apps/web/public/patchkit.wasm')), {}),
   );
-  const files = patchkit.dkmodFiles(read('out/patch/test-settings-a-0.1.0.dkmod'));
+  const files = patchkit.dkmodFiles(read('dist/dkmod/test-settings-a-0.1.0.dkmod'));
   const toml = new TextDecoder().decode(files.get('module.toml')).replace('test/settings-a', 'you/pagedemo');
   assert.match(toml, /id = "you\/pagedemo"/);
   files.set('module.toml', new TextEncoder().encode(toml));

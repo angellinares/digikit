@@ -170,15 +170,20 @@ export const pageBundleTarget = (root, id) => ({
 });
 
 // `.dkmod` export of a module: the patchkit binary packs the module folder (and the page bundle of a module with `workbench/index.tsx`, built first).
-// `mise run module:export -- ID [-o FILE]` runs it; arguments after `--` reach the binary. The declared output is the file patchkit writes without
-// `-o` (out/patch/ID-VERSION.dkmod, `export` in packages/patchkit/src/dkmod/cli.rs); an `-o` run is another task hash (the arguments are part of it).
+// `mise run module:export -- ID [-o FILE]` runs it (`-o` becomes `--args=--out=FILE`). By default the target writes and declares dist/dkmod/ID-VERSION.dkmod:
+// a declared output under out/ is wrong, because out/ is a symlink in a worktree and a cache replay replaces the link with a real directory.
 export const dkmodExportTarget = (id, hasPage, version) => ({
   executor: 'nx:run-commands',
-  cache: true,
+  // not cached: an export takes seconds, and a run with another --out must write that file, not replay
+  cache: false,
   dependsOn: ['patchkit:cli', ...(hasPage ? ['page-bundle'] : [])],
   inputs: ['default', { dependentTasksOutputFiles: '**/*' }, { externalDependencies: [] }],
-  outputs: [`{workspaceRoot}/out/patch/${id.replace(/\//g, '-')}-${version}.dkmod`],
-  options: { command: `${PK} dkmod export ${id}`, cwd: '.' },
+  outputs: [`{workspaceRoot}/dist/dkmod/${id.replace(/\//g, '-')}-${version}.dkmod`],
+  options: {
+    command: `${PK} dkmod export ${id} -o {args.out}`,
+    args: `--out=dist/dkmod/${id.replace(/\//g, '-')}-${version}.dkmod`,
+    cwd: '.',
+  },
 });
 
 // Returns undefined when no record names an alias with a known source module.
