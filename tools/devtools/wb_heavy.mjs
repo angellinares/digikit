@@ -61,9 +61,7 @@ async function projectCarriers(host, device) {
     const m = await libraryModule(bytes);
     if (m && m.group !== 'Services' && readNeeds(bytes).some((n) => n.hard && n.hash32 === project)) found.push(m);
   }
-  return found
-    .sort((a, b) => Number(a.group !== 'Tools') - Number(b.group !== 'Tools') || (a.id < b.id ? -1 : 1))
-    .map((m) => m.id);
+  return found.sort((a, b) => Number(a.group !== 'Tools') - Number(b.group !== 'Tools') || (a.id < b.id ? -1 : 1));
 }
 
 /** The runtime facts INFO gives about memory. The runtime does not report which memory source it took, so that field is null and says why. */
@@ -103,8 +101,18 @@ export async function heavyLoadCommand({
       1,
     );
   const info = await session.info();
-  const noService = projectServiceProblem(loaded, await projectCarriers(host, info.port));
-  if (noService) fail(noService, 1);
+  const carriers = await projectCarriers(host, info.port);
+  const carrierIds = carriers.map((m) => m.id);
+  let noService = projectServiceProblem(loaded, carrierIds);
+  if (noService) {
+    const onCard = new Set((await session.list()).map((c) => c.path));
+    const carrier = carriers.find((m) => onCard.has(m.path));
+    if (!carrier) fail(noService, 1);
+    log(`loading ${carrier.id} (brings in the project service)`);
+    const { result } = await session.loadAndWait(carrier.path);
+    noService = projectServiceProblem(await session.modules(), carrierIds);
+    if (noService) fail(`${noService} (live load of ${carrier.path} gave result ${result})`, 1);
+  }
   const clock = session.clock;
   const heapEvents = new RuntimeEvents(session, clock);
   const heap = new HeapWatch(drainHeap(heapEvents));
