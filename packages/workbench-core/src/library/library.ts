@@ -42,8 +42,8 @@ export class AlreadyInLibraryError extends Error {
 }
 
 export interface Library {
-  /** The entries of every source for the target, each with its compatibility. A package is compiled for the device first (from the cache when it was built before). */
-  list(target: LibraryTarget): Promise<LibraryEntry[]>;
+  /** The entries of every source for the target, each with its compatibility. A package is compiled for the device first (from the cache when it was built before). With `only`, just the entries of those sources (an import refreshes its own source and leaves the others unread). */
+  list(target: LibraryTarget, only?: { sources: string[] }): Promise<LibraryEntry[]>;
   /** Keeps a `.dkm` or a `.dkmod` the user adds; throws a readable error for another file. */
   importFile(bytes: Uint8Array, name: string): Promise<ImportedFile>;
   /** Removes an imported file from its source; a package's cached builds go with it. */
@@ -158,9 +158,10 @@ export function createLibrary({ sources, blobs, compiler, dkmod, needsOf, refuse
   }
 
   return {
-    async list(target) {
+    async list(target, only) {
       const pending: Pending[] = [];
       for (const source of sources) {
+        if (only && !only.sources.includes(source.id)) continue;
         for (const f of await source.scan(target.device)) {
           if (f.path.endsWith(SERVICE_EXT) || f.path.endsWith(PORT_EXT)) continue;
           const bytes = await source.read(target.device, f.path);

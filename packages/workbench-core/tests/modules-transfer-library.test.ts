@@ -44,6 +44,8 @@ function setup(
     repo?: Record<string, Uint8Array> | null;
     imported?: Record<string, Uint8Array>;
     compiler?: FakeCompiler | null;
+    /** The repository's ids read without a scan (the desktop gives them). */
+    baseIds?: string[];
   } = {},
 ) {
   const imported = folder(over.imported);
@@ -57,6 +59,7 @@ function setup(
   let loads = 0;
   const deps: ModulesTransferDeps = {
     base: async () => (over.repo === null ? undefined : base.lib),
+    ...(over.baseIds ? { baseIds: async () => over.baseIds! } : {}),
     imported: importedSource(imported.host),
     blobs: memoryBlobStore(),
     async load() {
@@ -191,14 +194,14 @@ test('a package that does not build is a row with the compiler log and no bytes,
 });
 
 test('Add tells what it does while it runs: the library, the import, each compile; and ends silent, also when it fails', async () => {
-  const { library } = setup();
+  const { library } = setup({ baseIds: ['em/builtin'] });
   const notes: (string | undefined)[] = [];
   library.onNote!((t) => notes.push(t));
   await library.addFiles!([{ name: 'mine.dkmod', data: pkg('em/mine') }]);
   const said = notes.filter((n): n is string => n !== undefined);
   assert.ok(said.includes('Adding mine.dkmod…'), said.join(' | '));
   assert.ok(said.includes(`Compiling mine.dkmod for ${A}…`) && said.includes(`Compiling mine.dkmod for ${B}…`));
-  assert.ok(said.includes('Reading the library…'), 'the repository library is read while a note says so');
+  assert.ok(!said.includes('Reading the library…'), 'an import does not read the repository library');
   assert.equal(notes.at(-1), undefined);
 
   const broken = setup({ compiler: null });
@@ -218,4 +221,47 @@ test('a compiler that throws or never answers ends Add with an error instead of 
   };
   const { library } = setup({ compiler: throwing });
   await assert.rejects(library.addFiles!([{ name: 'mine.dkmod', data: pkg('em/mine') }]), /the worker died/);
+});
+
+test('importing a .dkmod reads and builds no repository library: only the imported entry is compiled', async () => {
+  const { library, base, comp } = setup({ baseIds: ['em/builtin'] });
+  await library.addFiles!([{ name: 'mine.dkmod', data: pkg('em/mine') }]);
+  assert.deepEqual(base.scans, [], 'no repository scan');
+  assert.deepEqual(comp!.calls.sort(), [A, B].sort());
+  await library.scan(A);
+  assert.deepEqual(base.scans, [A], 'the repository is read when the library is read');
+});
+
+test('Remove drops an imported .dkmod, .dkm and failed row (their builds with them) and leaves the repository files', async () => {
+  const { library, imported, comp } = setup({
+    imported: { 'mine.dkmod': pkg('em/mine'), 'x.dkm': dkm('em/x'), 'bad.dkmod': pkg('em/bad') },
+  });
+  const before = await library.scan(A);
+  assert.ok(
+    before.some((f) => f.compileFailed),
+    'the failed row is listed',
+  );
+  assert.equal(library.removable!('imported/mine.dkmod'), true);
+  assert.equal(library.removable!(`${A}/builtin.dkm`), false);
+  const lines = await library.removeFiles!([
+    'imported/mine.dkmod',
+    'imported/x.dkm',
+    'imported/bad.dkmod',
+    `${A}/builtin.dkm`,
+  ]);
+  assert.deepEqual([...imported.files.keys()], [], 'the imported files are removed');
+  assert.deepEqual(lines, ['Removed mine.dkmod', 'Removed x.dkm', 'Removed bad.dkmod']);
+  assert.deepEqual(await paths(library), [`${A}.dkport`, `${A}/builtin.dkm`, 'fx.dks']);
+  // the builds went with the package: the same package imported again compiles again
+  const n = comp!.calls.length;
+  await library.addFiles!([{ name: 'mine.dkmod', data: pkg('em/mine') }]);
+  assert.ok(comp!.calls.length > n, 'the cache entry was dropped');
+});
+
+test('Remove ignores a repository path and a path that is not in the library', async () => {
+  const { library, imported } = setup({ imported: { 'mine.dkmod': pkg('em/mine') } });
+  await library.scan(A);
+  const lines = await library.removeFiles!([`${A}/builtin.dkm`, 'imported/ghost.dkm']);
+  assert.deepEqual(lines, []);
+  assert.deepEqual([...imported.files.keys()], ['mine.dkmod']);
 });

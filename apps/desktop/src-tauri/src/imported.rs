@@ -1,6 +1,6 @@
 //! The folder of imported modules: the `.dkmod` packages (and `.dkm` files) the user adds in Transfer. It is a plain folder (no subfolders) in the app
 //! data folder, or one the user chose in Settings (kept in `imported-modules.json` there). The page cannot do file access itself, so these commands list
-//! the folder, read a file, copy a file in and remove one. A name that is not a plain file name is refused, so nothing outside the folder is reached.
+//! the folder, read a file, copy a file in and move one to the Trash. A name that is not a plain file name is refused, so nothing outside the folder is reached.
 //! `app_edition` tells the page which edition runs: the developer edition (feature `repo-modules`, on by default) also lists the repository's modules.
 use std::path::{Path, PathBuf};
 
@@ -130,9 +130,49 @@ pub fn keep(dir: &Path, name: &str, bytes: &[u8]) -> Result<String, String> {
     Ok(name.to_string())
 }
 
-pub fn remove(dir: &Path, name: &str) -> Result<(), String> {
+/// Moves one file of the folder into `trash` (made when missing), under a free name there: nothing is deleted for good.
+pub fn trash_into(dir: &Path, name: &str, trash: &Path) -> Result<(), String> {
     let path = dir.join(plain_name(name)?);
-    std::fs::remove_file(&path).map_err(|e| format!("{}: {e}", path.display()))
+    if !path.is_file() {
+        return Err(format!("{}: not a file", path.display()));
+    }
+    std::fs::create_dir_all(trash).map_err(|e| format!("{}: {e}", trash.display()))?;
+    let (stem, ext) = (
+        path.file_stem().and_then(|s| s.to_str()).unwrap_or(name),
+        path.extension().and_then(|s| s.to_str()).unwrap_or(""),
+    );
+    let mut target = trash.join(name);
+    let mut n = 1;
+    while target.exists() {
+        target = trash.join(format!("{stem} {n}.{ext}"));
+        n += 1;
+    }
+    std::fs::rename(&path, &target)
+        .map_err(|e| format!("{} to {}: {e}", path.display(), target.display()))
+}
+
+/// The user's Trash folder, where the platform has one that a plain move reaches (macOS `~/.Trash`, the freedesktop Trash).
+fn os_trash() -> Result<PathBuf, String> {
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    if cfg!(target_os = "macos") {
+        return home
+            .map(|h| h.join(".Trash"))
+            .ok_or("no home folder".into());
+    }
+    if cfg!(target_os = "linux") {
+        let data = std::env::var_os("XDG_DATA_HOME")
+            .map(PathBuf::from)
+            .or_else(|| home.map(|h| h.join(".local/share")));
+        return data
+            .map(|d| d.join("Trash/files"))
+            .ok_or("no home folder".into());
+    }
+    Err("the Trash is not available on this system: the file was kept".into())
+}
+
+/// Moves one file of the folder to the Trash.
+pub fn remove(dir: &Path, name: &str) -> Result<(), String> {
+    trash_into(dir, name, &os_trash()?)
 }
 
 fn data_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
@@ -205,7 +245,7 @@ pub async fn imported_keep(
         .map_err(|e| e.to_string())?
 }
 
-/// Removes one file of the imported folder.
+/// Moves one file of the imported folder to the Trash (never a permanent delete).
 #[tauri::command]
 pub async fn imported_remove(app: tauri::AppHandle, name: String) -> Result<(), String> {
     let dir = dir_of(&app)?;

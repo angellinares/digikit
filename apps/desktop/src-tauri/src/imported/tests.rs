@@ -25,7 +25,10 @@ fn a_name_that_leaves_the_folder_is_refused_everywhere() {
     ] {
         assert!(read(&dir, bad).is_err(), "read {bad:?}");
         assert!(keep(&dir, bad, b"x").is_err(), "keep {bad:?}");
-        assert!(remove(&dir, bad).is_err(), "remove {bad:?}");
+        assert!(
+            trash_into(&dir, bad, &dir.join("t")).is_err(),
+            "trash {bad:?}"
+        );
     }
     assert!(!dir.parent().unwrap().join("x.dkm").exists());
     let _ = std::fs::remove_dir_all(&dir);
@@ -42,7 +45,9 @@ fn a_name_with_a_folder_is_refused_even_when_that_folder_exists() {
     assert!(read(&dir, "../up.dkm").is_err());
     assert!(keep(&dir, "sub/y.dkm", b"x").is_err());
     assert!(keep(&dir, "../w.dkm", b"x").is_err());
-    assert!(remove(&dir, "sub/x.dkm").is_err());
+    assert!(trash_into(&dir, "sub/x.dkm", &root.join("t")).is_err());
+    assert!(trash_into(&dir, "../up.dkm", &root.join("t")).is_err());
+    assert!(root.join("up.dkm").exists());
     assert!(!dir.join("sub/y.dkm").exists());
     assert!(!root.join("w.dkm").exists());
     assert!(dir.join("sub/x.dkm").exists());
@@ -50,7 +55,7 @@ fn a_name_with_a_folder_is_refused_even_when_that_folder_exists() {
 }
 
 #[test]
-fn a_file_is_copied_in_listed_read_and_removed_and_a_missing_folder_is_empty() {
+fn a_file_is_copied_in_listed_read_and_moved_to_the_trash_and_a_missing_folder_is_empty() {
     let root = scratch("files");
     let dir = root.join("modules");
     assert_eq!(scan(&dir).unwrap(), vec![]);
@@ -74,8 +79,25 @@ fn a_file_is_copied_in_listed_read_and_removed_and_a_missing_folder_is_empty() {
     assert_eq!(read(&dir, "demo.dkmod").unwrap(), b"PACKAGE");
     keep(&dir, "demo.dkmod", b"NEW").unwrap();
     assert_eq!(read(&dir, "demo.dkmod").unwrap(), b"NEW");
-    remove(&dir, "demo.dkmod").unwrap();
+    let trash = root.join("trash");
+    trash_into(&dir, "demo.dkmod", &trash).unwrap();
     assert!(read(&dir, "demo.dkmod").is_err());
+    assert_eq!(
+        std::fs::read(trash.join("demo.dkmod")).unwrap(),
+        b"NEW",
+        "moved, not deleted"
+    );
+    keep(&dir, "demo.dkmod", b"AGAIN").unwrap();
+    trash_into(&dir, "demo.dkmod", &trash).unwrap();
+    assert_eq!(
+        std::fs::read(trash.join("demo 1.dkmod")).unwrap(),
+        b"AGAIN",
+        "a taken name is not overwritten"
+    );
+    assert!(
+        trash_into(&dir, "demo.dkmod", &trash).is_err(),
+        "a missing file is an error"
+    );
     let _ = std::fs::remove_dir_all(&root);
 }
 

@@ -42,6 +42,8 @@ export function modulesTransferLibrary(deps: ModulesTransferDeps): TransferLibra
   const repoScans = new Map<string, LibraryFile[]>();
   /** The bytes of the modules of the last list, by device and path. */
   const bytes = new Map<string, Uint8Array>();
+  /** The imported entries of the last list, by path (what Remove acts on). */
+  const importedEntries = new Map<string, LibraryEntry>();
   /** The packages already reported as not building (device and hash), so a list that is read again does not repeat the entry. */
   const told = new Set<string>();
   let base: TransferLibrary | undefined;
@@ -98,9 +100,9 @@ export function modulesTransferLibrary(deps: ModulesTransferDeps): TransferLibra
   };
 
   /** The entries for the device, with the packages that do not build reported. */
-  async function entries(device: string, report: boolean): Promise<LibraryEntry[]> {
+  async function entries(device: string, report: boolean, only?: { sources: string[] }): Promise<LibraryEntry[]> {
     const { library } = await start();
-    const list = await library.list({ device, ...(await deps.versions(device)) });
+    const list = await library.list({ device, ...(await deps.versions(device)) }, only);
     if (report)
       for (const e of list)
         if (e.compatibility.kind === 'refused')
@@ -115,6 +117,7 @@ export function modulesTransferLibrary(deps: ModulesTransferDeps): TransferLibra
   return {
     async scan(device) {
       const list = await entries(device, true);
+      for (const e of list) if (e.source === deps.imported.id) importedEntries.set(e.path, e);
       const files = (repoScans.get(device) ?? []).filter((f) => isProvider(f.path));
       for (const e of list) {
         if (!e.module) {
@@ -145,6 +148,19 @@ export function modulesTransferLibrary(deps: ModulesTransferDeps): TransferLibra
       listener(note);
       return () => void listeners.delete(listener);
     },
+    removable: (path) => importedEntries.has(path),
+    async removeFiles(paths) {
+      const { library } = await start();
+      const lines: string[] = [];
+      for (const path of paths) {
+        const e = importedEntries.get(path);
+        if (!e) continue;
+        await library.remove({ source: e.source, path: e.path, kind: e.kind, hash: e.hash });
+        importedEntries.delete(path);
+        lines.push(`Removed ${path.slice(path.lastIndexOf('/') + 1)}`);
+      }
+      return lines;
+    },
     async addFiles(files) {
       const { library, compiler } = await noting('Preparing the module library…', start);
       const lines: string[] = [];
@@ -162,7 +178,10 @@ export function modulesTransferLibrary(deps: ModulesTransferDeps): TransferLibra
               // compile for every device now: a package that does not build is told at import, and the builds are cached for the list
               for (const device of deps.devices) {
                 say(`Compiling ${f.name} for ${device}…`);
-                await entries(device, false).then((list) => report(list, f.name, device, lines));
+                // only the imported source: the repository's library is no part of an import
+                await entries(device, false, { sources: [deps.imported.id] }).then((list) =>
+                  report(list, f.name, device, lines),
+                );
               }
           } catch (e) {
             if (!(e instanceof AlreadyInLibraryError)) throw e;

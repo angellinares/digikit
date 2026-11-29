@@ -39,6 +39,13 @@ export interface TransferLibrary {
    * its Add puts the files on the card at once. Throws a readable error for a file that is not a .dkm.
    */
   addFiles?(files: { name: string; data: Uint8Array }[]): Promise<string[]>;
+  /** Whether the file at `path` (of `scan`) is one the user imported and can remove (`removeFiles`). */
+  removable?(path: string): boolean;
+  /**
+   * Removes the imported files among `paths` (others are ignored) and their cached builds; the desktop moves the files to the Trash. Gives the lines
+   * for the Log.
+   */
+  removeFiles?(paths: string[]): Promise<string[]>;
   /**
    * What the library is doing that takes a while (reading or building its modules, compiling an added package), as a short line for the page, and
    * undefined when it is idle. Calls the listener at once with the current line; returns the unsubscribe.

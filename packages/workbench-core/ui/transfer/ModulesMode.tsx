@@ -221,6 +221,22 @@ export default function ModulesMode(props: {
     });
   };
 
+  /** The ticked library rows the user imported: the only ones Remove acts on (repository modules are not removable). */
+  const removablePaths = () => {
+    const v = lastView();
+    const can = env.library.removable?.bind(env.library);
+    return v && can ? v.modules.filter((r) => ticks().has(rowKey(r)) && can(r.path)).map((r) => r.path) : [];
+  };
+  const removeImported = () => {
+    const paths = removablePaths();
+    const remove = env.library.removeFiles?.bind(env.library);
+    if (!paths.length || !remove) return;
+    setTicks(new Set<string>());
+    return runLibrary(app, paths.length === 1 ? 'Removing 1 module' : `Removing ${paths.length} modules`, () =>
+      remove(paths),
+    );
+  };
+
   const confirm = createConfirm();
   const nDelete = () => {
     const v = lastView();
@@ -421,6 +437,17 @@ export default function ModulesMode(props: {
             >
               {addToList() ? 'Import .dkm / .dkmod…' : 'Import .dkm…'}
             </button>
+            <Show when={env.library.removeFiles}>
+              <button
+                type="button"
+                class="act small"
+                disabled={removablePaths().length === 0}
+                title="Move the ticked imported modules to the Trash (modules of the repository stay)"
+                onClick={() => void removeImported()}
+              >
+                Remove
+              </button>
+            </Show>
             <span class="drop">or drop files</span>
             <Show when={lastView()?.modules.some((r) => r.test)}>
               <label class="tests toggle">
@@ -512,7 +539,7 @@ export default function ModulesMode(props: {
                               check={{
                                 label: `Install ${label(r)}`,
                                 checked: ticks().has(rowKey(r)),
-                                disabled: writing(busy()) || r.compile_failed !== undefined,
+                                disabled: writing(busy()),
                                 onChange: () => lsel.tick(rowKey(r)),
                               }}
                               name={label(r)}
