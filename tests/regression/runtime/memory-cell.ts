@@ -68,3 +68,7 @@ export const arenaBounds = async (session: Session, plan: RuntimePlan): Promise<
   const cell = await liveMemory(session, plan);
   return [cell.arenaBase, cell.arenaBase + cell.arenaLen];
 };
+
+/** The span of the runtime's own code a boot placed in its claimed block: the arena, the package block and the guards between them; empty before the claim. */
+export const runtimeCode = (cell: MemoryCell): [number, number][] =>
+  cell.arenaBase === 0 ? [] : [[cell.arenaBase, cell.packageBase + cell.packageLen]];

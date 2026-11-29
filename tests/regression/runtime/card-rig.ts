@@ -19,6 +19,7 @@ import type { CardSpec } from './card-spec.ts';
 import { cachedCard, cachedCardId, cardSpecKey, fileSha } from './card-cache.ts';
 import { uploadStore } from './device-data.ts';
 import { bounded, rpc } from './guest-access.ts';
+import { liveMemory, runtimeCode } from './memory-cell.ts';
 import { options } from './devices.ts';
 import { SETTLE } from './panel-waits.ts';
 import { drainInputs, withPausedFxProtocol } from './fx-session.ts';
@@ -95,6 +96,8 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
   const epochs = new Set<number>();
   const mode = new RigMode(async () => (await fixture.runtime.session.status()).mode);
   const extra = new Set(o.storeExtra ?? []);
+  // The runtime's claimed block of each boot seen at a case end (a heap device claims it after the watch is armed, so the watch's own `ALLOW_PC` cannot name it).
+  const claimed = new Map<string, [number, number]>();
   const symbols = [...(o.plain ? [] : ['DKRT_BOOT', 'DKRT_HOST_DIR']), ...(o.symbols ?? [])];
 
   const baseline = (cardImage: string, deliverExceptions = o.deliverExceptions): RuntimeBaseline => {
@@ -208,6 +211,9 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
         stepping?.dk.cancelPending();
         stepping = undefined;
         epochs.add(Number((await bounded(() => session.status())).epoch));
+        if (Object.keys(prepared.plan.symbols).some((k) => k.endsWith(':DKRT_MEM')))
+          for (const span of runtimeCode(await bounded(() => liveMemory(session, prepared.plan))))
+            claimed.set(span.join(), span);
         overlays.push(await exportOverlay(session, `case-${++closed}`));
         await bounded(() => expectNoGuardHits(session));
         if (!o.faults) await bounded(() => session.expectNoFault(`case ${closed}`));
@@ -223,6 +229,7 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
           'default',
           [...extra],
           [...cardServices],
+          [...claimed.values()],
         );
         record(artifacts, 'lifetime-safety', report);
         expect(report.write_events, 'write-watch on cf.expansion over every boot: no stray write').toBe(0);
