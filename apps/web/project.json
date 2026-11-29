@@ -182,7 +182,7 @@
           "dependentTasksOutputFiles": "dist/gcc-wasm-inputs/**/*"
         },
         {
-          "dependentTasksOutputFiles": "out/patch/test-c-demo-0.1.0.dkmod"
+          "dependentTasksOutputFiles": "dist/dkmod/test-c-demo-0.1.0.dkmod"
         },
         {
           "dependentTasksOutputFiles": "dist/modules/**/c-demo.dkm"

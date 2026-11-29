@@ -48,7 +48,7 @@ async function compileWorker(): Promise<ReturnType<typeof createFakeWorkers>> {
 test('a C module compiled from its .dkmod in WebAssembly equals the native pack, for every runtime device', async () => {
   const compiler = await wasmModuleCompilerIfAvailable({ workers: await compileWorker(), wasm });
   assert.ok(compiler, 'dist/gcc-wasm has no toolchain.json: run patchkit:gcc-wasm');
-  const dkmod = read('out/patch/test-c-demo-0.1.0.dkmod');
+  const dkmod = read('dist/dkmod/test-c-demo-0.1.0.dkmod');
   // the devices the fixture targets (`[targets]` keys are `<device>-<firmware>`)
   const manifest = parse(readFileSync(join(root, 'tests/fixtures/modules/c-demo/module.toml'), 'utf8')) as {
     targets: Record<string, string>;
