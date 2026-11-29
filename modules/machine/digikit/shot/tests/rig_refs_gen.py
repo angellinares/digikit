@@ -215,9 +215,13 @@ def generate(check: bool) -> None:
         ]
         a, b = (0, 8 + e), (8 + e, 16 + 2 * e)
         checks = [
-            eq(table(f"two-records-{slug(device)}-first", first_w), blocks=(a[0] + e, a[1])),
             eq(
-                table(f"two-records-{slug(device)}-second", second_w), blocks=(b[0] + e, b[1])
+                table(f"two-records-{slug(device)}-first", first_w),
+                blocks=(a[0] + e, a[1]),
+            ),
+            eq(
+                table(f"two-records-{slug(device)}-second", second_w),
+                blocks=(b[0] + e, b[1]),
             ),
         ]
         case(
