@@ -544,6 +544,38 @@ reuses a fixture before it adds one. Layers: **host** (Vitest or pytest, no devi
 | `rust-demo` | *Patch-time.* A Rust crate in `cf.expansion` | assembly |
 | `registry-demo` | *Patch-time.* The generic primitives: a registry, a section copied from the image with appended rows, a counting hook | assembly, host |
 
+## Test ledger
+
+The ledger lists every test case of the repository with its runner, Nx project, target and level, so a refactor of targets, helpers or
+test files can show that no case was lost. It changes no test, target or gate behaviour and runs no test.
+
+```sh
+mise run test:ledger -- --out out/test-ledger/before.json     # about 5 to 15 minutes; one cargo list at a time
+mise run test:ledger -- --diff out/test-ledger/before.json out/test-ledger/after.json [--allow FILE]
+mise run test:plans                                           # gate plans of the last 8 merges of origin/main
+mise run test:plans -- --diff OLD_DIR NEW_DIR                 # compare two plan directories
+```
+
+Levels come from `tools/nx/test-levels.mjs` (one table of the current target names): `test` (no firmware, no emulator),
+`integration` (real built artifacts or the SHARC-only rig), `e2e` (firmware in the emulator or a scenario sweep), `test?` (a Rust crate
+that `tools/nx/cargo.mjs` does not mark hermetic: its tests may read firmware, the generated core or `out/` data) and `unknown`
+(a test-like target nobody has placed). A case is `{id, runner, project, target, level, file, name, devices?, dsp?}`; the id is
+`runner|file|full name` and does not change when a case moves to another project or target. Sources: Vitest (each project is
+collected with a name filter that matches nothing, so describe bodies run and hooks do not; the regression projects get a
+nonexistent daemon path, so no emulator can start), `cargo nextest list` through `tools/nx/rust-env.mjs`, `pytest --collect-only`
+(also `-m slow`), the Nx graph and `metadata.runtimeAcceptance` (devices, dsp). Whatever cannot be listed is in `unlisted` with its
+reason: scenario sweeps (`pins`, `smoke`, `card`, ...), crates that link `sharc-gen`, and files that do not collect on this checkout
+(a missing wasm build or `out/` input). The command prints the case counts by level and runner and the top unlisted reasons.
+
+`--diff` prints counts of added cases, the ids of removed cases and the cases that changed level, project or target; it exits 1 when a
+removed id is not in the allow file (one id per line, `#` comments, a trailing `*` matches a prefix). A diff of a ledger with itself is
+empty and exits 0.
+
+`test:plans` runs the gate in explain mode (`node tools/nx/gate.mjs --tier merge --explain`, `DIGI_GATE_BASE` set to the first parent) in a
+detached worktree of each of the last merge commits and writes the sorted selected tasks to `out/test-ledger/plans/<sha>.txt`: the
+affected tasks from `nx affected --explain=FILE` and the device halves of the ownership selection. A later change to targets or
+selection replays the samples into another directory and compares with `--diff`.
+
 ## Byte manifests for repository moves
 
 Install the development dependencies and module toolchains using the [README setup](../README.md#setup). Provide DT2 1.17 and DN2 1.12 stock firmware in `firmware/`, or set `DIGI_FIRMWARE_DIR`. From a clean checkout of the baseline revision, run:
