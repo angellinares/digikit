@@ -865,6 +865,8 @@ struct Runtime {
     workbench_typed: String,
     /// The runtime version that first accepts Workbench query tables and the MODULE_UI call verb.
     workbench_queries: String,
+    /// The runtime version that first knows the processor part (`PART_PROCESSOR`) of a provider row.
+    processor_part: String,
 }
 /// The runtime version of a parsed file as (major, minor, patch).
 fn runtime_parts(sdk: &Sdk) -> Result<(u8, u8, u8)> {
@@ -930,6 +932,11 @@ pub fn workbench_typed_runtime() -> u32 {
 }
 
 /// Minimum runtime for a module that declares Workbench queries.
+pub fn processor_part_runtime() -> u32 {
+    parse_runtime(&sdk_embedded().runtime.processor_part)
+        .expect("sdk/sdk.toml [runtime] processor_part")
+}
+
 pub fn workbench_queries_runtime() -> u32 {
     parse_runtime(&sdk_embedded().runtime.workbench_queries)
         .expect("sdk/sdk.toml [runtime] workbench_queries")
@@ -1100,6 +1107,12 @@ fn parse(text: &str) -> Result<Sdk> {
     if queries < typed || queries > version {
         return Err(err!(
             "{SOURCE}: [runtime] workbench_queries must be between workbench_typed and version"
+        ));
+    }
+    let processor = parse_runtime(&sdk.runtime.processor_part)?;
+    if processor < queries || processor > version {
+        return Err(err!(
+            "{SOURCE}: [runtime] processor_part must be between workbench_queries and version"
         ));
     }
     for (i, (n, k)) in sdk.records.kinds.iter().enumerate() {

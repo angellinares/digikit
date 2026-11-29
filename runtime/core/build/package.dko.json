@@ -40067,7 +40067,7 @@
   },
   {
    "align": 2,
-   "hex": "518f2f2f000c41ef00064eb900000000588f71ef00027201b28067064280508f4e75203c00000e0060f4",
+   "hex": "518f2f2f000c41ef00064eb900000000588f71ef00027201b28067064280508f4e75203c00000e0160f4",
    "kind": "text",
    "name": ".text._RNvNtNtCskTqSY3nomwX_4dkrt7package5entry29dk_module_ctx_runtime_version",
    "size": 42
@@ -40634,7 +40634,7 @@
   },
   {
    "align": 2,
-   "hex": "4e56febc48d70c1c2d48fed043eefed4200e0680ffffff54429142a900045089b3c066f448780080486efed42f2efed04eb900000000206efed042a8008041f9000000002d50ffcc41f9000000002d50ffd041f9000000002d50ffd441f9000000002d50ffd841f9000000002d50ffdc41f9000000002d50ffe041f9000000002d50ffe441f9000000002d50ffe841f9000000002d50ffec41f9000000002d50fff041f9000000002d50fff441f9000000002d50fff842aeffc470062d40ffc841eeff5c20eeffcc20eeffd020eeffd420eeffd820eeffdc20eeffe020eeffe420eeffe820eeffec20eefff020eefff420aefff842aeff542d40ff5842aeff8c2d40ff9041eeff5c2d58ff942d58ff982d58ff9c2d58ffa02d58ffa42d58ffa82d58ffac2d58ffb02d58ffb42d58ffb82d58ffbc2d50ffc04fef000c240e0682ffffff8c260e598345f90000000047f9000000006048206efffc201052802080e7882042d1c02010222800044a80673c2f012f004e93206efed022280080508f780fb8816534e7892248d3c12280307c0e0023480004206efed052a800802d42fffc2f034e92588f4a8066aa202efed04cee0c1cfebc4e5e4e75487900000000487800102f014eb900000000",
+   "hex": "4e56febc48d70c1c2d48fed043eefed4200e0680ffffff54429142a900045089b3c066f448780080486efed42f2efed04eb900000000206efed042a8008041f9000000002d50ffcc41f9000000002d50ffd041f9000000002d50ffd441f9000000002d50ffd841f9000000002d50ffdc41f9000000002d50ffe041f9000000002d50ffe441f9000000002d50ffe841f9000000002d50ffec41f9000000002d50fff041f9000000002d50fff441f9000000002d50fff842aeffc470062d40ffc841eeff5c20eeffcc20eeffd020eeffd420eeffd820eeffdc20eeffe020eeffe420eeffe820eeffec20eefff020eefff420aefff842aeff542d40ff5842aeff8c2d40ff9041eeff5c2d58ff942d58ff982d58ff9c2d58ffa02d58ffa42d58ffa82d58ffac2d58ffb02d58ffb42d58ffb82d58ffbc2d50ffc04fef000c240e0682ffffff8c260e598345f90000000047f9000000006048206efffc201052802080e7882042d1c02010222800044a80673c2f012f004e93206efed022280080508f780fb8816534e7892248d3c12280307c0e0123480004206efed052a800802d42fffc2f034e92588f4a8066aa202efed04cee0c1cfebc4e5e4e75487900000000487800102f014eb900000000",
    "kind": "text",
    "name": ".text._RNvMNtNtNtCskTqSY3nomwX_4dkrt7package9lifecycle8manifestNtB2_8CoreApis3new",
    "size": 460
@@ -44484,10 +44484,10 @@
   },
   {
    "align": 2,
-   "hex": "202f000422000881001f4a816714220002817fffff000c8100000e00670c4200600270017201c0814e754a0057c0448060f2",
+   "hex": "202f000422000881001f4a816714220002817fffff000c8100000e00670c4200600270017201c0814e750280000000fe4a8057c0448060ec",
    "kind": "text",
    "name": ".text._RNvNtCs4ICTnzgEr9K_8dkrt_abi13runtime_state15runtime_accepts",
-   "size": 50
+   "size": 56
   },
   {
    "align": 2,
@@ -45652,7 +45652,7 @@
    "size": 24
   }
  ],
- "source_sha256": "b438c58f3bb4ccd1148e366c9757a07fc23046f9c6dcad2d56fa9ccca751bfef",
+ "source_sha256": "6a1b0fa1af5d2c493013e835a0678ebe703cb702f82329a818e00aeee4b5a6c9",
  "symbols": [
   {
    "global": false,
@@ -52575,8 +52575,8 @@
  ],
  "toolchain": {
   "exports": "DKPKG_TABLE DKRT_CTXS DKRT_DSP DKRT_PROVIDERS DKRT_TABLE_BAD DKRT_TICKS dk_dsp_stats_ctl dk_dsp_stats_read dk_ui_choice dk_ui_confirm dk_ui_core_handle dk_ui_menu_add_action dk_ui_menu_add_submenu dk_ui_menu_add_text dk_ui_menu_check dk_ui_menu_close dk_ui_menu_is_open dk_ui_menu_new dk_ui_menu_open dk_ui_menu_refresh dk_ui_menu_select dk_ui_stock_row dkpkg_entry dkrt_blocks dkrt_boot_info dkrt_boot_name dkrt_capacity dkrt_diag dkrt_dsp_stats_feed dkrt_fit dkrt_fx dkrt_health dkrt_live dkrt_live_state dkrt_menu_built dkrt_menu_release dkrt_module dkrt_module_header dkrt_poll_add dkrt_poll_remove dkrt_restart dkrt_scan dkrt_scan_reads dkrt_selection_get dkrt_selection_set dkrt_service_query dkrt_settings_flush dkrt_settings_put dkrt_status",
-  "instructions_redecoded": "67607",
-  "isa_check": "3f4a006c306a3f51f04845b0f75cfd3c92442483d0240f6adef72068e5289ab0",
+  "instructions_redecoded": "67608",
+  "isa_check": "6975485a66075ba9d42be4c4aa85decbb352e09cd4251390b96a3bbd0f45926c",
   "libgccjit_gcc": "37ea7cd851f04ee6a313c5067c9fde9328f876aa",
   "rustc": "rustc 1.101.0-nightly (6f5da406b 2026-10-10)",
   "rustc_codegen_gcc": "a7d8a5227b520187e3d93c1f7fc01dd1ba8659cf",

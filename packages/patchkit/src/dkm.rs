@@ -1018,6 +1018,16 @@ fn pack_inner(
     } else {
         0
     };
+    // the processor part is a tag an older header parser refuses: a file that carries it declares the runtime that knows it
+    let registration_floor = if obj
+        .sections
+        .iter()
+        .any(|s| s.name.contains("DK_SVC_PROCESSOR"))
+    {
+        registration_floor.max(crate::sdkgen::processor_part_runtime())
+    } else {
+        registration_floor
+    };
     let table = table_with_needs(
         reg,
         &imports,

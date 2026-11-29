@@ -88,6 +88,18 @@ mod tests {
         assert!(accepts_on(RUNTIME_VERSION, file | FLAG_TRACE));
     }
 
+    /// A file that carries the processor part declares 0.14.1: the runtime 0.14.0, whose header parser refuses the unknown tag, answers with a
+    /// version refusal, and 0.14.1 loads it. A file without the part stays at 0.14.0 and loads on both.
+    #[test]
+    fn the_processor_part_file_is_refused_by_0_14_0_and_loaded_by_0_14_1() {
+        const V0_14_0: u32 = 0x000e00;
+        const V0_14_1: u32 = 0x000e01;
+        assert!(!accepts_on(V0_14_0, V0_14_1));
+        assert!(accepts_on(V0_14_1, V0_14_1 | FLAG_TRACE));
+        assert!(accepts_on(V0_14_0, V0_14_0));
+        assert!(accepts_on(V0_14_1, V0_14_0));
+    }
+
     /// The package's view is the resident state with the arena words opaque: every field at the same offset, the whole the same size.
     #[test]
     fn the_package_view_is_the_state_layout() {
