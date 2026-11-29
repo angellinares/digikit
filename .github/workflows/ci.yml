@@ -34,6 +34,12 @@ jobs:
         with:
           install: false
       - run: mise install rust node pnpm "github:nextest-rs/nextest" "pipx:clang-format"
+      # The pinned toolchain also needs rustfmt (rust-fmt, a test-level static check) and the wasm32 target
+      # (desktop test-host depends on the dkprof wasm build).
+      - run: |
+          toolchain="$(rustc --version | cut -d' ' -f2)"
+          rustup component add rustfmt --toolchain "$toolchain"
+          rustup target add wasm32-unknown-unknown --toolchain "$toolchain"
       - uses: astral-sh/setup-uv@v10.3.3
       # Rust build dirs (Nx targets build into dist/cargo and dist/cargo-tests, rust-env.mjs into out/native/target) and the Nx cache,
       # restored from the newest run on this ref or on main, saved after every run (also a failed one: the builds stay valid)
