@@ -1,6 +1,7 @@
 {
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
   "name": "core/runtime",
+  "tags": ["rust-cached"],
   "implicitDependencies": ["dkrt-sdk", "dkrt-abi", "dkrt-fit", "dkrt-link", "dkrt-test-support", "dkrt-svc-fx", "dkrt-svc-rows", "dkrt-svc-bitmap", "dkrt-svc-machines", "dkrt-svc-lfo", "dkrt-svc-shortcuts", "dkrt-svc-samples", "dkrt-svc-project", "dkneeds", "dkfw", "core/services/project"],
   "metadata": {
     "runtimeAcceptance": [{ "modules": ["test/svc-test", "test/svc-test-user", "test/project-user", "core/services/project"] }]
@@ -8,7 +9,39 @@
   "targets": {
     "rust-tests": {
       "executor": "nx:run-commands",
+      "cache": true,
+      "description": "The runtime units on the host: no pack output, firmware or out/ data (the `contract_tests` module needs the packs; `--skip` and filters are substrings, so `svc_contract_tests` is run on its own and is rust-tests-integration; assembly_tests are test-assembly).",
+      "inputs": [
+        "{workspaceRoot}/runtime/core/src/rs/**/*",
+        {
+          "input": "production",
+          "projects": ["dkrt-sdk", "dkrt-abi", "dkrt-fit", "dkrt-link", "dkrt-lifecycle", "dkrt-svc-rt", "dkrt-test-support", "dkrt-svc-fx", "dkrt-svc-rows", "dkrt-svc-bitmap", "dkrt-svc-machines", "dkrt-svc-lfo", "dkrt-svc-shortcuts", "dkrt-svc-samples", "dkrt-svc-project", "dkneeds", "dkfw"]
+        },
+        "{workspaceRoot}/Cargo.toml",
+        "{workspaceRoot}/Cargo.lock",
+        "{workspaceRoot}/.cargo/**/*",
+        "{workspaceRoot}/rust-toolchain*",
+        { "runtime": "node tools/nx/toolchain-pins.mjs rust" },
+        "{workspaceRoot}/tools/nx/rust-env.mjs",
+        "{workspaceRoot}/runtime/core/{memory.toml,vectors/**/*,tests/**/*}",
+        "{workspaceRoot}/tests/fixtures/protocol/**/*",
+        "{workspaceRoot}/services/{fx,machines,lfo,samples,shortcuts,project}/dks/{Cargo.toml,src/**/*}",
+        "{workspaceRoot}/tests/fixtures/modules/{local-ping,local-step,local-payload}/{Cargo.toml,src/**/*}",
+        { "env": "RUSTFLAGS" },
+        { "env": "CARGO_ENCODED_RUSTFLAGS" },
+        { "env": "CARGO_BUILD_TARGET" },
+        { "env": "RUSTC_WRAPPER" },
+        { "externalDependencies": ["smol-toml"] }],
+      "outputs": [],
+      "options": {
+        "command": "node tools/nx/rust-env.mjs --variant host-dkrt -- cargo test --manifest-path runtime/core/src/rs/Cargo.toml --lib --offline --locked -- --skip assembly_tests --skip contract_tests:: && node tools/nx/rust-env.mjs --variant host-dkrt -- cargo test --manifest-path runtime/core/src/rs/Cargo.toml --lib --offline --locked -- svc_contract_tests::",
+        "cwd": "."
+      }
+    },
+    "rust-tests-integration": {
+      "executor": "nx:run-commands",
       "cache": false,
+      "description": "The contract suite over the packed fixtures (dist/modules from the pack targets); the rest of the runtime units is rust-tests.",
       "inputs": [
         "{workspaceRoot}/runtime/core/src/rs/**/*",
         {
@@ -29,7 +62,7 @@
       "dependsOn": ["test/dyn-fx-gain:pack", "test/sine:pack", "test/svc-test:pack", "test/svc-test-user:pack"],
       "outputs": [],
       "options": {
-        "command": "node tools/nx/rust-env.mjs --variant host-dkrt -- cargo test --manifest-path runtime/core/src/rs/Cargo.toml --lib --offline --locked -- --skip assembly_tests",
+        "command": "node tools/nx/rust-env.mjs --variant host-dkrt -- cargo test --manifest-path runtime/core/src/rs/Cargo.toml --lib --offline --locked -- contract_tests:: --skip svc_contract_tests::",
         "cwd": "."
       }
     },
