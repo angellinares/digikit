@@ -1,0 +1,100 @@
+// `wb heavy-load`: an automated load test on a physical device over USB (docs/HEAVY-LOAD.md). The scenario, its steps and the report are workbench-core's
+// (packages/workbench-core/src/audition/heavy-*.ts); this file connects them to a session: the modules are checked, the heap monitor is switched on
+// (transient: it is put back), the sample set is uploaded, the stock project menus are driven and the JSON report is written.
+import { mkdirSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { RuntimeEvents, withHeapMonitor } from '../../packages/dk-session/src/index.ts';
+import { HEAVY_DEFAULT, planBytes, heavyPlan } from '../../packages/workbench-core/src/audition/heavy-samples.ts';
+import { drainHeap, HeapWatch } from '../../packages/workbench-core/src/audition/heavy-heap.ts';
+import { HeavyLoad } from '../../packages/workbench-core/src/audition/heavy-load.ts';
+import { heavySteps, missingModules } from '../../packages/workbench-core/src/audition/heavy-scenario.ts';
+import { uploadHeavySet } from '../../packages/workbench-core/src/audition/heavy-upload.ts';
+import { projectPanelFor } from '../../packages/workbench-core/src/audition/project-panel.ts';
+
+/** The folder of the sample store that the set goes into. */
+const FOLDER = 'heavy';
+
+/** The run's options from the command line: --mib N (default 64), --seed N (default 1), --out DIR. */
+export function heavyOptions(opts, fail) {
+  const mib = opts.mib === undefined ? HEAVY_DEFAULT.totalBytes / (1 << 20) : Number(opts.mib);
+  if (!Number.isFinite(mib) || mib <= 0 || mib > 512) fail('--mib is a number above 0 and up to 512');
+  const seed = opts.seed === undefined ? HEAVY_DEFAULT.seed : Number(opts.seed);
+  if (!Number.isInteger(seed) || seed < 0) fail('--seed is a non-negative integer');
+  return { ...HEAVY_DEFAULT, totalBytes: Math.round(mib * (1 << 20)), seed };
+}
+
+/** The runtime facts INFO gives about memory. The runtime does not report which memory source it took, so that field is null and says why. */
+function runtimeFacts(info) {
+  return {
+    runtime: `${(info.runtime >> 16) & 255}.${(info.runtime >> 8) & 255}.${info.runtime & 255}`,
+    fw_id: info.fw_id,
+    image_id: info.image_id,
+    boot: info.boot ?? null,
+    memorySource: null,
+    memorySourceNote: 'not readable: INFO and the boot report carry no memory source field in this runtime',
+  };
+}
+
+/**
+ * Runs the scenario on `session` and writes `report.json` to `outDir`. Returns the process status: 0 when every step passed, 1 otherwise.
+ * `backend` is the samples backend (bulk or SysEx, already opened by the caller); `device` is the workbench record of the identified device.
+ */
+export async function heavyLoadCommand({ session, device, backend, spec, outDir, fail, log }) {
+  const loaded = await session.modules();
+  const missing = missingModules(loaded);
+  if (missing.length > 0)
+    fail(
+      `${missing.join(' and ')} must be loaded on the device (wb transfer install ${missing.join(' ')} --restart)`,
+      1,
+    );
+  const info = await session.info();
+  const clock = session.clock;
+  const heapEvents = new RuntimeEvents(session, clock);
+  const heap = new HeapWatch(drainHeap(heapEvents));
+  const plan = heavyPlan(spec);
+  log(`${plan.length} samples, ${(planBytes(plan) / (1 << 20)).toFixed(1)} MiB of audio, seed ${spec.seed}`);
+  let report;
+  const panel = await projectPanelFor(session, device);
+  try {
+    report = await withHeapMonitor(session, heapEvents, async (first) => {
+      heap.note(first);
+      const runner = new HeavyLoad({ clock, heap, onProgress: log });
+      return runner.run(
+        heavySteps({
+          panel,
+          uploadBytes: planBytes(plan),
+          upload: () =>
+            uploadHeavySet({
+              backend,
+              spec,
+              folder: FOLDER,
+              onFile: async (index, total) => {
+                await heap.collect().catch(() => null);
+                if (index % 10 === 0 || index === total) log(`  uploaded ${index} of ${total}`);
+              },
+            }),
+        }),
+      );
+    });
+  } finally {
+    await panel.close().catch(() => undefined);
+  }
+  const full = {
+    device: device.id,
+    at: new Date().toISOString(),
+    spec,
+    samples: plan.length,
+    audioBytes: planBytes(plan),
+    ...runtimeFacts(info),
+    ...report,
+  };
+  mkdirSync(outDir, { recursive: true });
+  const file = path.join(outDir, 'report.json');
+  writeFileSync(file, JSON.stringify(full, null, 2) + '\n');
+  const h = report.heap;
+  log(
+    `result ${report.outcome}${report.stoppedAt ? ` at "${report.stoppedAt}"` : ''}; heap min free ${h.minFree ?? '?'} B, min largest ${h.minLargest ?? '?'} B, cut ${h.cut}, bad ${h.bad}, lost ${h.lost}`,
+  );
+  log(`report ${file}`);
+  return report.outcome === 'pass' ? 0 : 1;
+}

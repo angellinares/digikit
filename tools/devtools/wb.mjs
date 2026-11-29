@@ -15,6 +15,7 @@
 //     node tools/devtools/wb.mjs [--port SUB] [--bin PATH] transfer install ID... [--restart] [--reload] [--library DIR] | transfer reload|load|unload PATH...   (modules with the services they need; tools/devtools/wb_transfer.mjs)
 //     node tools/devtools/wb.mjs [--port SUB] [--bin PATH] transfer restart
 //     node tools/devtools/wb.mjs [--port SUB] [--bin PATH] transfer delete PATH...
+//     node tools/devtools/wb.mjs --port SUB [--bin PATH] heavy-load [--mib N] [--seed N] [--out DIR] [--bulk auto|off|force] [--bulk-bin PATH]   (docs/HEAVY-LOAD.md; wb_heavy.mjs)
 //     node tools/devtools/wb.mjs [--port SUB] [--bin PATH] log card [on|off|get [--out DIR]]
 //     node tools/devtools/wb.mjs [--format json|text] addrmap lookup ADDR... | module analyse DKM DKO | profile report FILE | profile record --seconds N --out FILE [--cpu cf|sharc]
 //     mise run wb:cli -- module render MODULE --device ID --case GROUP/NAME [--emit wav,json] --out DIR
@@ -75,6 +76,7 @@ import { eventText } from '../../packages/workbench-core/src/transfer/transfer-c
 import { createNodeHost } from '../../packages/workbench-core/src/node/node-host.ts';
 import { calibrateRun } from './wb_calibrate.mjs';
 import { profCommand, profSpans } from './wb_prof.mjs';
+import { heavyLoadCommand, heavyOptions } from './wb_heavy.mjs';
 import { transferCommand } from './wb_transfer.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -83,7 +85,7 @@ const targetRoot = existsSync(path.join(root, '.git', 'HEAD'))
   ? path.join(root, 'out/native/target')
   : path.join(root, 'dist/native-target');
 const usage =
-  'usage: node tools/devtools/wb.mjs [--port SUB] [--device ID] [--bin PATH] ports | info | samples ls [FOLDER] | samples put FILE... [--folder F] [--slot N] (--slot N writes slot N and replaces what it holds; a cancelled write leaves the slot empty) | samples rm FOLDER... | store ls [PREFIX] | store put LOCAL REMOTE | store rm REMOTE | transfer install ID... [--restart] [--reload] [--library DIR] | transfer reload|load|unload PATH... | transfer restart | transfer delete PATH... | log card [on|off|get [--out DIR]] | profile spans [--start|--stop|--reset] [--out FILE] | profile calibrate run --profile NAME|FILE [--case ID] [--trace] [--out DIR] [--allow-unidentified-firmware]';
+  'usage: node tools/devtools/wb.mjs [--port SUB] [--device ID] [--bin PATH] ports | info | samples ls [FOLDER] | samples put FILE... [--folder F] [--slot N] (--slot N writes slot N and replaces what it holds; a cancelled write leaves the slot empty) | samples rm FOLDER... | store ls [PREFIX] | store put LOCAL REMOTE | store rm REMOTE | transfer install ID... [--restart] [--reload] [--library DIR] | transfer reload|load|unload PATH... | transfer restart | transfer delete PATH... | heavy-load [--mib N] [--seed N] [--out DIR] | log card [on|off|get [--out DIR]] | profile spans [--start|--stop|--reset] [--out FILE] | profile calibrate run --profile NAME|FILE [--case ID] [--trace] [--out DIR] [--allow-unidentified-firmware]';
 
 // options anywhere on the line; the rest are the command words
 const args = process.argv.slice(2);
@@ -119,6 +121,8 @@ for (let i = 0; i < args.length; i++) {
     a === '--bulk-bin' ||
     a === '--speed' ||
     a === '--out' ||
+    a === '--mib' ||
+    a === '--seed' ||
     a === '--profile' ||
     a === '--case' ||
     a === '--library' ||
@@ -240,7 +244,7 @@ const kindOf = (id) => storageOf(id).samples;
  * answer Ping); `info` is null then.
  */
 async function infoAndKind(session) {
-  if (opts.device) return { info: null, kind: kindOf(opts.device), storage: storageOf(opts.device) };
+  if (opts.device) return { id: opts.device, info: null, kind: kindOf(opts.device), storage: storageOf(opts.device) };
   let who;
   try {
     who = await identifyDevice(session, devices);
@@ -251,7 +255,7 @@ async function infoAndKind(session) {
       1,
     );
   }
-  return { info: who.info, kind: kindOf(who.id), storage: storageOf(who.id) };
+  return { id: who.id, info: who.info, kind: kindOf(who.id), storage: storageOf(who.id) };
 }
 
 const SPANS = words[0] === 'profile' && words[1] === 'spans';
@@ -885,6 +889,38 @@ if (SPANS) {
       }
     }
   });
+} else if (cmd === 'heavy-load') {
+  // a physical device only: the project menus are driven over USB with no emulator control (--emu is for the tests of the fixture, not this)
+  if (opts.emu) fail('heavy-load runs on a physical device: use --port');
+  if (!explicitMidiPort) fail('heavy-load needs --port SUB (the MIDI port of the device)');
+  const spec = heavyOptions(opts, fail);
+  const outDir = path.resolve(
+    opts.out ?? path.join('out/runs/heavy-load', new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)),
+  );
+  const sample = await loadSample();
+  let bulk;
+  const holder = { link: await connectReady() };
+  try {
+    const session = holder.link.session;
+    const { id, kind, storage } = await infoAndKind(session);
+    if (kind === 'stock-slots') fail('heavy-load needs a sample store with folders; this device has numbered slots', 1);
+    if (samplesUseBulk(kind)) bulk = await connectBulk(holder);
+    if (samplesUseBulk(kind) && !bulk)
+      console.error('wb: WARNING: no bulk link; the sample set goes over SysEx (slow)');
+    const backend = uploadBackend(session, kind, storage, sample, bulk?.session);
+    status = await heavyLoadCommand({
+      session,
+      device: devices.get(id),
+      backend,
+      spec,
+      outDir,
+      fail,
+      log: (line) => console.log(line),
+    });
+  } finally {
+    await bulk?.close();
+    await holder.link.close();
+  }
 } else if (cmd === 'log' && sub === 'card') {
   await withSession(async (session) => {
     const [what] = rest;
