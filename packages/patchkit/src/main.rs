@@ -774,6 +774,7 @@ plan.json {}",
                 device: flag(rest, "--device"),
                 name: flag(rest, "--name"),
                 trace: rest.iter().any(|a| a == "--trace"),
+                ports_dir: Some(a.root.join("ports")),
             };
             let packed = patchkit::pack::pack_module(&lib, id, &opts)?;
             let service = packed.dkm.role == patchkit::dkm::ROLE_SERVICE;

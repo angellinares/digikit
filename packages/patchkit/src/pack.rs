@@ -12,6 +12,61 @@ pub struct PackOptions {
     pub name: Option<String>,
     /// `--trace`: sets the trace bit.
     pub trace: bool,
+    /// The `ports/` folder of the repository: a service whose hooks are not all `optional` is packed only when each hook has its site on every committed port of the devices
+    /// it is for (`port::hooks_missing_on_ports`), so the loader never meets a required hook that its firmware lacks. A service with such a hook and no folder is refused.
+    pub ports_dir: Option<std::path::PathBuf>,
+}
+
+impl PackOptions {
+    /// `device`, with the committed ports of the repository at `root` for the hook check.
+    pub fn for_device(root: &std::path::Path, device: &str) -> PackOptions {
+        PackOptions {
+            device: Some(device.into()),
+            ports_dir: Some(root.join("ports")),
+            ..Default::default()
+        }
+    }
+}
+
+/// Refuse a service with a required (not `optional`) hook that has no site on a committed port of a device it is for, or whose ports cannot be read. The same rule as
+/// `patchkit service-check` (`port::hooks_missing_on_ports`), at the one place every service file passes.
+fn check_hook_sites(
+    id: &str,
+    s: &crate::dkm::Provided,
+    module_devices: &[String],
+    ports_dir: Option<&std::path::Path>,
+) -> Result<()> {
+    let hooks: Vec<(String, Vec<String>, bool)> = s
+        .hooks
+        .iter()
+        .map(|(name, _, devices)| {
+            (
+                name.clone(),
+                devices.clone(),
+                s.optional_hooks.contains(name),
+            )
+        })
+        .collect();
+    if hooks.iter().all(|h| h.2) {
+        return Ok(());
+    }
+    let Some(dir) = ports_dir else {
+        return Err(err!(
+            "{id}: the service has a hook that is not `optional`, and no ports/ folder was given to check that every firmware has its site"
+        ));
+    };
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let reg = crate::port::Registry::from_dir(dir)
+            .map_err(|e| err!("{id}: the hook sites cannot be checked: {e}"))?;
+        let lines = crate::port::hooks_missing_on_ports(&hooks, module_devices, &reg);
+        if !lines.is_empty() {
+            return Err(err!("{id}: {}", lines.join("; ")));
+        }
+    }
+    #[cfg(target_arch = "wasm32")]
+    let _ = dir;
+    Ok(())
 }
 
 /// A packed module.
@@ -59,10 +114,7 @@ pub fn pack_all(
     device: &str,
 ) -> Vec<(String, std::result::Result<Packed, String>)> {
     let source = crate::module::LibrarySource::default();
-    let opts = PackOptions {
-        device: Some(device.into()),
-        ..Default::default()
-    };
+    let opts = PackOptions::for_device(root, device);
     let pack_in = |lib: &Library, id: &String| {
         if lib.get(id).is_some_and(patch_only) {
             return None;
@@ -190,6 +242,16 @@ pub fn pack_module(lib: &Library, id: &str, o: &PackOptions) -> Result<Packed> {
     if let Some(dev) = &o.device {
         opts.service = opts.service.take().map(|s| s.for_device(dev));
     }
+    if let Some(s) = &opts.service {
+        let devices = crate::port::target_devices(
+            m.manifest
+                .targets
+                .keys()
+                .map(String::as_str)
+                .chain(m.manifest.module.ports.iter().map(String::as_str)),
+        );
+        check_hook_sites(id, s, &devices, o.ports_dir.as_deref())?;
+    }
     // a run-time module declares in `init`: `[[machine]]`/`[[fx]]` in module.toml; the table at 0x90 is the keys table
     let mut dsp: Vec<u8> = vec![];
     let mut dsp_obj = None;
@@ -307,7 +369,11 @@ pub fn pack_module(lib: &Library, id: &str, o: &PackOptions) -> Result<Packed> {
         0
     } else {
         crate::build::workbench_runtime_floor(&m.dir)?.max(queries_floor(&m.dir))
-    };
+    }
+    .max(match &opts.service {
+        Some(s) if !s.optional_hooks.is_empty() => crate::sdkgen::optional_hooks_runtime(),
+        _ => 0,
+    });
     let bytes = crate::dkm::pack_keys_with_declared(
         service_obj.as_ref().or(cf.first().map(|c| c.0)),
         &reg,
@@ -330,6 +396,66 @@ pub fn pack_module(lib: &Library, id: &str, o: &PackOptions) -> Result<Packed> {
 
 #[cfg(test)]
 mod tests {
+
+    fn service(hooks: &[(&str, bool)]) -> crate::dkm::Provided {
+        crate::dkm::Provided {
+            service: "svc-test".into(),
+            callback_order: None,
+            exports: vec![],
+            hooks: hooks
+                .iter()
+                .map(|(n, _)| (n.to_string(), "f".to_string(), vec![]))
+                .collect(),
+            optional_hooks: hooks
+                .iter()
+                .filter(|(_, o)| *o)
+                .map(|(n, _)| n.to_string())
+                .collect(),
+            patches: vec![],
+            fills: vec![],
+            dsp_fills: vec![],
+        }
+    }
+
+    /// The packer is the first owner of the hook-site rule: a required hook with no site on a committed port of its devices is refused with the port named, an optional one
+    /// is packed, and a required hook with no ports folder to check it is refused too.
+    #[test]
+    fn a_required_hook_the_ports_lack_is_refused_when_packing_and_an_optional_one_is_not() {
+        let ports = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ports");
+        let wave3 = "cf.lfo.hook.wave_name3";
+        let both = crate::port::target_devices([]);
+        let e = check_hook_sites("t/lfo", &service(&[(wave3, false)]), &both, Some(&ports))
+            .unwrap_err()
+            .0;
+        assert!(
+            e.contains("has no site on the port") && e.contains("optional"),
+            "{e}"
+        );
+        assert!(check_hook_sites("t/lfo", &service(&[(wave3, true)]), &both, Some(&ports)).is_ok());
+        // a hook that every runtime port has, and no hook at all
+        let mut limited = service(&[("cf.lfo.hook.wave_name", false)]);
+        let reg = crate::port::Registry::from_dir(&ports).unwrap();
+        limited.hooks[0].2 = reg
+            .ports
+            .iter()
+            .filter(|p| p.hook("cf.lfo.hook.wave_name").is_some())
+            .map(|p| p.port.device.clone())
+            .collect();
+        let r = check_hook_sites("t/lfo", &limited, &both, Some(&ports));
+        assert!(r.is_ok(), "limited to the devices that have it: {r:?}");
+        assert!(check_hook_sites("t/none", &service(&[]), &both, None).is_ok());
+        let e = check_hook_sites("t/lfo", &service(&[(wave3, false)]), &both, None)
+            .unwrap_err()
+            .0;
+        assert!(e.contains("no ports/ folder"), "{e}");
+        let missing = ports.join("nowhere");
+        let e = check_hook_sites("t/lfo", &service(&[(wave3, false)]), &both, Some(&missing))
+            .unwrap_err()
+            .0;
+        assert!(e.contains("cannot be checked"), "{e}");
+        // an optional hook needs no ports at all
+        assert!(check_hook_sites("t/lfo", &service(&[(wave3, true)]), &both, None).is_ok());
+    }
     use super::*;
     use crate::dko::{Dko, FORMAT};
 

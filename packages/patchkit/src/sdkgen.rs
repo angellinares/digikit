@@ -865,6 +865,8 @@ struct Runtime {
     workbench_typed: String,
     /// The runtime version that first accepts Workbench query tables and the MODULE_UI call verb.
     workbench_queries: String,
+    /// The runtime version that first reads the `optional` bit of a `HOOKS` entry (`dkneeds::keys::HOOK_OPTIONAL`).
+    optional_hooks: String,
 }
 /// The runtime version of a parsed file as (major, minor, patch).
 fn runtime_parts(sdk: &Sdk) -> Result<(u8, u8, u8)> {
@@ -933,6 +935,12 @@ pub fn workbench_typed_runtime() -> u32 {
 pub fn workbench_queries_runtime() -> u32 {
     parse_runtime(&sdk_embedded().runtime.workbench_queries)
         .expect("sdk/sdk.toml [runtime] workbench_queries")
+}
+
+/// Minimum runtime for a service file with an `optional` hook (bit 23 of a `HOOKS` entry): an older loader reads the bit as part of the offset.
+pub fn optional_hooks_runtime() -> u32 {
+    parse_runtime(&sdk_embedded().runtime.optional_hooks)
+        .expect("sdk/sdk.toml [runtime] optional_hooks")
 }
 
 pub fn embedded_runtime() -> u32 {
@@ -1100,6 +1108,12 @@ fn parse(text: &str) -> Result<Sdk> {
     if queries < typed || queries > version {
         return Err(err!(
             "{SOURCE}: [runtime] workbench_queries must be between workbench_typed and version"
+        ));
+    }
+    let optional = parse_runtime(&sdk.runtime.optional_hooks)?;
+    if optional < queries || optional > version {
+        return Err(err!(
+            "{SOURCE}: [runtime] optional_hooks must be between workbench_queries and version"
         ));
     }
     for (i, (n, k)) in sdk.records.kinds.iter().enumerate() {

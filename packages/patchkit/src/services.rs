@@ -68,10 +68,7 @@ fn add_needs(
 fn pack_service(root: &Path, id: &str, device: &str) -> Result<Vec<u8>> {
     let ids = [id.to_string()];
     let lib = selected_library(root, &LibrarySource::default(), false, &ids, &ids)?;
-    let opts = PackOptions {
-        device: Some(device.into()),
-        ..Default::default()
-    };
+    let opts = PackOptions::for_device(root, device);
     Ok(pack_module(&lib, id, &opts)?.bytes)
 }
 

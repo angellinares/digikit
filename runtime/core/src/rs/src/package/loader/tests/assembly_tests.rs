@@ -560,8 +560,10 @@ impl Images for Card {
                 if !dkneeds::keys::hook_for_device(d.b, self.device) {
                     continue;
                 }
+                let optional = dkneeds::keys::hook_is_optional(d.b);
                 d.b &= dkneeds::keys::HOOK_ENTRY_MASK;
-                if port.as_ref().is_some_and(|p| p.find_site(d.a).is_some_and(|x| x.flags & dkneeds::keys::FLAG_ABSENT != 0)) {
+                // only an `optional` hook is left out where the port lacks its site: a required one is declared (the load refuses it)
+                if optional && port.as_ref().is_some_and(|p| p.find_site(d.a).is_some_and(|x| x.flags & dkneeds::keys::FLAG_ABSENT != 0)) {
                     continue;
                 }
             }
@@ -1271,7 +1273,13 @@ fn the_optional_lfo_hook_installs_only_where_the_port_declares_its_site() {
     let _g = clean();
     let wave3 = name_hash("cf.lfo.hook.wave_name3");
     let (mut with, mut without) = (0, 0);
-    for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
+    let present: Vec<_> = DEVICES.iter().filter(|d| d.has_firmware()).collect();
+    if present.len() < DEVICES.len() {
+        // the case compares a device that has the site with one that has not: with a firmware missing it cannot, and the other cases cover each device alone
+        eprintln!("skipped: the firmware of {} of {} devices is missing", DEVICES.len() - present.len(), DEVICES.len());
+        return;
+    }
+    for dev in present {
         let pf = port_file(*dev);
         let pt = table_of(&pf);
         let has = Keys::parse(&pt).unwrap().find_site(wave3).is_some_and(|s| s.flags & dkneeds::keys::FLAG_ABSENT == 0);
@@ -1279,6 +1287,7 @@ fn the_optional_lfo_hook_installs_only_where_the_port_declares_its_site() {
         let t = table_of(&file);
         let entry = (0..Keys::parse(&t).unwrap().count(tag::HOOKS)).map(|i| Keys::parse(&t).unwrap().words(tag::HOOKS, i).unwrap()).find(|w| w.0 == wave3).expect("the table lists the optional hook").1;
         assert_eq!(entry >> dkneeds::keys::HOOK_DEVICES_SHIFT, 0, "{}: an optional hook has no device mask", dev.name);
+        assert!(dkneeds::keys::hook_is_optional(entry), "{}: the table marks the hook optional", dev.name);
         let image = Image::read(*dev, "emulator");
         unsafe {
             let (mut l, plan) = planned(*dev, &image, &[], &[&LFO_SHAPE], &SERVICES);
@@ -2170,7 +2179,7 @@ fn the_init_of_each_service_file_declares_what_its_header_table_carries() {
                 .filter(|i| {
                     let d = header.items[*i];
                     // a slot fill of another device's image is skipped by the loader
-                    !(d.tag == Declare::HOOK && port.find_site(d.a).is_some_and(|x| x.flags & dkneeds::keys::FLAG_ABSENT != 0))
+                    !(d.tag == Declare::HOOK && dkneeds::keys::hook_is_optional(d.b) && port.find_site(d.a).is_some_and(|x| x.flags & dkneeds::keys::FLAG_ABSENT != 0))
                         && !(d.tag == Declare::HOOK && !dkneeds::keys::hook_for_device(d.b, dev.profile.id))
                         && !(d.tag == Declare::SLOT && !dkneeds::keys::slot_for_device(d.b, dev.profile.id))
                 })
@@ -2194,10 +2203,10 @@ fn the_init_of_each_service_file_declares_what_its_header_table_carries() {
                 }
             }
             // a service declares every hook and fill it has, plain: the loader drops the declaration of one that the table lists for another device only or that the port file lists
-            // as absent (`declared_offsets`), so it is not compared. A fill of another device is dropped the same way. Per name, as many declarations go as the table has items of other devices for it, never more than the file declared above the table's own.
+            // as absent when it is `optional` (`declared_offsets`), so it is not compared; a required hook that the port lacks stays and is refused by the load. A fill of another device is dropped the same way. Per name, as many declarations go as the table has items of other devices for it, never more than the file declared above the table's own.
             for i in 0..header.n {
                 let h = header.items[i];
-                let absent = port.find_site(h.a).is_some_and(|x| x.flags & dkneeds::keys::FLAG_ABSENT != 0);
+                let absent = dkneeds::keys::hook_is_optional(h.b) && port.find_site(h.a).is_some_and(|x| x.flags & dkneeds::keys::FLAG_ABSENT != 0);
                 if h.tag == Declare::HOOK && (absent || !dkneeds::keys::hook_for_device(h.b, dev.profile.id)) {
                     let (g, w) = (got.iter().filter(|x| x.0 == Declare::HOOK && x.1 == h.a).count(), want.iter().filter(|x| x.0 == Declare::HOOK && x.1 == h.a).count());
                     if g > w {

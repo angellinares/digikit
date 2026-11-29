@@ -63,6 +63,10 @@ macro_rules! service {
      fills = [$(($slot:literal, $fill:path $(, $flk:ident $(= $flv:literal)?)?)),* $(,)?],
      patches = [$(($pname:literal, $plen:literal, $pfn:path $(, $pk:ident $(= $pv:literal)?)?)),* $(,)?],
      exports = $exports:expr, tick = $tick:expr) => {
+        // the filters are read by `patchkit` and not here, but a filter it would refuse is refused at compile time too
+        $($crate::service!(@filter hook $($fk $(= $fv)?)?);)*
+        $($crate::service!(@filter fill $($flk $(= $flv)?)?);)*
+        $($crate::service!(@filter patch $($pk $(= $pv)?)?);)*
         const DK_SVC_KINDS: &[(u32, u32)] = $kinds;
         const DK_SVC_PARTS_ADOPTED: &[&str] = &[$(stringify!($part)),*];
         const _: () = assert!(
@@ -323,6 +327,25 @@ macro_rules! service {
     };
     (@declare_query $ctx:expr, $other:ident $(, $rest:ident)*) => {
         $crate::service!(@declare_query $ctx, $($rest),*)
+    };
+    // the filter of one entry: no filter, `optional` on a hook, or a `[capabilities]` key of the device files with a word (`patchkit` checks the word)
+    (@filter $kind:ident) => {};
+    (@filter hook optional) => {};
+    (@filter $kind:ident optional) => {
+        compile_error!("`optional` is a filter of hooks only: a fill or patch takes a capability, `sample_pool = \"ddr\"`");
+    };
+    (@filter $kind:ident $key:ident = $word:literal) => {
+        $crate::service!(@filter_key $key);
+    };
+    (@filter $kind:ident $key:ident) => {
+        compile_error!(concat!("unknown filter `", stringify!($key), "`: `optional` (a hook) or a capability, `sample_pool = \"ddr\"`"));
+    };
+    (@filter_key dsp) => {};
+    (@filter_key seal) => {};
+    (@filter_key sample_pool) => {};
+    (@filter_key card) => {};
+    (@filter_key $other:ident) => {
+        compile_error!(concat!("unknown filter key `", stringify!($other), "`: a [capabilities] key of the device files (dsp, seal, sample_pool, card)"));
     };
     (@hooks $(($site:literal, $entry:path)),*) => {
         [$((

@@ -489,6 +489,12 @@ impl Manifest {
             callback_order: self.module.callback_order,
             exports,
             hooks,
+            optional_hooks: self
+                .hooks
+                .iter()
+                .filter(|h| h.optional)
+                .map(|h| h.name.clone())
+                .collect(),
             patches,
             fills,
             dsp_fills,

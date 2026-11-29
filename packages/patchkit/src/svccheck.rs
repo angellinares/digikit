@@ -889,45 +889,13 @@ fn fill_problems(dir: &Path, root: &Path) -> Vec<String> {
     out
 }
 
-/// The `[[hook]]` entries of `hooks` (name, devices; empty: every runtime device) that are not `optional` and have no site on a committed port of a device they are for: a
-/// hook that a firmware lacks is declared `optional` (it installs exactly where the port has its site). One line for each hook and port.
-fn hooks_missing_on_ports(
-    hooks: &[(String, Vec<String>, bool)],
-    reg: &crate::port::Registry,
-) -> Vec<String> {
-    let runtime = runtime_devices();
-    let mut out = vec![];
-    for (name, devices, optional) in hooks {
-        if *optional {
-            continue;
-        }
-        let on = if devices.is_empty() {
-            &runtime
-        } else {
-            devices
-        };
-        for p in reg.ports.iter().filter(|p| on.contains(&p.port.device)) {
-            if p.hook(name).is_none() {
-                out.push(format!(
-                    "dks/module.toml: [[hook]] `{name}` has no site on the port {}: declare the hook `optional` when that firmware lacks it, or limit it to the devices that have it",
-                    p.id()
-                ));
-            }
-        }
-    }
-    out
-}
-
-/// [`hooks_missing_on_ports`] for the `[[hook]]` entries of `dks/module.toml` against the committed ports under `root/ports`; no ports folder, no check (a service outside
-/// the repository).
+/// The shared rule (`port::hooks_missing_on_ports`) for the `[[hook]]` entries of `dks/module.toml` against the committed ports under `root/ports`. No ports folder is a problem when
+/// a hook needs the check (a service that is not in the repository is checked with a `ports/` folder of its own, as `patchkit pack` requires).
 fn hook_site_problems(dir: &Path, root: &Path) -> Vec<String> {
     let Some(m) = std::fs::read_to_string(dir.join("dks/module.toml"))
         .ok()
         .and_then(|t| t.parse::<toml::Table>().ok())
     else {
-        return vec![];
-    };
-    let Ok(reg) = crate::port::Registry::from_dir(&root.join("ports")) else {
         return vec![];
     };
     // a refused filter is reported by `check_dks`
@@ -952,7 +920,28 @@ fn hook_site_problems(dir: &Path, root: &Path) -> Vec<String> {
             )
         })
         .collect();
-    hooks_missing_on_ports(&hooks, &reg)
+    if hooks.iter().all(|h| h.2) {
+        return vec![];
+    }
+    // a hook with no `devices` is for the devices of the module's `[targets]`
+    let module_devices = crate::port::target_devices(
+        m.get("targets")
+            .and_then(|t| t.as_table())
+            .into_iter()
+            .flat_map(|t| t.keys().map(String::as_str)),
+    );
+    let reg = match crate::port::Registry::from_dir(&root.join("ports")) {
+        Ok(r) => r,
+        Err(e) => {
+            return vec![format!(
+                "dks/module.toml: [[hook]] sites cannot be checked without the committed ports ({e}): `patchkit pack` refuses a service whose hooks it cannot check"
+            )];
+        }
+    };
+    crate::port::hooks_missing_on_ports(&hooks, &module_devices, &reg)
+        .into_iter()
+        .map(|l| format!("dks/module.toml: {l}"))
+        .collect()
 }
 
 /// The row anchors of `ports/fw` that name the service `name` in `users` and another service too. A row anchor is a `[[data]]` entry found by the words of its row
@@ -1271,16 +1260,72 @@ mod tests {
             .filter(|p| p.hook(&name).is_some())
             .collect();
         assert!(!lacking.is_empty() && !having.is_empty());
-        let found = hooks_missing_on_ports(&[(name.clone(), vec![], false)], &reg);
+        let found =
+            crate::port::hooks_missing_on_ports(&[(name.clone(), vec![], false)], &runtime, &reg);
         assert_eq!(found.len(), lacking.len(), "{found:?}");
         for p in &lacking {
             assert!(found.iter().any(|f| f.contains(&p.id())), "{found:?}");
         }
         // optional: installs exactly where the port declares the site, so no port is an error
-        assert!(hooks_missing_on_ports(&[(name.clone(), vec![], true)], &reg).is_empty());
+        assert!(
+            crate::port::hooks_missing_on_ports(&[(name.clone(), vec![], true)], &runtime, &reg)
+                .is_empty()
+        );
         // limited to the devices of the ports that declare it
         let devices: Vec<String> = having.iter().map(|p| p.port.device.clone()).collect();
-        assert!(hooks_missing_on_ports(&[(name, devices, false)], &reg).is_empty());
+        assert!(
+            crate::port::hooks_missing_on_ports(&[(name, devices, false)], &runtime, &reg)
+                .is_empty()
+        );
+    }
+
+    /// `service-check` and the packer share `port::hooks_missing_on_ports`: the same hook gives the same line, and a service folder checked without a `ports/` folder is a problem
+    /// when a hook needs the check (and none when every hook is optional).
+    #[test]
+    fn the_site_check_of_service_check_is_the_packers_and_a_missing_ports_folder_is_a_problem() {
+        let tmp = std::env::temp_dir().join(format!("sc-hooks-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let dir = tmp.join("svc");
+        std::fs::create_dir_all(dir.join("dks")).unwrap();
+        let module = |optional: bool| {
+            std::fs::write(
+                dir.join("dks/module.toml"),
+                format!(
+                    "[[hook]]\nname = \"cf.lfo.hook.wave_name3\"\nentry = \"f\"\noptional = {optional}\n"
+                ),
+            )
+            .unwrap();
+        };
+        // no ports folder under the root
+        module(false);
+        let none = hook_site_problems(&dir, &tmp);
+        assert!(
+            none.len() == 1 && none[0].contains("without the committed ports"),
+            "{none:?}"
+        );
+        module(true);
+        assert!(
+            hook_site_problems(&dir, &tmp).is_empty(),
+            "optional: nothing to check"
+        );
+        // with the committed ports: the lines are the packer's
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        module(false);
+        let found = hook_site_problems(&dir, &root);
+        let shared = crate::port::hooks_missing_on_ports(
+            &[("cf.lfo.hook.wave_name3".into(), vec![], false)],
+            &crate::port::target_devices([]),
+            &committed_ports(),
+        );
+        assert!(!shared.is_empty());
+        assert_eq!(
+            found,
+            shared
+                .iter()
+                .map(|l| format!("dks/module.toml: {l}"))
+                .collect::<Vec<_>>()
+        );
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 
     /// A refused capability filter in a `module.toml` entry is reported: an unknown key, an unknown word, and a filter beside `devices`.

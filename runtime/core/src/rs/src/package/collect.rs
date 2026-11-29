@@ -230,7 +230,7 @@ fn declared_offsets(c: &Collect, keys: &KeysCopy, base: u32) -> Declare {
             continue;
         }
         // a fill is declared plain too: a slot that the table lists for another device only is not this device's
-        if it.tag == Declare::SLOT && keys.lists_for_other_device(it.a, SLOT_ASIDE) && !table_has_slot(keys, it.a) {
+        if it.tag == Declare::SLOT && keys.lists_slot_for_other_device(it.a) && !table_has_slot(keys, it.a) {
             i += 1;
             continue;
         }
@@ -259,9 +259,6 @@ fn declared_offsets(c: &Collect, keys: &KeysCopy, base: u32) -> Declare {
     }
     d
 }
-
-/// The entry word under which a slot of another device is kept in `KeysCopy::foreign` (no hook entry has it: an entry is at most 24 bits).
-pub const SLOT_ASIDE: u32 = u32::MAX;
 
 /// Whether the table's items for this device hold the slot `hash`.
 fn table_has_slot(keys: &KeysCopy, hash: u32) -> bool {
