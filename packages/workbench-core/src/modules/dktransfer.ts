@@ -60,7 +60,10 @@ export interface TransferRow {
   group: Group;
   test: boolean;
   version: string | null;
+  /** The size of the library file; 0 for a source module with no build yet (shown as a dash). */
   file_size: number;
+  /** The size of the file on the card, when it is there: the On device list shows it, not the library row's. */
+  card_size?: number;
   arena?: number;
   dsp?: number;
   /** What a load of the module takes, inferred from its contents (docs/design/digikit-dkm.md, "Needs are inferred"); `file_size` is its size. */
@@ -162,7 +165,7 @@ export interface LibraryModule extends HeaderInfo {
   bytes: Uint8Array;
   /** Whether the target accepts the module (library/compatibility.ts); set when the view is built against a target. */
   compatibility?: Compatibility;
-  /** A source module (package or repository folder) that is not compiled yet: its header fields come from its manifest, `bytes` are empty, `hash` is '' and `file_size` 0. The install compiles it (`TransferLibrary.read`). */
+  /** A source module (package or repository folder) that is not compiled yet: its header fields come from its manifest, `bytes` are empty, `hash` is '', `file_size` is the cached build's size or 0. The install compiles it (`TransferLibrary.read`). */
   uncompiled?: { needs: ManifestNeed[] };
 }
 
@@ -222,6 +225,8 @@ export function uncompiledModule(u: {
   version: string;
   group: Group;
   needs: ManifestNeed[];
+  /** The size of the cached build, 0 when there is none. */
+  size?: number;
 }): LibraryModule {
   let path: string;
   let path_error: string | undefined;
@@ -244,7 +249,7 @@ export function uncompiledModule(u: {
     path,
     ...(path_error ? { path_error } : {}),
     hash: '',
-    file_size: 0,
+    file_size: u.size ?? 0,
     bytes: new Uint8Array(0),
     uncompiled: { needs: u.needs },
   };
@@ -409,6 +414,7 @@ export function mergeView(
       test: m.test,
       version: m.version,
       file_size: m.file_size,
+      ...(have ? { card_size: have.size } : {}),
       arena: m.needs?.ARENA,
       dsp: m.needs?.DSP_AREA,
       needs: m.needs ?? undefined,

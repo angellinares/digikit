@@ -2,8 +2,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { CompileError } from '../src/library/module-compiler.ts';
-import { libraryModule, uncompiledModule, type TransferEvent } from '../src/modules/dktransfer.ts';
+import {
+  libraryModule,
+  mergeView,
+  uncompiledModule,
+  type TransferEvent,
+  type TransferView,
+} from '../src/modules/dktransfer.ts';
 import type { LibraryFile } from '../src/transfer/env.ts';
+import { storageLine } from '../src/transfer/transfer-core.ts';
 import { compileTicked } from '../src/transfer/compile-ticked.ts';
 import { dkm } from './library-fixtures.ts';
 
@@ -73,5 +80,19 @@ test('an error that is not a compile error is thrown', async () => {
       () => {},
     ),
     /the worker died/,
+  );
+});
+
+test('sizes: a source module has none before a build, and the device row shows the card file size', () => {
+  const src = { ...uncompiledModule(source('em/a')), path: 'modules/machines/em-a.dkm' };
+  assert.equal(src.file_size, 0);
+  assert.equal(uncompiledModule({ ...source('em/a'), size: 1500 }).file_size, 1500);
+  const view = mergeView([src], [{ path: src.path, size: 2724, hash: 'h' }], [], null, {});
+  const row = view.modules[0]!;
+  assert.equal(row.file_size, 0);
+  assert.equal(row.card_size, 2724);
+  assert.match(
+    storageLine({ ...(view as unknown as TransferView), usage: undefined, free_bytes: 0 }),
+    /^Modules: 1 file, 2\.7 KiB/,
   );
 });

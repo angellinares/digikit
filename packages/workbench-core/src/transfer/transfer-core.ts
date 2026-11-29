@@ -38,7 +38,7 @@ export function freeLine(free: number | undefined): string {
 /** The storage line of Modules mode, under the device line: the module files on the card and the free space of the store. Storage only: no memory. */
 export function storageLine(view: TransferView): string {
   const rows = onDevice(view);
-  const bytes = rows.reduce((n, r) => n + r.file_size, 0);
+  const bytes = rows.reduce((n, r) => n + (r.card_size ?? r.file_size), 0);
   const files = `Modules: ${rows.length} file${rows.length === 1 ? '' : 's'}, ${formatBytes(bytes)}`;
   // the storage bar shows the free space when the view has the usage
   return view.usage ? files : `${files} · ${freeText(view.free_bytes)} free`;

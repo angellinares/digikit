@@ -21,7 +21,7 @@ export interface LibraryFile {
   path: string;
   size: number;
   /**
-   * A source module (an imported package or a repository folder) that is listed from its manifest and not compiled: `size` 0, and `read` compiles it for
+   * A source module (an imported package or a repository folder) that is listed from its manifest and not compiled: `size` the cached build's size (0 before any build), and `read` compiles it for
    * the device (a compile error is thrown as `CompileError`). Listing never reads it; the install does, for the ticked modules only.
    */
   uncompiled?: { id: string; version: string; group: Group; needs: ManifestNeed[] };

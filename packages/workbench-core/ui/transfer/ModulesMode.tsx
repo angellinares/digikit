@@ -592,7 +592,7 @@ export default function ModulesMode(props: {
                               tags={localTags(r)}
                               dependencies={dependencyBadge(r.services)}
                               version={r.version ?? ''}
-                              size={formatBytes(r.file_size)}
+                              size={r.file_size ? formatBytes(r.file_size) : '—'}
                               action={sourceAction(r)}
                             />
                           )}
@@ -759,7 +759,7 @@ export default function ModulesMode(props: {
                               result: liveResults()[r.path],
                             }}
                             version={r.version ?? ''}
-                            size={formatBytes(r.file_size)}
+                            size={formatBytes(r.card_size ?? r.file_size)}
                             status={status(r)}
                             phase={phase(r)}
                           />

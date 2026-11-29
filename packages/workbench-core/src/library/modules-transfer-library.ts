@@ -190,7 +190,7 @@ export function modulesTransferLibrary(deps: ModulesTransferDeps): TransferLibra
           uncompiled.set(`${device}:${e.path}`, e);
           files.push({
             path: e.path,
-            size: 0,
+            size: (await library.compiledSize(device, e.id)) ?? 0,
             // the group a compile gave (the records of the file: the card path's rule), else the manifest's type
             uncompiled: {
               id: e.id,

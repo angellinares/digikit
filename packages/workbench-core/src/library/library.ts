@@ -66,6 +66,8 @@ export interface Library {
    * installed (`modulePath(id, groupOf(file))`), which the manifest's type does not always give. Undefined until the module was compiled.
    */
   compiledGroup(device: string, id: string): Promise<Group | undefined>;
+  /** The size of the `.dkm` of the last build of a module for the device (the cached build), or undefined until it was compiled. */
+  compiledSize(device: string, id: string): Promise<number | undefined>;
   /** Keeps a `.dkm` or a `.dkmod` the user adds; throws a readable error for another file. */
   importFile(bytes: Uint8Array, name: string): Promise<ImportedFile>;
   /** Removes an imported file from its source; a package's cached builds go with it. */
@@ -95,6 +97,7 @@ export interface LibraryDeps {
 type Pending = Omit<LibraryEntry, 'compatibility'> & { settled?: Compatibility; checked?: Checked };
 
 const GROUP_KEY = (device: string, id: string) => `dkm-group/${device}/${id}`;
+const SIZE_KEY = (device: string, id: string) => `dkm-size/${device}/${id}`;
 
 export function createLibrary({
   sources,
@@ -255,6 +258,7 @@ export function createLibrary({
       const module = await libraryModule(built.dkm, needsOf);
       if (!module) throw new CompileError(`the compiler produced no .dkm file for ${entry.id}`);
       await blobs.put(GROUP_KEY(target.device, entry.id), new TextEncoder().encode(module.group));
+      await blobs.put(SIZE_KEY(target.device, entry.id), new TextEncoder().encode(String(module.file_size)));
       // the map goes where the app reads module symbols, for a build from the cache too (the app may not have it yet)
       if (built.addrmap !== undefined) await keepMap?.(target.device, entry.id, built.addrmap);
       return module;
@@ -263,6 +267,12 @@ export function createLibrary({
     async compiledGroup(device, id) {
       const raw = await blobs.get(GROUP_KEY(device, id));
       return raw ? (new TextDecoder().decode(raw) as Group) : undefined;
+    },
+
+    async compiledSize(device, id) {
+      const raw = await blobs.get(SIZE_KEY(device, id));
+      const n = raw ? Number(new TextDecoder().decode(raw)) : NaN;
+      return Number.isFinite(n) && n > 0 ? n : undefined;
     },
 
     async importFile(bytes, name) {

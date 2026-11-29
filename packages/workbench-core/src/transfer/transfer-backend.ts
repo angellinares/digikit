@@ -110,13 +110,36 @@ export function createTransferBackend({
     for (const f of files) {
       if (f.path.endsWith(SERVICE_EXT) || f.path.endsWith(PORT_EXT)) continue;
       if (f.uncompiled) {
-        out.push(uncompiledModule(f.uncompiled)); // read only when installed: `read` compiles it
+        out.push(uncompiledModule({ ...f.uncompiled, size: f.size })); // read only when installed: `read` compiles it
         continue;
       }
       const m = await libraryModule(await library.read(device, f.path), (b) => reader.of(b));
       if (m) out.push(m);
     }
     return out;
+  }
+
+  /**
+   * The library with the ticked source modules compiled for the device (the cached build or a compile; a module that does not build is told in the Log and
+   * listed in `failed`, the others go on). The one path of every install: Transfer's and the default modules'.
+   */
+  async function loadCompiled(
+    device: string,
+    ids: string[],
+    onEvent: (e: TransferEvent) => void,
+  ): Promise<{ library: LibraryModule[]; failed: string[]; files: LibraryFile[] }> {
+    const files = await env.library.scan(device);
+    const listed = await loadLibrary(device, files);
+    const reader = await needs();
+    const { library, failed } = await compileTicked(
+      listed,
+      files,
+      ids,
+      (path) => env.library.read(device, path),
+      (b) => reader.of(b),
+      onEvent,
+    );
+    return { library, failed, files };
   }
 
   /** The `.dks` and `.dkport` files of the library for the device, from one scan (a file that is no service or port file is left out). */
@@ -271,18 +294,7 @@ export function createTransferBackend({
     /** Upload and VERIFY the modules (the same file hash is not sent again), with the services they need when the library has them. The device's selection is not touched. */
     async install(modules: string[], onEvent: (e: TransferEvent) => void): Promise<InstallResult> {
       const { s, info } = await opened();
-      const files = await env.library.scan(info.port);
-      const listed = await loadLibrary(info.port, files);
-      const reader = await needs();
-      // the ticked source modules are compiled for this device now (a module that does not build is told in the Log and left out; the others go on)
-      const { library, failed } = await compileTicked(
-        listed,
-        files,
-        modules,
-        (path) => env.library.read(info.port, path),
-        (b) => reader.of(b),
-        onEvent,
-      );
+      const { library, failed, files } = await loadCompiled(info.port, modules, onEvent);
       const ids = modules.filter((id) => !failed.includes(id));
       if (ids.length === 0) return { uploaded: [], onCard: [], refused: [], failed };
       const deps = await installDeps(info.port, files);
@@ -382,6 +394,6 @@ export function createTransferBackend({
     },
   };
 
-  return { transferBackend, loadLibrary, installDeps };
+  return { transferBackend, loadLibrary, loadCompiled, installDeps };
 }
 export type TransferBackendApp = ReturnType<typeof createTransferBackend>;
