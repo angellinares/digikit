@@ -51,7 +51,6 @@ export default function TransferPage(props: { onFlash?: () => void; pages?: Modu
     halted,
     jobProgress,
     lastView,
-    log,
     noRuntime,
     progress,
     readingAfterJob,
@@ -256,9 +255,6 @@ export default function TransferPage(props: { onFlash?: () => void; pages?: Modu
             onCancel={cancellable(busy()) ? () => cancelJob(app) : undefined}
           />
         )}
-      </Show>
-      <Show when={activeMode() === 'modules' && log().length && !bar()}>
-        <pre class="log">{log().join('\n')}</pre>
       </Show>
       <SourcePanel />
     </section>

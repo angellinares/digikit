@@ -6,6 +6,7 @@
 import type { JSX } from 'solid-js';
 import type { BulkOpener } from '@digi/dk-session/bulk-select';
 import type { DkTransport } from '@digi/dk-session';
+import type { JobLogLine } from '../jobs/jobs';
 import type { WasmSource } from '../wasm-source';
 import type { SystemPackage } from '../runtime/activate-system-package';
 import type { Group } from '../modules/module-path';
@@ -141,6 +142,8 @@ export interface TransferEnv {
   moduleFiles?(id: string): ModuleFilesSpec | undefined;
   /** The app's log of what happened (a run that ended, with its result). */
   logRun(run: TransferRun): void;
+  /** The app's Log, one line of a running job (its start, a note, a library result): the page keeps no run lines of its own. */
+  logJob(line: JobLogLine): void;
   /** The devices whose library can be browsed before a device answers. */
   libraryDevices?: string[];
   /** Only the desktop app has these; the pane shows a part only when it is given. */

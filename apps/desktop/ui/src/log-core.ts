@@ -2,13 +2,14 @@
 // rule that opens the drawer by itself, and the one-line texts of the events the app logs. Host tests: apps/desktop/ui/tests/log.test.ts.
 import type { ReloadReport } from '@digi/workbench-core/runtime/reload.ts';
 import type { FirmwareRun } from '@digi/workbench-core/firmware/env.ts';
+import type { JobLogLine } from '@digi/workbench-core/jobs/jobs.ts';
 import type { TransferRun } from '@digi/workbench-core/transfer/env.ts';
 import type { CardFolder, OverlayReset } from './card-core.ts';
 import { shortFolder } from './card-core.ts';
 import type { RuntimeEvent } from '@digi/dk-session';
 
 /** What the app logs about itself. */
-export const APP_SOURCES = ['reload', 'build', 'firmware', 'card', 'transfer', 'reset'] as const;
+export const APP_SOURCES = ['reload', 'build', 'firmware', 'card', 'transfer', 'library', 'reset'] as const;
 /** The origins of a runtime log: the emulator's and the real device's. */
 export const ORIGINS = ['emulator', 'device'] as const;
 export type Origin = (typeof ORIGINS)[number];
@@ -83,7 +84,7 @@ export const addEntry = (state: LogState, input: LogInput, at: number): LogState
 export const clearEntries = (state: LogState): LogState => ({ entries: [], nextId: state.nextId });
 
 /**
- * What the Source menu selects: `all`; an app source (`reload`, `build`, `firmware`, `card`, `transfer`, `reset`) or `emulator` (the app's
+ * What the Source menu selects: `all`; an app source (`reload`, `build`, `firmware`, `card`, `transfer`, `library`, `reset`) or `emulator` (the app's
  * entries about the emulator: health, faults, stalls); or an origin's runtime log, `emulator:all`, `emulator:runtime`, `emulator:mod:NAME`
  * and the same for `device`.
  */
@@ -340,6 +341,12 @@ const PAST: Record<string, string> = {
   Deleting: 'deleted',
   Creating: 'created a folder',
 };
+
+/** One log entry for a line of a running job: its start, a note, a library result. Library jobs have their own source; target jobs are `transfer`. */
+export function jobEntry(line: JobLogLine): LogInput {
+  const source: LogSource = line.group === 'library' ? 'library' : line.group === 'emulator' ? 'emulator' : 'transfer';
+  return { source, level: line.level, text: line.text, ...(line.detail ? { detail: line.detail } : {}) };
+}
 
 /** One log entry for a run of the Transfer page: files sent and skipped, the end text; the event lines are the detail. */
 export function transferEntry(run: TransferRun): LogInput {

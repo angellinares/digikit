@@ -36,13 +36,13 @@ export function showLibrary(app: TransferApp, library: TransferView): void {
  * and a device read that never answers does not hold it. The latest read wins.
  */
 export async function readLibrary(app: TransferApp): Promise<void> {
-  const { activeMode, browseDevice, isLatestLibraryRead, nextLibraryRead, setLibraryMessage } = app.state;
+  const { activeMode, browseDevice, isLatestLibraryRead, nextLibraryRead, setLibraryError } = app.state;
   if (activeMode() !== 'modules') return;
   const id = nextLibraryRead();
   try {
     const library = await app.backend.listLibrary(browseDevice());
     if (isLatestLibraryRead(id) && activeMode() === 'modules') showLibrary(app, library);
   } catch (e) {
-    if (isLatestLibraryRead(id)) setLibraryMessage({ text: (e as Error).message ?? String(e), error: true });
+    if (isLatestLibraryRead(id)) setLibraryError((e as Error).message ?? String(e));
   }
 }

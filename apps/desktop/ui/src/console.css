@@ -452,29 +452,21 @@ body {
   border-right: 0;
 }
 .statusbar .job {
-  min-width: 0;
-  color: var(--ink);
-  border-right: 0;
-}
-.statusbar .job .label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.statusbar .job .detail,
-.statusbar .job .more {
-  color: var(--ink-3);
-}
-.statusbar .job .cancel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
   font: inherit;
-  color: inherit;
+  color: var(--ink);
   background: none;
-  border: 1px solid var(--control-selected);
-  border-radius: 4px;
-  padding: 2px 8px;
+  border: 0;
   cursor: pointer;
 }
-.statusbar .job .cancel:hover {
-  border-color: var(--ink-3);
+.statusbar .job:hover {
+  background: var(--panel-2);
+}
+.statusbar .job .more {
+  color: var(--ink-3);
 }
 /* a long status line gives way: the Log and Metrics buttons stay in view */
 .statusbar > button {
@@ -521,6 +513,23 @@ body {
 }
 .meter b.amber {
   background: var(--status-caution);
+}
+.meter.indeterminate b {
+  width: 40% !important;
+  animation: meter-sweep 1.2s ease-in-out infinite alternate;
+}
+@keyframes meter-sweep {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(150%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .meter.indeterminate b {
+    animation: none;
+  }
 }
 .meter u {
   position: absolute;

@@ -79,8 +79,7 @@ export default function ModulesMode(props: {
     delTicks,
     lastView,
     jobProgress,
-    libraryBusy,
-    libraryMessage,
+    libraryError,
     liveResults,
     setLiveResults,
     progress,
@@ -134,7 +133,11 @@ export default function ModulesMode(props: {
     const p = progress();
     if (p) setProgress(applyEvent(p, e));
     setVerified(applyVerified(verified(), e));
-    if (e.event !== 'result' && e.event !== 'progress') setLog((l) => [...l, eventText(e)]);
+    if (e.event !== 'result' && e.event !== 'progress') {
+      const text = eventText(e);
+      setLog((l) => [...l, text]);
+      env.logJob({ group: 'target', level: 'info', text });
+    }
   };
   /** Run a transfer job with a progress bar: an error shows on the bar and is thrown on; `done` is the text after a success. */
   const job = async (work: () => Promise<void>, done: () => string) => {
@@ -569,20 +572,18 @@ export default function ModulesMode(props: {
             </>
           }
         >
-          <Show when={libraryNote() ?? (libraryBusy() ? `${libraryBusy()}…` : undefined)}>
+          <Show when={libraryNote()}>
             {(text) => (
               <p class="wait" role="status">
                 <span>{text()}</span>
               </p>
             )}
           </Show>
-          <Show when={libraryMessage()}>
-            {(m) => (
-              <p classList={{ err: m().error, wait: !m().error }} role={m().error ? 'alert' : 'status'}>
-                <span class="msg">{m().text}</span>
-                <Show when={m().error}>
-                  <CopyErrorButton text={m().text} />
-                </Show>
+          <Show when={libraryError()}>
+            {(text) => (
+              <p class="err" role="alert">
+                <span class="msg">{text()}</span>
+                <CopyErrorButton text={text()} />
               </p>
             )}
           </Show>

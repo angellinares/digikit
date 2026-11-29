@@ -42,7 +42,7 @@ export function createTransferApp(
 ): TransferApp {
   const { storage, sessions } = deps;
   const inventory = createModuleInventory();
-  const jobs = createJobs();
+  const jobs = createJobs((line) => env.logJob(line));
   const state = createTransferState({ env, storage, jobs });
   let rereading = false;
   const connection = createConnection(

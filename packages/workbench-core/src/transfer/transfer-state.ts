@@ -65,6 +65,7 @@ export function createTransferState({
   const [liveResults, setLiveResults] = createSignal<Record<string, LiveResult>>({});
   const [progress, setProgress] = createSignal<Progress>();
   const [showTests, setShowTests] = createSignal(false);
+  /** The event lines of the running Modules-mode job: the Log entry of its result takes them as detail (they are written to the Log as they happen). */
   const [log, setLog] = createSignal<string[]>([]);
 
   /** The mode of the page (Modules or Samples). */
@@ -105,8 +106,8 @@ export function createTransferState({
 
   /** The library side's own busy action ('' when none): a `library`-group job, never held by the target's job or a device read. */
   const libraryBusy = (): string => jobs.jobs().list.find((j) => j.group === 'library')?.label ?? '';
-  /** What the last library job said (its lines, or its error) and what the library is reading; shown under the library buttons. */
-  const [libraryMessage, setLibraryMessage] = createSignal<{ text: string; error: boolean }>();
+  /** The error of the last library action or read (the page's banner); every job's lines go to the Log. */
+  const [libraryError, setLibraryError] = createSignal<string>();
   let libraryReadSeq = 0;
   const nextLibraryRead = (): number => ++libraryReadSeq;
   const isLatestLibraryRead = (id: number): boolean => id === libraryReadSeq;
@@ -224,8 +225,8 @@ export function createTransferState({
     setLiveRate,
     busy,
     libraryBusy,
-    libraryMessage,
-    setLibraryMessage,
+    libraryError,
+    setLibraryError,
     nextLibraryRead,
     isLatestLibraryRead,
     waiting,

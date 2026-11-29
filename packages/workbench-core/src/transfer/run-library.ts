@@ -4,24 +4,30 @@ import { readLibrary } from './read-library';
 
 /**
  * Run a local library operation (import, compile, remove) as a job of the `library` group: it never waits on or is refused by the target's job or a
- * device read, and it does not touch the target's slot or session. Its lines or error go to the library's own message, and the library is read again
+ * device read, and it does not touch the target's slot or session. Its lines and its error go to the Log (the error also stays on the page, as its banner), and the library is read again
  * at its end. A library job asked for while another one runs waits, in sight, and starts after it.
  */
 export async function runLibrary(app: TransferApp, what: string, f: () => Promise<string[] | void>): Promise<void> {
-  const { libraryBusy, queueJob, setLibraryMessage, takeWaiting } = app.state;
+  const { libraryBusy, queueJob, setLibraryError, takeWaiting } = app.state;
   const behind = libraryBusy();
   if (behind) {
     queueJob({ group: 'library', what, behind, start: () => void runLibrary(app, what, f) });
     return;
   }
   try {
-    await app.jobs.runJob(what, { group: 'library' }, async () => {
-      setLibraryMessage(undefined);
+    await app.jobs.runJob(what, { group: 'library' }, async (job) => {
+      setLibraryError(undefined);
+      // what the library says while it works (Compiling x for a device) goes to the Log as it happens
+      const unsubscribe = app.env.library.onNote?.((text) => text && job.note(text));
       try {
         const lines = await f();
-        if (lines?.length) setLibraryMessage({ text: lines.join('\n'), error: false });
+        for (const text of lines ?? []) app.env.logJob({ group: 'library', level: 'info', text });
       } catch (e) {
-        setLibraryMessage({ text: errorLine(e), error: true });
+        const text = errorLine(e);
+        setLibraryError(text);
+        app.env.logJob({ group: 'library', level: 'error', text: `${what} failed: ${text}` });
+      } finally {
+        unsubscribe?.();
       }
       await readLibrary(app);
     });

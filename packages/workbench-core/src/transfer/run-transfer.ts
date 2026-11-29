@@ -38,6 +38,8 @@ export const runTransfer = async (app: TransferApp, what: string, f: () => Promi
   const samples = activeMode() === 'samples';
   noteActivity();
   setError('');
+  if (what !== 'Reading')
+    app.env.logJob({ group: 'target', level: 'info', text: `${what} on ${targetLabel(target())}` });
   // after a cancel or a "no reply" the device is not asked again at once (that would wait the whole time a second time)
   let skipRead = false;
   // a read is not logged (the page reads by itself); every other run is, with its result

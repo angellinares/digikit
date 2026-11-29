@@ -29,7 +29,7 @@ test('Import runs while a device read is in progress, shows its result and reads
   assert.equal(app.state.busy(), 'Reading');
   await runLibrary(app, 'Adding', async () => app.env.library.addFiles!([{ name: 'x.dkmod', data: new Uint8Array() }]));
   assert.deepEqual(added, ['x.dkmod']);
-  assert.deepEqual(app.state.libraryMessage(), { text: 'Added x.dkmod', error: false });
+  assert.equal(app.state.libraryError(), undefined, 'a success leaves no banner');
   assert.equal(app.state.libraryBusy(), '');
   assert.equal(app.state.lastView()?.modules.length, 1, 'the library list was read again');
   assert.equal(app.state.busy(), 'Reading', 'the device read is untouched');
@@ -46,10 +46,10 @@ test('with no device (the target gone), the library lists, imports and fails rea
   await runLibrary(app, 'Adding', async () => {
     throw new Error('Only .dkm and .dkmod files can be added.');
   });
-  assert.deepEqual(app.state.libraryMessage(), { text: 'Only .dkm and .dkmod files can be added.', error: true });
+  assert.equal(app.state.libraryError(), 'Only .dkm and .dkmod files can be added.');
   assert.equal(app.state.lastView()?.modules.length, 1, 'the list stays');
   await runLibrary(app, 'Adding', async () => ['ok']);
-  assert.equal(app.state.libraryMessage()?.error, false);
+  assert.equal(app.state.libraryError(), undefined);
 });
 
 test('a device read that never settles does not hold the library list', async () => {

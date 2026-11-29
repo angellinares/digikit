@@ -882,9 +882,7 @@ export default function WorkbenchShell(
         remoteHealth={remoteHealth()}
         currentJob={currentJob()}
         jobCount={jobs().list.length}
-        now={now()}
         reloadNote={reloadNote()}
-        targetName={targetLabel(target())}
         activeDrawer={drawer.active()}
         hasAnalyzer={!!props.host.analyzer}
         logKey={logKey}

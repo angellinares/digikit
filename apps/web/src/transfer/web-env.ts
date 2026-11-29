@@ -133,6 +133,9 @@ export function createWebEnv(app: () => TransferApp): { env: TransferEnv; usable
         });
       },
     },
+    logJob(line) {
+      (line.level === 'error' ? console.warn : console.info)(`[transfer] ${line.text}`);
+    },
     logRun(run) {
       const head = `${run.what} on ${run.target}`;
       if (run.error) console.warn(`[transfer] ${head}: ${run.cancelled ? 'cancelled' : run.error}`);
