@@ -54,12 +54,12 @@ export const scopedManifestInputs = (inputs, manifests) => [
 
 // Core generation reads the allocation providers and declarations of the complete core library.
 // Build inputs follow manifest/source ownership, never the module's acceptance relationships.
-export const packInputs = (workspaceRoot, byId, manifests) => [
+export const packInputs = (workspaceRoot, byId, manifests, own) => [
   ...scopedManifestInputs(
     BUILD_INPUTS.filter((input) => input !== `^${BUILD_SOURCES}` && input !== SDK_INCLUDE_GLOB),
     manifests,
   ),
-  ...packSourceInputs(workspaceRoot, byId, manifests),
+  ...packSourceInputs(workspaceRoot, byId, manifests, { own }),
 ];
 
 // Like pack, build-objects reads the sources of the module's manifest closure (packSourceInputs) and the patchkit binary it
@@ -107,7 +107,7 @@ export const packTarget = (workspaceRoot, byId, m, devices) => {
     executor: 'nx:run-commands',
     cache: false,
     inputs: [
-      ...packInputs(workspaceRoot, byId, manifests),
+      ...packInputs(workspaceRoot, byId, manifests, m.id),
       ...serviceManifests(byId).map((file) => `{workspaceRoot}/${file}`),
     ],
     dependsOn: ['patchkit:cli'],
