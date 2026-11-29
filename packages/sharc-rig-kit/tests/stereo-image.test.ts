@@ -1,4 +1,4 @@
-// Needs the extracted stock image (out/sections/dn2-1.12): the integration level (the Vitest project sharc-rig-kit-integration).
+// Needs the extracted stock image (out/sections): the integration level (the Vitest project sharc-rig-kit-integration).
 import { describe, expect, it } from 'vitest';
 import type { RigSetup } from '../src/rig.ts';
 import { openImageSession, placeObjectData } from '../src/stereo.ts';
