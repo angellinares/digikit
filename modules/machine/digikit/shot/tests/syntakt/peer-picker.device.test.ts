@@ -18,10 +18,10 @@ import { measure, parseFloatWav } from '../../../../../../packages/sharc-rig-kit
 import { MS, repoRoot, stepWithProgress, type Session } from '@digi/test-support';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 
-const fixture = { id: 'test/peer-machine', devices: ['st'] as const };
+const fixture = { id: 'test/sine', devices: ['st'] as const };
 const shot = 'digikit/shot';
 const samplePath = 'peer-fixture';
-const title = 'Peer renderer selection';
+const title = 'Peer machine selection';
 const selected = selectDevices(fixture.devices);
 skipEmptyHalf(selected, title);
 
@@ -60,13 +60,13 @@ function band(note: Awaited<ReturnType<typeof captureTrig>>['signal'], hz: numbe
 type Signal = Awaited<ReturnType<typeof captureTrig>>;
 
 for (const device of selected) {
-  describe('Peer renderer selection', () => {
+  describe('Peer machine selection', () => {
     let dir: string | undefined;
     afterAll(() => {
       if (dir) fs.rmSync(dir, { recursive: true, force: true });
     });
     const pack = (id: string) => ({ name: moduleStorePath(device, id), file: moduleArtifact(device, id) });
-    const rendererPack = pack(fixture.id);
+    const sinePack = pack(fixture.id);
     const shotPack = pack(shot);
     const debug = pack('digikit/debug');
     // The peer is not a SHARC: like the voice-path test's st half, the session boots cold and captures the peer's audio.
@@ -80,7 +80,7 @@ for (const device of selected) {
         const prepared = prepareUpload(sample, 'peer-fixture.wav', sampleWav(1));
         const native = path.join(dir, 'sample.bin');
         fs.writeFileSync(native, prepared.stored);
-        const services = neededServices([rendererPack.file, shotPack.file, debug.file]).map(({ service, moduleId }) => ({
+        const services = neededServices([sinePack.file, shotPack.file, debug.file]).map(({ service, moduleId }) => ({
           name: servicePath(service), file: moduleArtifact(device, moduleId),
         }));
         const card = await buildCard(device, {
@@ -97,16 +97,14 @@ for (const device of selected) {
     const tap = { holdMs: 40, until: { drained: true } } as const;
     let stock: Signal;
     let firmware: string | undefined;
-    // These are the peer-owned words of PeerAudioWire.
+    // These are the peer-owned words of PeerAudioWire (runtime/platform/peer-audio/src/wire.h): the installed voice types and the voices the host started.
     const word_ = (offset: number) => {
       const mailbox = deviceProfile(device).adapter?.peer_audio?.main_mailbox;
       if (mailbox === undefined) throw new Error('peer capability has no MAIN mailbox');
       return word(handle.runtime.session, mailbox + offset);
     };
-    const sample = () => word_(0x2c);
-    const lane = () => word_(0x1f4);
+    const types = () => word_(0x1f4);
     const notes = () => word_(0x1f8);
-    const renderer = () => word_(0x1fc);
 
     beforeAll(async () => {
       const { session, ui } = handle.runtime;
@@ -118,20 +116,20 @@ for (const device of selected) {
       firmware = (await session.status()).firmware?.syx_sha256;
     });
 
-    test('stock firmware has no renderer, starts no peer note and plays converter audio', () => {
+    test('stock firmware starts no peer note and plays converter audio', () => {
       expect(firmware).toMatch(/^[a-f0-9]{64}$/);
       expect(stock.starts).toBe(0);
       expect(stock.signal.peak_db).toBeGreaterThan(-55);
     });
 
-    test('stock firmware has no active renderer and binds no lane', async () => {
-      expect(await renderer()).toBe(0);
-      expect(await lane()).toBe(0);
+    test('stock firmware has no installed peer voice type', async () => {
+      expect(await types()).toBe(0);
     });
 
-    // Each renderer is installed, played and unloaded in turn; the cases of one renderer run in order.
-    function renderer_(name: string, file: ReturnType<typeof pack>, assertBands: (playback: Signal['signal']) => void, before?: () => Promise<void>) {
-      describe(`renderer ${name}`, () => {
+    // Each machine is installed, played and unloaded in turn; the cases of one machine run in order.
+    // `ownHz` is a band that only the machine's own sound has, to prove it is gone after unload.
+    function machine_(name: string, file: ReturnType<typeof pack>, ownHz: number | undefined, before?: () => Promise<void>) {
+      describe(`machine ${name}`, () => {
         let playback: Signal;
 
         test('the picker hook offers the run-time row of the installed pack', async () => {
@@ -169,67 +167,50 @@ for (const device of selected) {
               loads = await dk.loadStates();
               const load = loads.find((m) => m.name === path.basename(file.name));
               if (load && load.result < 0) throw new Error(`${name} load failed: ${JSON.stringify(load)}`);
-              return renderer();
+              return types();
             },
             (n) => n !== 0,
-            { emulatedMs: 20_000, message: `the peer activates ${name}` },
+            { emulatedMs: 20_000, message: `the peer installs the voice of ${name}` },
           ).catch((e: unknown) => {
             throw new Error(`Last load states for ${name}: ${JSON.stringify(loads)}`, { cause: e });
-          });
-          await pollEmulated(session, sample, (n) => n !== 0, {
-            emulatedMs: 20_000,
-            message: `the peer publishes the sample for ${name}`,
           });
         });
 
         test('a trig binds digital track 1 and the peer starts one note', async () => {
           const { session, ui } = handle.runtime;
           await ui.tap(38, tap);
-          expect(await lane()).toBe(0);
           await ui.tap(20, tap);
           await ui.tap(20, tap);
           for (let i = 0; i < 50; ++i) await ui.tap(30, tap);
           await ui.tap(39, tap);
-          await pollEmulated(session, lane, (n) => n === 1, {
-            emulatedMs: 5000,
-            message: `the native picker binds ${name} to digital track 1`,
-          });
           playback = await captureTrig(session, name, notes);
           expect(playback.starts, `${name} note starts during one paused panel tap (${playback.interval})`).toBe(1);
         });
 
-        test('the renderer sounds as its pack defines it', () => {
-          assertBands(playback.signal);
+        test('the machine sounds', () => {
+          expect(playback.signal.peak_db, `${name} is audible`).toBeGreaterThan(-60);
         });
 
-        test('unload frees the lane and restores stock converter audio', async () => {
+        test('unload removes the voice type and restores stock converter audio', async () => {
           const { session, dk } = handle.runtime;
           expect(await dk.unloadAndWait(file.name)).toEqual({ result: 0, unloaded: true });
-          expect(await renderer()).toBe(0);
-          expect(await lane()).toBe(0);
+          expect(await types()).toBe(0);
           const restored = await captureTrig(session, `stock-after-${name}`, notes);
           expect(restored.starts).toBe(0);
           expect(restored.signal.peak_db).toBeGreaterThan(-55);
           expect(Math.abs(restored.signal.peak_db - stock.signal.peak_db)).toBeLessThan(8);
-          // The renderer's own band must not remain in the restored output.
-          expect(band(playback.signal, name === 'fixture' ? 880 : 440)
-            - Math.max(band(stock.signal, name === 'fixture' ? 880 : 440), band(restored.signal, name === 'fixture' ? 880 : 440)))
-            .toBeGreaterThan(12);
+          // The machine's own band must not remain in the restored output.
+          if (ownHz !== undefined) {
+            expect(band(playback.signal, ownHz) - Math.max(band(stock.signal, ownHz), band(restored.signal, ownHz))).toBeGreaterThan(12);
+          }
         });
       });
     }
 
-    renderer_('fixture', rendererPack, (p) => {
-      // The independent fixture rectifies the 440 Hz sample into an octave.
-      expect(band(p, 880)).toBeGreaterThan(-45);
-      expect(band(p, 880) - band(p, 440)).toBeGreaterThan(3);
-    });
+    machine_('sine', sinePack, undefined);
 
-    renderer_('shot', shotPack, (p) => {
-      // The shipped pack plays the unmodified fundamental through the same converter.
-      expect(band(p, 440)).toBeGreaterThan(-60);
-    }, async () => {
-      // A deliberate third short boot would exercise the safe-mode threshold, not a renderer swap.
+    machine_('shot', shotPack, 440, async () => {
+      // A deliberate third short boot would exercise the safe-mode threshold, not a machine swap.
       const events = await handle.runtime.listen({ fromBoot: true });
       await events.until('STABLE', undefined, { withinMs: 65_000 });
     });

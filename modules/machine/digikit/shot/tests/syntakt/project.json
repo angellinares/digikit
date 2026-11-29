@@ -11,15 +11,15 @@
         "files": ["peer-picker.device.test.ts"],
         "devices": ["st"],
         "dsp": "sharc",
-        "firmwareOnly": "the native picker routes a real panel trig to the peer and stock converter output resumes on unload",
-        "modules": ["test/peer-machine", "digikit/shot", "core/services/machines", "core/services/samples", "digikit/debug"],
+        "firmwareOnly": "the native picker routes a real panel trig to the peer voice and stock converter output resumes on unload",
+        "modules": ["test/sine", "digikit/shot", "core/services/machines", "core/services/samples", "digikit/debug"],
         "patchModules": ["core/peer-audio", "core/health", "core/input", "core/card-guard", "core/rows"],
         "plusdrive": true,
         "dksampleWasm": true,
         "incidental": [
           {
-            "module": "test/peer-machine",
-            "reason": "an independent card-installed renderer proves the same image can run a different client"
+            "module": "test/sine",
+            "reason": "the canonical peer voice proves the same image can run a different client than SHOT"
           },
           {
             "module": "core/services/samples",
