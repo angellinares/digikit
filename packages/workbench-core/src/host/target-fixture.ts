@@ -11,6 +11,8 @@ export interface PreparedTargetFixture {
   kind: 'machine' | 'fx';
   os: string;
   samplePool: boolean;
+  /** With `projectFlow`: the module that brings in the project service, which the card carries. */
+  projectCarrier?: string;
   /** The machine that plays the probe takes, when the scenario names one or declares a stimulus (`test/sine` otherwise). */
   probe?: string;
   /** The text of the module's `tests/target` scenario, when it has one. */
@@ -57,7 +59,7 @@ export function takeCheckRequest(
 }
 
 export interface TargetFixtureHost {
-  /** `projectFlow`: the card also carries digikit/remote and digikit/project-manager, for the project flow of a target test. */
+  /** `projectFlow`: the card also carries digikit/remote and the module that brings in the project service, for the project flow of a target test. */
   prepare(module: string, device: string, options?: { projectFlow?: boolean }): Promise<PreparedTargetFixture>;
   /** Boot and settle one phase. May take minutes. */
   open(run: string, phase: FixturePhase): Promise<void>;

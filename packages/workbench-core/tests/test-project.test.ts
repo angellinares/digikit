@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { RuntimeEvent } from '@digi/dk-session';
 import { ProjectPanel, SavedElsewhereError, slotOf, type PanelKeys } from '../src/audition/project-panel.ts';
 import { parseSlotTable, type ProjectState, type SlotEntry } from '../src/audition/project-state.ts';
-import { planProvision, provision } from '../src/audition/provision.ts';
+import { flowModules, planProvision, projectCarrier, provision } from '../src/audition/provision.ts';
 import type { TransferRow } from '../src/modules/dktransfer.ts';
 import { memoryJournal, sameUnit, TestProject, type TestProjectPlan } from '../src/audition/test-project.ts';
 
@@ -72,7 +72,7 @@ function project(
   const deps = {
     session: {
       remoteState: async () => ({ enabled: true }),
-      modules: async () => [{ name: 'digikit/project-manager' }],
+      modules: async () => [{ name: 'acme/carrier' }],
     },
     panel: fake.panel,
     journal,
@@ -84,6 +84,7 @@ function project(
     testSlot: 5,
     keep: true,
     saveApproved: true,
+    projectCarrier: 'acme/carrier',
     ...plan,
   });
   return { test, journal, calls: fake.calls, notices };
@@ -405,6 +406,24 @@ describe('ProjectPanel', () => {
 describe('provisioning', () => {
   const row = (id: string, on_card: TransferRow['on_card'], loaded: boolean) =>
     ({ id, path: `modules/${id}.dkm`, on_card, loaded }) as TransferRow;
+
+  it('finds the module that brings in the project service in the library, a Tools module with the least id first', () => {
+    const needs = [{ stem: 'project' }] as TransferRow['services'];
+    const mod = (id: string, group: TransferRow['group'], services?: TransferRow['services']) =>
+      ({ id, group, services }) as TransferRow;
+    const rows = [
+      mod('acme/zeta', 'Tools', needs),
+      mod('acme/alpha', 'Effects', needs),
+      mod('acme/beta', 'Tools', needs),
+      mod('acme/other', 'Tools', [{ stem: 'lfo' }] as TransferRow['services']),
+    ];
+    expect(projectCarrier(rows)).toEqual({ ok: true, id: 'acme/beta' });
+    expect(flowModules(rows)).toMatchObject({ ok: true, ids: ['digikit/debug', 'digikit/remote', 'acme/beta'] });
+    expect(projectCarrier(rows.slice(3))).toEqual({
+      ok: false,
+      error: 'No module in the library brings in the project service.',
+    });
+  });
 
   it('asks for what is missing, differs or is not loaded, installs it and verifies after the restart; refuses a module the library lacks', async () => {
     const ids = ['digikit/debug', 'digikit/remote', 'acme/fx'];

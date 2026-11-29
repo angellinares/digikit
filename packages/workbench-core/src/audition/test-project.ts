@@ -7,7 +7,6 @@ import type { WorkbenchRegistry as Registry } from '../data/workbench-devices';
 import { projectLabel, projectPanelFor, slotOf, SavedElsewhereError, type ProjectPanel } from './project-panel.ts';
 import { parseSlotTable, type SlotEntry } from './project-state.ts';
 
-export const PROJECT_MANAGER = 'digikit/project-manager';
 const SLOTS = 128;
 /** How long the user has to load the original project on the device (the flow waits, and a cancel ends the wait). */
 export const USER_RESTORE_MS = 15 * 60_000;
@@ -100,6 +99,8 @@ export interface TestProjectPlan {
    * loading" on a dirty project, where NO discards them. The flow saves first, so that no such question comes.
    */
   saveApproved: boolean;
+  /** The library module that brings in the project service (`projectCarrier`): the target must have it loaded. */
+  projectCarrier: string;
 }
 
 export interface ProjectFlowStep {
@@ -253,8 +254,9 @@ export class TestProject {
       const left = await journal.read();
       if (left) throw new Error(`A test run left project ${left.originalSlot + 1} unrestored. Restore it first.`);
       if (!(await session.remoteState()).enabled) throw new Error('Enable Remote Control on the selected target.');
-      if (!(await session.modules()).some(({ name }) => name === PROJECT_MANAGER))
-        throw new Error(`Load ${PROJECT_MANAGER} on the target: it brings the project service.`);
+      const { projectCarrier } = this.plan;
+      if (!(await session.modules()).some(({ name }) => name === projectCarrier))
+        throw new Error(`Load ${projectCarrier} on the target: it brings the project service.`);
       const { current, slots } = await panel.snapshot();
       const original = slots.find((entry) => entry.slot === current);
       if (!original)

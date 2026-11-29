@@ -1,13 +1,35 @@
 // What a target test needs on the device before its project flow can start: `digikit/debug` (PEEK and the view observer), `digikit/remote` (keys),
-// `digikit/project-manager` (the project service) and the module under test, each the build of the library and loaded. A module that is missing or differs is
+// the module of the library that brings in the project service, and the module under test, each the build of the library and loaded. A module that is missing or differs is
 // installed from the library through Transfer's install (with the services it needs), then added to the boot selection with a restart (`addToBootSelection`).
 // This runs before any project flow and uses only core commands (INFO, LIST, MODULES, PUT, SELECT, RESTART): a fresh device cannot be read by PEEK until debug loads.
 import type { TransferRow } from '../modules/dktransfer.ts';
 import type { BootSelectionResult } from '../transfer/boot-selection.ts';
 import { bootSelectionText } from '../transfer/boot-selection.ts';
 
-/** The modules the project flow itself drives the device with. */
-export const FLOW_MODULES = ['digikit/debug', 'digikit/remote', 'digikit/project-manager'] as const;
+/** The service the project flow needs on the device (the name a module's NEEDS carry, `service` of `services/project`). */
+export const PROJECT_SERVICE = 'project';
+
+const FLOW_BASE = ['digikit/debug', 'digikit/remote'] as const;
+
+/**
+ * The library module that brings in the project service: a module whose service needs include it, a `Tools` module first, then the least id. Refuses when the
+ * library has none.
+ */
+export function projectCarrier(rows: readonly TransferRow[]): { ok: true; id: string } | { ok: false; error: string } {
+  const carriers = rows
+    .filter((row) => row.id && row.group !== 'Services' && row.services?.some((s) => s.stem === PROJECT_SERVICE))
+    .sort((a, b) => Number(a.group !== 'Tools') - Number(b.group !== 'Tools') || (a.id! < b.id! ? -1 : 1));
+  const id = carriers[0]?.id;
+  return id ? { ok: true, id } : { ok: false, error: 'No module in the library brings in the project service.' };
+}
+
+/** The modules the project flow itself drives the device with: debug, remote and the project service's carrier. */
+export function flowModules(
+  rows: readonly TransferRow[],
+): { ok: true; ids: string[]; carrier: string } | { ok: false; error: string } {
+  const found = projectCarrier(rows);
+  return found.ok ? { ok: true, ids: [...FLOW_BASE, found.id], carrier: found.id } : found;
+}
 
 /** Transfer, as far as the provisioning uses it. */
 export interface ProvisionPort {

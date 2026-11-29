@@ -7,6 +7,7 @@ use digi_control::runtime_patch;
 use digi_coupled::AudioOptions;
 use patchkit::fixture_card::uses_sample_pool;
 use patchkit::module::{LibrarySource, Module, ModuleKind, library_with};
+use patchkit::services::service_carrier;
 
 use crate::card::read_stock;
 use crate::checkout::{runs_directory, valid_module_id};
@@ -14,6 +15,9 @@ use crate::fixture::Fixture;
 use crate::scenario::{scenario_probe, target_scenarios};
 use crate::slot::Slot;
 use crate::spec::{FixtureInfo, FixtureKind, Spec};
+
+/// The service the project flow of a target test needs (`service` of `services/project`).
+const PROJECT_SERVICE: &str = "project";
 
 impl Fixture {
     pub(crate) fn prepare(
@@ -123,6 +127,10 @@ impl Fixture {
             None
         };
         let probe = scenario_probe(send_script.as_deref())?;
+        // The project flow needs the project service, which a module of the library brings in.
+        let project_carrier = project_flow
+            .then(|| service_carrier(&root, &device, PROJECT_SERVICE).map_err(|e| e.to_string()))
+            .transpose()?;
 
         let folder = reserve_folder(&root)?;
         let run = folder
@@ -139,6 +147,7 @@ impl Fixture {
                 sample_pool,
                 probe: probe.clone(),
                 send_script,
+                project_carrier: project_carrier.clone(),
             },
             spec: Arc::new(Spec {
                 root,
@@ -147,7 +156,7 @@ impl Fixture {
                 version: acceptance.firmware.clone(),
                 kind,
                 sample_pool,
-                project_flow,
+                project_carrier,
                 probe,
                 stock,
                 stock_sha: firmware.sha256.clone(),

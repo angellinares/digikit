@@ -11,7 +11,6 @@ use crate::spec::{FixtureKind, FixturePhase, Spec};
 
 const DEBUG: &str = "digikit/debug";
 const REMOTE: &str = "digikit/remote";
-const PROJECT_MANAGER: &str = "digikit/project-manager";
 const TRACK_SELECT: &str = "test/track-select";
 const CACHE: &str = ".dsp-fixture-cache";
 
@@ -31,12 +30,15 @@ pub(crate) fn build_card(
         (spec.module.as_str(), phase == FixturePhase::Selected),
         (DEBUG, true),
     ];
-    let project_flow = spec.project_flow && phase == FixturePhase::Selected;
-    if spec.kind == FixtureKind::Fx || project_flow {
+    let carrier = spec
+        .project_carrier
+        .as_deref()
+        .filter(|_| phase == FixturePhase::Selected);
+    if spec.kind == FixtureKind::Fx || carrier.is_some() {
         modules.push((REMOTE, true));
     }
-    if project_flow {
-        modules.push((PROJECT_MANAGER, true));
+    if let Some(carrier) = carrier {
+        modules.push((carrier, true));
     }
     if spec.module != spec.probe {
         modules.push((spec.probe.as_str(), true));

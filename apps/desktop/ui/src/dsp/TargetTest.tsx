@@ -1,7 +1,7 @@
 import { For, Show, batch, createMemo, createResource, createSignal, onCleanup, type JSX } from 'solid-js';
 import type { CaptureSource, EffectTake } from '@digi/workbench-core/audition/capture.ts';
 import {
-  FLOW_MODULES,
+  flowModules,
   planProvision,
   provision,
   provisionText,
@@ -90,7 +90,11 @@ export default function TargetTest(props: {
     () => props.provision,
     async (port) => {
       try {
-        return planProvision(await port.rows(), [...FLOW_MODULES, props.module]);
+        const rows = await port.rows();
+        const flow = flowModules(rows);
+        if (!flow.ok) return flow;
+        const plan = planProvision(rows, [...flow.ids, props.module]);
+        return plan.ok ? { ...plan, ids: flow.ids, carrier: flow.carrier } : plan;
       } catch (cause) {
         return { ok: false as const, error: `Could not read the device's modules. ${message(cause)}` };
       }
@@ -182,6 +186,12 @@ export default function TargetTest(props: {
       setError('This host cannot evaluate the checks of a target test.');
       return;
     }
+    const flow = setup();
+    const projectCarrier = flow?.ok ? flow.carrier : undefined;
+    if (!projectCarrier) {
+      setError('The module that brings in the project service is unknown: the library is not readable here.');
+      return;
+    }
     const release = props.beginOperation();
     if (!release) return;
     const chosen = keep() ? slot(testSlot().trim()) : undefined;
@@ -205,7 +215,7 @@ export default function TargetTest(props: {
         midi: props.target.midi,
         publish: props.target.publishRun && { port: props.target.publishRun, onArtifacts: setArtifacts },
         project: {
-          plan: { keep: keep(), testSlot: chosen, saveApproved: true },
+          plan: { keep: keep(), testSlot: chosen, saveApproved: true, projectCarrier },
           journal: props.target.journal,
           onNotice: setNotice,
           cancelRestore: cancelWait.signal,
@@ -245,7 +255,7 @@ export default function TargetTest(props: {
     setProvisioning(true);
     setError('');
     try {
-      await provision(port, [...FLOW_MODULES, props.module], plan.needed);
+      await provision(port, [...plan.ids, props.module], plan.needed);
     } catch (cause) {
       if (!lifetime.signal.aborted) setError(`Could not set up the device. ${message(cause)}`);
     } finally {

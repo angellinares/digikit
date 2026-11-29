@@ -75,6 +75,9 @@ export async function runHostFixture(options: HostFixtureOptions): Promise<Targe
       const panel = fixturePanelControls(options.panel(device));
       if (!panel) throw new Error('This device has no compatible test panel controls.');
       const storage = profile?.storage?.samples;
+      const { projectCarrier } = prepared;
+      if (options.project && !projectCarrier)
+        throw new Error('The fixture card carries no module for the project service.');
       report = await runPreparedFixture({
         devices,
         device,
@@ -82,7 +85,7 @@ export async function runHostFixture(options: HostFixtureOptions): Promise<Targe
         kind: prepared.kind,
         samplePool: prepared.samplePool,
         probe: prepared.probe,
-        project: options.project,
+        project: options.project && { ...options.project, projectCarrier: projectCarrier! },
         panel,
         checkTakes: port.checkTakes,
         scenario: () => (prepared.sendScript ? parseTargetScenario(prepared.sendScript) : defaultSendScenario(module)),

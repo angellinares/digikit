@@ -30,6 +30,9 @@ pub struct FixtureInfo {
     pub(crate) probe: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) send_script: Option<String>,
+    /// The module that brings in the project service, on a card made for the project flow.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) project_carrier: Option<String>,
 }
 
 /// A report folder reserved without a fixture.
@@ -55,8 +58,8 @@ pub(crate) struct Spec {
     pub(crate) version: String,
     pub(crate) kind: FixtureKind,
     pub(crate) sample_pool: bool,
-    /// The selected phase also loads `digikit/remote` and `digikit/project-manager`, for the project flow of a target test.
-    pub(crate) project_flow: bool,
+    /// The selected phase also loads `digikit/remote` and this module, which brings in the project service, for the project flow of a target test.
+    pub(crate) project_carrier: Option<String>,
     pub(crate) probe: String,
     pub(crate) stock: PathBuf,
     pub(crate) stock_sha: String,

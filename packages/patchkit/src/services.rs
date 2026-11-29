@@ -48,6 +48,32 @@ pub fn needed_hashes(dkm: &[u8]) -> Result<Vec<u32>> {
     Ok(keys.needs().filter(|n| n.hard).map(|n| n.service).collect())
 }
 
+/// The module of the library that brings in the service `service` (a hard NEEDS item of its packed file for the name), found by packing:
+/// the content modules (no core role) of the `tools` category first, then the others, each in id order, the first that needs it. A module
+/// that does not pack (its objects are not built) is skipped; with none, the error says so.
+pub fn service_carrier(root: &Path, device: &str, service: &str) -> Result<String> {
+    let lib = library_with(root, &LibrarySource::default(), false, Some(&[]))?;
+    let mut ids: Vec<(bool, String)> = lib
+        .modules
+        .iter()
+        .filter(|m| m.manifest.module.role.is_none())
+        .map(|m| (m.manifest.module.category != "tools", m.id().to_string()))
+        .collect();
+    ids.sort();
+    let hash = name_hash(service);
+    for (_, id) in ids {
+        let Ok(bytes) = pack_service(root, &id, device) else {
+            continue;
+        };
+        if needed_hashes(&bytes).is_ok_and(|hashes| hashes.contains(&hash)) {
+            return Ok(id);
+        }
+    }
+    Err(err!(
+        "no module in the library brings in the {service} service"
+    ))
+}
+
 /// Add the services that a packed file hard-needs and this library provides.
 fn add_needs(
     modules: &BTreeMap<String, String>,
