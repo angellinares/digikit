@@ -83,7 +83,8 @@ export function guardPlan(
   extraCode: Owned[] = [],
 ): GuardPlan {
   let protect: Range[] = freeRegions(device, firmware).map((r) => ({ label: r.name, lo: r.lo, hi: r.hi }));
-  protect = cutRanges(protect, arena[0], arena[1], 'arena');
+  // The arena is protected wherever it lies: inside a free region of the image (a static layout) or in the firmware's heap (a heap layout), which no region names.
+  protect = [...cutRanges(protect, arena[0], arena[1]), { label: 'arena', lo: arena[0], hi: arena[1] }];
   for (const m of modules) protect = cutRanges(protect, m.cf_base, m.cf_base + m.cf_size);
   return { protect: protect.filter((r) => r.hi > r.lo), code: [...patchCode(plan, arena[0]), ...extraCode] };
 }
