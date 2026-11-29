@@ -2987,6 +2987,12 @@
             "addr": "0x4020ef78",
             "len": 84
           }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x4022b228",
+            "len": 360
+          }
         ]
       },
       "bindings": {
@@ -2994,7 +3000,7 @@
         "rust": "dkfw::machine::NAME_TABLE"
       },
       "cpu": "cf",
-      "doc": "Display-name table of the machines, 12 bytes per type (long name, short name, header hint); the anchor is the pointer operand at +0x12 of the long-name accessor.",
+      "doc": "Display-name table of the machines, 12 bytes per type (long name, short name, header hint); the anchor is the pointer operand at +0x12 of the long-name accessor. Syntakt 1.42: 8 bytes per type (long name, short name; no hint), 45 types, the operand at +0xe.",
       "file": "devices/fw/machine.toml",
       "kind": "data",
       "mark": "D",
@@ -3009,6 +3015,11 @@
           "kind": "cf_ptr",
           "len": 84,
           "offset": 18
+        },
+        "st": {
+          "kind": "cf_ptr",
+          "len": 360,
+          "offset": 14
         }
       },
       "subsystem": "machine",
@@ -3019,6 +3030,41 @@
         "cf.machine.data.names_table",
         "cf.machines.tab.names"
       ]
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x4022b390",
+            "len": 5940
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_machine_pagemap_table",
+        "rust": "dkfw::machine::PAGEMAP_TABLE"
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Syntakt 1.42: the page map, 132 bytes (33 words) per machine type, 45 types (row 34, the template of the added rows, is all 0x13); the anchor is the `addi.l #table,D0` operand of FUN_400a6598 at +0x22. A pseudo type 45 (track 12) is read through the same function and is not a row.",
+      "file": "devices/fw/machine.toml",
+      "kind": "data",
+      "mark": "V",
+      "name": "cf.machine.data.pagemap.table",
+      "rule": {
+        "st": {
+          "kind": "cf_ptr",
+          "len": 5940,
+          "offset": 34
+        }
+      },
+      "subsystem": "machine",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
     },
     {
       "at": {
@@ -3039,6 +3085,12 @@
             "addr": "0x4020f0ce",
             "len": 28
           }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x4022cbd8",
+            "len": 24
+          }
         ]
       },
       "bindings": {
@@ -3046,7 +3098,7 @@
         "rust": "dkfw::machine::PERMIT_TABLE"
       },
       "cpu": "cf",
-      "doc": "Table of permission longs, one per machine type (7 on DT2, 5 on DN2); the anchor is the pointer operand of the permit function's lea at +0x1a.",
+      "doc": "Table of permission longs, one per machine type (7 on DT2, 5 on DN2); the anchor is the pointer operand of the permit function's lea at +0x1a. Syntakt 1.42: 45 longs found by their first six words; the second halfword is the track-class mask (0xff0: digital tracks 0 to 7), and two readers address the table at +2.",
       "file": "devices/fw/machine.toml",
       "kind": "data",
       "mark": "D",
@@ -3061,6 +3113,9 @@
           "kind": "cf_ptr",
           "len": 28,
           "offset": 26
+        },
+        "st": {
+          "kind": "cf_words"
         }
       },
       "subsystem": "machine",
@@ -3079,6 +3134,12 @@
             "addr": "0x401eda30",
             "len": 7
           }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x4024d8dd",
+            "len": 45
+          }
         ]
       },
       "bindings": {
@@ -3086,10 +3147,7 @@
         "rust": "dkfw::machine::PERTYPE_TABLE"
       },
       "cpu": "cf",
-      "devices": [
-        "dt2"
-      ],
-      "doc": "DT2 only: a 7-byte per-type byte table (cd d6 df e8 f1 00 fb) read behind a type bound by six firmware functions; what the bytes mean is not known.",
+      "doc": "DT2: a 7-byte per-type byte table (cd d6 df e8 f1 00 fb) read behind a type bound by six firmware functions; what the bytes mean is not known. Syntakt 1.42: a 45-byte table read by one function (FUN_4002eeb4); the operand is at +0xc.",
       "file": "devices/fw/machine.toml",
       "kind": "data",
       "mark": "D",
@@ -3099,6 +3157,11 @@
           "kind": "cf_ptr",
           "len": 7,
           "offset": 76
+        },
+        "st": {
+          "kind": "cf_ptr",
+          "len": 45,
+          "offset": 12
         }
       },
       "subsystem": "machine",
@@ -4483,6 +4546,440 @@
     },
     {
       "at": {
+        "st-1.42": [
+          {
+            "addr": "0x40026556",
+            "len": 2
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Syntakt: `moveq #0x2d,Dn` (the stock type count, 45) of the machine list builder's loop; core/rows raises the immediate at +1 to the row count.",
+      "file": "devices/fw/machine.toml",
+      "kind": "site",
+      "mark": "V",
+      "name": "cf.machine.site.bound_count.0",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 2,
+          "offset": 160
+        }
+      },
+      "subsystem": "machine",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x4002fbb2",
+            "len": 2
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Syntakt: `moveq #0x2d,Dn` (the stock type count, 45) of the MachineListView constructor; core/rows raises the immediate at +1 to the row count.",
+      "file": "devices/fw/machine.toml",
+      "kind": "site",
+      "mark": "V",
+      "name": "cf.machine.site.bound_count.1",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 2,
+          "offset": 842
+        }
+      },
+      "subsystem": "machine",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x4002f2b2",
+            "len": 2
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Syntakt: `moveq #0x2d,Dn` (the stock type count, 45) of FUN_4002f2ae; core/rows raises the immediate at +1 to the row count.",
+      "file": "devices/fw/machine.toml",
+      "kind": "site",
+      "mark": "V",
+      "name": "cf.machine.site.bound_count.2",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 2,
+          "offset": 4
+        }
+      },
+      "subsystem": "machine",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x400a64f4",
+            "len": 2
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Syntakt: `moveq #0x2c,Dn` (the last stock type, 44) of the permit lookup (FUN_400a64f2); core/rows raises the immediate at +1 to the last row.",
+      "file": "devices/fw/machine.toml",
+      "kind": "site",
+      "mark": "V",
+      "name": "cf.machine.site.bound_last.0",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 2,
+          "offset": 2
+        }
+      },
+      "subsystem": "machine",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x400a6704",
+            "len": 2
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Syntakt: `moveq #0x2c,Dn` (the last stock type, 44) of the long-name accessor; core/rows raises the immediate at +1 to the last row.",
+      "file": "devices/fw/machine.toml",
+      "kind": "site",
+      "mark": "V",
+      "name": "cf.machine.site.bound_last.1",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 2,
+          "offset": 0
+        }
+      },
+      "subsystem": "machine",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x400a6724",
+            "len": 2
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Syntakt: `moveq #0x2c,Dn` (the last stock type, 44) of the short-name accessor; core/rows raises the immediate at +1 to the last row.",
+      "file": "devices/fw/machine.toml",
+      "kind": "site",
+      "mark": "V",
+      "name": "cf.machine.site.bound_last.2",
+      "rule": {
+        "st": {
+          "kind": "cf_words",
+          "len": 2,
+          "offset": 0
+        }
+      },
+      "subsystem": "machine",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x4002eeb4",
+            "len": 2
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Syntakt: `moveq #0x2c,Dn` (the last stock type, 44) of the per-type byte reader; core/rows raises the immediate at +1 to the last row.",
+      "file": "devices/fw/machine.toml",
+      "kind": "site",
+      "mark": "V",
+      "name": "cf.machine.site.bound_last.3",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 2,
+          "offset": 0
+        }
+      },
+      "subsystem": "machine",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x400a6422",
+            "len": 2
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Syntakt: `moveq #0x2c,Dn` (the last stock type, 44) of the hw0 permit reader; core/rows raises the immediate at +1 to the last row.",
+      "file": "devices/fw/machine.toml",
+      "kind": "site",
+      "mark": "V",
+      "name": "cf.machine.site.bound_last.4",
+      "rule": {
+        "st": {
+          "kind": "cf_words",
+          "len": 2,
+          "offset": 2
+        }
+      },
+      "subsystem": "machine",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x400a649a",
+            "len": 2
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Syntakt: `moveq #0x2c,Dn` (the last stock type, 44) of a permit reader (FUN_400a6464); core/rows raises the immediate at +1 to the last row.",
+      "file": "devices/fw/machine.toml",
+      "kind": "site",
+      "mark": "V",
+      "name": "cf.machine.site.bound_last.5",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 2,
+          "offset": 54
+        }
+      },
+      "subsystem": "machine",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x400a67d2",
+            "len": 2
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Syntakt: `moveq #0x2c,Dn` (the last stock type, 44) of a permit reader (FUN_400a6796); core/rows raises the immediate at +1 to the last row.",
+      "file": "devices/fw/machine.toml",
+      "kind": "site",
+      "mark": "V",
+      "name": "cf.machine.site.bound_last.6",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 2,
+          "offset": 60
+        }
+      },
+      "subsystem": "machine",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x400a6840",
+            "len": 2
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Syntakt: `moveq #0x2c,Dn` (the last stock type, 44) of a permit reader (FUN_400a6816); core/rows raises the immediate at +1 to the last row.",
+      "file": "devices/fw/machine.toml",
+      "kind": "site",
+      "mark": "V",
+      "name": "cf.machine.site.bound_last.7",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 2,
+          "offset": 42
+        }
+      },
+      "subsystem": "machine",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x400a659a",
+            "len": 2
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Syntakt: `moveq #0x2c,Dn` (the last stock type, 44) of the page map reader (FUN_400a6598); core/rows raises the immediate at +1 to the last row.",
+      "file": "devices/fw/machine.toml",
+      "kind": "site",
+      "mark": "V",
+      "name": "cf.machine.site.bound_last.8",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 2,
+          "offset": 2
+        }
+      },
+      "subsystem": "machine",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x400a7090",
+            "len": 2
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Syntakt: `moveq #0x2e,Dn` (the stock type count + 1) of the project load's type check; core/rows raises the immediate at +1 to the row count + 1.",
+      "file": "devices/fw/machine.toml",
+      "kind": "site",
+      "mark": "V",
+      "name": "cf.machine.site.bound_over.0",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 2,
+          "offset": 154
+        }
+      },
+      "subsystem": "machine",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x400a65e8",
+            "len": 4
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Syntakt: `move.b #0x2d,D2b` (the stock type count) of the page map's type check; core/rows raises the byte at +3 to the row count.",
+      "file": "devices/fw/machine.toml",
+      "kind": "site",
+      "mark": "V",
+      "name": "cf.machine.site.bound_pagemap",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 22
+        }
+      },
+      "subsystem": "machine",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
+    },
+    {
+      "at": {
         "dt2-1.17": [
           {
             "addr": "0x4005da60",
@@ -4811,6 +5308,68 @@
         "cf.machine.site.list",
         "cf.machines.list"
       ]
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x400264cc",
+            "len": 2
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Syntakt: `pea (0xb4).w`, the machine list builder's buffer size (45 longs); core/rows writes the word (row count * 4).",
+      "file": "devices/fw/machine.toml",
+      "kind": "site",
+      "mark": "V",
+      "name": "cf.machine.site.list_alloc.0",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 2,
+          "offset": 22
+        }
+      },
+      "subsystem": "machine",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x4002650a",
+            "len": 4
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Syntakt: `addi.l #0xb4,D2` behind that buffer (the end pointer); core/rows writes the long (row count * 4).",
+      "file": "devices/fw/machine.toml",
+      "kind": "site",
+      "mark": "V",
+      "name": "cf.machine.site.list_alloc.1",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 84
+        }
+      },
+      "subsystem": "machine",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
     },
     {
       "at": {
@@ -5371,6 +5930,502 @@
       "was": [
         "cf.machines.pertype.5"
       ]
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x400a5f1c",
+            "len": 2
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Syntakt: `pea (0x708).w`, the size the boot code clears table A with (45 types * 40 bytes); core/rows writes the word (row count * 40).",
+      "file": "devices/fw/machine.toml",
+      "kind": "site",
+      "mark": "V",
+      "name": "cf.machine.site.ram_clear_size",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 2,
+          "offset": 88
+        }
+      },
+      "subsystem": "machine",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x400a6712",
+            "len": 4
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Syntakt: absolute operand that points into the machine name table (+0 long name, +4 short name); core/rows points it at the copy.",
+      "file": "devices/fw/machine.toml",
+      "kind": "site",
+      "mark": "V",
+      "name": "cf.machine.site.ref_names.0",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 14
+        }
+      },
+      "subsystem": "machine",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x400a6732",
+            "len": 4
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Syntakt: absolute operand that points into the machine name table (+0 long name, +4 short name); core/rows points it at the copy.",
+      "file": "devices/fw/machine.toml",
+      "kind": "site",
+      "mark": "V",
+      "name": "cf.machine.site.ref_names.1",
+      "rule": {
+        "st": {
+          "kind": "cf_words",
+          "len": 4,
+          "offset": 14
+        }
+      },
+      "subsystem": "machine",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x400a65ba",
+            "len": 4
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Syntakt: absolute operand of the page map (132 bytes per type); core/rows points it at the copy.",
+      "file": "devices/fw/machine.toml",
+      "kind": "site",
+      "mark": "V",
+      "name": "cf.machine.site.ref_pagemap.0",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 34
+        }
+      },
+      "subsystem": "machine",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x400a6606",
+            "len": 4
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Syntakt: absolute operand of the page map (132 bytes per type); core/rows points it at the copy.",
+      "file": "devices/fw/machine.toml",
+      "kind": "site",
+      "mark": "V",
+      "name": "cf.machine.site.ref_pagemap.1",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 52
+        }
+      },
+      "subsystem": "machine",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x400a642e",
+            "len": 4
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Syntakt: absolute operand that points into the permit table (+0 or +2, the track-class halfword); core/rows points it at the copy, same offset.",
+      "file": "devices/fw/machine.toml",
+      "kind": "site",
+      "mark": "V",
+      "name": "cf.machine.site.ref_permit.0",
+      "rule": {
+        "st": {
+          "kind": "cf_words",
+          "len": 4,
+          "offset": 14
+        }
+      },
+      "subsystem": "machine",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x400a6448",
+            "len": 4
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Syntakt: absolute operand that points into the permit table (+0 or +2, the track-class halfword); core/rows points it at the copy, same offset.",
+      "file": "devices/fw/machine.toml",
+      "kind": "site",
+      "mark": "V",
+      "name": "cf.machine.site.ref_permit.1",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 12
+        }
+      },
+      "subsystem": "machine",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x400a650c",
+            "len": 4
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Syntakt: absolute operand that points into the permit table (+0 or +2, the track-class halfword); core/rows points it at the copy, same offset.",
+      "file": "devices/fw/machine.toml",
+      "kind": "site",
+      "mark": "V",
+      "name": "cf.machine.site.ref_permit.2",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 26
+        }
+      },
+      "subsystem": "machine",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x4002eec0",
+            "len": 4
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Syntakt: absolute operand of the per-type byte table; core/rows points it at the copy.",
+      "file": "devices/fw/machine.toml",
+      "kind": "site",
+      "mark": "V",
+      "name": "cf.machine.site.ref_pertype.0",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 12
+        }
+      },
+      "subsystem": "machine",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x400a5f1e",
+            "len": 4
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Syntakt: absolute operand of boot-built RAM table A (10 longs per type); core/rows points it at the resized copy in the expansion bss.",
+      "file": "devices/fw/machine.toml",
+      "kind": "site",
+      "mark": "V",
+      "name": "cf.machine.site.ref_ram_a.0",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 90
+        }
+      },
+      "subsystem": "machine",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x400a5f68",
+            "len": 4
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Syntakt: absolute operand of boot-built RAM table A (10 longs per type); core/rows points it at the resized copy in the expansion bss.",
+      "file": "devices/fw/machine.toml",
+      "kind": "site",
+      "mark": "V",
+      "name": "cf.machine.site.ref_ram_a.1",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 164
+        }
+      },
+      "subsystem": "machine",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x400a64c2",
+            "len": 4
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Syntakt: absolute operand of boot-built RAM table A (10 longs per type); core/rows points it at the resized copy in the expansion bss.",
+      "file": "devices/fw/machine.toml",
+      "kind": "site",
+      "mark": "V",
+      "name": "cf.machine.site.ref_ram_a.2",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 94
+        }
+      },
+      "subsystem": "machine",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x400a5f82",
+            "len": 4
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Syntakt: absolute operand of boot-built RAM table B (10 longs per type); core/rows points it at the resized copy in the expansion bss.",
+      "file": "devices/fw/machine.toml",
+      "kind": "site",
+      "mark": "V",
+      "name": "cf.machine.site.ref_ram_b.0",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 190
+        }
+      },
+      "subsystem": "machine",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x400a67f8",
+            "len": 4
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Syntakt: absolute operand of boot-built RAM table B (10 longs per type); core/rows points it at the resized copy in the expansion bss.",
+      "file": "devices/fw/machine.toml",
+      "kind": "site",
+      "mark": "V",
+      "name": "cf.machine.site.ref_ram_b.1",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 98
+        }
+      },
+      "subsystem": "machine",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x400a5fa4",
+            "len": 4
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Syntakt: absolute operand of boot-built RAM table C (10 longs per type); core/rows points it at the resized copy in the expansion bss.",
+      "file": "devices/fw/machine.toml",
+      "kind": "site",
+      "mark": "V",
+      "name": "cf.machine.site.ref_ram_c.0",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 224
+        }
+      },
+      "subsystem": "machine",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x400a6866",
+            "len": 4
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Syntakt: absolute operand of boot-built RAM table C (10 longs per type); core/rows points it at the resized copy in the expansion bss.",
+      "file": "devices/fw/machine.toml",
+      "kind": "site",
+      "mark": "V",
+      "name": "cf.machine.site.ref_ram_c.1",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 80
+        }
+      },
+      "subsystem": "machine",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
     },
     {
       "at": {
@@ -26663,7 +27718,7 @@
       "name": "link"
     },
     {
-      "count": 77,
+      "count": 110,
       "cpu": "cf",
       "file": "devices/fw/machine.toml",
       "meaning": "the machine framework: dispatch, names, per-type tables, the run-time registry",

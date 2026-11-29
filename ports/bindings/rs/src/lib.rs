@@ -223,19 +223,25 @@ pub mod machine {
     }
 
     unsafe extern "C" {
-        /// Display-name table of the machines, 12 bytes per type (long name, short name, header hint); the anchor is the pointer operand at +0x12 of the long-name accessor.
+        /// Display-name table of the machines, 12 bytes per type (long name, short name, header hint); the anchor is the pointer operand at +0x12 of the long-name accessor. Syntakt 1.42: 8 bytes per type (long name, short name; no hint), 45 types, the operand at +0xe.
         #[link_name = "cf.machine.data.name.table"]
         pub static NAME_TABLE: u8;
     }
 
     unsafe extern "C" {
-        /// Table of permission longs, one per machine type (7 on DT2, 5 on DN2); the anchor is the pointer operand of the permit function's lea at +0x1a.
+        /// Syntakt 1.42: the page map, 132 bytes (33 words) per machine type, 45 types (row 34, the template of the added rows, is all 0x13); the anchor is the `addi.l #table,D0` operand of FUN_400a6598 at +0x22. A pseudo type 45 (track 12) is read through the same function and is not a row.
+        #[link_name = "cf.machine.data.pagemap.table"]
+        pub static PAGEMAP_TABLE: u8;
+    }
+
+    unsafe extern "C" {
+        /// Table of permission longs, one per machine type (7 on DT2, 5 on DN2); the anchor is the pointer operand of the permit function's lea at +0x1a. Syntakt 1.42: 45 longs found by their first six words; the second halfword is the track-class mask (0xff0: digital tracks 0 to 7), and two readers address the table at +2.
         #[link_name = "cf.machine.data.permit.table"]
         pub static PERMIT_TABLE: u8;
     }
 
     unsafe extern "C" {
-        /// DT2 only: a 7-byte per-type byte table (cd d6 df e8 f1 00 fb) read behind a type bound by six firmware functions; what the bytes mean is not known.
+        /// DT2: a 7-byte per-type byte table (cd d6 df e8 f1 00 fb) read behind a type bound by six firmware functions; what the bytes mean is not known. Syntakt 1.42: a 45-byte table read by one function (FUN_4002eeb4); the operand is at +0xc.
         #[link_name = "cf.machine.data.pertype.table"]
         pub static PERTYPE_TABLE: u8;
     }

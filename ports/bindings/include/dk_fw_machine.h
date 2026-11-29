@@ -50,11 +50,13 @@ int32_t dk_fw_machine_set_kit(uint32_t kit, int32_t track, int32_t ty, int32_t f
 void dk_fw_machine_view_build(uint32_t view) __asm__("cf.machine.fn.view.build");
 /* Table of the machine list: one long per stock machine type (28 bytes on DT2, 20 on DN2), read by the machine list builder; core/rows copies it with the added types inserted. */
 extern const uint8_t dk_fw_machine_list_table __asm__("cf.machine.data.list.table");
-/* Display-name table of the machines, 12 bytes per type (long name, short name, header hint); the anchor is the pointer operand at +0x12 of the long-name accessor. */
+/* Display-name table of the machines, 12 bytes per type (long name, short name, header hint); the anchor is the pointer operand at +0x12 of the long-name accessor. Syntakt 1.42: 8 bytes per type (long name, short name; no hint), 45 types, the operand at +0xe. */
 extern const uint8_t dk_fw_machine_name_table __asm__("cf.machine.data.name.table");
-/* Table of permission longs, one per machine type (7 on DT2, 5 on DN2); the anchor is the pointer operand of the permit function's lea at +0x1a. */
+/* Syntakt 1.42: the page map, 132 bytes (33 words) per machine type, 45 types (row 34, the template of the added rows, is all 0x13); the anchor is the `addi.l #table,D0` operand of FUN_400a6598 at +0x22. A pseudo type 45 (track 12) is read through the same function and is not a row. */
+extern const uint8_t dk_fw_machine_pagemap_table __asm__("cf.machine.data.pagemap.table");
+/* Table of permission longs, one per machine type (7 on DT2, 5 on DN2); the anchor is the pointer operand of the permit function's lea at +0x1a. Syntakt 1.42: 45 longs found by their first six words; the second halfword is the track-class mask (0xff0: digital tracks 0 to 7), and two readers address the table at +2. */
 extern const uint8_t dk_fw_machine_permit_table __asm__("cf.machine.data.permit.table");
-/* DT2 only: a 7-byte per-type byte table (cd d6 df e8 f1 00 fb) read behind a type bound by six firmware functions; what the bytes mean is not known. */
+/* DT2: a 7-byte per-type byte table (cd d6 df e8 f1 00 fb) read behind a type bound by six firmware functions; what the bytes mean is not known. Syntakt 1.42: a 45-byte table read by one function (FUN_4002eeb4); the operand is at +0xc. */
 extern const uint8_t dk_fw_machine_pertype_table __asm__("cf.machine.data.pertype.table");
 /* Entry of the machine selection view's item builder (view at 4(sp)); the hook remembers the view for a reload's list rebuild. */
 typedef void dk_fw_machine_view_build_hook(uint32_t view);
