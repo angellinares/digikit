@@ -96,7 +96,7 @@ test('a module of another id made from the files of settings-a compiles in WebAs
   assert.ok(compiler, 'dist/gcc-wasm has no toolchain.json: run patchkit:gcc-wasm');
   // the package is made by patchkit's own pack (pk_dkmod_pack) from the fixture's files: only the id differs
   const patchkit = patchkitTools(
-    await WebAssembly.instantiate(await WebAssembly.compile(read('apps/web/public/patchkit.wasm')), {}),
+    await WebAssembly.instantiate(await WebAssembly.compile(new Uint8Array(read('apps/web/public/patchkit.wasm'))), {}),
   );
   const files = patchkit.dkmodFiles(read('dist/dkmod/test-settings-a-0.1.0.dkmod'));
   const toml = new TextDecoder().decode(files.get('module.toml')).replace('test/settings-a', 'you/pagedemo');

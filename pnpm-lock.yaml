@@ -266,6 +266,9 @@ importers:
       '@digi/dkbs':
         specifier: workspace:*
         version: link:../../packages/dkbs
+      '@digi/module-ui':
+        specifier: workspace:*
+        version: link:../../packages/module-ui
       '@digi/workbench-core':
         specifier: workspace:*
         version: link:../../packages/workbench-core
