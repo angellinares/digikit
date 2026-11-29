@@ -1,10 +1,13 @@
 import { pollUntil } from '@digi/test-support';
 import type { TestRuntime } from '../test-runtime.ts';
+import type { Until } from './ui.ts';
 
 /** What the panel helpers need of a runtime: the session, the wait API's `ui` and its clock. */
 export type Rt = Pick<TestRuntime, 'session' | 'ui' | 'clock'>;
 /** The reason of a fixed wait after a panel input: the firmware redraws, and no page-change event exists. */
 export const REDRAW = 'firmware redraw after a panel input (no page-change event)';
+/** The wait after an input that opens, closes or replaces a view: the firmware's view stack changed (guest memory, emulated time). `what` names the view for a timeout. */
+export const viewChange = (what: string): Until => ({ view: 'changed', what });
 /** The reason of a fixed wait for the firmware to act on its own (a timer, a retry, a save): nothing observable yet. */
 export const SETTLE = 'emulated time for the firmware to act (no observable state)';
 

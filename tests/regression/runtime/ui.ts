@@ -1,6 +1,14 @@
 import type { LogKindName, RuntimeEvent, RuntimeEvents, Clock, WaitRecord } from '@digi/dk-session';
 import { pollUntil, waitClock, type Input, type Key, type Session, type StackView } from '@digi/test-support';
+import { appendFileSync } from 'node:fs';
 import { recordPhase } from '../timing.ts';
+
+// Diagnostic: DIGI_VIEWLOG=PATH (or 1: out/traces/viewlog.ndjson) appends the view stack (object:class:opaque, top first) before and after each tap and turn.
+const viewLog = process.env.DIGI_VIEWLOG
+  ? process.env.DIGI_VIEWLOG === '1'
+    ? new URL('../../../out/traces/viewlog.ndjson', import.meta.url).pathname
+    : process.env.DIGI_VIEWLOG
+  : undefined;
 
 /** What a `Ui` call waits for after its input. */
 export type Until =
@@ -17,7 +25,15 @@ export type Until =
 export const stackKey = (stack: StackView[]): string => stack.map((v) => `${v.view}:${v.vptr}`).join(',');
 
 const untilKind = (until: Until): string =>
-  'event' in until ? 'event' : 'state' in until ? 'state' : 'drained' in until ? 'drained' : 'view' in until ? 'view' : 'time';
+  'event' in until
+    ? 'event'
+    : 'state' in until
+      ? 'state'
+      : 'drained' in until
+        ? 'drained'
+        : 'view' in until
+          ? 'view'
+          : 'time';
 
 /** Panel inputs and the waits after them, over one `Input`; the waits use the clock and the events of `rt.listen()`. */
 export class Ui {
@@ -48,6 +64,7 @@ export class Ui {
     const { until, holdMs = 20, held } = opts;
     const start = performance.now();
     const before = await this.stackBefore(until);
+    const logged = await this.logStack('before', `tap ${key}`, until);
     try {
       if (held !== undefined) await this.input.button(held, true);
       try {
@@ -56,6 +73,7 @@ export class Ui {
         if (held !== undefined) await this.input.button(held, false);
       }
       await this.wait(until, before);
+      if (logged) await this.logStack('after', `tap ${key}`, until);
     } finally {
       recordPhase('ui.tap', performance.now() - start, { key, until: untilKind(until) });
     }
@@ -64,12 +82,24 @@ export class Ui {
   async turn(encoder: Key, detents: number, opts: { until: Until }): Promise<void> {
     const start = performance.now();
     const before = await this.stackBefore(opts.until);
+    const logged = await this.logStack('before', `turn ${encoder}`, opts.until);
     try {
       await this.input.turn(encoder, detents);
       await this.wait(opts.until, before);
+      if (logged) await this.logStack('after', `turn ${encoder}`, opts.until);
     } finally {
       recordPhase('ui.turn', performance.now() - start, { key: encoder, until: untilKind(opts.until) });
     }
+  }
+
+  private async logStack(phase: 'before' | 'after', input: string, until: Until): Promise<boolean> {
+    if (!viewLog || !this.views) return false;
+    const stack = await this.views();
+    appendFileSync(
+      viewLog,
+      `${JSON.stringify({ phase, input, until: untilKind(until), ms: await this.clock.now(), stack: stack.map((v) => `${v.view.toString(16)}:${v.vptr.toString(16)}:${v.opaque}`) })}\n`,
+    );
+    return true;
   }
 
   private async stackBefore(until: Until): Promise<StackView[] | undefined> {
@@ -84,7 +114,10 @@ export class Ui {
       const read = this.views;
       if (!read) throw new Error('this Ui has no view stack reader');
       const was = before ?? (await read());
-      const match = until.view === 'changed' ? (now: StackView[]) => stackKey(now) !== stackKey(was) : (now: StackView[]) => (until.view as Function)(now, was);
+      const match =
+        until.view === 'changed'
+          ? (now: StackView[]) => stackKey(now) !== stackKey(was)
+          : (now: StackView[]) => (until.view as Function)(now, was);
       await pollUntil(this.clock, read, match, {
         withinMs: until.withinMs ?? 5000,
         message: until.what ?? 'view stack change',
