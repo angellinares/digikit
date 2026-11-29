@@ -1,4 +1,4 @@
-//! The seam between this adapter and the MAIN side of the peer audio module: the real `Renderer` over the real `dsp_host` table (voice host and sample store parts) of
+//! The seam between this table and the MAIN side of the peer audio module: the real `PeerVoices` over the real `dsp_host` table (voice host and sample store parts) of
 //! `runtime/platform/peer-audio/src/main` (dsp host, voice host, owner map and sample store, built for the host), with the packed `test/sine`
 //! voice. Only the mailbox transport under them is fake (`real_host/shim.c`): a peer that acknowledges every command at once.
 //! Needs `pnpm nx:pilot run test/sine:pack`.
@@ -33,7 +33,7 @@ fn tables() -> (VoiceHost, SampleStore) {
         .arg(root.join("sdk/include"))
         .arg("-I")
         .arg(root.join("ports/bindings/include"))
-        .arg(root.join("services/machines/src/peer_renderer/real_host/shim.c"))
+        .arg(root.join("services/machines/src/peer_voices/real_host/shim.c"))
         .arg(main.join("dsp_host.c"))
         .arg(main.join("voice_host.c"))
         .arg(main.join("owner_map.c"))
@@ -73,24 +73,24 @@ fn packed_voice() -> std::vec::Vec<u8> {
 }
 
 #[test]
-fn the_adapter_installs_binds_and_retires_on_the_real_voice_host_and_the_owner_reaches_the_sample_store(
-) {
+fn the_table_installs_and_retires_on_the_real_voice_host_and_the_owner_reaches_the_sample_store() {
     let (host, store) = tables();
     let voice = packed_voice();
     assert!(dkneeds::peer_voice::has_magic(&voice));
-    let mut renderer = Renderer::new(host);
+    let mut voices = PeerVoices::new(host);
     let owner = ConsumerId::new(3);
-    renderer
-        .stage(owner, 0x77, &voice)
+    // the machine types of the run-time range: the host takes the one it is asked for, in a slot of its own
+    let ty = 0x41;
+    voices
+        .stage(owner, 0x77, ty, &voice)
         .expect("the host accepts the first install call");
     let mut passes = 0;
-    while !renderer.activate(owner).expect("the install does not fail") {
+    while !voices.activate(owner).expect("the install does not fail") {
         passes += 1;
         assert!(passes < 100, "the install finishes");
     }
-    let (_, _, ty) = renderer.active().expect("an active type");
-    assert_ne!(ty, 0);
-    // the owner key of the adapter is the one the host's owner map and the sample store use
+    assert_eq!(voices.active_type(owner), Some(ty));
+    // the owner key of the table is the one the host's owner map and the sample store use
     let id = u32::from(owner.get());
     let Ok(Step::Done(token)) = (0..50)
         .find_map(|_| match store.reserve(id, 0, 16, 48_000, 1) {
@@ -111,20 +111,12 @@ fn the_adapter_installs_binds_and_retires_on_the_real_voice_host_and_the_owner_r
         other => Some(other),
     });
     assert!(matches!(published, Some(Ok(Step::Done(())))));
-    renderer.select(ty, 1).expect("a bind of track 1");
-    for _ in 0..100 {
-        if renderer.owns_track(1) {
-            break;
-        }
-        renderer.advance_lane();
-    }
-    assert!(renderer.owns_track(1), "the host bound track 1");
     let mut passes = 0;
-    while !renderer.retire(owner).expect("the retire does not fail") {
+    while !voices.retire(owner).expect("the retire does not fail") {
         passes += 1;
         assert!(passes < 100, "the retire finishes");
     }
-    assert_eq!(renderer.active(), None);
+    assert_eq!(voices.active_type(owner), None);
     // the owner no longer maps to a type
     assert!(store.reserve(id, 0, 16, 48_000, 1).is_err());
 }
