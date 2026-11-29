@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { withViewObserver, type RuntimeEvents } from '@digi/dk-session';
 import { Sample, prepareUpload } from '@digi/dk-session/dksample';
 import { buildCard } from '@digi/regression/runtime/card-store.ts';
 import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
@@ -8,6 +9,7 @@ import { selectDevices, skipEmptyHalf } from '@digi/regression/runtime/devices.t
 import { sampleWav } from '@digi/regression/runtime/fixtures.ts';
 import { word } from '@digi/regression/runtime/guest-access.ts';
 import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
+import { installedPeerSlot, openMachineList, viewWatch, waitPeerBind } from '@digi/regression/runtime/machine-list.ts';
 import { liveOptions } from '@digi/regression/runtime/live-options.ts';
 import { seedSettingsCard } from '@digi/regression/runtime/project-kit.ts';
 import { neededServices, portFile, servicePath } from '@digi/regression/runtime/service-files.ts';
@@ -98,11 +100,12 @@ for (const device of selected) {
     let stock: Signal;
     let firmware: string | undefined;
     // These are the peer-owned words of PeerAudioWire (runtime/platform/peer-audio/src/wire.h): the installed voice types and the voices the host started.
-    const word_ = (offset: number) => {
-      const mailbox = deviceProfile(device).adapter?.peer_audio?.main_mailbox;
-      if (mailbox === undefined) throw new Error('peer capability has no MAIN mailbox');
-      return word(handle.runtime.session, mailbox + offset);
+    const mailbox = () => {
+      const address = deviceProfile(device).adapter?.peer_audio?.main_mailbox;
+      if (address === undefined) throw new Error('peer capability has no MAIN mailbox');
+      return address;
     };
+    const word_ = (offset: number) => word(handle.runtime.session, mailbox() + offset);
     const types = () => word_(0x1f4);
     const notes = () => word_(0x1f8);
 
@@ -131,6 +134,8 @@ for (const device of selected) {
     function machine_(name: string, file: ReturnType<typeof pack>, ownHz: number | undefined, before?: () => Promise<void>) {
       describe(`machine ${name}`, () => {
         let playback: Signal;
+        let events: RuntimeEvents;
+        let slot = 0;
 
         test('the picker hook offers the run-time row of the installed pack', async () => {
           const { session, ui, dk } = handle.runtime;
@@ -158,6 +163,7 @@ for (const device of selected) {
           await dk.waitForBoot();
           expect((await session.status()).firmware?.syx_sha256).toBe(firmware);
 
+          events = await handle.runtime.listen({ fromBoot: true });
           await ui.tap(1, tap);
           await ui.tap(37, tap);
           let loads: Awaited<ReturnType<typeof dk.loadStates>> = [];
@@ -174,15 +180,25 @@ for (const device of selected) {
           ).catch((e: unknown) => {
             throw new Error(`Last load states for ${name}: ${JSON.stringify(loads)}`, { cause: e });
           });
+          // The peer's voice commands name its slot of the voice arena: the bit that appeared in voiceTypes.
+          slot = installedPeerSlot(0, await types());
+          if (file === shotPack) {
+            // The samples service publishes the saved pool entry to the peer's SampleStore; a note before that is silent.
+            const load = await events.until('POOL_LOAD', undefined, { withinMs: 20_000 });
+            expect(load.args[1]! | 0, 'the peer acknowledged the publication').toBe(0);
+          }
         });
 
         test('a trig binds digital track 1 and the peer starts one note', async () => {
           const { session, ui } = handle.runtime;
           await ui.tap(38, tap);
-          await ui.tap(20, tap);
-          await ui.tap(20, tap);
-          for (let i = 0; i < 50; ++i) await ui.tap(30, tap);
-          await ui.tap(39, tap);
+          // Choose the digikit row of the machine list on track 1: the machines service binds the lane without a stock machine change.
+          await withViewObserver(handle.runtime.dk, events, async (_base, generation) => {
+            const list = await openMachineList(handle.runtime, viewWatch(handle.runtime.dk, generation), 0);
+            await list.moveToRuntimeRow();
+            await list.confirm();
+          });
+          await waitPeerBind(handle.runtime, mailbox(), slot, 0);
           playback = await captureTrig(session, name, notes);
           expect(playback.starts, `${name} note starts during one paused panel tap (${playback.interval})`).toBe(1);
         });
