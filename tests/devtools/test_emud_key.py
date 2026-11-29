@@ -205,9 +205,12 @@ def test_test_key_ignores_test_sources_only(tmp_path: Path) -> None:
         ("packages/emulator/README.md", True),
         ("runtime/core/project.json", True),
         ("packages/emulator/coldfire/src/lib.rs", False),
-        ("tests/scenarios/dn2.json", False),  # the top-level tests/ holds fixtures that builds read
+        # the top-level tests/ holds fixtures that builds read
+        ("tests/fixtures/ping-vectors.json", False),
         ("runtime/core/vectors/fit-vectors.json", False),
     ],
 )
-def test_the_daemon_key_leaves_out_what_no_build_reads(name: str, left_out: bool) -> None:
+def test_the_daemon_key_leaves_out_what_no_build_reads(
+    name: str, left_out: bool
+) -> None:
     assert emud_key.is_not_build_input(name) is left_out

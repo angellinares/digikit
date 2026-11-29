@@ -421,7 +421,9 @@ def repo_files(
     )  # fmt: skip
     names = sorted(set(done.stdout.decode().split("\0")) - {""})
     # No build reads a test source, Markdown or Nx project file (tools/nx/not-build-inputs.mjs NOT_BUILD_INPUTS).
-    return {n: root / n for n in names if not is_not_build_input(n) and (root / n).is_file()}
+    return {
+        n: root / n for n in names if not is_not_build_input(n) and (root / n).is_file()
+    }
 
 
 def rustc_version() -> str:
