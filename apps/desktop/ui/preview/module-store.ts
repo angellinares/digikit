@@ -17,6 +17,7 @@ import { headerInfo, portPath, servicePath } from '@digi/workbench-core/modules/
 import { modulePath } from '@digi/workbench-core/modules/module-path.ts';
 import { fakeDkm } from '@digi/workbench-core/target-ops/fake-store.ts';
 import { noteActivity } from '@digi/workbench-core/transfer/activity.ts';
+import { heapCapacity } from './heap-capacity';
 import type { PreviewLibrary } from './module-library';
 import { MODULE_FILES } from '@digi/workbench-core/transfer/module-files.generated.ts';
 import { deviceRevision, sim } from './sim';
@@ -339,6 +340,7 @@ export function createPreviewStores(library: PreviewLibrary) {
           FX_SLOTS: cap(3),
           DSP_COST: cap(92_796),
           DSP_VOICES: cap(16),
+          ...heapCapacity(profile.short),
         };
       },
       async select(paths) {

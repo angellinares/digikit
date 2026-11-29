@@ -39,6 +39,10 @@ impl StaticReserve {
 }
 
 impl MemorySource for StaticReserve {
+    fn on_firmware_heap(&self) -> bool {
+        false
+    }
+
     unsafe fn claim(&mut self, block: Block, bytes: u32) -> Option<Span> {
         // the block's span: where it starts and how long it is; if, no `match` (see `MemoryRefusal`)
         let (at, len) = if block == Block::Arena { (0, ARENA_SPAN) } else { (ARENA_SPAN, PACKAGE_SPAN) };

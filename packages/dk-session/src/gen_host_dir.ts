@@ -82,3 +82,15 @@ export const BOOT_LEVEL = {
   SAFE_AFTER: 2,
   CORE_ONLY_AFTER: 4,
 } as const;
+/** The bits of `DkrtHealth.flags` (`HEALTH_*` of abi.toml, without the prefix), which the runtime log's HEALTH event carries in its high half. */
+export const HEALTH_FLAG = {
+  MODULE: 1,
+  CPU: 2,
+  DSP: 4,
+  HEAP: 8,
+  HEAP_CUT: 16,
+  HEAP_BAD: 32,
+  STORE: 64,
+  NO_DSP: 128,
+  MEMORY_DAMAGED: 256,
+} as const;

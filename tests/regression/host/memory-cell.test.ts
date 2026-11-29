@@ -52,6 +52,15 @@ describe('runtimeCode', () => {
     ]);
   });
 
+  test('keeps two spans that touch when the package block lies directly after the arena (the static layout)', () => {
+    // the arena's span ends at 0x5000_1020 with its tail guard; the package block's own head guard starts there, so its block begins one guard later
+    const adjacent = { ...cell, packageBase: 0x5000_1030, packageLen: 0x400 };
+    expect(runtimeCode(adjacent, 16)).toEqual([
+      [0x5000_0000, 0x5000_1020],
+      [0x5000_1020, 0x5000_1440],
+    ]);
+  });
+
   test('has no span for a block that is not claimed', () => {
     expect(runtimeCode({ ...cell, arenaBase: 0, arenaLen: 0 }, 16)).toEqual([[0x5100_0000, 0x5100_0420]]);
     expect(runtimeCode({ ...cell, arenaBase: 0, arenaLen: 0, packageBase: 0, packageLen: 0 }, 16)).toEqual([]);

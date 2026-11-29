@@ -95,6 +95,8 @@ describe('parse', () => {
       identity('x').replace('short = "x"', 'short = "x"\nsyx_id = 0x30') +
       '[patch]\ncontainer_max = 1\n[digikit]\nid = 1\ndefault_modules = ["a/b"]\n';
     expect(parse({ 'x.toml': withDefaults }).get('x').defaultModules).toEqual(['a/b']);
+    expect(parse({ 'x.toml': withDefaults }).get('x').dspAreaBytes).toBeUndefined();
+    expect(parse({ 'x.toml': withDefaults + 'dsp_area_bytes = 4096\n' }).get('x').dspAreaBytes).toBe(4096);
     expect(() => parse({ 'x.toml': withDefaults.replace('["a/b"]', '"a/b"') })).toThrow(/not a list of module ids/);
     expect(
       parse({ 'x.toml': identity('x', '[patch_sets]\ndevice = ["core/a", "core/b"]\n') }).get('x').patchSets,
@@ -201,5 +203,17 @@ describe('the repository device files', () => {
   test('the slot device keeps its samples in numbered slots', () => {
     const st = loadDevices().get('st').storage;
     expect(st).toMatchObject({ samples: 'stock-slots', slots: { path: '/samples', count: 64, bytesMax: 0x7ffc0 } });
+  });
+
+  test('the runtime memory source and the whole-number limits are read from [memory] and [limits]', () => {
+    const r = parse({
+      'x.toml': identity('x', '[memory]\nruntime_buffers = "heap"\n[limits]\npage_rows = 8\nname = "no"\nfx = 0x10\n'),
+      'y.toml': identity('y'),
+    });
+    expect(r.get('x').runtimeBuffers).toBe('heap');
+    expect(r.get('x').limits).toEqual({ page_rows: 8, fx: 16 });
+    expect(r.get('y').runtimeBuffers).toBeUndefined();
+    expect(r.get('y').limits).toEqual({});
+    expect(() => parse({ 'x.toml': identity('x', '[memory]\nruntime_buffers = "ram"\n') })).toThrow(/runtime_buffers/);
   });
 });

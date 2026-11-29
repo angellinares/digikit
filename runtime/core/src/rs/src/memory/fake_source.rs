@@ -13,6 +13,7 @@ pub(crate) struct FakeSource {
     /// The block of each request, in the order of `asked`.
     pub asked_for: Vec<Block>,
     answers: Vec<Option<Span>>,
+    heap: bool,
 }
 
 impl FakeSource {
@@ -28,11 +29,21 @@ impl FakeSource {
 
     /// The first answer to the first request, the second to the second, and so on.
     pub(crate) fn giving_in_turn(answers: Vec<Option<Span>>) -> FakeSource {
-        FakeSource { asked: Vec::new(), asked_for: Vec::new(), answers }
+        FakeSource { asked: Vec::new(), asked_for: Vec::new(), answers, heap: false }
+    }
+
+    /// The same source, standing for the firmware heap.
+    pub(crate) fn as_heap(mut self) -> FakeSource {
+        self.heap = true;
+        self
     }
 }
 
 impl MemorySource for FakeSource {
+    fn on_firmware_heap(&self) -> bool {
+        self.heap
+    }
+
     unsafe fn claim(&mut self, block: Block, bytes: u32) -> Option<Span> {
         self.asked.push(bytes);
         self.asked_for.push(block);

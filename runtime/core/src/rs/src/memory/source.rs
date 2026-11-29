@@ -23,4 +23,7 @@ pub enum Block {
 pub trait MemorySource {
     /// A span of at least `bytes` (more than 0) for `block`, or `None` when the source has none.
     unsafe fn claim(&mut self, block: Block, bytes: u32) -> Option<Span>;
+
+    /// Is this source the firmware's heap (its blocks are heap blocks, and the capacity report shows the heap)? The static reserve is not.
+    fn on_firmware_heap(&self) -> bool;
 }
