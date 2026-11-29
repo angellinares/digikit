@@ -21,6 +21,8 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { analyseSpec, hexPair, parseAddr } from './wb_specs.mjs';
+import { spanRows } from './wb_spans.mjs';
 import { DkProf } from '../../packages/dk-session/src/dkprof.ts';
 import {
   readProfileHotspots,
@@ -88,20 +90,6 @@ function mapsOf(opts) {
     }
     return map;
   });
-}
-
-function parseAddr(text, defaultCpu, fail) {
-  const [cpu, num] = text.includes(':') ? text.split(':') : [defaultCpu, text];
-  if (cpu !== 'cf' && cpu !== 'sharc') fail(`bad CPU in ${text} (cf or sharc)`);
-  const addr = Number(num);
-  if (!Number.isSafeInteger(addr) || addr < 0) fail(`bad address ${text}`);
-  return { cpu, addr };
-}
-
-function hexPair(spec, what, fail) {
-  const at = spec.indexOf('=');
-  if (at < 0) fail(`${what} ID=HEX`);
-  return [spec.slice(0, at), Number(`0x${spec.slice(at + 1).replace(/^0x/, '')}`)];
 }
 
 /** Print an answer: the whole JSON, or the `text` view the wasm made. */
@@ -177,10 +165,8 @@ function reportProfile(prof, opts, format, profile, fail) {
   if (opts.loads) req.loads = readJson(opts.loads);
   if (opts.analyse?.length) req.analyses = { ...req.analyses };
   for (const spec of opts.analyse ?? []) {
-    const at = spec.indexOf('=');
-    const [dkm, dko] = (at < 0 ? '' : spec.slice(at + 1)).split(':');
-    if (at < 0 || !dkm || !dko) fail('--analyse ID=MODULE.dkm:DSP.dko.json');
-    (req.analyses ??= {})[spec.slice(0, at)] = prof.moduleAnalyse(
+    const [id, dkm, dko] = analyseSpec(spec, fail);
+    (req.analyses ??= {})[id] = prof.moduleAnalyse(
       Uint8Array.from(readFileSync(dkm)),
       Uint8Array.from(readFileSync(dko)),
     );
@@ -296,13 +282,7 @@ export async function profSpans({ opts, session, fail }) {
   if (opts.out) writeFileSync(opts.out, `${JSON.stringify(profile)}\n`);
   console.log(`${all.running ? 'running' : 'stopped'}, ${hz} Hz`);
   console.log('name\tcalls\ttotal ms\tmean us\tmax us');
-  for (const s of spans) {
-    const us = (t) => (t * 1e6) / hz;
-    const mean = s.calls > 0 ? us(s.sum_ticks) / s.calls : 0;
-    console.log(
-      `${s.name}\t${s.calls}\t${(us(s.sum_ticks) / 1000).toFixed(3)}\t${mean.toFixed(1)}\t${us(s.max_ticks).toFixed(1)}`,
-    );
-  }
+  for (const row of spanRows(spans, hz)) console.log(row);
   if (opts.out) console.log(`${opts.out}: ${spans.length} spans`);
   return 0;
 }

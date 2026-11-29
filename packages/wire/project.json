@@ -6,7 +6,25 @@
     "typecheck": {
       "executor": "nx:run-commands",
       "cache": true,
-      "options": { "command": "pnpm exec tsc -p tsconfig.json", "cwd": "packages/wire" }
+      "options": {
+        "command": "pnpm exec tsc -p tsconfig.json",
+        "cwd": "packages/wire"
+      }
+    },
+    "test-host": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "hostTests",
+        "{workspaceRoot}/vitest.host/wire.json",
+        "{workspaceRoot}/runtime/core/vectors/wire-vectors.json"
+      ],
+      "outputs": [],
+      "options": {
+        "forwardAllArgs": false,
+        "command": "pnpm exec vitest run --config vitest.host.config.ts --project wire",
+        "cwd": "."
+      }
     }
   }
 }
