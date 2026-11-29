@@ -76,7 +76,6 @@ export function createFakeHost(replies: Record<string, Reply> = {}): FakeHost {
       saveFiles: leaf('fs.saveFiles'),
     },
     library: {
-      build: leaf('library.build'),
       scan: leaf('library.scan'),
       read: leaf('library.read'),
       manifests: leaf('library.manifests'),

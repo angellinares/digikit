@@ -4,9 +4,9 @@
 use super::declaration::Declaration;
 use super::descriptor::MAX_STRING_BYTES;
 use super::setting::Setting;
+use crate::build::module_files::{DirFiles, ModuleFiles};
 use crate::error::*;
 use std::collections::HashSet;
-use crate::build::module_files::{DirFiles, ModuleFiles};
 use std::path::Path;
 
 /// The most settings a descriptor holds: its count takes one byte.
@@ -14,7 +14,10 @@ const MAX_SETTINGS: usize = 255;
 
 /// Does the module's `workbench` folder hold a `.proto` file?
 pub(in crate::build) fn declares_queries(files: &dyn ModuleFiles) -> bool {
-    files.names("workbench").iter().any(|n| n.ends_with(".proto"))
+    files
+        .names("workbench")
+        .iter()
+        .any(|n| n.ends_with(".proto"))
 }
 
 #[derive(Debug)]
@@ -101,7 +104,8 @@ impl Schema {
                 String::from("[workbench]\nversion = 1\n")
             }
         };
-        let name = name.ok_or_else(|| err!("{}: missing [module].name", files.describe("module.toml")))?;
+        let name =
+            name.ok_or_else(|| err!("{}: missing [module].name", files.describe("module.toml")))?;
         let schema = Schema::parse(&source, module, name).map_err(|e| err!("{path}: {e}"))?;
         Ok(Some(schema))
     }

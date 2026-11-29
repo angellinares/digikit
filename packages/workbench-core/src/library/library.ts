@@ -172,9 +172,20 @@ export function createLibrary({ sources, blobs, compiler, dkmod, needsOf, refuse
             } catch {
               continue; // not a package: left out of the list
             }
-            const manifest = info.manifest ?? { id: info.id, version: info.version, type: info.type, ports: [], needs: [], runtime: true };
+            const manifest = info.manifest ?? {
+              id: info.id,
+              version: info.version,
+              type: info.type,
+              ports: [],
+              needs: [],
+              runtime: true,
+            };
             pending.push({
-              ...sourceEntry({ kind: 'dkmod', hash: await sha256Hex(bytes), source: source.id, path: f.path }, manifest, target),
+              ...sourceEntry(
+                { kind: 'dkmod', hash: await sha256Hex(bytes), source: source.id, path: f.path },
+                manifest,
+                target,
+              ),
               dkmod: info,
             });
             continue;
@@ -195,7 +206,9 @@ export function createLibrary({ sources, blobs, compiler, dkmod, needsOf, refuse
       }
       // the service resolution looks at all modules together
       const checked = checkModules(
-        pending.flatMap((p) => (p.settled ? [] : p.module ? [{ id: p.id, bytes: p.module.bytes }] : p.checked ? [p.checked] : [])),
+        pending.flatMap((p) =>
+          p.settled ? [] : p.module ? [{ id: p.id, bytes: p.module.bytes }] : p.checked ? [p.checked] : [],
+        ),
         target.check,
       );
       return pending.map(({ settled, checked: _c, ...p }) => ({
@@ -211,7 +224,9 @@ export function createLibrary({ sources, blobs, compiler, dkmod, needsOf, refuse
       if (!source) throw new Error(`${entry.id}: its source ${entry.source} is gone`);
       const bytes =
         entry.kind === 'folder'
-          ? await (source.package ?? (() => Promise.reject(new Error(`${source.id} cannot package ${entry.id}`))))(entry.id)
+          ? await (source.package ?? (() => Promise.reject(new Error(`${source.id} cannot package ${entry.id}`))))(
+              entry.id,
+            )
           : await source.read(target.device, entry.path);
       const module = await libraryModule(await build(bytes, await sha256Hex(bytes), target), needsOf);
       if (!module) throw new CompileError(`the compiler produced no .dkm file for ${entry.id}`);

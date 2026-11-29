@@ -180,7 +180,10 @@ test('a source folder is listed from its manifest alone, and compiled from the p
 
 test('a manifest that needs a service nobody provides is refused at listing, with no compile', async () => {
   const fake = compiler();
-  const repo = folders('repo', [manifest('em/needy', [], [{ service: 'ghost', min_version: '1.0.0' }]), manifest('em/free')]);
+  const repo = folders('repo', [
+    manifest('em/needy', [], [{ service: 'ghost', min_version: '1.0.0' }]),
+    manifest('em/free'),
+  ]);
   const lib = createLibrary({ sources: [repo.source], blobs: memoryBlobStore(), compiler: fake, dkmod: reader });
   const entries = await lib.list(target());
   assert.deepEqual(whys(entries.find((e) => e.id === 'em/needy')?.compatibility), ['service']);

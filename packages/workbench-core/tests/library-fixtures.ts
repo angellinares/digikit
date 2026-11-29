@@ -51,7 +51,12 @@ export const manifest = (
 ): ModuleManifest => ({ id, version: '0.1.0', type, ports, needs, runtime: true });
 
 /** A `.dkmod` for the tests is the JSON of what the reader returns; a file that is not JSON is no package. */
-export const pkg = (id: string, ports: string[] = [`${A}-1.17`, `${B}-1.12`], extra = '', needs: ManifestNeed[] = []): Uint8Array => {
+export const pkg = (
+  id: string,
+  ports: string[] = [`${A}-1.17`, `${B}-1.12`],
+  extra = '',
+  needs: ManifestNeed[] = [],
+): Uint8Array => {
   const info: DkmodInfo = {
     id,
     version: '0.1.0',
@@ -109,7 +114,10 @@ export function folders(id: string, manifests: ModuleManifest[]) {
     scan: async () => (calls.push('scan'), [{ path: 'fx.dks', size: 3 }]),
     read: async () => (calls.push('read'), new Uint8Array()),
     manifests: async () => (calls.push('manifests'), manifests),
-    package: async (module) => (calls.push(`package ${module}`), pkg(module, manifests.find((m) => m.id === module)?.ports)),
+    package: async (module) => (
+      calls.push(`package ${module}`),
+      pkg(module, manifests.find((m) => m.id === module)?.ports)
+    ),
   };
   return { source, calls };
 }

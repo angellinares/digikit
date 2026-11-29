@@ -81,7 +81,8 @@ export const needsOfManifest = (needs: readonly ManifestNeed[]): Need[] =>
   needs.map((n) => ({ hash32: nameHash(n.service), minVersion: versionWord(n.min_version), hard: true }));
 
 /** A module the checks look at: a built file (its bytes give the needs and the header table) or a source module (the needs its manifest declares). */
-export type Checked = { id: string; bytes: Uint8Array; needs?: undefined } | { id: string; bytes?: undefined; needs: Need[] };
+export type Checked =
+  { id: string; bytes: Uint8Array; needs?: undefined } | { id: string; bytes?: undefined; needs: Need[] };
 
 /**
  * The compatibility of each module (by id) with the target: the service resolution of all of them together (a module that is chosen first

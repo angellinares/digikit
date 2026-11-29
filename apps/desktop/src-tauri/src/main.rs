@@ -769,7 +769,6 @@ fn main() {
             imported::imported_keep,
             imported::imported_remove,
             library::lib_scan,
-            library::lib_build,
             library::lib_read,
             library::lib_manifests,
             library::lib_package,

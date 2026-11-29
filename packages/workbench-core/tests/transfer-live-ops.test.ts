@@ -4,7 +4,13 @@ import { CAP } from '@digi/dk-session/gen_proto';
 import { expect, test, vi } from 'vitest';
 import { addToBootSelection, mergeSelection } from '../src/transfer/boot-selection';
 import { runtimeDeviceIds } from '../src/data/device-profiles';
-import { liveModules, mergeView, uncompiledModule, type TransferRow, type TransferView } from '../src/modules/dktransfer';
+import {
+  liveModules,
+  mergeView,
+  uncompiledModule,
+  type TransferRow,
+  type TransferView,
+} from '../src/modules/dktransfer';
 import { createFakeSessions, createFakeTransferApp } from '../src/transfer/fake-app';
 import {
   LIVE_LABEL,

@@ -66,7 +66,10 @@ function setup(
       ? {
           repoModules: {
             manifests: async () => over.repoModules!,
-            package: async (id: string) => (packaged.push(id), pkg(id, over.repoModules!.find((m) => m.id === id)?.ports)),
+            package: async (id: string) => (
+              packaged.push(id),
+              pkg(id, over.repoModules!.find((m) => m.id === id)?.ports)
+            ),
           },
         }
       : {}),
@@ -134,7 +137,11 @@ test('with repository manifests the modules are rows from them, only the service
     repoModules: [manifest('em/draw', [], [], 'machine'), manifest('em/note', [`${B}-1.12`])],
   });
   const files = await library.scan(A);
-  assert.deepEqual(files.map((f) => f.path).sort(), [`${A}.dkport`, 'em/draw.dkm', 'fx.dks'], 'no built file of the repository, no module of the other device');
+  assert.deepEqual(
+    files.map((f) => f.path).sort(),
+    [`${A}.dkport`, 'em/draw.dkm', 'fx.dks'],
+    'no built file of the repository, no module of the other device',
+  );
   assert.deepEqual(packaged, []);
   assert.deepEqual(comp!.calls, []);
   assert.deepEqual(base.reads, []);

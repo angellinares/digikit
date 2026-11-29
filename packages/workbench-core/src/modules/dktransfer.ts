@@ -217,7 +217,12 @@ export async function libraryModule(
 }
 
 /** The row of a source module that is not compiled yet: the fields its manifest gives, no bytes. The install compiles it for the device. */
-export function uncompiledModule(u: { id: string; version: string; group: Group; needs: ManifestNeed[] }): LibraryModule {
+export function uncompiledModule(u: {
+  id: string;
+  version: string;
+  group: Group;
+  needs: ManifestNeed[];
+}): LibraryModule {
   let path: string;
   let path_error: string | undefined;
   try {
@@ -407,7 +412,11 @@ export function mergeView(
       arena: m.needs?.ARENA,
       dsp: m.needs?.DSP_AREA,
       needs: m.needs ?? undefined,
-      on_card: !have ? 'no' : m.uncompiled || (have.size === m.file_size && have.hash === m.hash) ? 'yes' : 'other version',
+      on_card: !have
+        ? 'no'
+        : m.uncompiled || (have.size === m.file_size && have.hash === m.hash)
+          ? 'yes'
+          : 'other version',
       loaded: loaded.includes(m.name),
       ...whyNot(m.path, loaded.includes(m.name)),
       ...cardServices(m.path),
@@ -843,7 +852,9 @@ export async function buildView(
       runtimeServices: deps.runtimeServices,
     };
     const compat = checkModules(
-      library.map((m) => (m.uncompiled ? { id: m.id, needs: needsOfManifest(m.uncompiled.needs) } : { id: m.id, bytes: m.bytes })),
+      library.map((m) =>
+        m.uncompiled ? { id: m.id, needs: needsOfManifest(m.uncompiled.needs) } : { id: m.id, bytes: m.bytes },
+      ),
       target,
     );
     checked = library.map((m) => ({ ...m, compatibility: compat.get(m.id) }));

@@ -118,7 +118,6 @@ export function createTauriHost(): Host {
       }),
     },
     library: {
-      build: (device) => invoke('lib_build', { device }),
       scan: (device) => invoke('lib_scan', { device }),
       read: (device, path) => invoke('lib_read', { device, path }),
       readMaps: (device) => invoke('lib_maps', { device }),

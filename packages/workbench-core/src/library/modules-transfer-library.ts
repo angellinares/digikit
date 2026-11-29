@@ -100,7 +100,9 @@ export function modulesTransferLibrary(deps: ModulesTransferDeps): TransferLibra
             : {
                 ...repo,
                 scan: async (device) => {
-                  const files = await noting(deps.baseNote?.(device) ?? 'Reading the library…', () => repo.scan(device));
+                  const files = await noting(deps.baseNote?.(device) ?? 'Reading the library…', () =>
+                    repo.scan(device),
+                  );
                   repoScans.set(device, files);
                   return files;
                 },

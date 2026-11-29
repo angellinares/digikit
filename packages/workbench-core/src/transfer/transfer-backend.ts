@@ -102,10 +102,7 @@ export function createTransferBackend({
   }
 
   /** The built modules of the device's folder, read again each time (a rebuild in a terminal shows up at the next read). `files` is a scan the caller made and also gives to `installDeps` (one scan serves both). */
-  async function loadLibrary(
-    device: string,
-    files?: LibraryFile[],
-  ): Promise<LibraryModule[]> {
+  async function loadLibrary(device: string, files?: LibraryFile[]): Promise<LibraryModule[]> {
     const reader = await needs();
     const { library } = env;
     const out: LibraryModule[] = [];

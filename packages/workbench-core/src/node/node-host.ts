@@ -144,7 +144,6 @@ function nodeLibrary(root: string, libraryDir?: string): LibraryHost {
     }
   };
   return {
-    build: unsupported('library.build'),
     readMaps: unsupported('library.readMaps'),
     manifests: unsupported('library.manifests'),
     package: unsupported('library.package'),

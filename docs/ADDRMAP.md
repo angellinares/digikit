@@ -154,7 +154,7 @@ Only the source of the ship map differs. **Hardware proof is a later, explicit s
   the addresses of `DKRT_STATE`, `DKRT_HOST_DIR` and `dyndsp_info`; it follows a module swap.
 - Device: `firmware_prepare` keeps the ship map and the same symbol addresses of the image it prepares in `out/addrmap/<device>/<image id>.ship.json` (`library::store_ship`).
   The follower picks the record whose image id equals the id INFO reports. A device whose image was not prepared by this workbench has no names: the Log says why once.
-- Modules: `lib_build` writes `M.addrmap.json` beside each `M.dkm` in `out/modules/<device>/`. The Host command `library.readMaps(device)` returns these and the kept ship
+- Modules: `M.addrmap.json` beside each `M.dkm` in `out/modules/<device>/` (the app compiles modules on install and writes no map there now; the maps of a native `patchkit pack --addrmap` are not read by the app yet). The Host command `library.readMaps(device)` returns these and the kept ship
   maps; `host.firmware.dkprofWasm()` gives the wasm.
 - The Log loads names before formatting a crash and refreshes them when module state or registered sources change. It displays a PC or return address alongside its resolved name and offset. Module addresses from an earlier boot carry an `unverified` marker because modules can move. The last word of a DSP fault is a packed breadcrumb and stays hexadecimal.
 - The Memory panel lists, under each bar, what each loaded module takes of the resource (`moduleRows`, from CAPACITY and the module files' needs).

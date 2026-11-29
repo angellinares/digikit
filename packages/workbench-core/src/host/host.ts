@@ -22,15 +22,6 @@ export interface LocalListing {
   size: number;
 }
 
-/** What `lib_build` reports (library.rs). */
-export interface LibBuildReport {
-  packed: number;
-  changed: string[];
-  removed: string[];
-  failed: { id: string; error: string }[];
-  ms: number;
-}
-
 /** The firmware file the emulator boots (`emu_set_source`, `emu_source_info`). */
 export interface EmuSource {
   path: string;
@@ -72,7 +63,7 @@ export interface FsHost {
   saveFiles(files: SaveFile[]): Promise<SaveResult>;
 }
 
-/** The address map of one built module (docs/ADDRMAP.md): the JSON text `lib_build` wrote beside its `.dkm`. */
+/** The address map of one built module (docs/ADDRMAP.md): the JSON text beside its `.dkm` (`M.addrmap.json`). */
 export interface LibMap {
   /** The module's library path without `.dkm` (`author/name`). */
   id: string;
@@ -96,7 +87,6 @@ export interface LibMaps {
 
 /** The library folder of built modules. */
 export interface LibraryHost {
-  build(device: string): Promise<LibBuildReport>;
   scan(device: string): Promise<{ path: string; size: number }[]>;
   read(device: string, path: string): Promise<ArrayBuffer>;
   /** The repository's run-time modules from their manifests (`lib_manifests`: patchkit's parse under its `REPO_MODULE_ROOTS`); reads no build, packs nothing. */
