@@ -4,6 +4,7 @@ import { mkdirSync, realpathSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readRuns, report, retrySummary, traceSummary } from './gate-history.mjs';
+import { levelNameOf } from './test-levels.mjs';
 
 const MERGE_TARGETS = [
   'lint',
@@ -82,6 +83,24 @@ export const TIERS = {
   },
 };
 
+// The levels (docs/TESTING.md "Levels"): `all` is the merge gate; the others select the targets of their level, taken from
+// tools/nx/test-levels.mjs. A target of no level (build, pack, clippy, check) runs only in `all`.
+const STATIC_CHECKS = TIERS.changed.targets.filter((t) => !levelNameOf('', t) && t !== 'test-host');
+const OF_LEVEL = (level) => [...MERGE_TARGETS, 'test-assembly'].filter((t) => levelNameOf('', t) === level);
+const E2E_TARGETS = OF_LEVEL('e2e');
+export const LEVELS = {
+  all: TIERS.merge,
+  // rust-tests (level test) runs as the cached second command: the crates marked hermetic in tools/nx/cargo.mjs.
+  test: {
+    ...TIERS.changed,
+    targets: [...STATIC_CHECKS, ...OF_LEVEL('test').filter((t) => t !== 'rust-tests')],
+  },
+  integration: { targets: OF_LEVEL('integration'), access: 'rw', narrow: false },
+  e2e: { targets: E2E_TARGETS, access: 'rw', narrow: false, pgo: true, ownedDevice: true },
+};
+// `e2e --all`: every e2e target on every project, the device tests included, without `affected`.
+LEVELS['e2e-all'] = { ...LEVELS.e2e, ownedDevice: false, runMany: true };
+
 // Whether the tier's device tests are selected by ownership and not by `affected` (the tier says so and `--all-affected` is not given).
 export const deviceByOwnership = (tier, allAffected) => Boolean(tier?.ownedDevice) && !allAffected;
 
@@ -153,17 +172,33 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   let args = process.argv.slice(2);
   let allAffected = false;
   let wide = false;
+  // The last --level wins, so `mise run test:plan -- --level test` overrides the task's own.
+  let levelName;
+  for (let i = 0; i < args.length;) {
+    const inline = args[i].startsWith('--level=');
+    if (inline || args[i] === '--level') {
+      levelName = inline ? args[i].slice('--level='.length) : args[i + 1];
+      args.splice(i, inline ? 1 : 2);
+    } else i++;
+  }
   const tierIndex = args.findIndex((arg) => arg === '--tier' || arg.startsWith('--tier='));
   let tier;
-  if (tierIndex >= 0) {
-    const inline = args[tierIndex].startsWith('--tier=');
-    const name = inline ? args[tierIndex].slice('--tier='.length) : args[tierIndex + 1];
-    tier = TIERS[name];
+  if (tierIndex >= 0 || levelName) {
+    let name = levelName;
+    if (tierIndex >= 0) {
+      const inline = args[tierIndex].startsWith('--tier=');
+      name = inline ? args[tierIndex].slice('--tier='.length) : args[tierIndex + 1];
+      args.splice(tierIndex, inline ? 1 : 2);
+    }
+    if (tierIndex < 0 && name === 'e2e' && args.includes('--all')) {
+      name = 'e2e-all';
+      args = args.filter((arg) => arg !== '--all');
+    }
+    tier = (tierIndex >= 0 ? TIERS : LEVELS)[name];
     if (!tier) {
-      console.error(`gate: unknown tier ${name}`);
+      console.error(`gate: unknown ${tierIndex >= 0 ? 'tier' : 'level'} ${name}`);
       process.exit(2);
     }
-    args = args.filter((_, i) => i !== tierIndex && (inline || i !== tierIndex + 1));
     allAffected = args.includes('--all-affected');
     args = args.filter((arg) => arg !== '--all-affected');
     wide = args.includes('--wide');

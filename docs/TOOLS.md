@@ -146,10 +146,10 @@ each has a module docstring with its full command line.
 | `tools/emulator/native_pgo.py` | Profile-guided optimisation of the desktop build (`mise run perf:pgo`; `bench-bins`). In a linked worktree `train` writes `by-key/<key>.json` only and prints a final `WARNING ... NOT current` line with the `train [--device D] --set-current` command; the launcher build reads `manifest.json` and builds without PGO until it is current. `mise run perf:pgo` trains dn2, dt2 and `both` (in that order; `both` restores their libraries) and passes `--set-current-at-main`, which sets it current only when HEAD equals origin/main's commit. `train` skips a device whose profile for the current key exists (`--force` trains again), restores the instrumented core libraries from the shared store `<git common dir>/sharc-core-pgo-instrument`, and records `phase_seconds` in the manifest. |
 | `tools/nx/wasm.mjs` | `mise run web:wasm`: build the browser cores. |
 | `tools/nx/nx.mjs` | `pnpm nx:pilot`: the one Nx launcher. Computes the CPU budget, takes the shared benchlock for task runs. |
-| `tools/nx/gate.mjs` | `mise run test`, `test:plan`, `test:changed`, `test:full`: target lists are `TIERS`. |
+| `tools/nx/gate.mjs` | `mise run test`, `test:integration`, `test:e2e`, `test:all`, `test:plan`, `test:full`: target lists are `LEVELS` and `TIERS`. |
 | `mise run dev:boot -- --syx ABS --out ABS_DIR --limit N` | The bounded native boot diagnostic. `mise run dev:plusdrive` runs the standalone +Drive CLI (`cargo run`, no wrapper script). |
 | `tools/emulator/ready.py` | `mise run emu:ready -- dn2\|dt2`: build the ready snapshots from the `.syx` alone (cold DSP start). |
-| `tools/emulator/coupled.py` | `mise run scenario`, `scenario:all`, `scenario:replay`, `scenario:bisect`: build and run `coupled-run`, bisect DSP tiers. |
+| `tools/emulator/coupled.py` | `mise run scenario`, `scenario:replay`, `scenario:bisect`: build and run `coupled-run`, bisect DSP tiers. |
 | `tools/emulator/coupled_matrix.py` | Run scenarios across DSP configurations, repeated, under the benchmark lock. |
 | `tools/control/digi_client.py` | `mise run emu:ctl`: drive a running emulator over its control socket (`status`, `inject`, `step`, `tap`, `frame`, `call`, `events`). |
 | `tools/patchkit/dsp_patch.py` | DSP patch files: `check`, `show`, `apply` on a packed image, `syx` writes a patched `.syx`. Patches in `tools/patchkit/dsp_patches/`. |

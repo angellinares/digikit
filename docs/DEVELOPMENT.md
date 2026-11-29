@@ -269,10 +269,12 @@ mise run scenario trig1-taps --wav
 Test runs print compact output by default; read a failed task with `node tools/nx/failures.mjs <log or project:target>` and use `--verbose` for the full stream ([TESTING.md, "Nx gate"](TESTING.md#nx-gate)). measured minutes per device half of a gate run: `node tools/nx/device-timings.mjs [LOG]` ([TESTING.md, "Device test timings"](TESTING.md#device-test-timings)). Test levels, layout and all commands are in [docs/TESTING.md](TESTING.md); what a change selects and why a device test is keyed as it is: [TESTING.md, "Check what a change selects"](TESTING.md#check-what-a-change-selects). The most used:
 
 ```sh
-mise run test:changed         # lint, format, types, host tests and Python checks of the affected projects; no builds or devices
+mise run test                 # level test: lint, format, types, host and Python tests of the affected projects; no builds or devices
+mise run test:integration     # level integration: assembly, wasm, rig DSP and Rust integration tests of the affected projects
+mise run test:e2e             # level e2e: the device tests of the changed areas plus the smoke set
 pnpm test:host                # host Vitest projects; no device
 pnpm verify:host              # host lint, format, tests and types
-mise run test                 # the gate: Nx targets of the affected projects
+mise run test:all             # the merge gate: every level plus builds and checks of the affected projects
 mise run test:subset -- core/runtime-lfo-tests  # the device tests of a project (and of the projects that name it) plus gate-smoke and gate-pins; add --run to run them (docs/TESTING.md "Named device subset")
 uv run python -m tools.devtools.sharc_cells A=BIN B=BIN --state dn2-reset --seconds 3,6   # paired counter runs of two coupled-run binaries: DSP and ColdFire host instructions per audio second, B/A ratios, parity (docs/TESTING.md)
 mise run module:check ID      # one module: conformance and its own tests

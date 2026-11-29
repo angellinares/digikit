@@ -102,7 +102,7 @@ Iteration and generated files:
     pnpm nx:pilot run patchkit:objects-check
     mise run dk:dev -- ID --device <device> --keys 'tap:...,shot:NAME'
     mise run module:check -- AUTHOR/NAME
-    DIGI_GATE_BASE=origin/main mise run test:changed
+    DIGI_GATE_BASE=origin/main mise run test
 
 On a merge conflict in `*.dko.json`, take main's version and regenerate. `dk:dev` is not a proof; finish with the owner's checks.
 
@@ -127,7 +127,7 @@ The contrast is the rule above: lfo's UI sites are hooks; the tick and walker si
 - [ ] Generated objects rebuilt (`build-objects`, `build --tree runtime`, `--tree services`), `patchkit:objects-check` passes. `patchkit gen --check` is clean.
 - [ ] Size before and after: `dist/patchkit/patchkit --root . size --device <devices>` (see `patchkit --help`; `--baseline FILE` compares).
 - [ ] `core/runtime:test-assembly` passes.
-- [ ] Merge gate run once: `DIGI_GATE_BASE=origin/main mise run test`, plus lint, fmt-check, typecheck.
+- [ ] Merge gate run once: `DIGI_GATE_BASE=origin/main mise run test:all`, plus lint, fmt-check, typecheck.
 - [ ] PR text lists tests per layer (unit / assembly / device) and quotes the gate's selected and skipped lines.
 - [ ] No firmware bytes, no `out/` content committed.
 
