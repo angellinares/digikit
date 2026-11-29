@@ -25,3 +25,5 @@
 **[D]** The publication trace saw one completed DMA publication and one peer read for each of 24 extra SHOT presses at staggered frame phases, as well as the original two-renderer flow. The trace did not capture the original failure.
 
 **[D]** A focused native test reproduced a scheduling error: when the modeled converter IRQ was pending, the MAIN fast path ran an instruction that the single-step path did not run before taking the interrupt. Batching now ends at the instruction that lowers the CPU interrupt mask, and idle fast-forward also stops for a deliverable peer frame IRQ. There is no note debounce or change to the firmware packet. With tracing off, the same-image acceptance passed with one start per renderer and stock audio after both unloads. This proves the scheduler defect and the tested flow, but does not establish that the defect explained every earlier duplicate.
+
+**[C]** Superseded by finding 177: the picker, its confirm hook and the generation check are removed (`190d870f1`). A run-time machine is registered in the stock tables (types 64..71) and chosen in the stock machine list. The findings above describe the removed design.

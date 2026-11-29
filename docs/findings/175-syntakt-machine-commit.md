@@ -57,3 +57,5 @@ rule.st = { kind = "cf_func", hash = "6d4f976da827d1dae4e7f95031efe04e", offset 
 - **[O]** Parameter `0xe7` and `0xf` as a send target, and what the peer does with it.
 - **[O]** Meaning of the +0x1550 mask beyond type 0x23, `FUN_400a5780`, and the project setting behind `FUN_400205f8` (confirm mode).
 - **[O]** Key id 0x14 and bits 1, 2 of event word `+0x10`.
+
+**[C]** Superseded in part by finding 177: run-time types 64..71 are registered (permit row, name, list row), so "types >= 45 are refused" holds only for stock tables and the analog tracks; `dyn_type_first` is 64. The picker path of this finding is removed.
