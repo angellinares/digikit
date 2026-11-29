@@ -9,7 +9,7 @@ import { selectDevices, skipEmptyHalf } from '@digi/regression/runtime/devices.t
 import { sampleWav } from '@digi/regression/runtime/fixtures.ts';
 import { word } from '@digi/regression/runtime/guest-access.ts';
 import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
-import { installedPeerSlot, openMachineList, viewWatch, waitPeerBind } from '@digi/regression/runtime/machine-list.ts';
+import { installedPeerSlot, openMachineList, turnSmpToFirstSample, viewWatch, waitPeerBind } from '@digi/regression/runtime/machine-list.ts';
 import { liveOptions } from '@digi/regression/runtime/live-options.ts';
 import { seedSettingsCard } from '@digi/regression/runtime/project-kit.ts';
 import { neededServices, portFile, servicePath } from '@digi/regression/runtime/service-files.ts';
@@ -199,6 +199,8 @@ for (const device of selected) {
             await list.confirm();
           });
           await waitPeerBind(handle.runtime, mailbox(), slot, 0);
+          // On the Syntakt a digikit machine choice does not reset the track's knobs to the machine's defaults (open item), so the test selects the sample.
+          if (file === shotPack) await turnSmpToFirstSample(handle.runtime, events, device, 1);
           playback = await captureTrig(session, name, notes);
           expect(playback.starts, `${name} note starts during one paused panel tap (${playback.interval})`).toBe(1);
         });

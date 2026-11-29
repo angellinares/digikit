@@ -12,7 +12,7 @@ import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module
 import { liveOptions } from '@digi/regression/runtime/live-options.ts';
 import { machineHash, seedSettingsCard } from '@digi/regression/runtime/project-kit.ts';
 import { neededServices, portFile, servicePath } from '@digi/regression/runtime/service-files.ts';
-import { landOnPage, openMachineList, viewWatch, waitPeerBind, waitPeerSlot } from '@digi/regression/runtime/machine-list.ts';
+import { landOnPage, openMachineList, peerKnobWord, turnSmpToFirstSample, viewWatch, waitPeerBind, waitPeerSlot } from '@digi/regression/runtime/machine-list.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
 import { withPatchedSession } from '@digi/regression/patched-session.ts';
@@ -72,13 +72,8 @@ describeOn('st', 'SHOT with a digikit store sample on the Syntakt', () => {
       return base;
     };
 
-    /** TUNE of the voice that plays `track`: a big-endian halfword of MAIN's copy of the MAIN-to-peer frame (finding 164: voice v plays track v + 1). */
-    async function tuneWord(track: number) {
-      const pa = profile.adapter!.peer_audio!;
-      const frame = profile.modules!.frame!;
-      const at = pa.main_frame + 2 * (frame.base + frame.stride * (track - 1));
-      return (((await word(handle.runtime.session, (at & ~3) >>> 0)) >>> ((at & 2) ? 0 : 16)) & 0xffff);
-    }
+    /** TUNE of the voice that plays `track`: knob position 0 of MAIN's copy of the MAIN-to-peer frame (finding 164: voice v plays track v + 1). */
+    const tuneWord = (track: number) => peerKnobWord(handle.runtime, device, track, 0);
 
     /** The machine type word (index 17) of the voice of `track`, from the same frame. */
     async function typeWord(track: number) {
@@ -149,6 +144,8 @@ describeOn('st', 'SHOT with a digikit store sample on the Syntakt', () => {
       });
       // The digikit row binds the lane without a stock machine change: the peer answers VOICE_BIND of SHOT on track 3.
       await waitPeerBind(rt, mailbox(), shotSlot, SHOT_TRACK - 1);
+      // On the Syntakt a digikit machine choice does not reset the track's knobs to the machine's defaults (open item), so the test selects the sample.
+      await turnSmpToFirstSample(rt, events, device, SHOT_TRACK);
 
       const note = await playNote('shot-track3', SHOT_TRACK);
       const tune = await tuneWord(SHOT_TRACK);

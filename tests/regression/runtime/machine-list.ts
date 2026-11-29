@@ -1,6 +1,7 @@
-import type { DkSession, FirmwareView, RuntimeEvent } from '@digi/dk-session';
+import { withViewObserver, type DkSession, type FirmwareView, type RuntimeEvent, type RuntimeEvents } from '@digi/dk-session';
 import {
   confirming,
+  scheduledTurns,
   emulatorRead,
   MACHINE_LIST_ROW_BYTES,
   machineListFacts,
@@ -10,6 +11,7 @@ import {
   type MachineListState,
 } from '@digi/test-support';
 import type { Until } from './ui.ts';
+import { deviceProfile } from './device-data.ts';
 import { word } from './guest-access.ts';
 import { stableFrameHash, type Rt } from './panel-waits.ts';
 import { pollEmulated } from './waits.ts';
@@ -272,4 +274,29 @@ export async function waitPeerBind(rt: Rt, mailbox: number, slot: number, track:
     Boolean,
     { emulatedMs: 5000, message: () => `the peer binds slot ${slot} to track ${track + 1}; last command: ${last}` },
   );
+}
+
+/** A halfword of the MAIN-to-peer frame as MAIN holds it: knob position `position` (0 = TUNE, 1 = the first machine knob) of the voice that plays `track` (1 based; devices/*.toml [modules.frame]). */
+export async function peerKnobWord(rt: Rt, device: Device, track: number, position: number): Promise<number> {
+  const profile = deviceProfile(device);
+  const pa = profile.adapter!.peer_audio!;
+  const frame = profile.modules!.frame!;
+  const at = pa.main_frame + 2 * (frame.base + frame.stride * (track - 1) + position + frame.gap * Math.floor(position / frame.group));
+  return ((await word(rt.session, (at & ~3) >>> 0)) >>> ((at & 2) ? 0 : 16)) & 0xffff;
+}
+
+/**
+ * Turn SHOT's SMP knob (position 1, ENC B on the SYN page) of `track` (1 based) down to the first pool entry, as a user does: the panel wire (finding 70) takes the first encoder
+ * message after a page change as a display only, and the stock encoder accelerates by event rate, so one message is followed by a fast downward burst. Waits until the track's SMP frame word reads entry 0.
+ */
+export async function turnSmpToFirstSample(rt: Rt & { dk: DkSession }, events: RuntimeEvents, device: Device, track: number): Promise<void> {
+  await withViewObserver(rt.dk, events, async (base, generation) => {
+    await landOnPage(rt, viewWatch(rt.dk, generation), 'SYN', base);
+  });
+  const turns = scheduledTurns(rt.session, rt.clock);
+  await turns.burst('ENC B', 1, -1);
+  await turns.burst('ENC B', 10, -4, 20);
+  await pollEmulated(rt.session, () => peerKnobWord(rt, device, track, 1), (n) => n === 0, {
+    emulatedMs: 3000, message: `the SMP word of track ${track} follows ENC B down to the first entry`,
+  });
 }
