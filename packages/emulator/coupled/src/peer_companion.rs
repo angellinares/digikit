@@ -158,7 +158,11 @@ mod tests {
         // five deadlines passed, one frame still waits for MAIN, the four delivered ones were all captured
         let (due, pending, captured) = (5u64, 1u64, 4u64);
         assert_eq!(missing_blocks(due - pending, captured), 0);
-        assert_eq!(missing_blocks(due - pending + 2, captured), 2, "a merged and a dropped frame");
+        assert_eq!(
+            missing_blocks(due - pending + 2, captured),
+            2,
+            "a merged and a dropped frame"
+        );
     }
 
     #[test]

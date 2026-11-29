@@ -2067,10 +2067,7 @@ impl Actor {
     fn fire_due(&mut self) -> Result<(), RpcError> {
         if self.auto_no && self.runtime.as_mut().is_some_and(|r| r.status().ready) {
             self.auto_no = false;
-            let elapsed = self
-                .runtime
-                .as_ref()
-                .map_or(0, Runtime::elapsed_emulated);
+            let elapsed = self.runtime.as_ref().map_or(0, Runtime::elapsed_emulated);
             self.place_input(
                 None,
                 Action::Button {
