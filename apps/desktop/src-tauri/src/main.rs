@@ -774,6 +774,7 @@ fn main() {
             library::lib_package,
             library::lib_services,
             library::lib_maps,
+            library::lib_store_map,
             library::sample_wasm,
             toolchain::toolchain_file,
             library::patchkit_wasm,

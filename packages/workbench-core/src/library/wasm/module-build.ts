@@ -199,7 +199,7 @@ export async function buildDkm({
   tools,
   patchkit,
   tree,
-}: BuildInput): Promise<{ dkm: Uint8Array; log: string }> {
+}: BuildInput): Promise<{ dkm: Uint8Array; addrmap: string; log: string }> {
   const build = new Build(tools, tree);
   try {
     const info = patchkit.dkmodInfo(dkmod);
@@ -246,7 +246,7 @@ export async function buildDkm({
         build.log.push(`patchkit object ${o.path}`);
       }
     }
-    const dkm = patchkit.pack(
+    const { dkm, addrmap } = patchkit.pack(
       {
         ports: [],
         modules: [
@@ -262,7 +262,7 @@ export async function buildDkm({
       id,
       device,
     );
-    return { dkm, log: build.log.join('\n') };
+    return { dkm, addrmap, log: build.log.join('\n') };
   } catch (e) {
     if (e instanceof ToolFailure || e instanceof PatchkitFailure) throw new CompileError(e.message);
     throw e;

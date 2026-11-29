@@ -121,6 +121,7 @@ export function createTauriHost(): Host {
       scan: (device) => invoke('lib_scan', { device }),
       read: (device, path) => invoke('lib_read', { device, path }),
       readMaps: (device) => invoke('lib_maps', { device }),
+      storeMap: (device, id, json) => invoke('lib_store_map', { device, id, json }),
       manifests: () => invoke('lib_manifests'),
       package: (id) => invoke('lib_package', { id }),
       services: (device) => invoke('lib_services', { device }),

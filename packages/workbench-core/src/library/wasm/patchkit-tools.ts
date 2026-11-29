@@ -76,7 +76,7 @@ export function patchkitTools(instance: WebAssembly.Instance): PatchkitInstance 
     },
     pack(bundle, id, device) {
       call('pk_pack', JSON.stringify(bundle), id, device);
-      return out();
+      return { dkm: out(), addrmap: plan() };
     },
   };
 }

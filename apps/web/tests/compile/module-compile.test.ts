@@ -55,7 +55,11 @@ afterAll(async () => void (await (await shared)?.close()));
 
 /** The fixtures: the exported `.dkmod` (`dkmod-export`) and the native pack output (`pack`) of each. */
 const fixtures = [
-  { name: 'c-demo', dkmod: 'dist/dkmod/test-c-demo-0.1.0.dkmod', native: (d: string) => `dist/modules/${d}/c-demo.dkm` },
+  {
+    name: 'c-demo',
+    dkmod: 'dist/dkmod/test-c-demo-0.1.0.dkmod',
+    native: (d: string) => `dist/modules/${d}/c-demo.dkm`,
+  },
   {
     name: 'settings-a',
     dkmod: 'dist/dkmod/test-settings-a-0.1.0.dkmod',

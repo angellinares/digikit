@@ -46,7 +46,7 @@ Where the files are:
 | File | Path |
 | --- | --- |
 | Ship map | `X.addrmap.json` beside the image `X.syx` (`patchkit patch` writes it with `X.plan.json`) |
-| Module map | `M.addrmap.json` beside `M.dkm` (`dist/modules/<device>/` from `nx run <module>:pack`; `patchkit pack --addrmap FILE`) |
+| Module map | `M.addrmap.json` beside `M.dkm` (`dist/modules/<device>/` from `nx run <module>:pack`; `patchkit pack --addrmap FILE`); the desktop keeps the map of each module it compiles as `out/modules/<device>/<author/name>.addrmap.json` |
 | Dev map | `out/addrmap/<device>-<version>.dev.json` (`uv run python -m tools.coldfire.addrmap_export dt2-1.17`); derived from firmware, never committed |
 
 A ship map and a module map hold no firmware bytes and no firmware-derived text beyond the anchor names of the port files (committed).

@@ -15,17 +15,24 @@ const u32 = (n: number) => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255,
 const u16 = (n: number) => [(n >>> 8) & 255, n & 255];
 
 /** A .dkm with a header, and (unless `table` is false) the header table of this runtime with the hard needs `needs` (service names). */
-export function dkm(name: string, opts: { table?: boolean; needs?: string[]; salt?: number } = {}): Uint8Array {
+export function dkm(
+  name: string,
+  opts: { table?: boolean; needs?: string[]; salt?: number; recordKind?: number } = {},
+): Uint8Array {
   const needs = opts.needs ?? [];
-  const entry = needs.length
-    ? [
-        ...u16(1),
-        ...u16(needs.length),
-        ...u32(12 * needs.length),
-        ...needs.flatMap((n) => [...u32(nameHash(n)), ...u32(0), ...u32(1)]),
-      ]
-    : [];
-  const table = [...u32(TABLE_MAGIC), ...u16(2), ...u16(needs.length ? 1 : 0), ...entry];
+  // a KEYS entry (tag 3) with one record of `recordKind`: what puts a module in a group of its own
+  const entry =
+    opts.recordKind !== undefined
+      ? [...u16(3), ...u16(1), ...u32(12), ...u32(opts.recordKind), ...u32(1), ...u32(0)]
+      : needs.length
+        ? [
+            ...u16(1),
+            ...u16(needs.length),
+            ...u32(12 * needs.length),
+            ...needs.flatMap((n) => [...u32(nameHash(n)), ...u32(0), ...u32(1)]),
+          ]
+        : [];
+  const table = [...u32(TABLE_MAGIC), ...u16(2), ...u16(entry.length ? 1 : 0), ...entry];
   const withTable = opts.table !== false;
   const f = new Uint8Array(HEADER_BYTES + (withTable ? table.length : 0));
   f.set([0x44, 0x4b, 0x4d, 0x46]);

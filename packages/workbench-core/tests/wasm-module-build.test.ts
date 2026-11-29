@@ -95,7 +95,7 @@ function fakePatchkit(
         device,
         ...(m.workbench ? { workbench: m.workbench } : {}),
       });
-      return enc.encode(`dkm:${id}:${device}`);
+      return { dkm: enc.encode(`dkm:${id}:${device}`), addrmap: `map:${id}:${device}` };
     },
   };
   return { tools, log };

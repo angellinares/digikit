@@ -20,6 +20,7 @@ import type { LibraryEntry } from './library-entry.ts';
 import { manifestDevices, type ModuleManifest } from './manifest.ts';
 import type { LibrarySource } from './library-source.ts';
 import { CompileError, type ModuleCompiler } from './module-compiler.ts';
+import type { Group } from '../modules/module-path.ts';
 
 /** What the library asks of the target: which device, and the versions the build cache keys on. */
 export interface LibraryTarget {
@@ -60,6 +61,11 @@ export interface Library {
    * package was built for this device, runtime, SDK and toolchain before). Throws `CompileError` with the toolchain's log when it does not build.
    */
   compile(entry: LibraryEntry, target: LibraryTarget): Promise<LibraryModule>;
+  /**
+   * The group (the folder of its card path) of a module compiled for the device before, from the records of its `.dkm`: the rule the card path has once it is
+   * installed (`modulePath(id, groupOf(file))`), which the manifest's type does not always give. Undefined until the module was compiled.
+   */
+  compiledGroup(device: string, id: string): Promise<Group | undefined>;
   /** Keeps a `.dkm` or a `.dkmod` the user adds; throws a readable error for another file. */
   importFile(bytes: Uint8Array, name: string): Promise<ImportedFile>;
   /** Removes an imported file from its source; a package's cached builds go with it. */
@@ -81,16 +87,32 @@ export interface LibraryDeps {
    * `--replace`. The ids of the library are those of the files of every source for these devices.
    */
   refuseKnown?: { devices: string[] };
+  /** Where the address map of a compiled module goes (the desktop keeps it beside the library for the profiler and the logs): device, module id, the map's JSON. */
+  keepMap?: (device: string, id: string, addrmap: string) => Promise<void>;
 }
 
 /** An entry before its compatibility: `settled` when the entry alone decides it (another device), `needs` for a source module the checks resolve with the built files. */
 type Pending = Omit<LibraryEntry, 'compatibility'> & { settled?: Compatibility; checked?: Checked };
 
-export function createLibrary({ sources, blobs, compiler, dkmod, needsOf, refuseKnown }: LibraryDeps): Library {
+const GROUP_KEY = (device: string, id: string) => `dkm-group/${device}/${id}`;
+
+export function createLibrary({
+  sources,
+  blobs,
+  compiler,
+  dkmod,
+  needsOf,
+  refuseKnown,
+  keepMap,
+}: LibraryDeps): Library {
   const cache = createBuildCache(blobs);
 
   /** The package's `.dkm` for the target's device: from the cache, else built and kept. */
-  async function build(bytes: Uint8Array, hash: string, target: LibraryTarget): Promise<Uint8Array> {
+  async function build(
+    bytes: Uint8Array,
+    hash: string,
+    target: LibraryTarget,
+  ): Promise<{ dkm: Uint8Array; addrmap?: string }> {
     const parts = {
       dkmodHash: hash,
       device: target.device,
@@ -100,9 +122,10 @@ export function createLibrary({ sources, blobs, compiler, dkmod, needsOf, refuse
     };
     const have = await cache.get(parts);
     if (have) return have;
-    const { dkm } = await compiler!.compile(bytes, target.device);
-    await cache.put(parts, dkm);
-    return dkm;
+    const { dkm, addrmap } = await compiler!.compile(bytes, target.device);
+    const built = { dkm, ...(addrmap !== undefined ? { addrmap } : {}) };
+    await cache.put(parts, built);
+    return built;
   }
 
   /** The listing of a source module (a package or folder): what its manifest says, and whether it is for the target's device. */
@@ -228,9 +251,18 @@ export function createLibrary({ sources, blobs, compiler, dkmod, needsOf, refuse
               entry.id,
             )
           : await source.read(target.device, entry.path);
-      const module = await libraryModule(await build(bytes, await sha256Hex(bytes), target), needsOf);
+      const built = await build(bytes, await sha256Hex(bytes), target);
+      const module = await libraryModule(built.dkm, needsOf);
       if (!module) throw new CompileError(`the compiler produced no .dkm file for ${entry.id}`);
+      await blobs.put(GROUP_KEY(target.device, entry.id), new TextEncoder().encode(module.group));
+      // the map goes where the app reads module symbols, for a build from the cache too (the app may not have it yet)
+      if (built.addrmap !== undefined) await keepMap?.(target.device, entry.id, built.addrmap);
       return module;
+    },
+
+    async compiledGroup(device, id) {
+      const raw = await blobs.get(GROUP_KEY(device, id));
+      return raw ? (new TextDecoder().decode(raw) as Group) : undefined;
     },
 
     async importFile(bytes, name) {

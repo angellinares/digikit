@@ -95,8 +95,10 @@ export interface LibraryHost {
   package(id: string): Promise<ArrayBuffer>;
   /** Copies the built services (`.dks`) and the port files of the device into its library folder; the files it could not copy. */
   services(device: string): Promise<{ id: string; error: string }[]>;
-  /** The address maps of the device: the ship maps of the images `firmware.prepare` made, and the maps of its built modules (`build` writes them; a module built before has none). */
+  /** The address maps of the device: the ship maps of the images `firmware.prepare` made, and the maps of its compiled modules (`storeMap`). */
   readMaps(device: string): Promise<LibMaps>;
+  /** Keeps the address map of a module the app compiled (`id` is `author/name`) where `readMaps` finds it, replacing the one of an earlier build of the same module. */
+  storeMap(device: string, id: string, json: string): Promise<void>;
 }
 
 /** The folder of imported modules and whether the user chose it (`imported_folder`, imported.rs). */

@@ -97,6 +97,7 @@ export function createDesktopEnv(
       return { runtimeVersion: id, sdkVersion: id };
     },
     devices: [...runtimeDeviceIds],
+    keepMap: (device, id, json) => host.library.storeMap(device, id, json),
     baseNote: () => 'Reading the library…',
   });
 

@@ -435,8 +435,9 @@ pub fn cf_object_json(elf: &[u8], meta: &[u8]) -> Result<String> {
     )?)
 }
 
-/// Pack module `id` of the bundle as a `.dkm` for `device` (empty: none), as `patchkit pack` does for its objects.
-pub fn pack_bundle(bundle: &[u8], id: &str, device: &str) -> Result<Vec<u8>> {
+/// Pack module `id` of the bundle as a `.dkm` for `device` (empty: none), as `patchkit pack` does for its objects, and the text of its address
+/// map (`patchkit pack --addrmap`).
+pub fn pack_bundle(bundle: &[u8], id: &str, device: &str) -> Result<(Vec<u8>, String)> {
     let (reg, lib) = load(bundle)?;
     let parts: Bundle = serde_json::from_slice(bundle)?;
     let workbench = lib
@@ -450,7 +451,9 @@ pub fn pack_bundle(bundle: &[u8], id: &str, device: &str) -> Result<Vec<u8>> {
         workbench,
         ..Default::default()
     };
-    Ok(crate::pack::pack_module(&lib, id, &o)?.bytes)
+    let packed = crate::pack::pack_module(&lib, id, &o)?;
+    let map = packed.addrmap()?.to_json();
+    Ok((packed.bytes, map))
 }
 
 /// ColdFire object from a merged ELF (see `cf_object_json`): the text is in `pk_plan_*`.
@@ -468,7 +471,7 @@ pub unsafe extern "C" fn pk_cf_object(
     set(cf_object_json(elf, meta).map(|j| (vec![], j)))
 }
 
-/// Pack a module of the bundle as a `.dkm`: the file is in `pk_out_*`.
+/// Pack a module of the bundle as a `.dkm`: the file is in `pk_out_*`, its address map (JSON) in `pk_plan_*`.
 ///
 /// # Safety
 /// The three ranges must be readable.
@@ -492,7 +495,7 @@ pub unsafe extern "C" fn pk_pack(
         String::from_utf8_lossy(id).to_string(),
         String::from_utf8_lossy(device).to_string(),
     );
-    set(pack_bundle(bundle, &id, &device).map(|b| (b, String::new())))
+    set(pack_bundle(bundle, &id, &device))
 }
 
 /// The text of `sdk/proto/dk/options.proto`, which a module's queries import (the repository's own copy at build time).

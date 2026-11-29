@@ -47,6 +47,8 @@ export interface ModulesTransferDeps {
   versions: (device: string) => Promise<{ runtimeVersion: string; sdkVersion: string }>;
   /** The device ids a package is compiled for when it is imported. */
   devices: string[];
+  /** Where the address map of a compiled module is kept (`LibraryDeps.keepMap`). */
+  keepMap?: (device: string, id: string, addrmap: string) => Promise<void>;
   /** What the page says while the repository's services and port files of a device are read; default "Reading the library…". */
   baseNote?: (device: string) => string;
 }
@@ -115,6 +117,7 @@ export function modulesTransferLibrary(deps: ModulesTransferDeps): TransferLibra
         blobs: deps.blobs,
         dkmod,
         refuseKnown: { devices: deps.devices },
+        ...(deps.keepMap ? { keepMap: deps.keepMap } : {}),
         ...(compiler ? { compiler } : {}),
         ...(needsOf ? { needsOf } : {}),
       });
@@ -170,7 +173,7 @@ export function modulesTransferLibrary(deps: ModulesTransferDeps): TransferLibra
     async scan(device) {
       const list = await entries(device);
       for (const e of list) if (e.source === deps.imported.id) importedEntries.set(e.path, e);
-      await start();
+      const { library } = await start();
       // the repository's services and port files (its modules are entries of the list: manifests, or built files of its scan)
       const scanned = !base
         ? []
@@ -188,7 +191,13 @@ export function modulesTransferLibrary(deps: ModulesTransferDeps): TransferLibra
           files.push({
             path: e.path,
             size: 0,
-            uncompiled: { id: e.id, version: e.version, group: groupOfType(e.manifest.type), needs: e.manifest.needs },
+            // the group a compile gave (the records of the file: the card path's rule), else the manifest's type
+            uncompiled: {
+              id: e.id,
+              version: e.version,
+              group: (await library.compiledGroup(device, e.id)) ?? groupOfType(e.manifest.type),
+              needs: e.manifest.needs,
+            },
           });
         }
       }

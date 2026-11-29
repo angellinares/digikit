@@ -7,6 +7,7 @@ import type { ImportedHost } from '../src/host/host.ts';
 import { FakeCompiler } from '../src/library/fake-compiler.ts';
 import { importedSource } from '../src/library/imported-source.ts';
 import type { ModuleManifest } from '../src/library/manifest.ts';
+import { RECORD_KIND } from '@digi/dk-session';
 import { CompileError } from '../src/library/module-compiler.ts';
 import { modulesTransferLibrary, type ModulesTransferDeps } from '../src/library/modules-transfer-library.ts';
 import type { TransferLibrary } from '../src/transfer/env.ts';
@@ -320,4 +321,13 @@ test('the page of an imported module is loaded for its id; a module without a pa
   assert.equal(await withPages.library.importedPage!('em/plain'), undefined);
   assert.equal(await withPages.library.importedPage!('em/none'), undefined);
   assert.equal(setup({ imported: { 'paged.dkmod': pagedPkg('em/paged') } }).library.importedPage, undefined);
+});
+
+test('a source module is listed in the group its compiled file has (the card path of the install), not the one of its manifest type', async () => {
+  const lfo = new FakeCompiler({ build: (b) => dkm(reader.read(b).id, { recordKind: RECORD_KIND.LFO_SHAPE }) });
+  const { library } = setup({ repoModules: [manifest('em/shape', [], [], 'raw')], compiler: lfo });
+  const group = async () => (await library.scan(A)).find((f) => f.path.includes('shape'))!.uncompiled!.group;
+  assert.equal(await group(), 'Tools', 'before a compile only the manifest says');
+  await library.read(A, (await library.scan(A)).find((f) => f.path.includes('shape'))!.path);
+  assert.equal(await group(), 'LFO shapes');
 });

@@ -81,12 +81,50 @@ pub fn read(root: &Path, device: &str, rel: &str) -> Result<Vec<u8>, String> {
     std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))
 }
 
-/// The address map file of a library path: `<author/name>.dkm` has `<author/name>.addrmap.json`.
-fn map_rel(dkm: &str) -> String {
-    format!("{}.addrmap.json", dkm.strip_suffix(".dkm").unwrap_or(dkm))
+const MAP_EXT: &str = ".addrmap.json";
+
+/// Keep the address map of a module the app compiled, as `<device folder>/<author/name>.addrmap.json` (the map names the build it is of: its key holds the
+/// `.dkm`'s sha256, so a rebuild's map replaces the old one). The id is `author/name`; a path that leaves the folder is refused.
+pub fn store_map(root: &Path, device: &str, id: &str, json: &str) -> Result<(), String> {
+    let dir = device_dir(root, device)?;
+    if id.split('/').count() != 2
+        || id
+            .split('/')
+            .any(|p| p.is_empty() || p == "." || p == ".." || p.contains(['\\', ':']))
+    {
+        return Err(format!("not a module id: {id:?}"));
+    }
+    let path = dir.join(format!("{id}{MAP_EXT}"));
+    if std::fs::read(&path).ok().as_deref() == Some(json.as_bytes()) {
+        return Ok(());
+    }
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
+    }
+    std::fs::write(&path, json).map_err(|e| format!("{}: {e}", path.display()))
 }
 
-/// One module's address map, as a file beside its `.dkm` (`M.addrmap.json`; a build that writes them is the native `patchkit pack --addrmap`).
+fn walk_maps(dir: &Path, base: &Path, out: &mut Vec<LibMap>) -> std::io::Result<()> {
+    for entry in std::fs::read_dir(dir)? {
+        let path = entry?.path();
+        if path.is_dir() {
+            walk_maps(&path, base, out)?;
+        } else if let Some(id) = path
+            .strip_prefix(base)
+            .ok()
+            .map(|r| r.to_string_lossy().replace('\\', "/"))
+            .and_then(|r| r.strip_suffix(MAP_EXT).map(str::to_string))
+        {
+            out.push(LibMap {
+                id,
+                json: std::fs::read_to_string(&path)?,
+            });
+        }
+    }
+    Ok(())
+}
+
+/// One compiled module's address map, a file of the device's folder (`<author/name>.addrmap.json`, written by `store_map`).
 #[derive(Serialize, Debug, PartialEq)]
 pub struct LibMap {
     /// The module's library path without `.dkm` (`author/name`).
@@ -171,25 +209,16 @@ fn read_ships(root: &Path, device: &str) -> Result<Vec<ShipRecord>, String> {
     Ok(out)
 }
 
-/// The address maps of the device: the ship maps of its prepared images, and the maps of the modules that have a `.dkm` in the library. A module
-/// without a map file (built before maps were written) is left out; a missing folder is an empty list.
+/// The address maps of the device: the ship maps of its prepared images, and the maps of the modules compiled for it (`store_map`); a missing folder is an empty list.
 pub fn read_maps(root: &Path, device: &str) -> Result<LibMaps, String> {
+    let dir = device_dir(root, device)?;
     let mut modules = vec![];
-    for file in scan(root, device)? {
-        if !file.path.ends_with(".dkm") {
-            continue;
-        }
-        let rel = map_rel(&file.path);
-        let path = device_dir(root, device)?.join(&rel);
-        match std::fs::read_to_string(&path) {
-            Ok(json) => modules.push(LibMap {
-                id: file.path.trim_end_matches(".dkm").to_string(),
-                json,
-            }),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(e) => return Err(format!("{}: {e}", path.display())),
-        }
+    match walk_maps(&dir, &dir, &mut modules) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(format!("{}: {e}", dir.display())),
     }
+    modules.sort_by(|a, b| a.id.cmp(&b.id));
     Ok(LibMaps {
         ships: read_ships(root, device)?,
         modules,
@@ -363,6 +392,14 @@ pub async fn lib_maps(device: String) -> Result<LibMaps, String> {
         .map_err(|e| e.to_string())?
 }
 
+/// Keep the address map of a module the app compiled (`store_map`).
+#[tauri::command]
+pub async fn lib_store_map(device: String, id: String, json: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || store_map(&root()?, &device, &id, &json))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 /// One library file as raw bytes.
 #[tauri::command]
 pub async fn lib_read(device: String, path: String) -> Result<tauri::ipc::Response, String> {
@@ -507,15 +544,14 @@ mod tests {
     }
 
     #[test]
-    fn the_maps_are_the_files_beside_the_built_modules_and_the_kept_ship_maps() {
+    fn the_maps_are_the_stored_module_maps_and_the_kept_ship_maps() {
         let root = library("maps");
         let (full, empty) = two_devices();
         let dir = root.join(LIBRARY_DIR).join(&full);
-        std::fs::write(
-            dir.join("acme/synth.addrmap.json"),
-            b"{\"kind\":\"module\"}",
-        )
-        .unwrap();
+        store_map(&root, &full, "acme/synth", "{\"kind\":\"module\"}").unwrap();
+        store_map(&root, &full, "acme/synth", "{\"kind\":\"module\"}").unwrap(); // unchanged: not written again
+        assert!(store_map(&root, &full, "../x", "{}").is_err());
+        assert!(store_map(&root, &full, "acme/../../x", "{}").is_err());
         let ship = ShipRecord {
             image_id: "0123456789abcdef".into(),
             ship: "{\"kind\":\"ship\"}".into(),
@@ -523,7 +559,6 @@ mod tests {
         };
         store_ship(&root, &full, &ship).unwrap();
         store_ship(&root, &full, &ship).unwrap(); // unchanged: not written again
-        // sine has no map file (built before maps were written): left out
         let maps = read_maps(&root, &full).unwrap();
         assert_eq!(
             maps.modules,

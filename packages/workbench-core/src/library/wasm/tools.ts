@@ -56,7 +56,7 @@ export interface PatchkitTools {
   sharcObject(input: { sources: string[]; includes: Record<string, string>; defines: string[] }): string;
   /** A ColdFire object (`.dko.json` text) from a merged ELF. */
   cfObject(elf: Uint8Array, meta: { source_sha256: string; toolchain: Record<string, never> }): string;
-  /** The module of the bundle as a `.dkm` for the device. */
+  /** The module of the bundle as a `.dkm` for the device, and its address map (the JSON text of `patchkit pack --addrmap`). */
   pack(
     bundle: {
       ports: never[];
@@ -69,5 +69,5 @@ export interface PatchkitTools {
     },
     id: string,
     device: string,
-  ): Uint8Array;
+  ): { dkm: Uint8Array; addrmap: string };
 }
