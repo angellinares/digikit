@@ -210,6 +210,7 @@ def test_mode1_write_in_delayed_rti_slot_fails_closed():
         _write_ureg(ref.state, 114, Const(0))
 
 
+@pytest.mark.integration
 def test_vector_fetch_failure_preserves_successful_entry():
     ref = runner()
     # Public format: an unpopulated IVT has no readable backing bytes.

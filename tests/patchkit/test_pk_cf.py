@@ -15,6 +15,8 @@ from tools.firmware import config  # noqa: E402
 from tools.patchkit import patchkit as front_end  # noqa: E402
 from tools.patchkit import pk_toolchains  # noqa: E402
 
+pytestmark = pytest.mark.integration
+
 SYX = config.stock("Digitakt_II_OS1.17.syx")
 SRC = ROOT / "tests" / "patchkit" / "pk_src"
 BASE = 0x47E8B000  # spike 0.3 expansion region (DT2)

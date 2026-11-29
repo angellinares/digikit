@@ -11,6 +11,8 @@ from support.paths import REPO_ROOT
 
 from tools.patchkit import pk_sharc, pk_toolchains
 
+pytestmark = pytest.mark.integration
+
 SOURCE = REPO_ROOT / "tests/fixtures/dsp/sample-bindings.s"
 BACK = 0xB9F000
 INPUT = 0x08034000

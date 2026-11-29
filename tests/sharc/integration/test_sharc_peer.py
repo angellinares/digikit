@@ -220,6 +220,7 @@ class ChildDiesTest(unittest.TestCase):
         self.assertIn("died after hello", str(ctx.exception))
 
 
+@pytest.mark.integration
 @pytest.mark.slow
 class DefaultLaunchTest(unittest.TestCase):
     def test_default_command_launch_works_end_to_end(self):

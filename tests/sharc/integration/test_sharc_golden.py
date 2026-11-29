@@ -24,6 +24,8 @@ import sys
 import pytest
 from support.paths import REPO_ROOT
 
+pytestmark = pytest.mark.integration
+
 ROOT = str(REPO_ROOT)
 TOOLS = os.path.join(ROOT, "tools")
 BLOB = "out/sections/dt2-1.17/section_7_BLOB.bin"

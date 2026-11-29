@@ -8,10 +8,13 @@ from support.machine_rig import nw
 
 from tools.patchkit import pk_toolchains
 
-pytestmark = pytest.mark.skipif(
-    pk_toolchains.selache_dir() is None,
-    reason="selache not built (tools/patchkit/pk_toolchains.py selache)",
-)
+pytestmark = [
+    pytest.mark.skipif(
+        pk_toolchains.selache_dir() is None,
+        reason="selache not built (tools/patchkit/pk_toolchains.py selache)",
+    ),
+    pytest.mark.integration,
+]
 
 
 DEVICES = ["dt2", "dn2"]

@@ -16,6 +16,8 @@ from tools.firmware import config  # noqa: E402
 from tools.patchkit import patchkit as front_end  # noqa: E402
 from tools.patchkit import pk_cfcall  # noqa: E402
 
+pytestmark = pytest.mark.integration
+
 IMAGES = [
     "Digitakt_II_OS1.17.syx",
     "Digitone_II_OS1.12.syx",

@@ -9,6 +9,8 @@ from support.paths import REPO_ROOT
 from tools.patchkit import dsp_sample_ref as ref
 from tools.patchkit import pk_sharc, pk_toolchains
 
+pytestmark = pytest.mark.integration
+
 BASE = 0xB90000
 SRC = 0x10001000
 SRC_L2 = 0x08040000  # internal L2 window: a normal word is byte address / 4

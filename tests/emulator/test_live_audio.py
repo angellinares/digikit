@@ -21,10 +21,13 @@ from tools.emulator.live_audio import (  # noqa: E402
 
 LIBRARY_PATH = _default_library_path()
 
-pytestmark = pytest.mark.skipif(
-    not LIBRARY_PATH.is_file(),
-    reason="packages/emulator/live not built: cd packages/emulator/live && cargo build --release",
-)
+pytestmark = [
+    pytest.mark.skipif(
+        not LIBRARY_PATH.is_file(),
+        reason="packages/emulator/live not built: cd packages/emulator/live && cargo build --release",
+    ),
+    pytest.mark.integration,
+]
 
 DEVICE_TESTS_ENABLED = os.environ.get("LIVE_AUDIO_DEVICE_TESTS") == "1"
 needs_device = pytest.mark.skipif(

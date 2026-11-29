@@ -25,7 +25,10 @@ from support.paths import REPO_ROOT
 
 ROOT = REPO_ROOT
 BLOB = ROOT / "out/sections/dt2-1.17/section_7_BLOB.bin"
-pytestmark = pytest.mark.skipif(not BLOB.exists(), reason="DT2 1.16 image absent")
+pytestmark = [
+    pytest.mark.skipif(not BLOB.exists(), reason="DT2 1.16 image absent"),
+    pytest.mark.integration,
+]
 
 from tools.sharc_dev import sharc_run as sr  # noqa: E402
 from tools.sharc_dev.sharc_core.encoding import UREG_CODES  # noqa: E402

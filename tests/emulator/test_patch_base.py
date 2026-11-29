@@ -28,6 +28,7 @@ def test_device_and_base_come_from_the_record(monkeypatch, tmp_path):
     assert digi_env.base_firmware(patched) == DT2_117
 
 
+@pytest.mark.integration
 def test_stock_for_sha_matches_the_device_files():
     if not DT2_117.is_file():
         pytest.skip("stock firmware not present")
@@ -36,6 +37,7 @@ def test_stock_for_sha_matches_the_device_files():
     assert digi_env.stock_for_sha("00" * 32) is None
 
 
+@pytest.mark.integration
 def test_real_patched_image(tmp_path):
     """The patchkit binary reads the record of an image patched here."""
     if not DT2_117.is_file():

@@ -14,6 +14,8 @@ from tools.patchkit import (  # noqa: E402
     pk_toolchains,
 )
 
+pytestmark = pytest.mark.integration
+
 MODS = ROOT / "modules"
 needs_selache = pytest.mark.skipif(
     pk_toolchains.selache_dir() is None, reason="SHARC+ assembler not installed"

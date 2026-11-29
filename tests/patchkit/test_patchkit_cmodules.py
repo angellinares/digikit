@@ -12,6 +12,8 @@ from tools.firmware import config
 from tools.patchkit import modroots, pk_cdemo, pk_dkrt, pk_toolchains
 from tools.patchkit import patchkit as front_end  # noqa: E402
 
+pytestmark = pytest.mark.integration
+
 ROOT = REPO_ROOT
 DEMO = ROOT / "tests/fixtures/modules/c-demo"
 needs_gcc = pytest.mark.skipif(

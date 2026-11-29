@@ -33,6 +33,7 @@ const MERGE_TARGETS = [
   'fx-dt2',
   'python-checks',
   'python-tests',
+  'python-tests-integration',
   'pins',
   'fast-roots',
   'tier-quick',

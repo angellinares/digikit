@@ -126,6 +126,7 @@ class AnalyzeIterationsTest(unittest.TestCase):
         self.assertEqual(iterations[1]["n_hits"], 5)
 
 
+@pytest.mark.integration
 @pytest.mark.slow
 @unittest.skipUnless(
     DT2_116_BLOB.exists() and FULLTX_CAPTURE.exists(),

@@ -3,8 +3,12 @@
 import pathlib
 import unittest
 
+import pytest
+
 from tools.sharc_dev import sharc_harness as h  # noqa: E402
 from tools.sharc_dev import sharc_run as sr  # noqa: E402
+
+pytestmark = pytest.mark.integration
 
 DT2_116_BLOB = pathlib.Path("out/sections/dt2-1.17/section_7_BLOB.bin")
 

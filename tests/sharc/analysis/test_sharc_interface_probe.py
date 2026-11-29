@@ -4,6 +4,8 @@ import unittest
 from types import SimpleNamespace
 from unittest import mock
 
+import pytest
+
 from tools.sharc_dev import (
     sharc_interface_probe as P,  # pyright: ignore[reportMissingImports]
 )
@@ -53,6 +55,7 @@ class SharcInterfaceProbeTest(unittest.TestCase):
         ):
             P._probe_dma_descriptor_list(mock.sentinel.memory, specification)
 
+    @pytest.mark.integration
     @unittest.skipUnless(BLOB.exists(), "DT2 1.16 SHARC loader is not available")
     def test_build_report_recovers_four_ping_pong_descriptor_lists(self):
         report = P.build_report(BLOB)

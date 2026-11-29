@@ -283,6 +283,7 @@ _SECOND_FORK_PC = 0x1C2D18
 _REG_PATCH_PC = 0x1C2D08
 
 
+@pytest.mark.integration
 @unittest.skipUnless(
     DT2_116_DB.exists() and DT2_116_BLOB.exists(),
     "out/sharcdb/dt2-1.17.sqlite or out/sections/dt2-1.17/section_7_BLOB.bin "
@@ -356,6 +357,7 @@ class SurveyEndToEndTest(unittest.TestCase):
         self.assertIsInstance(payload["call_stack"], list)
 
 
+@pytest.mark.integration
 @unittest.skipUnless(
     DT2_116_DB.exists() and DT2_116_BLOB.exists(),
     "out/sharcdb/dt2-1.17.sqlite or out/sections/dt2-1.17/section_7_BLOB.bin "
@@ -473,6 +475,7 @@ class CollectAllEndToEndTest(unittest.TestCase):
         self.assertEqual(payload["guesses"], 1)
 
 
+@pytest.mark.integration
 @pytest.mark.slow
 @unittest.skipUnless(DT2_116_BLOB.exists(), "DT2 1.16 firmware bytes are not available")
 class CollectAllFrameRunTest(unittest.TestCase):

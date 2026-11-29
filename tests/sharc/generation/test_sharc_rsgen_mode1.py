@@ -27,6 +27,7 @@ def test_mode1_continue_decides_by_engine_bits() -> None:
     assert rg.mode1_continue(0x8, None, 0x0) == (False, None)
 
 
+@pytest.mark.integration
 @pytest.mark.slow
 def test_body_goes_on_after_mode1_write_with_exact_bank_state(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch

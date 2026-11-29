@@ -948,6 +948,7 @@ def _connect(path):
     return sqlite3.connect(path)
 
 
+@pytest.mark.integration
 @pytest.mark.slow
 @unittest.skipUnless(DT2_116_BLOB.exists(), "DT2 1.16 SHARC blob is not available")
 class Dt2116AcceptanceTest(unittest.TestCase):
@@ -1152,6 +1153,7 @@ class Dt2116AcceptanceTest(unittest.TestCase):
         self.assertIn((0x1C307D,), rows)
 
 
+@pytest.mark.integration
 @pytest.mark.slow
 @unittest.skipUnless(DN2_111_BLOB.exists(), "DN2 1.11 SHARC blob is not available")
 class Dn2111AcceptanceTest(unittest.TestCase):
@@ -1175,6 +1177,7 @@ class Dn2111AcceptanceTest(unittest.TestCase):
         self.assertEqual(rows, [(0x1C9B73, 8)])
 
 
+@pytest.mark.integration
 @pytest.mark.slow
 @unittest.skipUnless(
     DT2_116_BLOB.exists() and DN2_111_BLOB.exists(),
@@ -1209,6 +1212,7 @@ class CrossImageMatchTest(unittest.TestCase):
         self.assertEqual(row[0], 1)
 
 
+@pytest.mark.integration
 @pytest.mark.slow
 @unittest.skipUnless(
     DT2_116_BLOB.exists() and DN2_111_BLOB.exists(),
@@ -1310,6 +1314,7 @@ class SharcApiGoldenFactsTest(unittest.TestCase):
         self.assertEqual(hits["0x1c6c0f"]["address"], "0x24eeac")
 
 
+@pytest.mark.integration
 @pytest.mark.slow
 @unittest.skipUnless(
     DT2_116_GHIDRA_DUMP.exists(), "DT2 1.16 ColdFire Ghidra dump is not available"

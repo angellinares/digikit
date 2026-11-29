@@ -23,6 +23,10 @@ export const TARGET_LEVELS = {
     level: 'test',
     note: 'pytest files selected by tools.devtools.py_select, `-m "not integration"`: no firmware, out/ data or dist/ artifact',
   },
+  'python-tests-integration': {
+    level: 'integration',
+    note: 'pytest tests marked `integration` (firmware, out/ data, built artifacts, daemons)',
+  },
   // integration: real built artifacts or the rig, no firmware boot
   'test-assembly': { level: 'integration', note: 'host assembly tests of the runtime (cargo test assembly_tests)' },
   'test-wasm': { level: 'integration', note: 'loads the real public/*.wasm' },

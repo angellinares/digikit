@@ -27,6 +27,7 @@ def test_find_table_synthetic() -> None:
         paramtable.find_table(sig + sig)
 
 
+@pytest.mark.integration
 @pytest.mark.skipif(not DN2.exists(), reason="DN2 1.12 image absent")
 def test_descriptors_dn2() -> None:
     desc = paramtable.descriptors(DN2)
@@ -45,6 +46,7 @@ def test_descriptors_dn2() -> None:
     assert fx[32] == "Delay Delay Time" and fx[68] == "Master Master Overdrive"
 
 
+@pytest.mark.integration
 @pytest.mark.skipif(not DT2.exists(), reason="DT2 1.17 image absent")
 def test_descriptors_dt2() -> None:
     desc = paramtable.descriptors(DT2)
