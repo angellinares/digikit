@@ -261,13 +261,17 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   let selection;
   if (base) {
     // Ownership gate (device-owners.mjs): what owns a changed file selects the tests; the named projects join as a union.
-    const { files: changed, ignoredUntracked } = changedFiles(root, base, { untracked: !gate });
+    const { files: changedAll, ignoredUntracked } = changedFiles(root, base, { untracked: !gate });
     if (ignoredUntracked)
       console.log(
         `test:subset: ${ignoredUntracked} untracked file(s) ignored by the gate; a change to untracked inputs needs named targets`,
       );
     const importInputs = testImportInputs(root);
     const ctx = gateContext(root, base);
+    // A built object whose diff is only provenance selects nothing (gate-context.mjs `provenanceOnly`).
+    const provenance = changedAll.filter(ctx.provenanceOnly);
+    for (const file of provenance) console.log(`${file}: provenance only, selects none`);
+    const changed = changedAll.filter((f) => !provenance.includes(f));
     // Runtime source files are decided by their area (runtime-areas.json); the rest by ownership.
     const area = areaSelection(projects, changed);
     if (area.unclassified.length) {

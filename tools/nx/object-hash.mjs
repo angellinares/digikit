@@ -4,9 +4,12 @@
 import { readFileSync } from 'node:fs';
 import { sha256Of } from './digest.mjs';
 
-export const objectHash = (path) => {
-  const object = JSON.parse(readFileSync(path, 'utf8'));
+/** The object with its provenance fields removed (the one list of them), as a JSON string. */
+export const withoutProvenance = (text) => {
+  const object = JSON.parse(text);
   delete object.source_sha256;
   delete object.toolchain?.cflags;
-  return sha256Of(JSON.stringify(object));
+  return JSON.stringify(object);
 };
+
+export const objectHash = (path) => sha256Of(withoutProvenance(readFileSync(path, 'utf8')));
