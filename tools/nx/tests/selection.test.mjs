@@ -276,6 +276,18 @@ describe('changedFiles', () => {
   it('keeps a tracked edit and, by hand, the untracked files', () => {
     expect(changedFiles('.', 'main', { git }).files).toHaveLength(3);
   });
+  it('diffs against a head commit and ignores the working tree and untracked files', () => {
+    const calls = [];
+    const record = (_root, ...args) => {
+      calls.push(args);
+      return args[0] === 'merge-base' ? ['mergebase'] : ['tools/a.mjs'];
+    };
+    expect(changedFiles('.', 'x', { head: 'y', git: record })).toEqual({ files: ['tools/a.mjs'], ignoredUntracked: 0 });
+    expect(calls).toEqual([
+      ['merge-base', 'x', 'y'],
+      ['diff', '--name-only', 'mergebase', 'y'],
+    ]);
+  });
 });
 
 describe('provenance-only built objects', () => {

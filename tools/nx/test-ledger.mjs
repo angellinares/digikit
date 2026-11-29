@@ -435,7 +435,7 @@ export const buildLedger = async ({ compiled = false } = {}) => {
     const jobs = ['host', 'regression'].flatMap((config) =>
       vitestProjects(config).map((project) => ({ config, project })),
     );
-    const found = new Array(jobs.length);
+    const found = Array.from({ length: jobs.length });
     let next = 0;
     const worker = async () => {
       for (let i = next++; i < jobs.length; i = next++)

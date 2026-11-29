@@ -128,7 +128,7 @@ const affectedCache = new Map();
 export const affectedTasks = (base) => {
   if (affectedCache.has(base)) return affectedCache.get(base);
   const root = resolve(fileURLToPath(import.meta.url), '../../..');
-  const dir = resolve(root, 'out/runs/test-subset');
+  const dir = resolve(root, process.env.DIGI_SUBSET_DIR || 'out/runs/test-subset');
   mkdirSync(dir, { recursive: true });
   const file = resolve(dir, 'affected.json');
   rmSync(file, { force: true });
@@ -138,6 +138,7 @@ export const affectedTasks = (base) => {
       'tools/nx/nx.mjs',
       'affected',
       `--base=${base}`,
+      ...(process.env.DIGI_GATE_HEAD ? [`--head=${process.env.DIGI_GATE_HEAD}`] : []),
       '-t',
       'test-device,test-conformance,smoke,pins',
       `--graph=${file}`,
@@ -194,9 +195,11 @@ export const halvesOfDevices = (halves, devices) =>
 // Files changed since `base`, as `nx affected --base` sees them: the tracked diff of the working tree against the merge base of `base` and
 // HEAD (commits upstream of the merge base, such as a stale local main, do not count), plus the untracked files unless `untracked` is
 // false (the gate and `test:plan`: an untracked build dir or scratch file must not select device tests). `git`: runs git in `root`.
-export const changedFiles = (root, base, { untracked = true, git = defaultGit } = {}) => {
-  const [mergeBase] = git(root, 'merge-base', base, 'HEAD');
-  const tracked = git(root, 'diff', '--name-only', mergeBase ?? base);
+// With `head` (DIGI_GATE_HEAD: a commit of a plan replay) the diff is `merge-base(base, head)..head` and nothing of the working tree counts.
+export const changedFiles = (root, base, { untracked = true, git = defaultGit, head } = {}) => {
+  const [mergeBase] = git(root, 'merge-base', base, head ?? 'HEAD');
+  const tracked = git(root, 'diff', '--name-only', mergeBase ?? base, ...(head ? [head] : []));
+  if (head) return { files: [...new Set(tracked)], ignoredUntracked: 0 };
   const loose = git(root, 'ls-files', '--others', '--exclude-standard');
   return {
     files: [...new Set(untracked ? [...tracked, ...loose] : tracked)],
@@ -223,7 +226,7 @@ const gitShow = (root, ref, file) => {
 const readIfExists = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : null);
 
 export const loadProjects = (root) => {
-  const dir = resolve(root, 'out/runs/test-subset');
+  const dir = resolve(root, process.env.DIGI_SUBSET_DIR || 'out/runs/test-subset');
   mkdirSync(dir, { recursive: true });
   const file = resolve(dir, 'graph.json');
   const done = spawnSync('node', ['tools/nx/nx.mjs', 'graph', `--file=${file}`], { cwd: root, encoding: 'utf8' });
@@ -261,13 +264,14 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   let selection;
   if (base) {
     // Ownership gate (device-owners.mjs): what owns a changed file selects the tests; the named projects join as a union.
-    const { files: changedAll, ignoredUntracked } = changedFiles(root, base, { untracked: !gate });
+    const head = process.env.DIGI_GATE_HEAD || undefined;
+    const { files: changedAll, ignoredUntracked } = changedFiles(root, base, { untracked: !gate, head });
     if (ignoredUntracked)
       console.log(
         `test:subset: ${ignoredUntracked} untracked file(s) ignored by the gate; a change to untracked inputs needs named targets`,
       );
     const importInputs = testImportInputs(root);
-    const ctx = gateContext(root, base);
+    const ctx = gateContext(root, base, head ? { head } : {});
     // A built object whose diff is only provenance selects nothing (gate-context.mjs `provenanceOnly`).
     const { files: changed, provenanceOnly } = selectableChanges(changedAll, ctx);
     for (const file of provenanceOnly) console.log(`${file}: provenance only, selects none`);
@@ -285,7 +289,10 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       portUsers: ctx.portUsers,
       portEntries: ctx.portEntries,
       deviceOf: ctx.deviceOf,
-      projectJsonOf: (file) => ({ before: gitShow(root, base, file), after: readIfExists(resolve(root, file)) }),
+      projectJsonOf: (file) => ({
+        before: gitShow(root, base, file),
+        after: head ? gitShow(root, head, file) : readIfExists(resolve(root, file)),
+      }),
     });
     // A changed port binding also selects the area of the platform module that declares it.
     const declaring = portAreaSelection(projects, owned.mapped);
