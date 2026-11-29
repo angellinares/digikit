@@ -27,6 +27,10 @@ export const TARGET_LEVELS = {
     level: 'integration',
     note: 'pytest tests marked `integration` (firmware, out/ data, built artifacts, daemons)',
   },
+  // gate checks that need the patchkit build (dist/patchkit)
+  'objects-check': { level: 'integration', note: 'committed objects against their sources: needs the patchkit build' },
+  'catalog-check': { level: 'integration', note: 'catalog against the module sources: needs the patchkit build' },
+  'repo-check': { level: 'integration', note: 'repository checks that run patchkit' },
   // integration: real built artifacts or the rig, no firmware boot
   'test-assembly': { level: 'integration', note: 'host assembly tests of the runtime (cargo test assembly_tests)' },
   'test-wasm': { level: 'integration', note: 'loads the real public/*.wasm' },
