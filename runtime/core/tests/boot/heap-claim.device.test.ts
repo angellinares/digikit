@@ -1,4 +1,5 @@
 import { openSamples } from '@digi/dk-session/samples';
+import { type Device } from '@digi/test-support';
 import { expect, test } from 'vitest';
 import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
 import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
@@ -25,7 +26,7 @@ const USER = 'test/project-user';
 const SAMPLE_DIR = 'heap-claim';
 const ramp = (n: number) => Uint8Array.from({ length: n }, (_, i) => (i * 31 + 7) & 255);
 
-const heapDevice = (device: string) => deviceProfile(device).memory?.runtime_buffers === 'heap';
+const heapDevice = (device: Device) => deviceProfile(device).memory?.runtime_buffers === 'heap';
 
 cardRigs(
   'runtime memory from the firmware heap',
