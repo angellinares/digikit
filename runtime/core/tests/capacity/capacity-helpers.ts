@@ -16,7 +16,7 @@ export interface Entry {
   want: Want;
 }
 
-export const SYMBOLS = [...CARD_SYMBOLS, 'DKRT_ARENA', '_dl_area', 'DKRT_HOST_DIR'];
+export const SYMBOLS = [...CARD_SYMBOLS, 'DKRT_RESERVE', '_dl_area', 'DKRT_HOST_DIR'];
 export const popcount = (n: number) => n.toString(2).replace(/0/g, '').length;
 const resultOk = (got: number, want: Want) => (want === LOADED ? got === 0 || got === E_LOADING : got === want);
 

@@ -136,14 +136,17 @@ export function dynamicRange(device: Device): [number, number] {
   return [types[device]!.dynamic_first, types[device]!.last];
 }
 
-/** The plan must carry the symbols `DKRT_ARENA` (core/runtime) and `_dl_area` (core/dsp-link). */
+/**
+ * The plan must carry the symbols `DKRT_RESERVE` (core/runtime: the static reserve of a device whose `[memory] runtime_buffers` is "static", which holds the arena after its head
+ * guard) and `_dl_area` (core/dsp-link).
+ */
 export function geometryOf(device: Device, plan: RuntimePlan): Geometry {
   const profile = deviceProfile(device);
   const lim = profile.limits;
   const [first, last] = dynamicRange(device);
   if (last - first + 1 !== lim.machine_rows!)
     throw new Error(`${device}: machine_rows ${lim.machine_rows} is not the run-time type range ${first}..${last}`);
-  const arenaBase = planSymbol(plan, 'DKRT_ARENA');
+  const arenaBase = planSymbol(plan, 'DKRT_RESERVE') + abiConst('MEM_GUARD_BYTES');
   const dspBase = planSymbol(plan, '_dl_area');
   const arenaLo = (arenaBase + 15) & ~15;
   const arenaHi = (arenaBase + lim.arena_bytes!) & ~15;
