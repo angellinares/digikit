@@ -90,8 +90,8 @@ pub const MAX_PAYLOADS: usize = 8;
 /// The entry word of a `HOOKS` item of a service file: bits 0 to 22 are the image offset of the entry ([`HOOK_ENTRY_MASK`]), bit 23 is [`HOOK_OPTIONAL`], the top byte (bits 24 to
 /// 31) is the device mask the packer wrote: bit `id - 1` is the device whose runtime id (`[digikit] id` of its device file) is `id`, no bit is every device. One hook name may
 /// have an entry for each of disjoint devices (the port file of a device gives the site); the loader takes the items for its own device ([`hook_for_device`]) and drops the mask.
-/// A packer before runtime 0.13.7 wrote bit 23 as part of the offset (an image of 8 MiB or more, which no module is); a file with the bit set needs 0.13.7, which the packer
-/// stamps in its need word.
+/// Runtime 0.14.0 changed this word (a 0.13 packer wrote bit 23 as part of the offset and [`HOOK_ENTRY_PATCH`] as 0xffffff), so every file of 0.14 carries a need of 0.14.0
+/// and a 0.13 runtime refuses it by version (the loader takes one MINOR only).
 pub const HOOK_ENTRY_MASK: u32 = 0x007f_ffff;
 /// Bit 23 of the entry word of a `HOOKS` item: the hook is `optional` (`[[hook]] optional = true`): some firmware lacks its site. The loader drops such a hook where the port
 /// lists the site as absent and refuses every other hook whose site is absent (the packer refuses it too, from the committed ports, so a file never reaches that).

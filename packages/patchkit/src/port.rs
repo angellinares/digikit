@@ -217,10 +217,13 @@ pub fn target_devices<'a>(ids: impl IntoIterator<Item = &'a str>) -> Vec<String>
 /// The hooks of a service (name, devices it is for; empty: `module_devices`, `optional`) that are not `optional` and have no site on a committed port of a device they are for:
 /// a hook that a firmware lacks is declared `optional`, which installs it exactly where the port has its site. One line for each hook and port. A device the hook is for that
 /// has no committed port at all is a line too (its sites cannot be checked). `patchkit pack` refuses a service with any line, and `patchkit service-check` reports the same lines:
-/// this is the one place of the rule, and the loader drops a hook with no site only when it carries the optional bit the packer wrote.
+/// this is the one place of the rule, and the loader drops a hook with no site only when it carries the optional bit the packer wrote. `target_ids` are the port ids of the
+/// module's `[targets]` (`<device>-<version>`): only those ports are checked, so a hook missing from a reference port the module does not target (a patchkit-only reference port)
+/// does not block it; none: every committed port of the devices.
 pub fn hooks_missing_on_ports(
     hooks: &[(String, Vec<String>, bool)],
     module_devices: &[String],
+    target_ids: &[String],
     reg: &Registry,
 ) -> Vec<String> {
     let mut out = vec![];
@@ -240,7 +243,9 @@ pub fn hooks_missing_on_ports(
                 ));
             }
         }
-        for p in reg.ports.iter().filter(|p| on.contains(&p.port.device)) {
+        for p in reg.ports.iter().filter(|p| {
+            on.contains(&p.port.device) && (target_ids.is_empty() || target_ids.contains(&p.id()))
+        }) {
             if p.hook(name).is_none() {
                 out.push(format!(
                     "[[hook]] `{name}` has no site on the port {}: declare the hook `optional` when that firmware lacks it, or limit it to the devices that have it",
@@ -290,7 +295,7 @@ mod tests {
             .filter(|p| both.contains(&p.port.device) && !on(p))
             .collect();
         assert!(!lacking.is_empty() && reg.ports.iter().any(on));
-        let required = hooks_missing_on_ports(&[(name.clone(), vec![], false)], &both, &reg);
+        let required = hooks_missing_on_ports(&[(name.clone(), vec![], false)], &both, &[], &reg);
         assert_eq!(
             required.len(),
             lacking.len(),
@@ -300,7 +305,7 @@ mod tests {
             assert!(required.iter().any(|l| l.contains(&p.id())), "{}", p.id());
         }
         assert!(
-            hooks_missing_on_ports(&[(name.clone(), vec![], true)], &both, &reg).is_empty(),
+            hooks_missing_on_ports(&[(name.clone(), vec![], true)], &both, &[], &reg).is_empty(),
             "optional: no line"
         );
         // named devices replace the module's: only those with the site are for it
@@ -310,17 +315,57 @@ mod tests {
             .filter(|p| on(p))
             .map(|p| p.port.device.clone())
             .collect();
-        assert!(hooks_missing_on_ports(&[(name.clone(), having, false)], &both, &reg).is_empty());
+        assert!(
+            hooks_missing_on_ports(&[(name.clone(), having, false)], &both, &[], &reg).is_empty()
+        );
         let none = Registry::default();
-        let lines = hooks_missing_on_ports(&[(name.clone(), vec![], false)], &both, &none);
+        let lines = hooks_missing_on_ports(&[(name.clone(), vec![], false)], &both, &[], &none);
         assert!(
             lines.iter().any(|l| l.contains("no committed port")),
             "no ports: {lines:?}"
         );
         assert!(
-            hooks_missing_on_ports(&[(name, vec![], true)], &both, &none).is_empty(),
+            hooks_missing_on_ports(&[(name, vec![], true)], &both, &[], &none).is_empty(),
             "an optional hook needs no port"
         );
+    }
+
+    /// Only the ports of the module's `[targets]` are checked: a hook with its site on the targeted version and none on a reference port of the same device that the module does
+    /// not target (a patchkit-only port can lack a site of the current firmware) packs; targeting that port brings the line back.
+    #[test]
+    fn a_hook_missing_only_from_a_port_the_module_does_not_target_is_not_missing() {
+        let hook = "cf.lfo.hook.wave_name";
+        let committed = committed_ports();
+        let port = committed
+            .ports
+            .iter()
+            .find(|p| p.hook(hook).is_some())
+            .unwrap();
+        let (device, version) = (port.port.device.clone(), port.port.version.clone());
+        let ports_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ports");
+        let text = std::fs::read_to_string(ports_dir.join(format!("{}.toml", port.id()))).unwrap();
+        let reference = text
+            .replace(&format!("version = \"{version}\""), "version = \"0.0\"")
+            .replace(
+                &format!("name = \"{hook}\""),
+                &format!("name = \"{hook}.absent\""),
+            );
+        let reg = Registry::from_texts([text.as_str(), reference.as_str()]).unwrap();
+        let reference_id = format!("{device}-0.0");
+        assert!(reg.by_id(&port.id()).unwrap().hook(hook).is_some());
+        assert!(reg.by_id(&reference_id).unwrap().hook(hook).is_none());
+        let hooks = [(hook.to_string(), vec![], false)];
+        let devices = target_devices([port.id().as_str()]);
+        let targeted = [port.id()];
+        assert!(hooks_missing_on_ports(&hooks, &devices, &targeted, &reg).is_empty());
+        let both = [port.id(), reference_id.clone()];
+        let lines = hooks_missing_on_ports(&hooks, &devices, &both, &reg);
+        assert!(
+            lines.len() == 1 && lines[0].contains(&reference_id),
+            "{lines:?}"
+        );
+        // no target ids: every committed port of the devices
+        assert_eq!(hooks_missing_on_ports(&hooks, &devices, &[], &reg).len(), 1);
     }
 
     #[test]

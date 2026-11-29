@@ -924,12 +924,13 @@ fn hook_site_problems(dir: &Path, root: &Path) -> Vec<String> {
         return vec![];
     }
     // a hook with no `devices` is for the devices of the module's `[targets]`
-    let module_devices = crate::port::target_devices(
-        m.get("targets")
-            .and_then(|t| t.as_table())
-            .into_iter()
-            .flat_map(|t| t.keys().map(String::as_str)),
-    );
+    let target_ids: Vec<String> = m
+        .get("targets")
+        .and_then(|t| t.as_table())
+        .into_iter()
+        .flat_map(|t| t.keys().cloned())
+        .collect();
+    let module_devices = crate::port::target_devices(target_ids.iter().map(String::as_str));
     let reg = match crate::port::Registry::from_dir(&root.join("ports")) {
         Ok(r) => r,
         Err(e) => {
@@ -938,7 +939,7 @@ fn hook_site_problems(dir: &Path, root: &Path) -> Vec<String> {
             )];
         }
     };
-    crate::port::hooks_missing_on_ports(&hooks, &module_devices, &reg)
+    crate::port::hooks_missing_on_ports(&hooks, &module_devices, &target_ids, &reg)
         .into_iter()
         .map(|l| format!("dks/module.toml: {l}"))
         .collect()
@@ -1260,21 +1261,30 @@ mod tests {
             .filter(|p| p.hook(&name).is_some())
             .collect();
         assert!(!lacking.is_empty() && !having.is_empty());
-        let found =
-            crate::port::hooks_missing_on_ports(&[(name.clone(), vec![], false)], &runtime, &reg);
+        let found = crate::port::hooks_missing_on_ports(
+            &[(name.clone(), vec![], false)],
+            &runtime,
+            &[],
+            &reg,
+        );
         assert_eq!(found.len(), lacking.len(), "{found:?}");
         for p in &lacking {
             assert!(found.iter().any(|f| f.contains(&p.id())), "{found:?}");
         }
         // optional: installs exactly where the port declares the site, so no port is an error
         assert!(
-            crate::port::hooks_missing_on_ports(&[(name.clone(), vec![], true)], &runtime, &reg)
-                .is_empty()
+            crate::port::hooks_missing_on_ports(
+                &[(name.clone(), vec![], true)],
+                &runtime,
+                &[],
+                &reg
+            )
+            .is_empty()
         );
         // limited to the devices of the ports that declare it
         let devices: Vec<String> = having.iter().map(|p| p.port.device.clone()).collect();
         assert!(
-            crate::port::hooks_missing_on_ports(&[(name, devices, false)], &runtime, &reg)
+            crate::port::hooks_missing_on_ports(&[(name, devices, false)], &runtime, &[], &reg)
                 .is_empty()
         );
     }
@@ -1315,6 +1325,7 @@ mod tests {
         let shared = crate::port::hooks_missing_on_ports(
             &[("cf.lfo.hook.wave_name3".into(), vec![], false)],
             &crate::port::target_devices([]),
+            &[],
             &committed_ports(),
         );
         assert!(!shared.is_empty());

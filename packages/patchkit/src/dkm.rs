@@ -2284,8 +2284,7 @@ pub(crate) mod tests {
         assert!(e(unknown).contains("zz9"));
     }
 
-    /// An `optional` hook packs with the optional bit in its `HOOKS` entry, a required one without; the offset is the same either way, and the bit makes the file need the
-    /// runtime that reads it (`optional_hooks` of sdk.toml).
+    /// An `optional` hook packs with the optional bit in its `HOOKS` entry, a required one without; the offset is the same either way.
     #[test]
     fn an_optional_hook_packs_with_the_optional_bit_and_a_required_one_without() {
         let o = object();
