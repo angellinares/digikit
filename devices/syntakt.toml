@@ -95,6 +95,10 @@ vptr = 0x401c7760
 type_off = 0x1cc
 open_type_off = 0x1b4
 track_off = 0x200
+# The menu cursor (`selected`, the row index) and the item vector (shared_ptr rows of 8 bytes) of the list's Menu (PeerMachineList, ports/bindings/include/dk_fw_machine.h).
+selected_off = 0x5c
+items_begin_off = 0x50
+items_end_off = 0x54
 open_key = "SYN"
 open_held = "FUNC"
 prev_key = "UP"

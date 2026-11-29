@@ -9,7 +9,7 @@ import { word } from '@digi/regression/runtime/guest-access.ts';
 import { installWithDebug } from '@digi/regression/runtime/debug-install.ts';
 import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { liveOptions } from '@digi/regression/runtime/live-options.ts';
-import { openMachineList, viewWatch } from '@digi/regression/runtime/machine-list.ts';
+import { openMachineList, viewWatch, waitPeerBind } from '@digi/regression/runtime/machine-list.ts';
 import { pickSine } from '@digi/regression/runtime/panel-waits.ts';
 import { machineHash } from '@digi/regression/runtime/project-kit.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
@@ -116,7 +116,7 @@ for (const device of selected) {
       const assigned = await events.until(
         'MACHINE_TYPE_ASSIGNED',
         (e) => ((e.args[0]! >>> 0) & 0xffffff) === hash,
-        { withinMs: 20_000 },
+        { withinMs: 1000 },
       );
       return assigned.args[1]!;
     }
@@ -125,14 +125,14 @@ for (const device of selected) {
     async function chooseMachine() {
       const rt = handle.runtime;
       if (peer) {
-        // The peer device's list is walked by its cursor type, not by counted presses, and every step waits on the firmware's view stack.
+        // The peer device offers the fixture as the appended digikit row; every step waits on the menu cursor or the firmware's view stack, and the pick shows as the peer's VOICE_BIND.
         const wanted = await peerType();
         await withViewObserver(rt.dk, events, async (_initial, generation) => {
           const list = await openMachineList(rt, viewWatch(rt.dk, generation), 0);
-          await list.moveToType(wanted);
-          await list.waitConfirm();
+          await list.moveToRuntimeRow();
           await list.confirm();
         });
+        await waitPeerBind(rt, mailbox(), wanted, 0);
         return;
       }
       await pickSine(handle.runtime, undefined, 16);

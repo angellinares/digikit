@@ -12,6 +12,9 @@ const facts: MachineListFacts = {
   typeOff: 8,
   openTypeOff: 4,
   trackOff: 0,
+  selectedOff: 12,
+  itemsBeginOff: 16,
+  itemsEndOff: 20,
   openKey: 'OPEN',
   openHeld: 'HOLD',
   prevKey: 'UP',
@@ -22,7 +25,12 @@ const facts: MachineListFacts = {
 const ROWS = [10, 11, 12, 20];
 const GENERATION = 7;
 
-function fake(opts: { startRow?: number; track?: number } = {}) {
+const ITEMS = 0x8000;
+const ITEM_OBJECTS = 0x9000;
+const RUNTIME_ID = 0x2d;
+
+function fake(opts: { startRow?: number; track?: number; runtimeRow?: boolean } = {}) {
+  const rows = ROWS.length + (opts.runtimeRow ? 1 : 0);
   let top = MAIN;
   let row = opts.startRow ?? 1;
   let openType = ROWS[row]!;
@@ -41,7 +49,15 @@ function fake(opts: { startRow?: number; track?: number } = {}) {
           const off = addr - LIST;
           if (off === facts.trackOff) return track;
           if (off === facts.openTypeOff) return openType;
-          if (off === facts.typeOff) return ROWS[row]!;
+          if (off === facts.typeOff) return ROWS[row] ?? -1;
+          if (off === facts.selectedOff) return row;
+          if (off === facts.itemsBeginOff) return ITEMS;
+          if (off === facts.itemsEndOff) return ITEMS + 8 * rows;
+          if (addr >= ITEMS && addr < ITEMS + 8 * rows) return ITEM_OBJECTS + 0x60 * ((addr - ITEMS) / 8);
+          if (addr >= ITEM_OBJECTS && (addr - ITEM_OBJECTS) % 0x60 === 4) {
+            const i = (addr - ITEM_OBJECTS - 4) / 0x60;
+            return i === ROWS.length ? RUNTIME_ID : ROWS[i]!;
+          }
           return 0;
         },
       },
@@ -55,7 +71,7 @@ function fake(opts: { startRow?: number; track?: number } = {}) {
           top = LIST;
           openType = ROWS[row]!;
           announce(o.until, MAIN, LIST, 1, facts.vptr);
-        } else if (top === LIST && key === facts.nextKey) row = Math.min(row + 1, ROWS.length - 1);
+        } else if (top === LIST && key === facts.nextKey) row = Math.min(row + 1, rows - 1);
         else if (top === LIST && key === facts.prevKey) row = Math.max(row - 1, 0);
         else if (top === LIST && (key === facts.confirmKey || key === facts.cancelKey)) {
           top = MAIN;
@@ -82,7 +98,7 @@ describe('machine list navigation', () => {
     expect(list.view).toBe(LIST);
     expect(f.taps).toEqual(['TRIG 3', 'HOLD+OPEN']);
     expect(await list.moveBy(2)).toBe(20);
-    expect(await list.waitConfirm()).toEqual({ track: 2, openType: 11, type: 20 });
+    expect(await list.waitConfirm()).toEqual({ track: 2, openType: 11, type: 20, selected: 3, rows: 4 });
     expect(await list.confirm()).toBe(20);
     expect(f.taps.slice(-1)).toEqual(['YES']);
   });
@@ -92,6 +108,22 @@ describe('machine list navigation', () => {
     const list = await openMachineList(f.rt, f.watch, 2, facts);
     expect(await list.moveToType(10)).toBe(10);
     await expect(list.moveToType(99)).rejects.toThrow(/not in the list/);
+  });
+
+  test('moveToRuntimeRow walks the cursor down to the appended row and the confirm waits on the view change', async () => {
+    const f = fake({ runtimeRow: true });
+    const list = await openMachineList(f.rt, f.watch, 2, facts);
+    await list.moveToRuntimeRow();
+    expect((await list.state()).selected).toBe(ROWS.length);
+    expect(f.taps.filter((k) => k === 'DOWN')).toHaveLength(ROWS.length - 1);
+    await list.confirm();
+    expect((await f.watch.current()).object).toBe(MAIN);
+  });
+
+  test('moveToRuntimeRow refuses a list without the digikit row', async () => {
+    const f = fake();
+    const list = await openMachineList(f.rt, f.watch, 2, facts);
+    await expect(list.moveToRuntimeRow()).rejects.toThrow(/offers no digikit row/);
   });
 
   test('moveBy names the end of the list when a press does not move the cursor', async () => {

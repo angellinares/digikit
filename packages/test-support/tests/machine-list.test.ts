@@ -7,6 +7,9 @@ const table = {
   type_off: 8,
   open_type_off: 4,
   track_off: 0,
+  selected_off: 12,
+  items_begin_off: 16,
+  items_end_off: 20,
   open_key: 'A',
   open_held: 'H',
   prev_key: 'U',
@@ -24,6 +27,9 @@ test('machineListFactsOf: no table gives none; the table gives offsets and key n
     typeOff: 8,
     openTypeOff: 4,
     trackOff: 0,
+    selectedOff: 12,
+    itemsBeginOff: 16,
+    itemsEndOff: 20,
     openKey: 'A',
     openHeld: 'H',
     prevKey: 'U',
@@ -47,15 +53,18 @@ test('machineListFactsOf: a missing offset or key name is refused with the table
   );
 });
 
-test('readMachineListState reads the three words of the view (signed) and confirming compares the cursor type with the opening type', async () => {
+test('readMachineListState reads the words of the view (signed) and confirming compares the cursor type with the opening type', async () => {
   const facts = machineListFactsOf({ ui: { machine_list: table } })!;
-  const mem = new Uint8Array(0x20);
+  const mem = new Uint8Array(0x40);
   const dv = new DataView(mem.buffer);
   dv.setInt32(0x10 + 0, 3); // track
   dv.setInt32(0x10 + 4, 7); // opening type
   dv.setInt32(0x10 + 8, -1); // cursor type
+  dv.setInt32(0x10 + 12, 2); // menu cursor
+  dv.setInt32(0x10 + 16, 0x1000); // items begin
+  dv.setInt32(0x10 + 20, 0x1000 + 5 * 8); // items end: five rows
   const state = await readMachineListState(async (a, n) => mem.slice(a, a + n), facts, 0x10);
-  assert.deepEqual(state, { track: 3, openType: 7, type: -1 });
+  assert.deepEqual(state, { track: 3, openType: 7, type: -1, selected: 2, rows: 5 });
   assert.equal(confirming(state), true);
   assert.equal(confirming({ ...state, type: 7 }), false);
 });

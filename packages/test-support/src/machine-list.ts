@@ -11,6 +11,11 @@ export interface MachineListFacts {
   openTypeOff: number;
   /** The track the list edits (0 based). */
   trackOff: number;
+  /** The menu cursor: the index of the row under it (rows are `ROW_BYTES` apart from `itemsBeginOff`). */
+  selectedOff: number;
+  /** The item vector's begin and end pointers. */
+  itemsBeginOff: number;
+  itemsEndOff: number;
   openKey: string;
   /** The key held while `openKey` is tapped; undefined when none. */
   openHeld?: string;
@@ -25,7 +30,13 @@ export interface MachineListState {
   type: number;
   openType: number;
   track: number;
+  /** The menu cursor (row index) and the number of rows of the list. */
+  selected: number;
+  rows: number;
 }
+
+/** Bytes of one row of the list's item vector (a shared_ptr). */
+export const MACHINE_LIST_ROW_BYTES = 8;
 
 const name = (table: Record<string, unknown>, key: string, where: string): string => {
   const v = table[key];
@@ -46,6 +57,9 @@ export function machineListFactsOf(
     typeOff: num(t, 'type_off', w),
     openTypeOff: num(t, 'open_type_off', w),
     trackOff: num(t, 'track_off', w),
+    selectedOff: num(t, 'selected_off', w),
+    itemsBeginOff: num(t, 'items_begin_off', w),
+    itemsEndOff: num(t, 'items_end_off', w),
     openKey: name(t, 'open_key', w),
     openHeld: t.open_held === undefined ? undefined : name(t, 'open_held', w),
     prevKey: name(t, 'prev_key', w),
@@ -66,7 +80,7 @@ export function machineListFacts(device: Device): MachineListFacts | undefined {
   return cache.get(device);
 }
 
-/** Read the list view object at `view` (a signed 32-bit value is what the firmware stores; the type of an empty row reads as -1). */
+/** Read the list view object at `view` (a signed 32-bit value is what the firmware stores; the type of an empty row reads as -1; `rows` is the item vector's length). */
 export async function readMachineListState(
   read: ReadMemory,
   facts: MachineListFacts,
@@ -80,6 +94,8 @@ export async function readMachineListState(
     type: await word(facts.typeOff),
     openType: await word(facts.openTypeOff),
     track: await word(facts.trackOff),
+    selected: await word(facts.selectedOff),
+    rows: ((await word(facts.itemsEndOff)) - (await word(facts.itemsBeginOff))) / MACHINE_LIST_ROW_BYTES,
   };
 }
 

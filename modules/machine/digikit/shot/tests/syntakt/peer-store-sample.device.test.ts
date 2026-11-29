@@ -12,7 +12,7 @@ import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module
 import { liveOptions } from '@digi/regression/runtime/live-options.ts';
 import { machineHash, seedSettingsCard } from '@digi/regression/runtime/project-kit.ts';
 import { neededServices, portFile, servicePath } from '@digi/regression/runtime/service-files.ts';
-import { landOnPage, openMachineList, viewWatch } from '@digi/regression/runtime/machine-list.ts';
+import { landOnPage, openMachineList, viewWatch, waitPeerBind } from '@digi/regression/runtime/machine-list.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
 import { withPatchedSession } from '@digi/regression/patched-session.ts';
@@ -128,7 +128,7 @@ for (const device of selected) {
       const assigned = await events.until(
         'MACHINE_TYPE_ASSIGNED',
         (e) => ((e.args[0]! >>> 0) & 0xffffff) === machineHash(shot, 'shot'),
-        { withinMs: 20_000 },
+        { withinMs: 1000 },
       );
       const shotType = assigned.args[1]!;
       // The peer audio path starts with the first transport run.
@@ -146,15 +146,14 @@ for (const device of selected) {
       stock = await playNote('stock-before', 1);
       expect(stock.peakDb, 'stock track 1 sounds').toBeGreaterThan(-55);
 
-      // Choose SHOT on track 3 in the machine list: the cursor walks to its type, the confirm bar comes up, YES commits and the list closes.
+      // Choose SHOT on track 3 in the machine list: the cursor walks down to the appended digikit row, YES picks it and the list closes.
       await withViewObserver(rt.dk, events, async (_initial, generation) => {
         const list = await openMachineList(rt, viewWatch(rt.dk, generation), SHOT_TRACK - 1);
-        await list.moveToType(shotType);
-        await list.waitConfirm();
-        expect(await list.confirm(), 'the list committed the SHOT row').toBe(shotType);
+        await list.moveToRuntimeRow();
+        await list.confirm();
       });
-      const change = await events.until('MACHINE_CHANGE', (e) => e.args[0] === SHOT_TRACK - 1 && e.args[2] === shotType, { withinMs: 5000 });
-      expect(change.args[0], `the machine choice reached track ${SHOT_TRACK} (zero-based)`).toBe(SHOT_TRACK - 1);
+      // The digikit row binds the lane without a stock machine change: the peer answers VOICE_BIND of SHOT on track 3.
+      await waitPeerBind(rt, mailbox(), shotType, SHOT_TRACK - 1);
 
       const note = await playNote('shot-track3', SHOT_TRACK);
       const tune = await tuneWord(SHOT_TRACK);
