@@ -93,6 +93,8 @@ export const levelOfRust = (tags = [], target = 'rust-tests') => {
 
 /** The level of a target of a project, or undefined when it is no test target. `tags` are the project's tags. */
 export const levelOfTarget = (project, target, tags = []) => {
+  // The level targets themselves (tools/nx/levels.mjs) are no-op parents: their cases are listed under the targets they depend on.
+  if (LEVEL_NAMES.includes(target)) return undefined;
   const exact = PROJECT_TARGET_LEVELS[`${project}:${target}`];
   if (exact) return exact;
   if (target === 'rust-tests' || target === 'rust-tests-integration') return levelOfRust(tags, target);
