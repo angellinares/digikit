@@ -943,6 +943,13 @@ the module kind. `pnpm nx:pilot run-many -t test-dsp-conformance` runs these cac
 and checks the shared FX write-set harness once in the kit project. The kit's explicit
 `test-dsp-conformance-all` target and the full gate run the aggregate suite.
 
+The rig targets do not key on the patchkit binary. `@digi/sharc-rig-kit:dsp-fingerprint` (cached; `node packages/sharc-rig-kit/src/dsp-fingerprint.ts`)
+assembles and links every module's DSP sources the way the kit does (`buildMachine`, `buildFx`) and writes `dist/dsp-fingerprint/<module>.json`
+(the hash of the linked output per device) and `_shared.json` (the budgets). `test-dsp` and `test-dsp-conformance` of a module take its own
+file in place of the binary, so a patchkit change that leaves the output alone reruns none of them. Targets that place code at bases of their
+own keep the binary as an input: the `test-dsp` of `runtime/` and `services/` projects (`core/dsp-voice`, `core/dsp-link`, `core/fx`,
+`core/sample-pool`), `core/dsp-stereo-proof`, and the projects outside the conformance roots (`sdk/templates/*`, `sdk/tests/dsp`).
+
 ### SHARC-only rig (`sharc-rig`, T1g slice)
 
 `sharc-rig` (crate `packages/sharc-rig`, outside `packages/emulator` so that an edit is no input of the daemon build key)
