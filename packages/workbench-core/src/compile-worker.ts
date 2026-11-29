@@ -41,14 +41,14 @@ function start(): (request: CompileRequest) => Promise<void> {
     try {
       const tree = wasiTree();
       for (const [path, bytes] of ready.inputs) tree.put(path.startsWith('/') ? path : `${ROOT}/${path}`, bytes);
-      const { dkm, log } = await buildDkm({
+      const { dkm, addrmap, log } = await buildDkm({
         dkmod: request.dkmod,
         device: request.device,
         tools: wasiToolRunner(ready.tools, tree),
         patchkit: ready.patchkit,
         tree,
       });
-      reply({ type: 'built', id: request.id, dkm, log }, [dkm.buffer]);
+      reply({ type: 'built', id: request.id, dkm, addrmap, log }, [dkm.buffer]);
     } catch (e) {
       reply({ type: 'failed', id: request.id, error: messageOf(e), compile: e instanceof CompileError });
     }

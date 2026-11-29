@@ -1,7 +1,7 @@
 // The Transfer logic in TypeScript (the one install engine: the pane, the site and `wb transfer`, tools/devtools/wb_transfer.mjs): the merged list of the built modules in a folder and what the device holds, install (upload, skip the same file hash,
 // VERIFY), delete (DELETE, confirmed by LIST) and restart (RESTART, wait for the boot, report what loaded). The events are printed as JSON by `wb transfer`. Written without TS-only runtime syntax so node can import it for the tests.
 //
-// The app does not build: its modules are built `.dkm` files of a folder (the workbench app builds and packs them into out/modules/<device>/ when it reads the library: `lib_build`, apps/desktop/src-tauri/src/library.rs).
+// The app lists its modules from their manifests and compiles the ticked ones when they are installed (library/library.ts `compile`); a built `.dkm` of the library is installed as it is.
 import {
   DkError,
   DkSession,
@@ -17,6 +17,7 @@ import {
   type ModuleStateName,
 } from '@digi/dk-session';
 import { LOAD_STATUS, STATUS } from '@digi/dk-session/gen_proto';
+import type { ManifestNeed } from '../library/manifest.ts';
 import { KIND_FOLDER, groupOf, modulePath, type Group } from './module-path.ts';
 import { systemPackageReads } from '../runtime/system-package.ts';
 import type { StoreUsage } from '../target-ops/store.ts';
@@ -43,6 +44,7 @@ import {
   OLDER_RUNTIME_TEXT,
   checkCardFile,
   checkModules,
+  needsOfManifest,
   hasHeaderTable,
   serviceRefusalOf,
   type Compatibility,
@@ -53,12 +55,17 @@ import {
 export interface TransferRow {
   id: string | null;
   path: string;
+  /** The library entry the row came from, when its path differs from the card path (an imported file's own path): what Remove acts on. */
+  entry?: string;
   name: string;
   label?: string;
   group: Group;
   test: boolean;
   version: string | null;
+  /** The size of the library file; 0 for a source module with no build yet (shown as a dash). */
   file_size: number;
+  /** The size of the file on the card, when it is there: the On device list shows it, not the library row's. */
+  card_size?: number;
   arena?: number;
   dsp?: number;
   /** What a load of the module takes, inferred from its contents (docs/design/digikit-dkm.md, "Needs are inferred"); `file_size` is its size. */
@@ -82,8 +89,6 @@ export interface TransferRow {
   for_firmware?: string;
   /** Why the module cannot install with the services of this workbench and the runtime of the device. */
   service_refusal?: ServiceRefusal;
-  /** A source package that did not compile for the device: the compiler's log. Such a row cannot be installed. */
-  compile_failed?: string;
 }
 
 export type CardServiceRef =
@@ -154,6 +159,8 @@ export interface LibraryModule extends HeaderInfo {
   test: boolean;
   /** The store path the file is uploaded to: `modules/<kind>/<author>-<name>.dkm` (`modulePath`). */
   path: string;
+  /** The library file this module was read from (its scan path), when that is not `path`. */
+  entry?: string;
   /** Set when `modulePath` refused the id (too long): the module is listed with this text and not installed. */
   path_error?: string;
   /** `fileHashHex` of the file: what the store's LIST and VERIFY say of it. */
@@ -162,8 +169,8 @@ export interface LibraryModule extends HeaderInfo {
   bytes: Uint8Array;
   /** Whether the target accepts the module (library/compatibility.ts); set when the view is built against a target. */
   compatibility?: Compatibility;
-  /** A source package that did not compile for the device: the compiler's log. It has no bytes (empty) and cannot be installed. */
-  compileFailed?: string;
+  /** A source module (package or repository folder) that is not compiled yet: its header fields come from its manifest, `bytes` are empty, `hash` is '', `file_size` is the cached build's size or 0. The install compiles it (`TransferLibrary.read`). */
+  uncompiled?: { needs: ManifestNeed[] };
 }
 
 const MAGIC = [0x44, 0x4b, 0x4d, 0x46]; // "DKMF"
@@ -216,25 +223,39 @@ export async function libraryModule(
   };
 }
 
-/** The row of a source package that did not compile for the device: listed with the compiler's log, no bytes, never installed. */
-export function failedModule(
-  path: string,
-  failed: { id: string; version: string; group: Group; log: string },
-): LibraryModule {
+/** The row of a source module that is not compiled yet: the fields its manifest gives, no bytes. The install compiles it for the device. */
+export function uncompiledModule(u: {
+  id: string;
+  version: string;
+  group: Group;
+  needs: ManifestNeed[];
+  /** The size of the cached build, 0 when there is none. */
+  size?: number;
+}): LibraryModule {
+  let path: string;
+  let path_error: string | undefined;
+  try {
+    path = modulePath(u.id, u.group);
+  } catch (e) {
+    if (!(e instanceof DkError)) throw e;
+    path = `modules/${KIND_FOLDER[u.group === 'Services' ? 'Tools' : u.group]}/${u.id.replace(/\//g, '-')}.dkm`;
+    path_error = e.message;
+  }
   return {
-    name: failed.id,
-    version: failed.version,
-    group: failed.group,
+    name: u.id,
+    version: u.version,
+    group: u.group,
     size: 0,
     needs: null,
-    id: failed.id,
-    label: failed.id.split('/').pop() ?? failed.id,
-    test: failed.id.startsWith('test/'),
+    id: u.id,
+    label: u.id.split('/').pop() ?? u.id,
+    test: u.id.startsWith('test/'),
     path,
+    ...(path_error ? { path_error } : {}),
     hash: '',
-    file_size: 0,
+    file_size: u.size ?? 0,
     bytes: new Uint8Array(0),
-    compileFailed: failed.log,
+    uncompiled: { needs: u.needs },
   };
 }
 
@@ -391,23 +412,28 @@ export function mergeView(
     const row: TransferRow = {
       id: m.id,
       path: m.path,
+      ...(m.entry ? { entry: m.entry } : {}),
       name: m.name,
       label: m.label,
       group: m.group,
       test: m.test,
       version: m.version,
       file_size: m.file_size,
+      ...(have ? { card_size: have.size } : {}),
       arena: m.needs?.ARENA,
       dsp: m.needs?.DSP_AREA,
       needs: m.needs ?? undefined,
-      on_card: !have ? 'no' : have.size === m.file_size && have.hash === m.hash ? 'yes' : 'other version',
+      on_card: !have
+        ? 'no'
+        : m.uncompiled || (have.size === m.file_size && have.hash === m.hash)
+          ? 'yes'
+          : 'other version',
       loaded: loaded.includes(m.name),
       ...whyNot(m.path, loaded.includes(m.name)),
       ...cardServices(m.path),
     };
     const refusal = serviceRefusalOf(m.compatibility);
     if (refusal) row.service_refusal = refusal;
-    if (m.compileFailed !== undefined) row.compile_failed = m.compileFailed;
     row.warnings = [...(m.path_error ? [m.path_error] : []), ...fitWarnings(row, cap)];
     row.fits = cap === null ? null : row.warnings.length === 0;
     if (sv) {
@@ -836,7 +862,12 @@ export async function buildView(
       ports: deps.ports,
       runtimeServices: deps.runtimeServices,
     };
-    const compat = checkModules(library, target);
+    const compat = checkModules(
+      library.map((m) =>
+        m.uncompiled ? { id: m.id, needs: needsOfManifest(m.uncompiled.needs) } : { id: m.id, bytes: m.bytes },
+      ),
+      target,
+    );
     checked = library.map((m) => ({ ...m, compatibility: compat.get(m.id) }));
     refused = checked.flatMap((m) => serviceRefusalOf(m.compatibility) ?? []);
   }

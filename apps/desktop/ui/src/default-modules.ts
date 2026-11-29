@@ -13,15 +13,32 @@ import {
   restartDevice,
   type InstallDeps,
   type LibraryModule,
+  type TransferEvent,
 } from '@digi/workbench-core/modules/dktransfer.ts';
 import type { TransferApp } from '@digi/workbench-core/transfer/app.ts';
 import { entries, waitForRuntime } from './default-modules-data';
 
-/** The operations of the install run over a session and the library of built modules; with `deps` each module comes with the services it needs. */
-export function sessionOps(s: DkSession, library: LibraryModule[], deps?: InstallDeps): DefaultOps {
-  const by = new Map(library.map((m) => [m.id, m]));
+/** What `build` gets of the library: the one compile step of Transfer's Install (`TransferApp.loadCompiled`). */
+export type CompileLibrary = (
+  ids: string[],
+  onEvent: (e: TransferEvent) => void,
+) => Promise<{ library: LibraryModule[]; failed: string[] }>;
+
+/** The operations of the install run over a session; `compile` gives the library with the modules built for the device (cached or compiled); with `deps` each module comes with the services it needs. */
+export function sessionOps(s: DkSession, compile: CompileLibrary, deps?: InstallDeps): DefaultOps {
+  let library: LibraryModule[] = [];
   return {
-    pathOf: (id) => by.get(id)?.path,
+    async build(ids, progress) {
+      const reasons: Record<string, string> = {};
+      const got = await compile(ids, (e) => {
+        if (e.event === 'build') progress(`Building ${String(e.id)}`);
+        else if (e.event === 'compile-failed') reasons[String(e.id)] = String(e.log);
+      });
+      library = got.library;
+      for (const id of got.failed) reasons[id] ??= 'see the Log';
+      return reasons;
+    },
+    pathOf: (id) => library.find((m) => m.id === id)?.path,
     waitForRuntime: () => waitForRuntime(s),
     async upload(id) {
       const r = await install(s, [id], library, undefined, deps);
@@ -44,13 +61,19 @@ export function createDesktopDefaultModules(app: () => TransferApp): NonNullable
   return {
     entries,
     async install(where, device, ids, progress: (p: DefaultProgress) => void, opts) {
-      const { target, connection, loadLibrary, installDeps } = app();
+      const { target, connection, loadCompiled, installDeps } = app();
       // after a flash the device re-enumerated: the port handle may be the one before the restart
       if (where === 'device') await target.reconnect();
       const s = await (where === 'emulator' ? target.emulatorSession() : target.session());
-      const library = await loadLibrary(device);
       const deps = await installDeps(device);
-      return connection.asked(() => installDefaults(sessionOps(s, library, deps), ids, progress, opts));
+      return connection.asked(() =>
+        installDefaults(
+          sessionOps(s, (want, emit) => loadCompiled(device, want, emit), deps),
+          ids,
+          progress,
+          opts,
+        ),
+      );
     },
   };
 }

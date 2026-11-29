@@ -920,7 +920,7 @@ pub struct EntryDef {
     pub fields: BTreeMap<String, toml::Value>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ModuleKind {
     Machine,

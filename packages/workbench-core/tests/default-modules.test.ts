@@ -43,8 +43,17 @@ class Fake implements DefaultOps {
   calls: string[] = [];
   failUpload: string | null = null;
   loadsAfterRestart = true;
+  /** Library entries that are source only until `build` compiled them. */
+  sourceOnly = new Set<string>();
+  built = new Set<string>();
+  failBuild: Record<string, string> = {};
+  async build(ids: string[]) {
+    this.calls.push('build');
+    for (const id of ids) if (!this.failBuild[id]) this.built.add(id);
+    return this.failBuild;
+  }
   pathOf(id: string) {
-    return this.paths.get(id);
+    return this.sourceOnly.has(id) && !this.built.has(id) ? undefined : this.paths.get(id);
   }
   async waitForRuntime() {
     this.calls.push('wait');
@@ -81,14 +90,14 @@ test('uploads each module, selects the ones not loaded (the loaded stay), restar
   const lines = await installDefaults(d, ['digikit/remote', 'digikit/debug'], (p) =>
     seen.push(`${p.done}/${p.total} ${p.text}`),
   );
-  assert.deepEqual(d.calls, ['wait', 'upload digikit/remote', 'upload digikit/debug', 'select', 'restart']);
+  assert.deepEqual(d.calls, ['build', 'wait', 'upload digikit/remote', 'upload digikit/debug', 'select', 'restart']);
   assert.deepEqual(d.selected, [['modules/other.dkm', 'modules/remote.dkm', 'modules/debug.dkm']]);
   assert.deepEqual(lines, [
     'digikit/remote: uploaded',
     'digikit/debug: uploaded',
     'enabled digikit/remote, digikit/debug (restarted once)',
   ]);
-  assert.match(seen[1]!, /^1\/4 Installing digikit\/remote \(1 of 2\)$/);
+  assert.match(seen[2]!, /^1\/4 Installing digikit\/remote \(1 of 2\)$/);
   assert.match(seen.at(-1)!, /^4\/4 /);
 });
 
@@ -97,7 +106,7 @@ test('a module that is on the card and loaded costs no select and no restart', a
   d.card.add('modules/remote.dkm');
   d.now = ['digikit/remote'];
   const lines = await installDefaults(d, ['digikit/remote']);
-  assert.deepEqual(d.calls, ['wait', 'upload digikit/remote']);
+  assert.deepEqual(d.calls, ['build', 'wait', 'upload digikit/remote']);
   assert.deepEqual(lines, ['digikit/remote: already on the card', 'already enabled']);
 });
 
@@ -119,11 +128,24 @@ test('a failed upload names the module and stops before the selection', async ()
   assert.ok(!d.calls.includes('select'));
 });
 
-test('a module without a built .dkm fails before anything is sent', async () => {
+test('a source-only library entry is built, then installed as a default module', async () => {
   const d = new Fake();
-  d.paths.delete('digikit/debug');
-  await assert.rejects(installDefaults(d, ['digikit/remote', 'digikit/debug']), /digikit\/debug: no built \.dkm/);
-  assert.deepEqual(d.calls, []);
+  d.sourceOnly.add('digikit/debug');
+  const lines = await installDefaults(d, ['digikit/remote', 'digikit/debug']);
+  assert.equal(d.calls[0], 'build');
+  assert.ok(d.card.has('modules/debug.dkm'));
+  assert.equal(lines.at(-1), 'enabled digikit/remote, digikit/debug (restarted once)');
+});
+
+test('a module that does not build fails before anything is sent, with the reason', async () => {
+  const d = new Fake();
+  d.sourceOnly.add('digikit/debug');
+  d.failBuild['digikit/debug'] = 'linker error';
+  await assert.rejects(
+    installDefaults(d, ['digikit/remote', 'digikit/debug']),
+    /digikit\/debug: it did not build: linker error/,
+  );
+  assert.deepEqual(d.calls, ['build']);
 });
 
 test('a module that does not load after the restart is reported', async () => {

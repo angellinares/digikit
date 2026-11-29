@@ -1,7 +1,7 @@
 // patchkit.wasm and the patchkit command line apply the same modules to the same stock image and must
 // produce byte-identical output (and the same plan). Skips when the wasm, a stock image or the CLI is absent.
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test, vi } from 'vitest';
 import {
@@ -320,5 +320,26 @@ test.skipIf(!existsSync(wasmPath))(
     const [dp, dl] = put(damaged);
     assert.equal(x.pk_dkmod_read(dp, dl), 1);
     assert.ok(text(x.pk_err_ptr, x.pk_err_len).length > 0);
+  },
+);
+
+test.skipIf(!existsSync(wasmPath))(
+  'pk_dkmod_page returns the page bundle the command line packed, and refuses a package without one',
+  async () => {
+    const work = workDir('pk-dkmod-page-');
+    const page = Buffer.from('export default { api: 1 };\n');
+    const pageFile = join(work, 'index.js');
+    writeFileSync(pageFile, page);
+    const withPage = join(work, 'with.dkmod');
+    const without = join(work, 'without.dkmod');
+    patchkit('dkmod', 'export', 'test/sine', '--page', pageFile, '-o', withPage);
+    patchkit('dkmod', 'export', 'test/sine', '-o', without);
+    const { x, put, get, text } = await load();
+    const [p, l] = put(readFileSync(withPage));
+    assert.equal(x.pk_dkmod_page(p, l), 0, text(x.pk_err_ptr, x.pk_err_len));
+    assert.deepEqual(Buffer.from(get(x.pk_out_ptr, x.pk_out_len)), page);
+    const [q, m] = put(readFileSync(without));
+    assert.equal(x.pk_dkmod_page(q, m), 1);
+    assert.match(text(x.pk_err_ptr, x.pk_err_len), /no page/);
   },
 );

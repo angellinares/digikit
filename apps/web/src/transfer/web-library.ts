@@ -153,8 +153,11 @@ export function createWebLibrary(
   };
   const modules: Library = {
     list: async (target) => ((await full()) ?? plain).list(target),
+    compile: async (entry, target) => ((await full()) ?? plain).compile(entry, target),
     importFile: async (bytes, name) => ((await full()) ?? plain).importFile(bytes, name),
     remove: async (entry) => ((await full()) ?? plain).remove(entry),
+    compiledGroup: async (device, id) => ((await full()) ?? plain).compiledGroup(device, id),
+    compiledSize: async (device, id) => ((await full()) ?? plain).compiledSize(device, id),
   };
 
   const library: TransferLibrary = {
