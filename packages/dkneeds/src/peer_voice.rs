@@ -3,9 +3,9 @@
 //! 56-byte header and the position-independent code. The runtime does not read the voice: it hands the whole section, header included, to
 //! the provider that owns the kind. This file only checks what the loader and the menu need before that.
 //!
-//! STOPGAP, like the renderer's: the runtime session's payload routing by kind replaces the loader's use of it.
+//! STOPGAP: the runtime session's payload routing by kind replaces the loader's use of it.
 
-use crate::{peer_renderer::check_machine_table, Error};
+use crate::{keys::Keys, Error, KIND_MACHINE};
 
 pub const MAGIC: u32 = u32::from_be_bytes(*b"DKPV");
 pub const ABI: u32 = 2;
@@ -49,14 +49,14 @@ impl Header {
             word(bytes, W_DEVICE),
             word(bytes, W_MACHINE_KEY),
         ) else {
-            return Err(Error::PeerRenderer);
+            return Err(Error::PeerVoice);
         };
         let (Some(note_on), Some(render), Some(declared)) = (
             word(bytes, W_NOTE_ON),
             word(bytes, W_RENDER),
             word(bytes, W_CODE_BYTES),
         ) else {
-            return Err(Error::PeerRenderer);
+            return Err(Error::PeerVoice);
         };
         let entry_ok = |e: u32| (e as usize) < code_len && e % 2 == 0;
         if !has_magic(bytes)
@@ -67,7 +67,7 @@ impl Header {
             || !entry_ok(note_on)
             || !entry_ok(render)
         {
-            return Err(Error::PeerRenderer);
+            return Err(Error::PeerVoice);
         }
         Ok(Self {
             device,
@@ -109,4 +109,19 @@ impl<'a> Voice<'a> {
     pub fn section(&self) -> &'a [u8] {
         self.section
     }
+}
+
+/// The header table of a peer voice holds exactly the machine `machine_key` and no effect.
+pub(crate) fn check_machine_table(machine_key: u32, table: &[u8]) -> Result<(), Error> {
+    if table.len() > crate::keys::BOOT_TABLE_MAX {
+        return Err(Error::PeerVoice);
+    }
+    let keys = Keys::parse(table).map_err(|_| Error::Register)?;
+    if !keys.has_key(KIND_MACHINE, machine_key)
+        || keys.machine_keys().count() != 1
+        || keys.fx_keys().next().is_some()
+    {
+        return Err(Error::PeerVoice);
+    }
+    Ok(())
 }

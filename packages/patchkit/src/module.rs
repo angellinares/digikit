@@ -1082,7 +1082,7 @@ impl ObjectRequires {
 #[derive(Clone, Debug, Deserialize)]
 pub struct ObjectRef {
     pub path: String,
-    /// Port region the object is placed in: `dsp.l2`, `cf.expansion`, `cf.flash_cave`, or the `peer.renderer` / `peer.voice` package payload. Empty for a payload (`payload`), which is placed in nothing.
+    /// Port region the object is placed in: `dsp.l2`, `cf.expansion`, `cf.flash_cave`, or the `peer.voice` package payload. Empty for a payload (`payload`), which is placed in nothing.
     #[serde(default)]
     pub place: String,
     /// `"<service>.<kind>"`: the file at `path` is not an object but a body that the service `<service>` installs for the module as its local kind `<kind>` (a decimal u16;

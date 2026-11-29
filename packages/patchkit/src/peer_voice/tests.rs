@@ -127,6 +127,16 @@ fn only_a_mono_machine_with_local_code_and_a_valid_descriptor_is_packed() {
     far.sections[0].hex = "4ef940000000".into();
     far.sections[0].size = 6;
     refused(&far, "non-local");
+    for (hex, what) in [
+        ("f4e84e75", "unsupported"),
+        ("0080", "truncated"),
+        ("4e71", "falls through"),
+    ] {
+        let mut bad = object(MACHINE);
+        bad.sections[0].hex = hex.into();
+        bad.sections[0].size = hex.len() as u32 / 2;
+        refused(&bad, what);
+    }
     let mut big = object(MACHINE);
     big.sections[0].hex = "4e71".repeat(MAX_CODE_BYTES / 2 + 1);
     big.sections[0].size = (MAX_CODE_BYTES + 2) as u32;
@@ -314,7 +324,6 @@ fn a_compiled_fixture_packs_with_its_machine_key_and_target() {
     assert!(header.state_bytes >= header.state_clear_bytes && header.state_bytes % 4 == 0);
     assert_eq!(code.len(), header.code_bytes as usize);
     assert_ne!(header.note_on, header.render);
-    assert!(packed.dkm.peer_renderer().unwrap().is_none());
 }
 
 #[test]

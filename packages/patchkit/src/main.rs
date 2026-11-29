@@ -1089,16 +1089,7 @@ plan.json {}",
             println!("tick      {:?}  menu {:?}", d.tick, d.menu);
             println!("keys      {} bytes", d.register.len());
             println!("dsp       {} bytes", d.dsp.len());
-            if let Some(renderer) = d.peer_renderer()? {
-                println!(
-                    "renderer  peer ColdFire, ABI {}, device {}, machine {:#010x}, {} bytes",
-                    dkneeds::peer_renderer::ABI,
-                    renderer.header().device(),
-                    renderer.header().machine_key(),
-                    renderer.code().len()
-                );
-            } else if d
-                .dsp
+            if d.dsp
                 .starts_with(&patchkit::peer_voice::MAGIC.to_be_bytes())
             {
                 let (voice, code) = patchkit::peer_voice::Header::parse(&d.dsp)?;
@@ -1119,7 +1110,6 @@ plan.json {}",
                 println!("dsp       {} bytes", d.dsp.len());
             }
             if !d.dsp.is_empty()
-                && !dkneeds::peer_renderer::has_magic(&d.dsp)
                 && !d
                     .dsp
                     .starts_with(&patchkit::peer_voice::MAGIC.to_be_bytes())

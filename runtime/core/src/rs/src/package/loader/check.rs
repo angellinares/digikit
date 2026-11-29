@@ -252,8 +252,8 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
                 return E_DSP_FORMAT;
             }
             let bytes = core::slice::from_raw_parts(f.add(dsp_off as usize), dsp_size as usize);
-            // STOPGAP: both peer section kinds go to a provider; the runtime's payload routing by kind replaces this magic check.
-            if dkneeds::peer_renderer::has_magic(bytes) || dkneeds::peer_voice::has_magic(bytes) {
+            // STOPGAP: a peer voice goes to its provider; the runtime's payload routing by kind replaces this magic check.
+            if dkneeds::peer_voice::has_magic(bytes) {
                 return match self.check_processor(c, dsp_off, bytes, core::slice::from_raw_parts(reg, reg_size as usize)) {
                     Ok(section) => {
                         c.processor = Some(section);

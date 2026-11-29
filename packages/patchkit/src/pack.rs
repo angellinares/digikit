@@ -2,7 +2,7 @@
 
 use crate::error::*;
 use crate::module::{Library, Module, ModuleKind};
-use crate::{peer_renderer, peer_voice};
+use crate::peer_voice;
 
 /// What `pack_module` takes besides the library and the module id.
 #[derive(Debug, Default, Clone)]
@@ -216,9 +216,9 @@ fn scope_cf_entries(
     service.patches.retain(|(_, d)| applies(d));
 }
 
-/// An object placed in the peer CPU's processor section: a PCM renderer or a machine voice.
+/// An object placed in the peer CPU's processor section: a machine voice.
 fn is_peer_place(place: &str) -> bool {
-    place == peer_renderer::PLACE || place == peer_voice::PLACE
+    place == peer_voice::PLACE
 }
 
 /// The runtime that Workbench queries need: a module with a `workbench/*.proto` declares queries.
@@ -345,11 +345,7 @@ pub fn pack_module(lib: &Library, id: &str, o: &PackOptions) -> Result<Packed> {
                     "{id}: a peer renderer needs explicit devices and one MAIN ColdFire object"
                 ));
             }
-            if r.place == peer_voice::PLACE {
-                peer_voice::sections(m, &opts.name, &dev, obj)?
-            } else {
-                peer_renderer::sections(m, &opts.name, &dev, obj)?
-            }
+            peer_voice::sections(m, &opts.name, &dev, obj)?
         } else {
             dsp_obj = sharc.first().map(|(o, _)| (*o).clone());
             crate::major3::sections(m, &opts.name, &dev, sharc.first().map(|(o, _)| *o))?
