@@ -12,7 +12,10 @@ describe('the memaudit guard protects the arena wherever the runtime claimed it'
   for (const device of selectDevices()) {
     const source = deviceProfile(device).memory?.runtime_buffers ?? 'static';
     // a heap device's arena is in the firmware heap (no free region names it); a static device's lies inside a free region
-    const lo = source === 'heap' ? 0x4500_0010 : freeRegions(device, FIRMWARE[device]).find((r) => r.hi - r.lo > 2 * SIZE)!.lo + 0x1000;
+    const lo =
+      source === 'heap'
+        ? 0x4500_0010
+        : freeRegions(device, FIRMWARE[device]).find((r) => r.hi - r.lo > 2 * SIZE)!.lo + 0x1000;
     const module = { name: 'm', cf_base: lo + 0x1000, cf_size: 0x80 };
 
     test(`${device} (${source}): the arena minus a module block is protected and labelled, the block is not`, () => {

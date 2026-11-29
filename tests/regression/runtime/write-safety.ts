@@ -273,7 +273,11 @@ function runtimeCardPolicy(sectors: number[], device: Device, areas: [number, nu
 }
 
 /** The stores of a watch log (the file of SUMMARY) whose writer lies outside CODE; the log must hold every store the summary counted. */
-function strayStores(summary: string, data: Record<string, unknown>, code: readonly (readonly [number, number])[]): number {
+function strayStores(
+  summary: string,
+  data: Record<string, unknown>,
+  code: readonly (readonly [number, number])[],
+): number {
   const log = summary.replace(/\.summary\.json$/, '.jsonl');
   const stores = fs
     .readFileSync(log, 'utf8')
@@ -281,7 +285,8 @@ function strayStores(summary: string, data: Record<string, unknown>, code: reado
     .filter(Boolean)
     .map((line) => JSON.parse(line) as { t: string; pc: string })
     .filter((e) => e.t === 'w');
-  if (stores.length !== data.events) throw new Error(`${log}: ${stores.length} logged stores of ${String(data.events)} counted`);
+  if (stores.length !== data.events)
+    throw new Error(`${log}: ${stores.length} logged stores of ${String(data.events)} counted`);
   return stores.filter((e) => !code.some(([lo, hi]) => lo <= Number(e.pc) && Number(e.pc) < hi)).length;
 }
 
