@@ -1,4 +1,10 @@
-import { heapSample, HeapMonitorUnsupported, parseHeapMonitorState, runtimeEvent, withHeapMonitor } from '@digi/dk-session';
+import {
+  heapSample,
+  HeapMonitorUnsupported,
+  parseHeapMonitorState,
+  runtimeEvent,
+  withHeapMonitor,
+} from '@digi/dk-session';
 import { LOG_KIND } from '@digi/dk-session/gen_proto';
 import { expect, test, vi } from 'vitest';
 
@@ -66,11 +72,13 @@ test('restores the switch when the scenario fails', async () => {
 
 test('an old debug module or a missing one refuses before any change', async () => {
   const old = fake(null);
-  await expect(withHeapMonitor(old.session, old.events, async () => {}, { target: 'DT2 1.17' })).rejects.toBeInstanceOf(
+  await expect(withHeapMonitor(old.session, old.events, async () => {}, { target: 'Test profile' })).rejects.toBeInstanceOf(
     HeapMonitorUnsupported,
   );
   expect(old.session.setHeapMonitor).not.toHaveBeenCalled();
   const none = fake(false, false);
-  await expect(withHeapMonitor(none.session, none.events, async () => {})).rejects.toThrow('digikit/debug is not loaded');
+  await expect(withHeapMonitor(none.session, none.events, async () => {})).rejects.toThrow(
+    'digikit/debug is not loaded',
+  );
   expect(none.events.listen).not.toHaveBeenCalled();
 });
