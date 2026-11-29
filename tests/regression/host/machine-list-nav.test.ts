@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import type { MachineListFacts } from '@digi/test-support';
-import { openMachineList, viewChanged, type ViewWatch } from '../runtime/machine-list.ts';
+import { installedPeerSlot, openMachineList, viewChanged, type ViewWatch } from '../runtime/machine-list.ts';
 import type { Until } from '../runtime/ui.ts';
 
 // The helper steps against a fake firmware: a list view of rows with stock types, key handling like the real handler (cursor keys step, confirm and cancel close the view)
@@ -151,5 +151,17 @@ describe('machine list navigation', () => {
     expect(until.match({ args: [1, 9, 0, 0, 3] } as never)).toBe(true);
     expect(until.match({ args: [1, 9, 0, 0, 4] } as never)).toBe(false);
     expect(until.match({ args: [1, 8, 0, 0, 3] } as never)).toBe(false);
+  });
+});
+
+describe('installedPeerSlot', () => {
+  test('the slot is the bit that appeared in voiceTypes, 1 based', () => {
+    expect(installedPeerSlot(0, 0b1)).toBe(1);
+    expect(installedPeerSlot(0b1, 0b101)).toBe(3);
+    expect(installedPeerSlot(0, 0x8000_0000)).toBe(32);
+  });
+  test('no new bit or several new bits throw', () => {
+    expect(() => installedPeerSlot(0b1, 0b1)).toThrow(/exactly one/);
+    expect(() => installedPeerSlot(0, 0b110)).toThrow(/exactly one/);
   });
 });

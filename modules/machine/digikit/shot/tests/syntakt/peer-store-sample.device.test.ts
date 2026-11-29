@@ -12,7 +12,7 @@ import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module
 import { liveOptions } from '@digi/regression/runtime/live-options.ts';
 import { machineHash, seedSettingsCard } from '@digi/regression/runtime/project-kit.ts';
 import { neededServices, portFile, servicePath } from '@digi/regression/runtime/service-files.ts';
-import { landOnPage, openMachineList, viewWatch, waitPeerBind } from '@digi/regression/runtime/machine-list.ts';
+import { landOnPage, openMachineList, viewWatch, waitPeerBind, waitPeerSlot } from '@digi/regression/runtime/machine-list.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
 import { withPatchedSession } from '@digi/regression/patched-session.ts';
@@ -28,8 +28,6 @@ const debug = 'digikit/debug';
 const samplePath = 'peer-fixture';
 const sampleHz = 440;
 const noteMs = 450;
-/** The peer-owned word of PeerAudioWire (runtime/platform/peer-audio/src/wire.h): the installed voice types. */
-const PEER = { voiceTypes: 0x1f4 } as const;
 const SHOT_TRACK = 3;
 const tap = { holdMs: 40, until: { drained: true } } as const;
 
@@ -124,19 +122,17 @@ describeOn('st', 'SHOT with a digikit store sample on the Syntakt', () => {
       await expectRuntimeBoot(rt);
       events = await rt.listen({ fromBoot: true });
       // The machines service assigns the type while the modules commit, before the first POOL_LOAD: events.until drops what it skips, so this wait comes first.
-      const assigned = await events.until(
+      await events.until(
         'MACHINE_TYPE_ASSIGNED',
         (e) => ((e.args[0]! >>> 0) & 0xffffff) === machineHash(shot, 'shot'),
         { withinMs: 1000 },
       );
-      const shotType = assigned.args[1]!;
       // The peer audio path starts with the first transport run.
       await ui.tap('TRIG 1', tap);
       await ui.tap('PLAY', tap);
       await ui.tap('STOP', tap);
-      await pollEmulated(session, () => word(session, mailbox() + PEER.voiceTypes), (n) => n !== 0, {
-        emulatedMs: 20_000, message: 'the peer reports the SHOT voice type installed',
-      });
+      // The peer's voice commands name its slot of the SHOT voice, not the run-time type.
+      const shotSlot = await waitPeerSlot(rt, mailbox(), 0);
       // The samples service publishes the pool entry to the peer's SampleStore and logs the result.
       const load = await events.until('POOL_LOAD', undefined, { withinMs: 20_000 });
       expect(load.args[1]! | 0, 'the peer acknowledged the publication').toBe(0);
@@ -152,7 +148,7 @@ describeOn('st', 'SHOT with a digikit store sample on the Syntakt', () => {
         await list.confirm();
       });
       // The digikit row binds the lane without a stock machine change: the peer answers VOICE_BIND of SHOT on track 3.
-      await waitPeerBind(rt, mailbox(), shotType, SHOT_TRACK - 1);
+      await waitPeerBind(rt, mailbox(), shotSlot, SHOT_TRACK - 1);
 
       const note = await playNote('shot-track3', SHOT_TRACK);
       const tune = await tuneWord(SHOT_TRACK);

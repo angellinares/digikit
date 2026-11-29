@@ -215,15 +215,36 @@ export async function landOnPage(
   return stableFrameHash(rt);
 }
 
-/** The peer mailbox words of the last voice command (runtime/platform/peer-audio/src/wire.h `PeerAudioWire`: command, bank = voice type, count = track). */
-const PEER_WIRE = { response: 0x8, command: 0xc, bank: 0x10, count: 0x1c } as const;
+/** The peer mailbox words (runtime/platform/peer-audio/src/wire.h `PeerAudioWire`): the last voice command (command, bank = the voice type slot, count = track) and the installed-slot bit set. */
+const PEER_WIRE = { command: 0xc, bank: 0x10, count: 0x1c, voiceTypes: 0x1f4 } as const;
 const PEER_VOICE_BIND = 12;
 
 /**
- * Wait until the peer has answered a VOICE_BIND of `type` on `track` (0 based) in its mailbox at `mailbox`: the machines service's choice of the digikit row binds the lane, and nothing else
- * changes (no stock MACHINE_CHANGE, no kit type). The mailbox keeps the last command, so this must run before the next peer command (the first note).
+ * The peer voice slot (1 .. voice types) of the type installed between two reads of the mailbox's `voiceTypes` word (bit n - 1 is set while slot n is installed). The voice commands name a slot of the
+ * peer's voice arena, not the run-time machine type; MAIN's voice host hands out the slot at install, so the bit that appeared is the slot of the module just installed. Throws unless exactly one bit appeared.
  */
-export async function waitPeerBind(rt: Rt, mailbox: number, type: number, track: number): Promise<void> {
+export function installedPeerSlot(before: number, after: number): number {
+  const added = (after & ~before) >>> 0;
+  if (added === 0 || (added & (added - 1)) !== 0)
+    throw new Error(`exactly one voice slot must appear: voiceTypes 0x${(before >>> 0).toString(16)} -> 0x${(after >>> 0).toString(16)}`);
+  return 32 - Math.clz32(added);
+}
+
+/** Wait until the peer reports a new installed voice slot (the voiceTypes word differs from `before`, read before the install) and return that slot. */
+export async function waitPeerSlot(rt: Rt, mailbox: number, before: number): Promise<number> {
+  const read = async () => (await word(rt.session, mailbox + PEER_WIRE.voiceTypes)) >>> 0;
+  const after = await pollEmulated(rt.session, read, (n) => (n & ~before) !== 0, {
+    emulatedMs: 20_000,
+    message: `the peer reports a new voice slot installed (voiceTypes was 0x${before.toString(16)})`,
+  });
+  return installedPeerSlot(before, after);
+}
+
+/**
+ * Wait until the peer has answered a VOICE_BIND of voice `slot` (see `installedPeerSlot`) on `track` (0 based) in its mailbox at `mailbox`: the machines service's choice of the digikit row binds the lane, and
+ * nothing else changes (no stock MACHINE_CHANGE, no kit type). The mailbox keeps the last command only (MAIN's per-track bound table is not in the mailbox), so this must run before the next peer command (the first note).
+ */
+export async function waitPeerBind(rt: Rt, mailbox: number, slot: number, track: number): Promise<void> {
   const read = async (off: number) => (await word(rt.session, mailbox + off)) >>> 0;
   let last = '';
   await pollEmulated(
@@ -234,10 +255,10 @@ export async function waitPeerBind(rt: Rt, mailbox: number, type: number, track:
         await read(PEER_WIRE.bank),
         await read(PEER_WIRE.count),
       ];
-      last = `command ${command} type ${bank} track ${count}`;
-      return command === PEER_VOICE_BIND && bank === type && count === track;
+      last = `command ${command} slot ${bank} track ${count}`;
+      return command === PEER_VOICE_BIND && bank === slot && count === track;
     },
     Boolean,
-    { emulatedMs: 5000, message: () => `the peer binds type ${type} to track ${track + 1}; last command: ${last}` },
+    { emulatedMs: 5000, message: () => `the peer binds slot ${slot} to track ${track + 1}; last command: ${last}` },
   );
 }
