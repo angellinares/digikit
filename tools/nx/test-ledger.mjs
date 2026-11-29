@@ -1,26 +1,30 @@
 // The test ledger: every test case of the repository, so a refactor of targets, helpers or test files can prove
 // that no test was lost by diffing two ledgers.
 //
-//   node tools/nx/test-ledger.mjs --out out/test-ledger/ledger.json      write a ledger (about 5 to 15 minutes)
+//   node tools/nx/test-ledger.mjs --out out/test-ledger/ledger.json      write a ledger from sources (seconds, no build)
+//   node tools/nx/test-ledger.mjs --compiled --out FILE                   the exact listing: cargo nextest and pytest collection (5 to 15 minutes)
 //   node tools/nx/test-ledger.mjs --diff OLD.json NEW.json [--allow FILE] added and removed cases; exit 1 on a removed case not allowed
 //
+// Rust and Python cases come from a scan of the tracked sources by default (test attributes and `def test_*`; a test that a macro
+// generates or a cfg removes is not seen); case ids differ between the two modes, so diff ledgers of one mode.
 // Sources (nothing here boots an emulator, starts a daemon or reads firmware):
 //   Nx graph            project and target ownership, tags, runtimeAcceptance records (devices, dsp)
 //   Vitest              `vitest run --testNamePattern <nothing>` per Vitest project with the JSON reporter: the files are
 //                       collected (describe bodies run, hooks do not), so tests that a helper registers (runtimeTests) are listed too
-//   cargo nextest list  the command of each rust-tests target, `run` replaced by `list` (crates linking sharc-gen are unlisted)
-//   pytest              `--collect-only -q` over the tracked test files, once for all and once with `-m slow`
+//   cargo nextest list  (--compiled) the command of each rust-tests target, `run` replaced by `list` (crates linking sharc-gen are unlisted)
+//   pytest              (--compiled) `--collect-only -q` over the tracked test files, once for all and once with `-m slow`
 // A case that cannot be listed is named in `unlisted` with the reason; nothing is dropped silently.
 //
 // The allow file lists case ids that may disappear, one per line; `#` starts a comment and a trailing `*` matches a prefix.
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { availableParallelism, tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { EXTRA_LEVELS, levelOfTarget, targetOfVitestProject } from './test-levels.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const VITEST_WORKERS = Math.max(2, Math.min(8, availableParallelism() - 2));
 const LISTING_LIMIT_MS = 10 * 60_000;
 const log = (message) => process.stderr.write(`ledger: ${message}\n`);
 
@@ -273,6 +277,110 @@ const listPytest = async () => {
   return { cases, unlisted };
 };
 
+// ---- source scan (the default for Rust and Python) --------------------------------------------------------------------
+
+const trackedFiles = (pattern) =>
+  spawnSync('git', ['ls-files', pattern], { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 26 })
+    .stdout.split('\n')
+    .filter(Boolean);
+
+const TEST_ATTRIBUTE = /^\s*#\[\s*(?:[A-Za-z_][\w]*::)*test\s*(?:\(.*\))?\s*\]/;
+const FN_NAME = /^\s*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?(?:unsafe\s+)?fn\s+(\w+)/;
+
+// Test functions of one Rust file: a `test` attribute (`#[test]`, `#[tokio::test(..)]`, any `#[path::test]`) and the next `fn`.
+export const rustTestsOf = (text) => {
+  const names = [];
+  let pending = false;
+  for (const line of text.split('\n')) {
+    if (/^\s*\/\//.test(line)) continue;
+    if (TEST_ATTRIBUTE.test(line)) {
+      pending = true;
+      continue;
+    }
+    if (!pending) continue;
+    const fn = FN_NAME.exec(line);
+    if (fn) {
+      names.push(fn[1]);
+      pending = false;
+    } else if (!/^\s*(#\[|$)/.test(line)) pending = false;
+  }
+  return names;
+};
+
+// The Rust cases of the tracked sources. The owning project is the one with the deepest root containing the file; tests of
+// patchkit's `tests/` and `src/bin` run under rust-tests-integration, assembly tests of the runtime under test-assembly.
+const scanRust = (graph) => {
+  const cases = [];
+  for (const file of trackedFiles('*.rs')) {
+    const text = readFileSync(join(ROOT, file), 'utf8');
+    if (!text.includes('test')) continue;
+    const names = rustTestsOf(text);
+    if (!names.length) continue;
+    const project = graph.owner(file);
+    const rel = project?.root ? file.slice(project.root.length + 1) : file;
+    let target = 'rust-tests';
+    if (project?.targets['rust-tests-integration'] && /^(tests|src\/bin)\//.test(rel))
+      target = 'rust-tests-integration';
+    else if (project?.name === 'core/runtime' && file.includes('assembly_tests')) target = 'test-assembly';
+    for (const name of names) cases.push({ runner: 'rust', project: project?.name, target, file, name });
+  }
+  return cases;
+};
+
+const DEF = /^(\s*)(?:async\s+)?def\s+(test\w*)\s*\(/;
+const MARK = /^\s*@pytest\.mark\.(\w+)/;
+
+// Test functions of one Python file: module-level `def test_*` and methods of `class Test*` or of a `unittest.TestCase` subclass. A parametrize decorator is counted, not
+// expanded (`parametrized`); `slow` comes from a `@pytest.mark.slow` decorator on the function or its class, or a module `pytestmark`.
+export const pythonTestsOf = (text) => {
+  const cases = [];
+  const moduleSlow = /^pytestmark\s*=.*\bslow\b/m.test(text);
+  let marks = [];
+  let owner; // { name, slow } of the enclosing `class Test*`
+  for (const line of text.split('\n')) {
+    const mark = MARK.exec(line);
+    if (mark) {
+      marks.push(mark[1]);
+      continue;
+    }
+    if (/^\s*@/.test(line)) continue;
+    const cls = /^class\s+(\w+)\s*(?:\(([^)]*)\))?/.exec(line);
+    if (cls) {
+      owner =
+        cls[1].startsWith('Test') || /\bTestCase\b/.test(cls[2] ?? '')
+          ? { name: cls[1], slow: marks.includes('slow') }
+          : undefined;
+      marks = [];
+      continue;
+    }
+    const def = DEF.exec(line);
+    if (/^\s*(?:async\s+)?def\s/.test(line)) {
+      if (!def) marks = [];
+    }
+    if (def) {
+      const top = def[1].length === 0;
+      if (top) owner = undefined;
+      if (top || (owner && def[1].length > 0)) {
+        const parametrized = marks.filter((m) => m === 'parametrize').length;
+        cases.push({
+          name: owner && !top ? `${owner.name}::${def[2]}` : def[2],
+          slow: moduleSlow || marks.includes('slow') || (!top && owner?.slow === true),
+          ...(parametrized ? { parametrized } : {}),
+        });
+      }
+    }
+    if (/^\s*(?:async\s+)?def\s/.test(line)) marks = [];
+  }
+  return cases;
+};
+
+const scanPython = () => {
+  const cases = [];
+  for (const file of pytestFiles())
+    for (const c of pythonTestsOf(readFileSync(join(ROOT, file), 'utf8'))) cases.push({ runner: 'pytest', file, ...c });
+  return cases;
+};
+
 // ---- assembling ---------------------------------------------------------------------------------------------------------
 
 // Targets of a scenario or check sweep with no case list that this tool can read.
@@ -299,7 +407,7 @@ const recordFacts = (project, file) => {
   return { ...(devices.length ? { devices } : {}), dsp: own.some((r) => r.dsp === 'sharc') ? 'sharc' : 'zero' };
 };
 
-export const buildLedger = async () => {
+export const buildLedger = async ({ compiled = false } = {}) => {
   const started = Date.now();
   const scratch = mkdtempSync(join(tmpdir(), 'test-ledger-'));
   try {
@@ -323,32 +431,43 @@ export const buildLedger = async () => {
           });
       }
 
-    log('vitest host projects');
-    for (const config of ['host', 'regression'])
-      for (const project of vitestProjects(config)) {
-        const found = await listVitest(config, project, scratch);
-        raw.push(...found.cases);
-        for (const u of found.unlisted)
-          unlisted.push({
-            project: graph.owner(u.what)?.name ?? '?',
-            target: targetOfVitestProject(project),
-            reason: `${u.what}: ${u.reason}`,
-          });
-      }
+    log('vitest projects');
+    const jobs = ['host', 'regression'].flatMap((config) =>
+      vitestProjects(config).map((project) => ({ config, project })),
+    );
+    const found = new Array(jobs.length);
+    let next = 0;
+    const worker = async () => {
+      for (let i = next++; i < jobs.length; i = next++)
+        found[i] = await listVitest(jobs[i].config, jobs[i].project, scratch);
+    };
+    await Promise.all(Array.from({ length: VITEST_WORKERS }, worker));
+    jobs.forEach(({ project }, i) => {
+      raw.push(...found[i].cases);
+      for (const u of found[i].unlisted)
+        unlisted.push({
+          project: graph.owner(u.what)?.name ?? '?',
+          target: targetOfVitestProject(project),
+          reason: `${u.what}: ${u.reason}`,
+        });
+    });
 
-    log('pytest');
-    const py = await listPytest();
-    raw.push(...py.cases);
-    for (const u of py.unlisted)
-      unlisted.push({
-        project: graph.owner(u.what)?.name ?? 'tools',
-        target: 'python-tests',
-        reason: `${u.what}: ${u.reason}`,
-      });
-
-    const cargo = await listCargo(graph);
-    raw.push(...cargo.cases);
-    unlisted.push(...cargo.unlisted);
+    if (compiled) {
+      log('pytest');
+      const py = await listPytest();
+      raw.push(...py.cases);
+      for (const u of py.unlisted)
+        unlisted.push({
+          project: graph.owner(u.what)?.name ?? 'tools',
+          target: 'python-tests',
+          reason: `${u.what}: ${u.reason}`,
+        });
+      const cargo = await listCargo(graph);
+      raw.push(...cargo.cases);
+      unlisted.push(...cargo.unlisted);
+    } else {
+      raw.push(...scanPython(), ...scanRust(graph));
+    }
 
     const cases = [];
     const ids = new Map();
@@ -381,6 +500,7 @@ export const buildLedger = async () => {
         ...(prefix ? { devices: [prefix] } : facts.devices ? { devices: facts.devices } : {}),
         ...(facts.dsp ? { dsp: facts.dsp } : {}),
         ...(r.slow ? { slow: true } : {}),
+        ...(r.parametrized ? { parametrized: r.parametrized } : {}),
         ...(level.reason ? { levelReason: level.reason } : {}),
       });
     }
@@ -501,8 +621,8 @@ const main = async (argv) => {
     process.exit(result.denied.length ? 1 : 0);
   }
   const out = flag('--out');
-  if (!out) throw new Error('usage: --out FILE | --diff OLD.json NEW.json [--allow FILE]');
-  const ledger = await buildLedger();
+  if (!out) throw new Error('usage: --out FILE [--compiled] | --diff OLD.json NEW.json [--allow FILE]');
+  const ledger = await buildLedger({ compiled: argv.includes('--compiled') });
   mkdirSync(dirname(resolve(out)), { recursive: true });
   writeFileSync(out, `${JSON.stringify(ledger)}\n`);
   console.log(summaryTable(ledger));
