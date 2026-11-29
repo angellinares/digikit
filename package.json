@@ -20,6 +20,7 @@
   },
   "devDependencies": {
     "@nx/devkit": "24.0.3",
+    "@vitest/coverage-v8": "5.1.0",
     "eslint-plugin-solid": "0.18.1",
     "nx": "24.0.3",
     "oxlint": "1.87.0",
