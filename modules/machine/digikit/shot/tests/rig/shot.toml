@@ -699,7 +699,7 @@ atol = 0
 
 
 [[case]]
-name = "an empty or out-of-range entry is silent: SMP 7"
+name = "an unpublished or out-of-range SMP plays the nearest published entry: SMP 7"
 device = ["dt2"]
 context = "friendly"
 pool_ctl = "_shot_sample_ctl"
@@ -718,20 +718,22 @@ planes = "ref/pcm-1-2.i16"
 note = 60
 vel = 100
 params = { sample = 1792, start = 0, end = 32512, play = 768, pitch = 16384 }
-blocks = 2
+blocks = 8
 
 [[case.check]]
-kind = "peak"
-max = 0
+kind = "matches-table"
+file = "ref/default-dt2-l.f32"
+atol = 0
 
 [[case.check]]
-kind = "peak"
+kind = "matches-table"
+file = "ref/default-dt2-r.f32"
 channel = "right"
-max = 0
+atol = 0
 
 
 [[case]]
-name = "an empty or out-of-range entry is silent: SMP 15"
+name = "an unpublished or out-of-range SMP plays the nearest published entry: SMP 15"
 device = ["dt2"]
 context = "friendly"
 pool_ctl = "_shot_sample_ctl"
@@ -750,20 +752,22 @@ planes = "ref/pcm-1-2.i16"
 note = 60
 vel = 100
 params = { sample = 3840, start = 0, end = 32512, play = 768, pitch = 16384 }
-blocks = 2
+blocks = 8
 
 [[case.check]]
-kind = "peak"
-max = 0
+kind = "matches-table"
+file = "ref/default-dt2-l.f32"
+atol = 0
 
 [[case.check]]
-kind = "peak"
+kind = "matches-table"
+file = "ref/default-dt2-r.f32"
 channel = "right"
-max = 0
+atol = 0
 
 
 [[case]]
-name = "an empty or out-of-range entry is silent: SMP 16"
+name = "an unpublished or out-of-range SMP plays the nearest published entry: SMP 16"
 device = ["dt2"]
 context = "friendly"
 pool_ctl = "_shot_sample_ctl"
@@ -782,20 +786,56 @@ planes = "ref/pcm-1-2.i16"
 note = 60
 vel = 100
 params = { sample = 4096, start = 0, end = 32512, play = 768, pitch = 16384 }
-blocks = 2
+blocks = 8
 
 [[case.check]]
-kind = "peak"
-max = 0
+kind = "matches-table"
+file = "ref/default-dt2-l.f32"
+atol = 0
 
 [[case.check]]
-kind = "peak"
+kind = "matches-table"
+file = "ref/default-dt2-r.f32"
 channel = "right"
-max = 0
+atol = 0
 
 
 [[case]]
-name = "an empty or out-of-range entry is silent: SMP 127"
+name = "an unpublished or out-of-range SMP plays the nearest published entry: modulated 0x13c9"
+device = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+
+[[case.step]]
+note = 60
+vel = 100
+params = { sample = 5065, start = 0, end = 32512, play = 768, pitch = 16384 }
+blocks = 8
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/default-dt2-l.f32"
+atol = 0
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/default-dt2-r.f32"
+channel = "right"
+atol = 0
+
+
+[[case]]
+name = "an unpublished or out-of-range SMP plays the nearest published entry: modulated 0x7f00"
 device = ["dt2"]
 context = "friendly"
 pool_ctl = "_shot_sample_ctl"
@@ -814,16 +854,194 @@ planes = "ref/pcm-1-2.i16"
 note = 60
 vel = 100
 params = { sample = 32512, start = 0, end = 32512, play = 768, pitch = 16384 }
-blocks = 2
+blocks = 8
 
 [[case.check]]
-kind = "peak"
-max = 0
+kind = "matches-table"
+file = "ref/default-dt2-l.f32"
+atol = 0
 
 [[case.check]]
-kind = "peak"
+kind = "matches-table"
+file = "ref/default-dt2-r.f32"
 channel = "right"
-max = 0
+atol = 0
+
+
+[[case]]
+name = "an unpublished SMP plays the nearest published entry below it, else above (dt2)"
+device = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = false
+
+[[case.pool]]
+index = 2
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+
+[[case.pool]]
+index = 5
+frames = 200
+rate = 48000
+channels = 2
+token = 8
+planes = "ref/pcm-3-4.i16"
+plane_l = 0x200F4000
+plane_r = 0x200FC000
+
+
+[[case.step]]
+note = 60
+vel = 100
+params = { sample = 1024, start = 0, end = 32512, play = 768, pitch = 16384 }
+blocks = 8
+
+[[case.step]]
+note = 60
+vel = 100
+params = { sample = 1536, start = 0, end = 32512, play = 768, pitch = 16384 }
+blocks = 8
+
+[[case.step]]
+note = 60
+vel = 100
+params = { sample = 256, start = 0, end = 32512, play = 768, pitch = 16384 }
+blocks = 8
+
+[[case.step]]
+note = 60
+vel = 100
+params = { sample = 32512, start = 0, end = 32512, play = 768, pitch = 16384 }
+blocks = 8
+
+[[case.step]]
+note = 60
+vel = 100
+params = { sample = 5065, start = 0, end = 32512, play = 768, pitch = 16384 }
+blocks = 8
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/two-records-dt2-first.f32"
+blocks = [0, 8]
+atol = 0
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/two-records-dt2-second.f32"
+blocks = [8, 16]
+atol = 0
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/two-records-dt2-first.f32"
+blocks = [16, 24]
+atol = 0
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/two-records-dt2-second.f32"
+blocks = [24, 32]
+atol = 0
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/two-records-dt2-second.f32"
+blocks = [32, 40]
+atol = 0
+
+
+[[case]]
+name = "an unpublished SMP plays the nearest published entry below it, else above (dn2)"
+device = ["dn2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = false
+
+[[case.pool]]
+index = 2
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+
+[[case.pool]]
+index = 5
+frames = 200
+rate = 48000
+channels = 2
+token = 8
+planes = "ref/pcm-3-4.i16"
+plane_l = 0x200F4000
+plane_r = 0x200FC000
+
+
+[[case.step]]
+note = 60
+vel = 100
+params = { sample = 1024, start = 0, end = 32512, play = 768, pitch = 16384 }
+blocks = 9
+
+[[case.step]]
+note = 60
+vel = 100
+params = { sample = 1536, start = 0, end = 32512, play = 768, pitch = 16384 }
+blocks = 9
+
+[[case.step]]
+note = 60
+vel = 100
+params = { sample = 256, start = 0, end = 32512, play = 768, pitch = 16384 }
+blocks = 9
+
+[[case.step]]
+note = 60
+vel = 100
+params = { sample = 32512, start = 0, end = 32512, play = 768, pitch = 16384 }
+blocks = 9
+
+[[case.step]]
+note = 60
+vel = 100
+params = { sample = 5065, start = 0, end = 32512, play = 768, pitch = 16384 }
+blocks = 9
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/two-records-dn2-first.f32"
+blocks = [1, 9]
+atol = 0
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/two-records-dn2-second.f32"
+blocks = [10, 18]
+atol = 0
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/two-records-dn2-first.f32"
+blocks = [19, 27]
+atol = 0
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/two-records-dn2-second.f32"
+blocks = [28, 36]
+atol = 0
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/two-records-dn2-second.f32"
+blocks = [37, 45]
+atol = 0
 
 
 [[case]]

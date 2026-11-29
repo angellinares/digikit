@@ -6,7 +6,7 @@ picks the entry. The picker adds PCM16 files (mono or stereo) to the pool throug
 
 | Word | Parameter | Knob | Range and default | Meaning |
 | --- | --- | --- | --- | --- |
-| 0 | SMP | D | 0 to 15, default 0 | pool entry that plays; turning steps through the pool, p-lockable; an empty entry is silent |
+| 0 | SMP | D | 0 to 15, default 0 | pool entry that plays; turning steps through the pool, p-lockable; a modulated value above 15 selects 15; an empty entry plays the nearest published entry below it, else above, and is silent only when none is published |
 | 1 | START | E | 0 to 127, default 0 | first frame, spread over the whole sample: frame = round(frames * v / 127) |
 | 2 | END | H | 0 to 127, default 127 | end frame (exclusive) the same way; END at or below START plays nothing |
 | 3 | PLAY | B | 0 to 3, default 3 | 0 REV, 1 REV.L, 2 FWD.L, 3 FWD (the stock PLAY modes); .L loops the region START to END |

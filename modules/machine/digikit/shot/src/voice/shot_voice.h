@@ -4,7 +4,8 @@
 
    The parameter words are those of src/shot_params.h, in the order SMP, START, END, PLAY, PITCH (unit << 8: 0 .. 0x7f00 is UI 0 .. 127).
    The decoding below is the contract; shot.s writes the same numbers as literals, because assembly cannot read a C header:
-     SMP    pool index = word >> 8, 0 .. 15 (above 15 is silent). Latched at note-on.
+     SMP    pool index = word >> 8, clamped to 15 (a modulated word above the last slot selects it). An unpublished entry plays the nearest
+            published one below it, else the nearest above; silent only when none is published. Latched at note-on.
      START, END  frame = round(frames * word / SHOT_WORD_SPAN), at most `frames`. Read every block.
      PLAY   mode = word >> 8, at most 3: 0 REV, 1 REV.L, 2 FWD.L, 3 FWD. Read every block; a change flips the direction at the cursor.
      PITCH  SHOT_PITCH_NEUTRAL plays the note unchanged, each unit is 3/8 semitone.
