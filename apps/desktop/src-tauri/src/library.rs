@@ -1,5 +1,6 @@
 //! The module library: the `.dkm` files of the run-time modules, one folder per device (`out/modules/<device>/<id>.dkm`).
-//! `lib_build` builds the stale objects and packs every run-time module for a device in this process (patchkit); `lib_scan` and
+//! The modules are listed from their manifests (`lib_manifests`) and compiled when installed (`lib_package` gives a module folder as the bytes of a
+//! `.dkmod`); this folder holds what is not compiled on install: the built services and port files that `lib_services` copies in. `lib_scan` and
 //! `lib_read` let the page read the folder (the one thing the page cannot do itself: file access). A packaged app would bundle a
 //! folder and point LIBRARY_DIR there.
 use std::path::{Path, PathBuf};
@@ -80,12 +81,50 @@ pub fn read(root: &Path, device: &str, rel: &str) -> Result<Vec<u8>, String> {
     std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))
 }
 
-/// The address map file of a library path: `<author/name>.dkm` has `<author/name>.addrmap.json`.
-fn map_rel(dkm: &str) -> String {
-    format!("{}.addrmap.json", dkm.strip_suffix(".dkm").unwrap_or(dkm))
+const MAP_EXT: &str = ".addrmap.json";
+
+/// Keep the address map of a module the app compiled, as `<device folder>/<author/name>.addrmap.json` (the map names the build it is of: its key holds the
+/// `.dkm`'s sha256, so a rebuild's map replaces the old one). The id is `author/name`; a path that leaves the folder is refused.
+pub fn store_map(root: &Path, device: &str, id: &str, json: &str) -> Result<(), String> {
+    let dir = device_dir(root, device)?;
+    if id.split('/').count() != 2
+        || id
+            .split('/')
+            .any(|p| p.is_empty() || p == "." || p == ".." || p.contains(['\\', ':']))
+    {
+        return Err(format!("not a module id: {id:?}"));
+    }
+    let path = dir.join(format!("{id}{MAP_EXT}"));
+    if std::fs::read(&path).ok().as_deref() == Some(json.as_bytes()) {
+        return Ok(());
+    }
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
+    }
+    std::fs::write(&path, json).map_err(|e| format!("{}: {e}", path.display()))
 }
 
-/// One module's address map as `lib_build` wrote it.
+fn walk_maps(dir: &Path, base: &Path, out: &mut Vec<LibMap>) -> std::io::Result<()> {
+    for entry in std::fs::read_dir(dir)? {
+        let path = entry?.path();
+        if path.is_dir() {
+            walk_maps(&path, base, out)?;
+        } else if let Some(id) = path
+            .strip_prefix(base)
+            .ok()
+            .map(|r| r.to_string_lossy().replace('\\', "/"))
+            .and_then(|r| r.strip_suffix(MAP_EXT).map(str::to_string))
+        {
+            out.push(LibMap {
+                id,
+                json: std::fs::read_to_string(&path)?,
+            });
+        }
+    }
+    Ok(())
+}
+
+/// One compiled module's address map, a file of the device's folder (`<author/name>.addrmap.json`, written by `store_map`).
 #[derive(Serialize, Debug, PartialEq)]
 pub struct LibMap {
     /// The module's library path without `.dkm` (`author/name`).
@@ -170,168 +209,85 @@ fn read_ships(root: &Path, device: &str) -> Result<Vec<ShipRecord>, String> {
     Ok(out)
 }
 
-/// The address maps of the device: the ship maps of its prepared images, and the maps of the modules that have a `.dkm` in the library. A module
-/// without a map file (built before maps were written) is left out; a missing folder is an empty list.
+/// The address maps of the device: the ship maps of its prepared images, and the maps of the modules compiled for it (`store_map`); a missing folder is an empty list.
 pub fn read_maps(root: &Path, device: &str) -> Result<LibMaps, String> {
+    let dir = device_dir(root, device)?;
     let mut modules = vec![];
-    for file in scan(root, device)? {
-        if !file.path.ends_with(".dkm") {
-            continue;
-        }
-        let rel = map_rel(&file.path);
-        let path = device_dir(root, device)?.join(&rel);
-        match std::fs::read_to_string(&path) {
-            Ok(json) => modules.push(LibMap {
-                id: file.path.trim_end_matches(".dkm").to_string(),
-                json,
-            }),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(e) => return Err(format!("{}: {e}", path.display())),
-        }
+    match walk_maps(&dir, &dir, &mut modules) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(format!("{}: {e}", dir.display())),
     }
+    modules.sort_by(|a, b| a.id.cmp(&b.id));
     Ok(LibMaps {
         ships: read_ships(root, device)?,
         modules,
     })
 }
 
-/// The module ids of the manifests (`module.toml`, `[module] id`) under `<root>/modules`: no build, no pack. A manifest that does not parse is skipped.
-/// The `id = "..."` of a manifest's `[module]` table.
-fn manifest_id(text: &str) -> Option<String> {
-    let mut in_module = false;
-    for line in text.lines().map(str::trim) {
-        if line.starts_with('[') {
-            in_module = line == "[module]";
-        } else if in_module {
-            let value = line
-                .strip_prefix("id")
-                .and_then(|r| r.trim_start().strip_prefix('='));
-            if let Some(v) = value {
-                return Some(v.trim().trim_matches('"').to_owned());
-            }
-        }
-    }
-    None
+/// The manifests of the repository's run-time modules under patchkit's `REPO_MODULE_ROOTS` (the library's roots, `PATCHKIT_MODULES` too): id, version, type, ports and
+/// needs, from the manifests alone (patchkit's own parser; no object is read, nothing is built or packed), sorted by id.
+pub fn manifests(root: &Path) -> Result<Vec<patchkit::module_summary::ManifestSummary>, String> {
+    let source = patchkit::module::LibrarySource::default();
+    let headers = patchkit::module::library_with(root, &source, false, Some(&[][..]))
+        .map_err(|e| e.to_string())?;
+    let mut out: Vec<_> = headers
+        .modules
+        .iter()
+        .filter(|m| m.manifest.module.is_runtime())
+        .map(|m| {
+            patchkit::module_summary::ManifestSummary::of_parts(
+                &m.manifest.module,
+                &m.manifest.service_imports,
+            )
+        })
+        .collect();
+    out.sort_by(|a, b| a.id.cmp(&b.id));
+    out.dedup_by(|a, b| a.id == b.id);
+    Ok(out)
 }
 
-pub fn module_ids(root: &Path) -> Vec<String> {
-    fn walk(dir: &Path, out: &mut Vec<String>) {
-        let Ok(entries) = std::fs::read_dir(dir) else {
-            return;
-        };
-        for e in entries.flatten() {
-            let path = e.path();
-            if path.is_dir() {
-                walk(&path, out);
-            } else if e.file_name() == "module.toml" {
-                let id = std::fs::read_to_string(&path)
-                    .ok()
-                    .and_then(|t| manifest_id(&t));
-                out.extend(id);
-            }
-        }
-    }
-    let mut out = vec![];
-    // the same roots the library packs from (patchkit's REPO_MODULE_ROOTS: modules, runtime, services, the test fixtures)
-    for r in patchkit::module::REPO_MODULE_ROOTS {
-        walk(&root.join(r), &mut out);
-    }
-    out.sort();
-    out.dedup();
-    out
+/// The repository module `id` as the bytes of a `.dkmod` (its folder without `build/`, packed in memory), so a repository module is compiled the way an
+/// imported package is.
+pub fn package(root: &Path, id: &str) -> Result<Vec<u8>, String> {
+    let source = patchkit::module::LibrarySource::default();
+    let headers = patchkit::module::library_with(root, &source, false, Some(&[][..]))
+        .map_err(|e| e.to_string())?;
+    let module = headers
+        .modules
+        .iter()
+        .find(|m| m.manifest.module.id == id)
+        .ok_or_else(|| format!("no module {id} in the repository"))?;
+    let files = patchkit::dkmod::module_files(&module.dir).map_err(|e| e.to_string())?;
+    patchkit::dkmod::pack(&files, None).map_err(|e| e.to_string())
 }
 
-/// The module ids of the repository's manifests, for the duplicate check of an import (reads no build).
+/// The manifests of the repository's run-time modules (`manifests`).
 #[tauri::command]
-pub async fn lib_module_ids() -> Result<Vec<String>, String> {
-    tauri::async_runtime::spawn_blocking(move || Ok(module_ids(&root()?)))
+pub async fn lib_manifests() -> Result<Vec<patchkit::module_summary::ManifestSummary>, String> {
+    tauri::async_runtime::spawn_blocking(move || manifests(&root()?))
         .await
         .map_err(|e| e.to_string())?
+}
+
+/// A repository module as a `.dkmod` (`package`).
+#[tauri::command]
+pub async fn lib_package(id: String) -> Result<tauri::ipc::Response, String> {
+    tauri::async_runtime::spawn_blocking(move || package(&root()?, &id))
+        .await
+        .map_err(|e| e.to_string())?
+        .map(tauri::ipc::Response::new)
 }
 
 fn root() -> Result<PathBuf, String> {
     digi_control::runtime_patch::find_root(None)
 }
 
-/// A module that did not build or pack for the device.
+/// A file that could not be copied into the library folder.
 #[derive(Serialize, Debug)]
 pub struct LibFailure {
     pub id: String,
     pub error: String,
-}
-
-/// What `lib_build` did for one device.
-#[derive(Serialize, Debug, Default)]
-pub struct LibBuildReport {
-    /// Modules packed for the device.
-    pub packed: usize,
-    /// Ids whose `.dkm` was new or changed (written).
-    pub changed: Vec<String>,
-    /// Library paths (`<author/name>.dkm`) deleted because their module no longer packs for the device.
-    pub removed: Vec<String>,
-    pub failed: Vec<LibFailure>,
-    pub ms: u64,
-}
-
-/// One build at a time: the Transfer page, the memory panel and the default modules may ask together.
-static BUILD_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
-/// Write one packed module into the device folder when its bytes changed, and count it; a failure goes to `report.failed`.
-fn record(
-    dir: &Path,
-    id: &str,
-    packed: Result<patchkit::pack::Packed, String>,
-    report: &mut LibBuildReport,
-    kept: &mut std::collections::BTreeSet<String>,
-) {
-    let packed = match packed {
-        Ok(p) => p,
-        Err(error) => {
-            report.failed.push(LibFailure {
-                id: id.to_string(),
-                error,
-            });
-            return;
-        }
-    };
-    let rel = format!("{id}.dkm");
-    let path = dir.join(&rel);
-    if std::fs::read(&path).ok().as_deref() != Some(packed.bytes.as_slice()) {
-        let written = match path.parent() {
-            Some(parent) => std::fs::create_dir_all(parent),
-            None => Ok(()),
-        }
-        .and_then(|()| std::fs::write(&path, &packed.bytes));
-        if let Err(e) = written {
-            report.failed.push(LibFailure {
-                id: id.to_string(),
-                error: format!("{}: {e}", path.display()),
-            });
-            return;
-        }
-        report.changed.push(id.to_string());
-    }
-    // the module's address map (docs/ADDRMAP.md) goes beside the .dkm; the workbench names addresses with it (`lib_maps`)
-    let map_path = dir.join(map_rel(&rel));
-    match packed.addrmap() {
-        Ok(map) => {
-            let text = map.to_json();
-            if std::fs::read(&map_path).ok().as_deref() != Some(text.as_bytes())
-                && let Err(e) = std::fs::write(&map_path, text)
-            {
-                report.failed.push(LibFailure {
-                    id: format!("{id} (address map)"),
-                    error: format!("{}: {e}", map_path.display()),
-                });
-            }
-        }
-        Err(e) => report.failed.push(LibFailure {
-            id: format!("{id} (address map)"),
-            error: e.to_string(),
-        }),
-    }
-    report.packed += 1;
-    kept.insert(rel);
 }
 
 /// Where the built `.dks` services of a device are, relative to the repository root: `dist/modules/<device>/<stem>.dks`.
@@ -340,21 +296,21 @@ const SERVICES_DIST_DIR: &str = "dist/modules";
 const PORTS_DIST_DIR: &str = "dist/ports";
 
 /// Copy the `.dks` files of `dist/modules/<device>/` and the `.dkport` files of `dist/ports/` for the device (`<device>-<version>.dkport`) into the device's library
-/// folder when their bytes changed (as for a `.dkm`). A missing source folder is none. A failure goes to `report.failed`.
-fn copy_services(root: &Path, device: &str, dir: &Path, report: &mut LibBuildReport) {
+/// folder when their bytes changed (as for a `.dkm`). A missing source folder is none. A failure goes to `failures`.
+fn copy_services(root: &Path, device: &str, dir: &Path, failures: &mut Vec<LibFailure>) {
     copy_files(
         &root.join(SERVICES_DIST_DIR).join(device),
         "dks",
         None,
         dir,
-        report,
+        failures,
     );
     copy_files(
         &root.join(PORTS_DIST_DIR),
         "dkport",
         Some(device),
         dir,
-        report,
+        failures,
     );
 }
 
@@ -364,13 +320,13 @@ fn copy_files(
     ext: &str,
     prefix: Option<&str>,
     dir: &Path,
-    report: &mut LibBuildReport,
+    failures: &mut Vec<LibFailure>,
 ) {
     let entries = match std::fs::read_dir(&source) {
         Ok(entries) => entries,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return,
         Err(e) => {
-            report.failed.push(LibFailure {
+            failures.push(LibFailure {
                 id: "services".to_string(),
                 error: format!("{}: {e}", source.display()),
             });
@@ -397,7 +353,7 @@ fn copy_files(
             std::fs::write(&to, &bytes)
         });
         if let Err(e) = result {
-            report.failed.push(LibFailure {
+            failures.push(LibFailure {
                 id: name.to_string_lossy().into_owned(),
                 error: format!("{}: {e}", from.display()),
             });
@@ -405,54 +361,19 @@ fn copy_files(
     }
 }
 
-/// Build and pack every run-time module that builds for `device` into its library folder. A `.dkm` is written only when its bytes
-/// changed; a `.dkm` whose module did not pack this time is deleted. `patchkit::pack::pack_all` packs the candidates: one library for
-/// all of them, or one per module when that load fails, so one failure does not stop the others. A patch-only module is skipped.
-fn build(root: &Path, device: &str) -> Result<LibBuildReport, String> {
-    let _one = BUILD_LOCK.lock().map_err(|e| e.to_string())?;
-    let started = std::time::Instant::now();
-    let dir = device_dir(root, device)?;
-    let source = patchkit::module::LibrarySource::default();
-    // the manifests only: no content module objects are loaded or built here
-    let headers = patchkit::module::library_with(root, &source, false, Some(&[][..]))
-        .map_err(|e| e.to_string())?;
-    let ids: Vec<String> = headers
-        .modules
-        .iter()
-        .map(|m| &m.manifest.module)
-        .filter(|m| m.is_runtime() && m.builds_for(device))
-        .map(|m| m.id.clone())
-        .collect();
-    let mut report = LibBuildReport::default();
-    let mut kept = std::collections::BTreeSet::new();
-    for (id, packed) in patchkit::pack::pack_all(root, &ids, device) {
-        record(&dir, &id, packed, &mut report, &mut kept);
-    }
-    copy_services(root, device, &dir, &mut report);
-    for file in scan(root, device)? {
-        // the `.dks` services are not packed here: only a `.dkm` whose module did not pack is removed
-        if file.path.ends_with(".dkm") && !kept.contains(&file.path) {
-            let path = dir.join(&file.path);
-            let _ = std::fs::remove_file(dir.join(map_rel(&file.path)));
-            match std::fs::remove_file(&path) {
-                Ok(()) => report.removed.push(file.path),
-                Err(e) => report.failed.push(LibFailure {
-                    id: file.path,
-                    error: format!("{}: {e}", path.display()),
-                }),
-            }
-        }
-    }
-    report.ms = started.elapsed().as_millis() as u64;
-    Ok(report)
-}
-
-/// Build and pack the run-time modules of a device (`dt2`, `dn2`) into the library.
+/// Copy the built services (`.dks`) and the port files of a device into its library folder: the one part of the library that is not compiled on install.
+/// Returns what could not be copied.
 #[tauri::command]
-pub async fn lib_build(device: String) -> Result<LibBuildReport, String> {
-    tauri::async_runtime::spawn_blocking(move || build(&root()?, &device))
-        .await
-        .map_err(|e| e.to_string())?
+pub async fn lib_services(device: String) -> Result<Vec<LibFailure>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let root = root()?;
+        let dir = device_dir(&root, &device)?;
+        let mut failures = vec![];
+        copy_services(&root, &device, &dir, &mut failures);
+        Ok(failures)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// The built modules of a device (its short name): path and size of each.
@@ -463,10 +384,18 @@ pub async fn lib_scan(device: String) -> Result<Vec<LibFile>, String> {
         .map_err(|e| e.to_string())?
 }
 
-/// The address maps of a device: its prepared images' ship maps (`firmware_prepare`) and its built modules' maps (`lib_build` writes each beside its `.dkm`).
+/// The address maps of a device: its prepared images' ship maps (`firmware_prepare`) and its built modules' maps (the files beside the `.dkm` files of the folder).
 #[tauri::command]
 pub async fn lib_maps(device: String) -> Result<LibMaps, String> {
     tauri::async_runtime::spawn_blocking(move || read_maps(&root()?, &device))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Keep the address map of a module the app compiled (`store_map`).
+#[tauri::command]
+pub async fn lib_store_map(device: String, id: String, json: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || store_map(&root()?, &device, &id, &json))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -547,22 +476,42 @@ mod tests {
     }
 
     #[test]
-    fn module_ids_come_from_the_manifests_under_every_library_root() {
-        let root = library("ids");
-        let m = root.join("modules/machine/acme/synth");
-        std::fs::create_dir_all(&m).unwrap();
-        std::fs::write(m.join("module.toml"), "[module]\nid = \"acme/synth\"\n").unwrap();
-        // a test fixture is in the library too, so its id is known
-        let f = root.join("tests/fixtures/modules/c-demo");
-        std::fs::create_dir_all(&f).unwrap();
-        std::fs::write(f.join("module.toml"), "[module]\nid = \"test/c-demo\"\n").unwrap();
-        let bad = root.join("modules/fx/acme/bad");
-        std::fs::create_dir_all(&bad).unwrap();
-        std::fs::write(bad.join("module.toml"), "not toml [").unwrap();
-        assert_eq!(
-            module_ids(&root),
-            vec!["acme/synth".to_string(), "test/c-demo".to_string()]
-        );
+    fn the_manifests_of_the_repository_list_run_time_modules_without_building() {
+        let root = library("manifests");
+        let module = |dir: &str, id: &str, extra: &str| {
+            let m = root.join(dir);
+            std::fs::create_dir_all(&m).unwrap();
+            std::fs::write(
+                m.join("module.toml"),
+                format!("[module]\nid = \"{id}\"\nversion = \"0.3.0\"\nname = \"N\"\ncategory = \"c\"\ntype = \"raw\"\nauthor = \"a\"\nstatus = \"s\"\nsummary = \"s\"\nports = [\"dn2-1.12\"]\n{extra}"),
+            )
+            .unwrap();
+            m
+        };
+        let synth = module("modules/machine/acme/synth", "acme/synth", "");
+        std::fs::create_dir_all(synth.join("src")).unwrap();
+        std::fs::write(synth.join("src/a.c"), "int a;").unwrap();
+        std::fs::create_dir_all(synth.join("build")).unwrap();
+        std::fs::write(synth.join("build/gen.h"), "no").unwrap();
+        // a test fixture is listed too
+        module("tests/fixtures/modules/c-demo", "test/c-demo", "");
+        std::fs::create_dir_all(root.join("modules/fx/acme/bad")).unwrap();
+        std::fs::write(root.join("modules/fx/acme/bad/module.toml"), "not toml [").unwrap();
+        // a manifest that does not parse fails the read as it did the library's build
+        assert!(manifests(&root).is_err());
+        std::fs::remove_dir_all(root.join("modules/fx")).unwrap();
+        let listed = manifests(&root);
+        let listed = listed.unwrap();
+        let ids: Vec<&str> = listed.iter().map(|m| m.id.as_str()).collect();
+        assert_eq!(ids, ["acme/synth", "test/c-demo"]);
+        assert_eq!(listed[0].version, "0.3.0");
+        // the folder as a package: its files without `build/`
+        let pkg = package(&root, "acme/synth").unwrap();
+        let read = patchkit::dkmod::Dkmod::read(&pkg).unwrap();
+        assert_eq!(read.manifest().id, "acme/synth");
+        assert!(read.files().contains_key("src/a.c") && !read.files().contains_key("build/gen.h"));
+        assert!(package(&root, "no/such").is_err());
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
@@ -595,15 +544,14 @@ mod tests {
     }
 
     #[test]
-    fn the_maps_are_the_files_beside_the_built_modules_and_the_kept_ship_maps() {
+    fn the_maps_are_the_stored_module_maps_and_the_kept_ship_maps() {
         let root = library("maps");
         let (full, empty) = two_devices();
         let dir = root.join(LIBRARY_DIR).join(&full);
-        std::fs::write(
-            dir.join("acme/synth.addrmap.json"),
-            b"{\"kind\":\"module\"}",
-        )
-        .unwrap();
+        store_map(&root, &full, "acme/synth", "{\"kind\":\"module\"}").unwrap();
+        store_map(&root, &full, "acme/synth", "{\"kind\":\"module\"}").unwrap(); // unchanged: not written again
+        assert!(store_map(&root, &full, "../x", "{}").is_err());
+        assert!(store_map(&root, &full, "acme/../../x", "{}").is_err());
         let ship = ShipRecord {
             image_id: "0123456789abcdef".into(),
             ship: "{\"kind\":\"ship\"}".into(),
@@ -611,7 +559,6 @@ mod tests {
         };
         store_ship(&root, &full, &ship).unwrap();
         store_ship(&root, &full, &ship).unwrap(); // unchanged: not written again
-        // sine has no map file (built before maps were written): left out
         let maps = read_maps(&root, &full).unwrap();
         assert_eq!(
             maps.modules,
@@ -648,8 +595,8 @@ mod tests {
         std::fs::create_dir_all(&dist).unwrap();
         std::fs::write(dist.join("fx.dks"), b"FXSV").unwrap();
         std::fs::write(dist.join("notes.txt"), b"not a service").unwrap();
-        let mut report = LibBuildReport::default();
-        copy_services(&root, &full, &dir, &mut report);
+        let mut failures = vec![];
+        copy_services(&root, &full, &dir, &mut failures);
         assert_eq!(std::fs::read(dir.join("fx.dks")).unwrap(), b"FXSV");
         // only `.dks` files are copied: the library's own notes.txt is untouched
         assert_eq!(
@@ -658,7 +605,7 @@ mod tests {
         );
         // a changed file is written again, the .dkm files stay as they are
         std::fs::write(dist.join("fx.dks"), b"FXS2").unwrap();
-        copy_services(&root, &full, &dir, &mut report);
+        copy_services(&root, &full, &dir, &mut failures);
         assert_eq!(std::fs::read(dir.join("fx.dks")).unwrap(), b"FXS2");
         assert_eq!(std::fs::read(dir.join("acme/synth.dkm")).unwrap(), b"SYNTH");
         // no source folder for another device: nothing copied, nothing failed
@@ -666,16 +613,9 @@ mod tests {
             &root,
             &empty,
             &root.join(LIBRARY_DIR).join(&empty),
-            &mut report,
+            &mut failures,
         );
-        assert!(report.failed.is_empty());
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn a_build_of_an_unknown_device_is_refused() {
-        let root = library("build");
-        assert!(build(&root, "DT2!").is_err());
+        assert!(failures.is_empty());
         let _ = std::fs::remove_dir_all(&root);
     }
 

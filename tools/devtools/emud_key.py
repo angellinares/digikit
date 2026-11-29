@@ -67,6 +67,7 @@ SOURCE_GLOBS = (
     "ports/fw/**",
     "tests/scenarios/*.json",
     "sdk/sdk.toml",
+    "sdk/proto/**",
     "runtime/core/abi.toml",
     "tools/patchkit/toolchain/**",
     "tools/sharc_dev/sharc_core/seed_tables.py",

@@ -5,6 +5,7 @@ import { HEADER_BYTES, TABLE_MAGIC } from '@digi/dk-session';
 import type { DkmodInfo, DkmodReader } from '../src/library/dkmod-reader.ts';
 import { FakeCompiler } from '../src/library/fake-compiler.ts';
 import type { LibrarySource } from '../src/library/library-source.ts';
+import type { ManifestNeed, ModuleManifest } from '../src/library/manifest.ts';
 import { nameHash } from '../src/modules/services.ts';
 
 /** The two runtime devices of the registry, in registry order. */
@@ -14,17 +15,24 @@ const u32 = (n: number) => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255,
 const u16 = (n: number) => [(n >>> 8) & 255, n & 255];
 
 /** A .dkm with a header, and (unless `table` is false) the header table of this runtime with the hard needs `needs` (service names). */
-export function dkm(name: string, opts: { table?: boolean; needs?: string[]; salt?: number } = {}): Uint8Array {
+export function dkm(
+  name: string,
+  opts: { table?: boolean; needs?: string[]; salt?: number; recordKind?: number } = {},
+): Uint8Array {
   const needs = opts.needs ?? [];
-  const entry = needs.length
-    ? [
-        ...u16(1),
-        ...u16(needs.length),
-        ...u32(12 * needs.length),
-        ...needs.flatMap((n) => [...u32(nameHash(n)), ...u32(0), ...u32(1)]),
-      ]
-    : [];
-  const table = [...u32(TABLE_MAGIC), ...u16(2), ...u16(needs.length ? 1 : 0), ...entry];
+  // a KEYS entry (tag 3) with one record of `recordKind`: what puts a module in a group of its own
+  const entry =
+    opts.recordKind !== undefined
+      ? [...u16(3), ...u16(1), ...u32(12), ...u32(opts.recordKind), ...u32(1), ...u32(0)]
+      : needs.length
+        ? [
+            ...u16(1),
+            ...u16(needs.length),
+            ...u32(12 * needs.length),
+            ...needs.flatMap((n) => [...u32(nameHash(n)), ...u32(0), ...u32(1)]),
+          ]
+        : [];
+  const table = [...u32(TABLE_MAGIC), ...u16(2), ...u16(entry.length ? 1 : 0), ...entry];
   const withTable = opts.table !== false;
   const f = new Uint8Array(HEADER_BYTES + (withTable ? table.length : 0));
   f.set([0x44, 0x4b, 0x4d, 0x46]);
@@ -41,8 +49,21 @@ export function dkm(name: string, opts: { table?: boolean; needs?: string[]; sal
   return f;
 }
 
+/** The manifest summary patchkit makes (`ManifestSummary`) for a module of these ports and needs. */
+export const manifest = (
+  id: string,
+  ports: string[] = [`${A}-1.17`, `${B}-1.12`],
+  needs: ManifestNeed[] = [],
+  type = 'raw',
+): ModuleManifest => ({ id, version: '0.1.0', type, ports, needs, runtime: true });
+
 /** A `.dkmod` for the tests is the JSON of what the reader returns; a file that is not JSON is no package. */
-export const pkg = (id: string, ports: string[] = [`${A}-1.17`, `${B}-1.12`], extra = ''): Uint8Array => {
+export const pkg = (
+  id: string,
+  ports: string[] = [`${A}-1.17`, `${B}-1.12`],
+  extra = '',
+  needs: ManifestNeed[] = [],
+): Uint8Array => {
   const info: DkmodInfo = {
     id,
     version: '0.1.0',
@@ -50,10 +71,16 @@ export const pkg = (id: string, ports: string[] = [`${A}-1.17`, `${B}-1.12`], ex
     type: 'machine',
     page_sha256: null,
     files: [],
+    manifest: manifest(id, ports, needs, 'machine'),
     module_toml: `[module]\nid = "${id}"\nports = [${ports.map((p) => `"${p}"`).join(', ')}]\n${extra}`,
   };
   return new TextEncoder().encode(JSON.stringify(info));
 };
+/** A package that carries a Workbench page (its sha256 is the one the fake page reader of a test returns). */
+export const pagedPkg = (id: string, author = 'em'): Uint8Array =>
+  new TextEncoder().encode(
+    JSON.stringify({ ...JSON.parse(new TextDecoder().decode(pkg(id))), author, page_sha256: 'page-hash' }),
+  );
 export const reader: DkmodReader = {
   read(bytes) {
     try {
@@ -82,3 +109,22 @@ export const compiler = (toolchainId = 'tc-1') =>
     build: (b, device) => dkm(reader.read(b).id, { salt: device.length }),
     fail: (b) => (reader.read(b).id.includes('bad') ? 'error: no such symbol' : undefined),
   });
+
+/**
+ * A source of module folders (the repository): the manifests it lists, the `.dkmod` bytes `package` makes for an id, and the calls made to it. Its `scan` lists
+ * what the repository holds besides modules (a service file), which the library must not turn into a module.
+ */
+export function folders(id: string, manifests: ModuleManifest[]) {
+  const calls: string[] = [];
+  const source: LibrarySource = {
+    id,
+    scan: async () => (calls.push('scan'), [{ path: 'fx.dks', size: 3 }]),
+    read: async () => (calls.push('read'), new Uint8Array()),
+    manifests: async () => (calls.push('manifests'), manifests),
+    package: async (module) => (
+      calls.push(`package ${module}`),
+      pkg(module, manifests.find((m) => m.id === module)?.ports)
+    ),
+  };
+  return { source, calls };
+}

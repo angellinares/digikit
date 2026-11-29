@@ -86,15 +86,24 @@ test('the first compile starts a worker with the tools, patchkit and the inputs;
 
 test('compiles run one at a time, in the order asked', async () => {
   const held: { id: number; device: string }[] = [];
-  const { compiler, workers } = setup(worker((r) => void held.push(r)));
+  // waits on the fake worker's messages, not on the clock: until(n) resolves when the worker has received n requests
+  const waiting: { n: number; done: () => void }[] = [];
+  const until = (n: number) => new Promise<void>((done) => (held.length >= n ? done() : waiting.push({ n, done })));
+  const { compiler, workers } = setup(
+    worker((r) => {
+      held.push(r);
+      for (const w of waiting.filter((x) => held.length >= x.n)) w.done();
+      return undefined;
+    }),
+  );
   const first = compiler.compile(new Uint8Array([1]), 'dev-a');
   const second = compiler.compile(new Uint8Array([2]), 'dev-b');
+  await until(1);
   for (let i = 0; i < 20; i++) await Promise.resolve();
-  await new Promise((r) => setTimeout(r, 5));
   assert.equal(held.length, 1, 'the second compile waits for the first');
   workers.made[0]!.reply(built(held[0]!));
   await first;
-  await new Promise((r) => setTimeout(r, 5));
+  await until(2);
   assert.equal(held.length, 2);
   workers.made[0]!.reply(built(held[1]!));
   assert.equal(new TextDecoder().decode((await second).dkm), 'dkm-dev-b');

@@ -19,6 +19,7 @@
 
 pub mod cf;
 pub mod elf;
+pub mod module_files;
 pub mod rust;
 pub mod sharc;
 pub mod sharc_legal;
@@ -28,7 +29,7 @@ pub mod test_source;
 pub mod toolchain;
 pub mod wire;
 mod workbench;
-pub use workbench::TsFile;
+pub use workbench::{Generated, TsFile, generate as workbench_generate};
 
 use crate::dko::Dko;
 use crate::error::*;
@@ -183,6 +184,11 @@ impl ModuleToml {
 
     pub fn id(&self) -> &str {
         &self.module.id
+    }
+
+    /// `[module] name`, the name the device shows.
+    pub fn name(&self) -> Option<&str> {
+        self.module.name.as_deref()
     }
 
     /// Every object the build makes: the `[[object]]` list, the `[system_package]` object and the `[package_part]` object.

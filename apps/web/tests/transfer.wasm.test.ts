@@ -101,7 +101,7 @@ test('ticks mean install: only ticked repo modules, in list order, none to start
 });
 
 test('texts', () => {
-  assert.equal(eventText({ event: 'build', id: 'a/b' }), 'Building a/b');
+  assert.equal(eventText({ event: 'build', id: 'a/b' }), 'Compiling a/b');
   assert.equal(eventText({ event: 'skip', id: 'a/b' }), 'a/b: already on the card, not uploaded');
   assert.equal(eventText({ event: 'verify', path: 'modules/x.dkm', ok: true }), 'Verified modules/x.dkm on the card');
   assert.equal(eventText({ event: 'done', restarted: false, selected: [] }), DONE_ON_CARD);

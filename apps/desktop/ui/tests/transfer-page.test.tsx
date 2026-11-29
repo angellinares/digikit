@@ -19,7 +19,7 @@ vi.mock('@digi/workbench-core/ui/components/ModuleFilePreview.tsx', () => ({
 const settle = async () => {
   for (let i = 0; i < 8; i++) await new Promise((r) => setTimeout(r, 0));
 };
-const failed = { id: 'a/x', version: '1', group: 'Tools' as const, log: 'x.c:1: error: bad' };
+const uncompiled = { id: 'a/x', version: '1', group: 'Tools' as const, needs: [] };
 
 let dispose: (() => void) | undefined;
 afterEach(() => {
@@ -33,7 +33,7 @@ async function page(library: Partial<TransferEnv['library']> = {}) {
   const app = createFakeTransferApp({
     env: {
       library: {
-        scan: async () => [{ path: 'modules/x.dkm', size: 0, compileFailed: failed }],
+        scan: async () => [{ path: 'modules/x.dkm', size: 0, uncompiled }],
         read: async () => new Uint8Array(),
         ...library,
       },
@@ -54,20 +54,11 @@ async function page(library: Partial<TransferEnv['library']> = {}) {
   return { app, root, log };
 }
 
-test('a package that failed to compile is listed as a row and cannot be installed', async () => {
+test('a source module is listed as a row from its manifest and can be ticked for the install, which compiles it', async () => {
   const { app, root } = await page();
-  expect(root.textContent).toContain('failed to compile');
   const row = root.querySelector('[data-key]') as HTMLElement;
   expect(row).not.toBeNull();
-  // ticking it (a stored selection can name it) still installs nothing, and select-all does not take it
-  const view = app.state.lastView()!;
-  expect(installModules(view, new Set([row.dataset.key as string]))).toEqual([]);
-  const all = root.querySelector(
-    '[aria-label*="Select all" i], input[type=checkbox][role=checkbox]',
-  ) as HTMLElement | null;
-  all?.click();
-  await settle();
-  expect(app.state.ticks().size).toBe(0);
+  expect(installModules(app.state.lastView()!, new Set([row.dataset.key as string]))).toEqual(['a/x']);
 });
 
 test('Import runs its library job although the target is busy, and its result goes to the Log, not onto the page', async () => {

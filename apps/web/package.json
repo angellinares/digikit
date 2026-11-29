@@ -24,6 +24,7 @@
     "@digi/dk-session": "workspace:*",
     "@digi/devices": "workspace:*",
     "@digi/workbench-core": "workspace:*",
+    "@digi/module-ui": "workspace:*",
     "@digi/dkbs": "workspace:*"
   },
   "devDependencies": {

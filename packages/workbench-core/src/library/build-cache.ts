@@ -20,14 +20,16 @@ export function buildKey(p: BuildKeyParts): Promise<string> {
 }
 
 export interface BuildCache {
-  get(parts: BuildKeyParts): Promise<Uint8Array | undefined>;
-  put(parts: BuildKeyParts, dkm: Uint8Array): Promise<void>;
+  /** The build and its address map (kept beside it: the same key). */
+  get(parts: BuildKeyParts): Promise<{ dkm: Uint8Array; addrmap?: string } | undefined>;
+  put(parts: BuildKeyParts, build: { dkm: Uint8Array; addrmap?: string }): Promise<void>;
   /** Deletes every build of the package with this hash (its entry was removed). */
   forget(dkmodHash: string): Promise<void>;
 }
 
 const PREFIX = 'dkm-build/';
 const INDEX = 'dkm-build-index/';
+const MAP = '.addrmap';
 const dec = new TextDecoder();
 const enc = new TextEncoder();
 
@@ -38,15 +40,25 @@ export function createBuildCache(blobs: BlobStore): BuildCache {
     return raw ? (JSON.parse(dec.decode(raw)) as string[]) : [];
   };
   return {
-    get: async (parts) => blobs.get(PREFIX + (await buildKey(parts))),
-    async put(parts, dkm) {
+    async get(parts) {
+      const key = PREFIX + (await buildKey(parts));
+      const dkm = await blobs.get(key);
+      if (!dkm) return undefined;
+      const map = await blobs.get(key + MAP);
+      return { dkm, ...(map ? { addrmap: dec.decode(map) } : {}) };
+    },
+    async put(parts, { dkm, addrmap }) {
       const key = PREFIX + (await buildKey(parts));
       await blobs.put(key, dkm);
+      if (addrmap !== undefined) await blobs.put(key + MAP, enc.encode(addrmap));
       const keys = await keysOf(parts.dkmodHash);
       if (!keys.includes(key)) await blobs.put(INDEX + parts.dkmodHash, enc.encode(JSON.stringify([...keys, key])));
     },
     async forget(dkmodHash) {
-      for (const key of await keysOf(dkmodHash)) await blobs.delete(key);
+      for (const key of await keysOf(dkmodHash)) {
+        await blobs.delete(key);
+        await blobs.delete(key + MAP);
+      }
       await blobs.delete(INDEX + dkmodHash);
     },
   };

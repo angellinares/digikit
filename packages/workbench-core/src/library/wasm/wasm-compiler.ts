@@ -111,7 +111,8 @@ class Session {
     const p = this.#pending.get(reply.id);
     if (!p) return;
     this.#pending.delete(reply.id);
-    if (reply.type === 'built') p.resolve({ dkm: reply.dkm, log: reply.log });
+    if (reply.type === 'built')
+      p.resolve({ dkm: reply.dkm, ...(reply.addrmap !== undefined ? { addrmap: reply.addrmap } : {}), log: reply.log });
     else p.reject(reply.compile ? new CompileError(reply.error) : new Error(reply.error));
   }
 
