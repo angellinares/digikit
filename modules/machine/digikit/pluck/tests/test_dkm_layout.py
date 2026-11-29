@@ -6,7 +6,7 @@ import pytest
 from tools.patchkit import modroots, pk_dkrt, pk_dkrt_machine, pk_toolchains
 from tools.patchkit import patchkit as front_end
 
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.port]
 
 MODULE_ID = modroots.module_id(__file__)
 needs_selache = pytest.mark.skipif(

@@ -7,6 +7,8 @@ import tomllib
 import pytest
 from support.paths import REPO_ROOT
 
+pytestmark = pytest.mark.port
+
 ROOT = REPO_ROOT
 
 from tools.coldfire import digikit_health_proof as hp  # noqa: E402

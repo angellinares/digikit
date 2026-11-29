@@ -9,6 +9,8 @@ import subprocess
 import pytest
 from support.paths import REPO_ROOT
 
+pytestmark = pytest.mark.port
+
 SRC = REPO_ROOT / "runtime" / "platform" / "sample-pool" / "src"
 RUNTIME_INC = REPO_ROOT / "runtime" / "core" / "include"
 CC = shutil.which("cc") or shutil.which("gcc")

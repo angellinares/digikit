@@ -32,7 +32,11 @@ impl LoadedFx {
         // an owner that an earlier case left is not this file's
         dks_decls::fx_stop();
         let instance = dks_decls::fx_start().expect("the owner of the fx file starts");
-        let row = RowSource { row: dks_decls::fx_row(), instance, extent: 0..usize::MAX };
+        let row = RowSource {
+            row: dks_decls::fx_row(),
+            instance,
+            extent: 0..usize::MAX,
+        };
         assert_eq!(unsafe { provider_rows::add(FILE_REC, row, None) }, OK);
         LoadedFx
     }

@@ -34,6 +34,7 @@ const CLI = {
       `^${BUILD_SOURCES}`,
       '{workspaceRoot}/config/test-source-patterns.json',
       '{workspaceRoot}/tools/nx/test-source.mjs',
+      '{workspaceRoot}/sdk/proto/**/*', // wasm.rs: `include_str!` of dk/options.proto
       ...NOT_COMPILED,
     ],
   },
@@ -202,6 +203,7 @@ const DAEMON_BUILD_SOURCES = [
   '{workspaceRoot}/ports/fw/**/*',
   '{workspaceRoot}/tests/scenarios/*.json', // read by include_str! in the emulator crates
   '{workspaceRoot}/sdk/sdk.toml',
+  '{workspaceRoot}/sdk/proto/**/*', // patchkit's wasm.rs `include_str!` of dk/options.proto
   '{workspaceRoot}/runtime/core/abi.toml',
   '{workspaceRoot}/tools/patchkit/toolchain/**/*',
   '{workspaceRoot}/tools/sharc_dev/sharc_core/seed_tables.py',
@@ -221,6 +223,7 @@ export const DAEMON_NODSP_EXTRA = [
   '{workspaceRoot}/ports/*.toml',
   '{workspaceRoot}/ports/fw/**/*',
   '{workspaceRoot}/sdk/sdk.toml',
+  '{workspaceRoot}/sdk/proto/**/*', // patchkit's wasm.rs `include_str!` of dk/options.proto (digi-emud links patchkit)
   '{workspaceRoot}/runtime/core/abi.toml',
   '{workspaceRoot}/config/test-source-patterns.json',
   '{workspaceRoot}/tools/patchkit/toolchain/**/*',
@@ -407,6 +410,7 @@ export const ARTIFACT_TESTS = {
 const COMPILE_SOURCE = {
   patchkit: [
     '{workspaceRoot}/sdk/sdk.toml',
+    '{workspaceRoot}/sdk/proto/**/*', // wasm.rs `include_str!` of dk/options.proto; the build of a module with Workbench queries and generated.rs tests read it
     '{workspaceRoot}/runtime/core/abi.toml',
     '{workspaceRoot}/runtime/core/vectors/fit-vectors.json',
     '{workspaceRoot}/runtime/core/vectors/settings-vectors.json',

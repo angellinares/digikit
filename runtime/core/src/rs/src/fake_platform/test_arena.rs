@@ -22,10 +22,14 @@ impl ArenaMap {
         let map = Box::new(AddressMap::new());
         map.map_runtime_memory();
         // SAFETY: the box is owned by the returned value and outlives the guard, which `drop` releases first.
-        let space = unsafe { core::mem::transmute::<SpaceGuard<'_>, SpaceGuard<'static>>(map.install()) };
+        let space =
+            unsafe { core::mem::transmute::<SpaceGuard<'_>, SpaceGuard<'static>>(map.install()) };
         // the boot's claim over the static reserve (a device whose profile says "static")
         crate::memory::test_claim::claim_static();
-        ArenaMap { space: Some(space), map }
+        ArenaMap {
+            space: Some(space),
+            map,
+        }
     }
 }
 
@@ -50,7 +54,10 @@ pub(crate) struct TestArena {
 impl TestArena {
     pub(crate) fn lock() -> TestArena {
         let lock = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
-        TestArena { _map: ArenaMap::install(), _lock: lock }
+        TestArena {
+            _map: ArenaMap::install(),
+            _lock: lock,
+        }
     }
 }
 

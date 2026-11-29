@@ -38,7 +38,9 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             self.drain_at[rec] = self.p.blocks();
             self.torn[rec] |= TORN_DRAIN;
         }
-        if (module && crate::package::module_cmds::in_flight(owner) != 0) || !drained(&self.p, self.drain_at[rec]) {
+        if (module && crate::package::module_cmds::in_flight(owner) != 0)
+            || !drained(&self.p, self.drain_at[rec])
+        {
             return E_BUSY;
         }
         OK

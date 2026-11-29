@@ -13,16 +13,24 @@ fn a_provider_whose_table_does_not_parse_is_still_tried_and_never_meets_a_need()
         l.found.tables[0][..len].fill(0xff);
         let _rt = boot_selection(&mut l, &[PATH]);
         // the provider is accepted as before and loads (its file is checked by the loader), but it provides nothing the graph knows: the module that needs it is refused
-        assert_eq!(records::module(MAX_MODULES).used, 1, "the provider was tried");
+        assert_eq!(
+            records::module(MAX_MODULES).used,
+            1,
+            "the provider was tried"
+        );
         let hash = dkneeds::keys::name_hash(SVC);
         let b = crate::boot::info();
-        assert_eq!((b.states[0], b.results[0], b.detail[0]), (STATE_REFUSED, E_MISSING, [hash, 0]));
+        assert_eq!(
+            (b.states[0], b.results[0], b.detail[0]),
+            (STATE_REFUSED, E_MISSING, [hash, 0])
+        );
         assert_eq!(records::module(0).used, 0, "the module was not placed");
     }
 }
 
 #[test]
-fn the_boot_finds_the_provider_for_a_hard_need_loads_it_first_and_the_consumer_resolves_its_import() {
+fn the_boot_finds_the_provider_for_a_hard_need_loads_it_first_and_the_consumer_resolves_its_import()
+{
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     unsafe {
         let mut l = staged_boot(service_file(&svc_table(), 0), consumer_file(&user_table()));
@@ -32,11 +40,20 @@ fn the_boot_finds_the_provider_for_a_hard_need_loads_it_first_and_the_consumer_r
         let _rt = boot_selection(&mut l, &[PATH]);
         let rec = MAX_MODULES;
         assert_eq!(records::module(rec).used, 1);
-        assert_eq!((crate::boot::info().states[0], crate::boot::info().results[0]), (STATE_ACTIVE, OK));
+        assert_eq!(
+            (
+                crate::boot::info().states[0],
+                crate::boot::info().results[0]
+            ),
+            (STATE_ACTIVE, OK)
+        );
         // the module stage: the import is the provider's export
         let mem = &l.m.live.last().unwrap().1;
         let words = core::slice::from_raw_parts(mem.as_ptr() as *const u8, 32);
-        assert_eq!(rd32(words.as_ptr().add(12)), records::module(rec).base + 8 + 4);
+        assert_eq!(
+            rd32(words.as_ptr().add(12)),
+            records::module(rec).base + 8 + 4
+        );
     }
 }
 
@@ -56,10 +73,16 @@ fn no_search_without_an_unmet_need_and_a_failed_provider_refuses_its_dependents_
         assert_eq!(l.found.n, 1);
         let _rt = boot_selection(&mut l, &[PATH]);
         assert_eq!(records::module(MAX_MODULES).used, 0);
-        assert!(l.unusable[0], "a provider the boot refused is not counted by a live check");
+        assert!(
+            l.unusable[0],
+            "a provider the boot refused is not counted by a live check"
+        );
         let hash = dkneeds::keys::name_hash(SVC);
         let b = crate::boot::info();
-        assert_eq!((b.states[0], b.results[0], b.detail[0]), (STATE_REFUSED, E_MISSING, [hash, 0]));
+        assert_eq!(
+            (b.states[0], b.results[0], b.detail[0]),
+            (STATE_REFUSED, E_MISSING, [hash, 0])
+        );
         assert_eq!(records::module(0).used, 0, "the module was not placed");
         // the site stayed stock and the table holds no site
         assert_eq!(l.installer.count(), 0);
@@ -75,7 +98,8 @@ fn the_real_registry_accepts_zero_and_its_own_fingerprint_only() {
 }
 
 #[test]
-fn capture_keeps_a_table_that_fits_and_ignores_a_short_file_a_bad_index_an_empty_table_and_one_over_the_limit() {
+fn capture_keeps_a_table_that_fits_and_ignores_a_short_file_a_bad_index_an_empty_table_and_one_over_the_limit(
+) {
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     unsafe {
         let mut l = loader(Init::Ok);
@@ -114,20 +138,42 @@ fn a_provider_the_admission_refused_is_reported_and_never_staged_and_its_depende
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     unsafe {
         // the provider declares the machine kind, which a service of the table owns already: the rules of the core refuse it before anything of it is read again
-        let kinds = [dkneeds::keys::KindDecl { kind: dkneeds::KIND_MACHINE, len: 0x6c, entry: 0 }];
-        let mut l = staged_boot(service_file(&dkneeds::keys::Table { kinds: &kinds, ..svc_table() }, 0), consumer_file(&user_table()));
+        let kinds = [dkneeds::keys::KindDecl {
+            kind: dkneeds::KIND_MACHINE,
+            len: 0x6c,
+            entry: 0,
+        }];
+        let mut l = staged_boot(
+            service_file(
+                &dkneeds::keys::Table {
+                    kinds: &kinds,
+                    ..svc_table()
+                },
+                0,
+            ),
+            consumer_file(&user_table()),
+        );
         l.find_providers(1);
         assert_eq!(l.found.n, 1);
         l.m.log.clear();
         let allocs = l.m.allocs;
         let _rt = boot_selection(&mut l, &[PATH]);
-        assert!(!l.m.log.iter().any(|e| matches!(e, Ev::Stage)), "the refused file is not read, and nor is the module that needs it");
+        assert!(
+            !l.m.log.iter().any(|e| matches!(e, Ev::Stage)),
+            "the refused file is not read, and nor is the module that needs it"
+        );
         assert_eq!((l.m.allocs, records::module(MAX_MODULES).used), (allocs, 0));
         assert!(l.phase == Phase::Closed);
         let hash = dkneeds::keys::name_hash(SVC);
         let b = crate::boot::info();
-        assert_eq!((b.states[0], b.results[0], b.detail[0]), (STATE_REFUSED, E_MISSING, [hash, 0]));
-        assert!(!l.accepted[0], "a module whose service was refused takes no number");
+        assert_eq!(
+            (b.states[0], b.results[0], b.detail[0]),
+            (STATE_REFUSED, E_MISSING, [hash, 0])
+        );
+        assert!(
+            !l.accepted[0],
+            "a module whose service was refused takes no number"
+        );
     }
 }
 
@@ -135,13 +181,23 @@ fn a_provider_the_admission_refused_is_reported_and_never_staged_and_its_depende
 fn the_search_list_keeps_the_first_24_distinct_hard_needs_the_runtime_does_not_meet() {
     use dkneeds::keys::{name_hash, Need};
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
-    let need = |n: &str, hard: bool| Need { service: name_hash(n), min_version: 0, hard };
+    let need = |n: &str, hard: bool| Need {
+        service: name_hash(n),
+        min_version: 0,
+        hard,
+    };
     let svc = |i: usize| std::format!("svc{i}");
-    let mut tables = vec![needs_table(&[need("runtime", true), need("soft", false)]), needs_table(&[need(&svc(0), true), need(&svc(1), true)])];
+    let mut tables = vec![
+        needs_table(&[need("runtime", true), need("soft", false)]),
+        needs_table(&[need(&svc(0), true), need(&svc(1), true)]),
+    ];
     for i in 2..30 {
         tables.push(needs_table(&[need(&svc(i), true), need(&svc(0), true)]));
     }
-    let mods: Vec<Option<Keys>> = tables.iter().map(|b| Some(Keys::parse(b).unwrap())).collect();
+    let mods: Vec<Option<Keys>> = tables
+        .iter()
+        .map(|b| Some(Keys::parse(b).unwrap()))
+        .collect();
     let mut out = [0u32; WANT_MAX];
     let n = unmet_needs(&mods, &mut out);
     assert_eq!(n, WANT_MAX);
@@ -156,7 +212,13 @@ fn the_search_list_keeps_the_first_24_distinct_hard_needs_the_runtime_does_not_m
 fn the_services_are_handed_the_keys_of_admitted_modules_only() {
     use dkneeds::keys::{write_table, KeyGroup, Table};
     let keys = [0x100u32, 0x200];
-    let t = Table { keys: &[KeyGroup { kind: dkneeds::KIND_MACHINE, keys: &keys }], ..Default::default() };
+    let t = Table {
+        keys: &[KeyGroup {
+            kind: dkneeds::KIND_MACHINE,
+            keys: &keys,
+        }],
+        ..Default::default()
+    };
     let mut bytes = vec![0u8; dkneeds::keys::table_size(&t)];
     write_table(&t, &mut bytes).unwrap();
     let mut tables = [[0u8; TABLE_MAX]; SEL_MAX];
@@ -183,8 +245,14 @@ fn keys_of_gives_the_keys_of_a_kind_for_an_accepted_module_only() {
     let (shapes, machines) = ([0x300u32, 0x400, 0x500], [0x100u32]);
     let t = Table {
         keys: &[
-            KeyGroup { kind: dkneeds::KIND_MACHINE, keys: &machines },
-            KeyGroup { kind: dkneeds::KIND_LFO_SHAPE, keys: &shapes },
+            KeyGroup {
+                kind: dkneeds::KIND_MACHINE,
+                keys: &machines,
+            },
+            KeyGroup {
+                kind: dkneeds::KIND_LFO_SHAPE,
+                keys: &shapes,
+            },
         ],
         ..Default::default()
     };
@@ -207,6 +275,9 @@ fn keys_of_gives_the_keys_of_a_kind_for_an_accepted_module_only() {
         assert_eq!(l.keys_of(0, dkneeds::KIND_MACHINE, &mut out), 1);
         assert_eq!(l.keys_of(0, dkneeds::KIND_EFFECT, &mut out), 0);
         assert_eq!(l.keys_of(1, dkneeds::KIND_LFO_SHAPE, &mut out), 0);
-        assert_eq!(l.keys_of(SEL_MAX as u32, dkneeds::KIND_LFO_SHAPE, &mut out), 0);
+        assert_eq!(
+            l.keys_of(SEL_MAX as u32, dkneeds::KIND_LFO_SHAPE, &mut out),
+            0
+        );
     }
 }

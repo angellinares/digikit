@@ -26,7 +26,8 @@ impl Facts {
         Facts {
             memory_damaged: crate::package::resident::boot::info().memory_damaged != 0,
             safe_mode: crate::package::resident::boot::info().safe != 0,
-            upload_open: crate::package::resident::store_writer::is_open() || crate::package::resident::store_writer::is_locked(),
+            upload_open: crate::package::resident::store_writer::is_open()
+                || crate::package::resident::store_writer::is_locked(),
             card_busy,
             menus: rec.is_some_and(|r| crate::package::resident::state::menus_held(r)),
         }
@@ -34,7 +35,12 @@ impl Facts {
 }
 
 /// The refusal of a job on module record `rec` (`None` for a load): the generic ones (`refusal` over `Facts::of`), then for a module those of its services (`service`).
-pub(crate) unsafe fn refusal_for<P: PackagePlatform>(p: &P, rec: Option<usize>, card_busy: bool, service: impl FnOnce(usize) -> Option<i32>) -> Option<i32> {
+pub(crate) unsafe fn refusal_for<P: PackagePlatform>(
+    p: &P,
+    rec: Option<usize>,
+    card_busy: bool,
+    service: impl FnOnce(usize) -> Option<i32>,
+) -> Option<i32> {
     match (refusal(p, &Facts::of(rec, card_busy)), rec) {
         (None, Some(r)) => service(r),
         (generic, _) => generic,

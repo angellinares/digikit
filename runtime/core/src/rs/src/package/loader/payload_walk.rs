@@ -30,7 +30,9 @@ pub(crate) struct PayloadWalk {
 
 impl PayloadWalk {
     pub(crate) const fn new() -> PayloadWalk {
-        PayloadWalk { stand: [Stand::Idle; dkrt_abi::REC_MAX] }
+        PayloadWalk {
+            stand: [Stand::Idle; dkrt_abi::REC_MAX],
+        }
     }
 
     /// Is the attach of `p` under way (a first call was made and the walk did not end)?
@@ -53,7 +55,13 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
 
     /// The attach walk of `consumer`: the records, then the payloads (see the module). `flight` holds the staged file of the package that was just brought up; it is read on the
     /// first call only. `OK(Done)` when the walk is over, `Ok(Pending)` while a payload is, the refusal after the undo.
-    pub(crate) unsafe fn package_attach_walk(&mut self, consumer: PackageId, services: &[PackageId], flight: &Flight, walk: &mut PayloadWalk) -> Result<Step, i32> {
+    pub(crate) unsafe fn package_attach_walk(
+        &mut self,
+        consumer: PackageId,
+        services: &[PackageId],
+        flight: &Flight,
+        walk: &mut PayloadWalk,
+    ) -> Result<Step, i32> {
         let at = consumer.0 as usize;
         if walk.stand[at] == Stand::Idle {
             // a package with no payloads is the walk it always was
@@ -84,7 +92,12 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     }
 
     /// The first `install` call of every payload of `consumer`, with its body from the staged file.
-    unsafe fn install_first(&mut self, consumer: PackageId, services: &[PackageId], flight: &Flight) -> Stand {
+    unsafe fn install_first(
+        &mut self,
+        consumer: PackageId,
+        services: &[PackageId],
+        flight: &Flight,
+    ) -> Stand {
         let mut pending = 0u8;
         let mut i = 0;
         while let Some(p) = self.package_payloads(consumer).and_then(|k| k.payload(i)) {
@@ -103,7 +116,12 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     }
 
     /// The later `install` calls: only the payloads that are pending, with no body.
-    unsafe fn install_again(&mut self, consumer: PackageId, services: &[PackageId], mut pending: u8) -> Stand {
+    unsafe fn install_again(
+        &mut self,
+        consumer: PackageId,
+        services: &[PackageId],
+        mut pending: u8,
+    ) -> Stand {
         let mut i = 0;
         while i < MAX_PAYLOADS {
             if pending & (1 << i) != 0 {
@@ -122,8 +140,17 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     }
 
     /// One `install` call of payload `p` to its owner among `services`.
-    unsafe fn install_one(&mut self, consumer: PackageId, services: &[PackageId], p: &dkneeds::keys::Payload, body: Option<&[u8]>) -> Result<Step, i32> {
-        let row = crate::package::provider_rows::walk_rows(services).iter().find(|r| r.name() == p.service).copied();
+    unsafe fn install_one(
+        &mut self,
+        consumer: PackageId,
+        services: &[PackageId],
+        p: &dkneeds::keys::Payload,
+        body: Option<&[u8]>,
+    ) -> Result<Step, i32> {
+        let row = crate::package::provider_rows::walk_rows(services)
+            .iter()
+            .find(|r| r.name() == p.service)
+            .copied();
         match row {
             Some(row) => row.payload_install(core_ptr(), p.kind, body, consumer.0 + 1),
             None => Err(E_MISSING),
@@ -159,7 +186,12 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     }
 
     /// The detach walk of `consumer`: the owners of its payloads give them back first (`Pending` while one is not done: call again), then the records go (`package_detach`).
-    pub(crate) unsafe fn package_detach_walk(&mut self, consumer: PackageId, services: &[PackageId], walk: &mut PayloadWalk) -> Step {
+    pub(crate) unsafe fn package_detach_walk(
+        &mut self,
+        consumer: PackageId,
+        services: &[PackageId],
+        walk: &mut PayloadWalk,
+    ) -> Step {
         if self.retire_all(consumer, services) == Step::Pending {
             return Step::Pending;
         }

@@ -50,12 +50,12 @@ pub fn len(kind: u32) -> Option<u32> {
 }
 
 #[cfg(test)]
-pub(crate) mod tests;
-#[cfg(test)]
-pub(crate) mod lfo_tests;
+pub(crate) mod dks_decls;
 #[cfg(test)]
 pub(crate) mod fx_fixture;
 #[cfg(test)]
+pub(crate) mod lfo_tests;
+#[cfg(test)]
 pub(crate) mod machines_fixture;
 #[cfg(test)]
-pub(crate) mod dks_decls;
+pub(crate) mod tests;

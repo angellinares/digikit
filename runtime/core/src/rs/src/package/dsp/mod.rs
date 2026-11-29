@@ -22,19 +22,20 @@
 //!
 //! Nothing here runs unless the file has a DSP section; the link to `core/dsp-link`, `core/dyndsp` and `core/dynfx` is optional.
 use crate::package::handlers::{services, Claim, ServiceTable};
-use dkrt_abi::mem::cstr_eq;
-use dkrt_abi::mem::cstr_len;
-use dkrt_abi::mem::rd32;
 use crate::package::resident::{arena, links};
 use core::ptr::{addr_of_mut, read_volatile};
 use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::link::{LinkResult, Owner, Sequence, Stream, Ticket, SEQ_MAX};
+use dkrt_abi::mem::cstr_eq;
+use dkrt_abi::mem::cstr_len;
+use dkrt_abi::mem::rd32;
 use dkrt_sdk::*;
 
 pub(crate) use dkrt_abi::dsp::*;
 
-pub unsafe fn retained() -> bool { ds().phase == PH_RETAINED }
-
+pub unsafe fn retained() -> bool {
+    ds().phase == PH_RETAINED
+}
 
 // The addresses of core/dsp-link and core/dyndsp come from the resident table (`resident::links`); each is 0 when the module is not in the image.
 
@@ -61,8 +62,12 @@ pub fn ds() -> &'static mut DspState {
 
 /// The info table of `core/dyndsp`, or null.
 pub(crate) unsafe fn info() -> *const u32 {
-    #[cfg(test)] { return crate::package::cleanup_tests::voice_info(); }
-    #[cfg(not(test))] {
+    #[cfg(test)]
+    {
+        return crate::package::cleanup_tests::voice_info();
+    }
+    #[cfg(not(test))]
+    {
         let a = crate::package::resident::links::dyndsp_info();
         if a == 0 || !crate::package::resident::platform::has_dsp() {
             return core::ptr::null();
@@ -81,24 +86,42 @@ pub(crate) unsafe fn iw(k: usize) -> u32 {
 
 pub(crate) unsafe fn have_link() -> bool {
     // the host tests have no `core/dsp-link` symbols: the link is there when they give a `dyndsp_info` table
-    #[cfg(test)] { return !info().is_null(); }
-    #[cfg(not(test))] {
-        links::dl_send() != 0 && links::dl_send_win() != 0 && links::dl_poll() != 0 && !info().is_null()
+    #[cfg(test)]
+    {
+        return !info().is_null();
+    }
+    #[cfg(not(test))]
+    {
+        links::dl_send() != 0
+            && links::dl_send_win() != 0
+            && links::dl_poll() != 0
+            && !info().is_null()
     }
 }
 
 pub(crate) unsafe fn call_send(dst: u32, buf: *const u8, len: u32) -> i32 {
-    if retained() { return -2; }
-    #[cfg(test)] { return crate::package::cleanup_tests::send_image(dst, buf, len); }
-    #[cfg(not(test))] {
-        let f: unsafe extern "C" fn(u32, *const u8, u32) -> i32 = core::mem::transmute(links::dl_send());
+    if retained() {
+        return -2;
+    }
+    #[cfg(test)]
+    {
+        return crate::package::cleanup_tests::send_image(dst, buf, len);
+    }
+    #[cfg(not(test))]
+    {
+        let f: unsafe extern "C" fn(u32, *const u8, u32) -> i32 =
+            core::mem::transmute(links::dl_send());
         f(dst, buf, len)
     }
 }
 
 pub(crate) unsafe fn call_send_win(win: u32, dst: u32, buf: *const u32, len: u32) -> i32 {
-    #[cfg(test)] { return crate::package::cleanup_tests::send_word(win, dst, buf, len); }
-    #[cfg(not(test))] {
+    #[cfg(test)]
+    {
+        return crate::package::cleanup_tests::send_word(win, dst, buf, len);
+    }
+    #[cfg(not(test))]
+    {
         let f: unsafe extern "C" fn(u32, u32, *const u32, u32) -> i32 =
             core::mem::transmute(links::dl_send_win());
         f(win, dst, buf, len)
@@ -106,13 +129,15 @@ pub(crate) unsafe fn call_send_win(win: u32, dst: u32, buf: *const u32, len: u32
 }
 
 pub(crate) unsafe fn call_poll(s: *mut DlStatus) -> i32 {
-    #[cfg(test)] {
+    #[cfg(test)]
+    {
         let (state, err) = crate::package::cleanup_tests::poll_state();
         (*s).state = state;
         (*s).err = err;
         return 0;
     }
-    #[cfg(not(test))] {
+    #[cfg(not(test))]
+    {
         let f: unsafe extern "C" fn(*mut DlStatus) -> i32 = core::mem::transmute(links::dl_poll());
         f(s)
     }
@@ -183,7 +208,14 @@ pub unsafe fn area_stats() -> (u32, u32) {
 /// First fit: the lowest offset whose byte address is `align`-aligned and whose `len` bytes touch no other range.
 pub(crate) unsafe fn alloc_range(len: u32, align: u32) -> Option<u32> {
     let d = ds();
-    capacity::first_fit(iw(I_AREA), iw(I_AREA_BYTES), &d.mod_off, &d.mod_len, len, align)
+    capacity::first_fit(
+        iw(I_AREA),
+        iw(I_AREA_BYTES),
+        &d.mod_off,
+        &d.mod_len,
+        len,
+        align,
+    )
 }
 
 // ---- checking a section --------------------------------------------------------------------------------------------------
@@ -216,7 +248,13 @@ pub unsafe fn check(f: *const u8, off: u32, size: u32, file_size: u32, job: &mut
     }
     let s = f.add(off as usize);
     let version = rd32(s.add(DSP_H_VERSION as usize));
-    if rd32(s.add(DSP_H_MAGIC as usize)) != DSP_MAGIC || (version != DSP_V1 && version != DSP_V2 && version != DSP_V3 && version != DSP_V4 && version != DSP_V5) {
+    if rd32(s.add(DSP_H_MAGIC as usize)) != DSP_MAGIC
+        || (version != DSP_V1
+            && version != DSP_V2
+            && version != DSP_V3
+            && version != DSP_V4
+            && version != DSP_V5)
+    {
         return E_DSP_FORMAT;
     }
     if !have_link() {
@@ -233,10 +271,23 @@ pub unsafe fn check(f: *const u8, off: u32, size: u32, file_size: u32, job: &mut
         rd32(s.add(DSP_H_RELOC_OFF as usize)),
         rd32(s.add(DSP_H_RELOC_N as usize)),
     );
-    let (import_off, nimport) = (rd32(s.add(DSP_H_IMPORT_OFF as usize)), rd32(s.add(DSP_H_IMPORT_N as usize)));
-    let (voice_off, nvoice) = (rd32(s.add(DSP_H_VOICE_OFF as usize)), rd32(s.add(DSP_H_VOICE_N as usize)));
+    let (import_off, nimport) = (
+        rd32(s.add(DSP_H_IMPORT_OFF as usize)),
+        rd32(s.add(DSP_H_IMPORT_N as usize)),
+    );
+    let (voice_off, nvoice) = (
+        rd32(s.add(DSP_H_VOICE_OFF as usize)),
+        rd32(s.add(DSP_H_VOICE_N as usize)),
+    );
     // version 4: the effect records
-    let (fx_off, nfx) = if version >= DSP_V4 { (rd32(s.add(DSP_H_FX_OFF as usize)), rd32(s.add(DSP_H_FX_N as usize))) } else { (0, 0) };
+    let (fx_off, nfx) = if version >= DSP_V4 {
+        (
+            rd32(s.add(DSP_H_FX_OFF as usize)),
+            rd32(s.add(DSP_H_FX_N as usize)),
+        )
+    } else {
+        (0, 0)
+    };
     let vstride = match version {
         DSP_V1 => VOICE_V1,
         DSP_V2 => VOICE_V2,
@@ -257,7 +308,11 @@ pub unsafe fn check(f: *const u8, off: u32, size: u32, file_size: u32, job: &mut
     {
         return E_DSP_FORMAT;
     }
-    let bank_off = if version == DSP_V5 { rd32(s.add(DSP_H_BANK_OFF as usize)) } else { 0 };
+    let bank_off = if version == DSP_V5 {
+        rd32(s.add(DSP_H_BANK_OFF as usize))
+    } else {
+        0
+    };
     let sec = DspSec {
         s,
         version,
@@ -311,7 +366,12 @@ pub unsafe fn check(f: *const u8, off: u32, size: u32, file_size: u32, job: &mut
         let o = rd32(e.add(RELOC_OFFSET as usize));
         let w = rd32(e.add(RELOC_WORD as usize));
         let (kind, class, imp) = (w >> 28, (w >> 24) & 15, w & 0xffff);
-        if o > image_size - 6 || kind > 1 || class > 2 || (class == 2 && imp >= nimport) || (kind == 0 && class == 1) {
+        if o > image_size - 6
+            || kind > 1
+            || class > 2
+            || (class == 2 && imp >= nimport)
+            || (kind == 0 && class == 1)
+        {
             return E_DSP_FORMAT;
         }
         i += 1;
@@ -338,7 +398,11 @@ pub unsafe fn check(f: *const u8, off: u32, size: u32, file_size: u32, job: &mut
     job.vstride = vstride;
     job.fxs = s.add(fx_off as usize);
     job.nfx = nfx;
-    job.bank = if version == 5 { s.add(bank_off as usize) } else { core::ptr::null() };
+    job.bank = if version == 5 {
+        s.add(bank_off as usize)
+    } else {
+        core::ptr::null()
+    };
     OK
 }
 
@@ -356,7 +420,9 @@ pub(crate) unsafe fn put_le16(p: *mut u8, v: u32) {
 /// Reserve everything a module's DSP part needs: a range in the area, an arena block with the relocated image, the voice rows.
 /// Nothing is sent yet. On an error nothing is left reserved.
 pub unsafe fn reserve(rec: usize, job: &Job) -> i32 {
-    if retained() { return E_BUSY; }
+    if retained() {
+        return E_BUSY;
+    }
     // a service may need a slot of its own: refuse before anything is reserved
     let r = services().dsp_admit(job);
     if r != OK {
@@ -410,7 +476,13 @@ pub unsafe fn reserve(rec: usize, job: &Job) -> i32 {
         i += 1;
     }
     // the services claim their rows: the voice states follow image and bss (8-aligned), then the effect states, in record order
-    let mut claim = Claim { rec, job, base, byte_shift, state_at: (job.image_size + job.bss + 7) & !7 };
+    let mut claim = Claim {
+        rec,
+        job,
+        base,
+        byte_shift,
+        state_at: (job.image_size + job.bss + 7) & !7,
+    };
     services().dsp_claim(&mut claim);
     d.mod_off[rec] = off;
     d.mod_len[rec] = len;
@@ -468,7 +540,9 @@ pub(crate) unsafe fn dequeue(rec: usize) -> bool {
 
 /// Undo a `reserve` that was never started (the CF side failed after it).
 pub unsafe fn cancel(rec: usize) {
-    if retained() { return; }
+    if retained() {
+        return;
+    }
     let d = ds();
     if !d.send_buf.is_null() {
         arena::free(d.send_buf);
@@ -479,12 +553,18 @@ pub unsafe fn cancel(rec: usize) {
 
 /// Invalidate published DSP rows; does not release code/state or transfer sources.
 pub unsafe fn quiesce(rec: usize) -> bool {
-    if retained() { return false; }
+    if retained() {
+        return false;
+    }
     let d = ds();
-    if d.mod_len[rec] == 0 { return true; }
+    if d.mod_len[rec] == 0 {
+        return true;
+    }
     // the load of this module may have a transfer on the wire that reads its image buffer: wait for it before anything is freed
     if d.phase != PH_IDLE && d.pending.rec as usize == rec {
-        if !crate::package::link::lk().drain(Owner::Loader) { return false; }
+        if !crate::package::link::lk().drain(Owner::Loader) {
+            return false;
+        }
         d.ticket = 0;
     }
     services().dsp_clear(rec)
@@ -492,11 +572,16 @@ pub unsafe fn quiesce(rec: usize) -> bool {
 
 /// Release only after the caller has confirmed invalidation and CF admission/drain.
 pub unsafe fn release_range(rec: usize) {
-    if !retained() { unreserve(rec); }
+    if !retained() {
+        unreserve(rec);
+    }
 }
 
 pub unsafe fn release(rec: usize) -> bool {
-    if !quiesce(rec) { ds().phase = PH_RETAINED; return false; }
+    if !quiesce(rec) {
+        ds().phase = PH_RETAINED;
+        return false;
+    }
     release_range(rec);
     true
 }
@@ -506,7 +591,9 @@ pub unsafe fn release(rec: usize) -> bool {
 /// Hand a load over to the state machine: the CF side is complete and described by `p`; `reserve` has run for `p.rec`.
 pub unsafe fn launch(mut p: Pending) {
     // A prepared reservation, if any, must remain owned after global retention.
-    if retained() { return; }
+    if retained() {
+        return;
+    }
     let d = ds();
     p.send_base = d.send_base;
     p.send_len = d.send_len;
@@ -533,7 +620,9 @@ pub(crate) unsafe fn start(p: Pending) {
 
 /// The load in progress is over: start the next waiting one, or go idle.
 pub(crate) unsafe fn next_job() {
-    if retained() { return; }
+    if retained() {
+        return;
+    }
     let d = ds();
     if d.nwait > 0 {
         let p = d.waiting[0];
@@ -588,7 +677,10 @@ pub unsafe fn step() -> Advance {
 }
 
 /// `step` over a given list of services.
-pub(crate) unsafe fn step_with(l: ServiceTable, slots: &mut dyn FnMut(usize) -> Option<Sequence>) -> Advance {
+pub(crate) unsafe fn step_with(
+    l: ServiceTable,
+    slots: &mut dyn FnMut(usize) -> Option<Sequence>,
+) -> Advance {
     let d = ds();
     if d.magic != STATE_MAGIC {
         return Advance::Pending;
@@ -616,7 +708,11 @@ pub(crate) unsafe fn step_with(l: ServiceTable, slots: &mut dyn FnMut(usize) -> 
         match d.phase {
             PH_SEND => {
                 if d.ticket == 0 {
-                    let stream = Stream::Bulk { dst: d.pending.send_base, src: d.pending.send_buf.ptr::<u8>() as *const u8, len: d.pending.send_len };
+                    let stream = Stream::Bulk {
+                        dst: d.pending.send_base,
+                        src: d.pending.send_buf.ptr::<u8>() as *const u8,
+                        len: d.pending.send_len,
+                    };
                     if let Some(t) = crate::package::link::lk().submit(Owner::Loader, &stream) {
                         d.ticket = t.id as u32;
                     }
@@ -669,7 +765,9 @@ pub(crate) unsafe fn step_with(l: ServiceTable, slots: &mut dyn FnMut(usize) -> 
                         if d.slot_run == 0 {
                             d.slot_run = 1;
                             if let Some(seq) = slots(d.pending.rec as usize) {
-                                if let Some(t) = crate::package::link::lk().submit(Owner::Loader, &Stream::Sequence(seq)) {
+                                if let Some(t) = crate::package::link::lk()
+                                    .submit(Owner::Loader, &Stream::Sequence(seq))
+                                {
                                     d.ticket = t.id as u32;
                                     d.row_steps = 0;
                                     return Advance::Pending;
@@ -681,7 +779,9 @@ pub(crate) unsafe fn step_with(l: ServiceTable, slots: &mut dyn FnMut(usize) -> 
                         // every row is in: list the machine
                         return Advance::Loaded;
                     }
-                    if let Some(t) = crate::package::link::lk().submit(Owner::Loader, &Stream::Sequence(seq)) {
+                    if let Some(t) =
+                        crate::package::link::lk().submit(Owner::Loader, &Stream::Sequence(seq))
+                    {
                         d.ticket = t.id as u32;
                         d.row_steps = n;
                     }
@@ -712,7 +812,10 @@ unsafe fn loader_result() -> LinkResult {
     if d.ticket == 0 {
         return LinkResult::Gone;
     }
-    crate::package::link::lk().result(Ticket { owner: Owner::Loader, id: d.ticket as u16 })
+    crate::package::link::lk().result(Ticket {
+        owner: Owner::Loader,
+        id: d.ticket as u16,
+    })
 }
 
 pub unsafe fn state() -> u32 {

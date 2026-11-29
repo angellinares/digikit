@@ -9,6 +9,8 @@ from tb303_cases import model_run, pitch, word
 
 from tools.patchkit import pk_toolchains
 
+pytestmark = pytest.mark.port
+
 NO_SELACHE = pytest.mark.skipif(
     pk_toolchains.selache_dir() is None,
     reason="selache not built (tools/patchkit/pk_toolchains.py selache)",

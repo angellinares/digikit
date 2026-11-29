@@ -3,10 +3,15 @@ use super::*;
 use crate::package::provider_rows::RowSource;
 
 impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
-
     /// The commit of 6.3 steps 1 to 3: the declarations of a service file against its header table, the services' part (they check what their builder calls collected, write their
     /// records and declare their DSP rows), the registry walker over the block; the record block stays in the arena.
-    pub(super) unsafe fn commit(&mut self, rec: usize, c: &crate::package::collect::Collect, keys: &crate::package::collect::KeysCopy, image_size: u32) -> i32 {
+    pub(super) unsafe fn commit(
+        &mut self,
+        rec: usize,
+        c: &crate::package::collect::Collect,
+        keys: &crate::package::collect::KeysCopy,
+        image_size: u32,
+    ) -> i32 {
         use crate::package::collect as col;
         let base = records::module(rec).base;
         // the declarations of a service module against its header table (declare-check-commit)
@@ -23,7 +28,11 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         // a service file declares its row in `init` (`dk_provider_declare_row`, with the instance); a module declares none. `fail` takes whatever was
         // added down again
         let extent = self.m.image_extent(base, image_size);
-        let row = c.decl.provider_row_ptr().map(|(row, instance)| RowSource { row: &*row, instance, extent });
+        let row = c.decl.provider_row_ptr().map(|(row, instance)| RowSource {
+            row: &*row,
+            instance,
+            extent,
+        });
         let mut order = None;
         if let Some(row) = &row {
             if rec < MAX_MODULES {
@@ -62,14 +71,23 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         crate::package::resident::dlog::ev(
             logk::MODULE_COMMIT,
             crate::package::resident::dlog::INFO,
-            [boot_idx::get(), rows.0 | rows.1 << 8 | rows.2 << 16, baddr, size, self.last_hash],
+            [
+                boot_idx::get(),
+                rows.0 | rows.1 << 8 | rows.2 << 16,
+                baddr,
+                size,
+                self.last_hash,
+            ],
         );
         OK
     }
 
-
     /// Keep the patches `init` of service `rec` declared (name hash, value, length) in its provider record, for `service_items`. More than `SERVICE_PATCHES_MAX` is `E_DECL_FULL`.
-    unsafe fn keep_patches(&mut self, rec: usize, c: &crate::package::collect::Collect) -> Result<(), i32> {
+    unsafe fn keep_patches(
+        &mut self,
+        rec: usize,
+        c: &crate::package::collect::Collect,
+    ) -> Result<(), i32> {
         let pr = &mut self.provs[rec - MAX_MODULES];
         pr.npatch = 0;
         let mut i = 0;
@@ -90,10 +108,23 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     /// The commit of the services (`Records::commit`): a `PREPARE` pass checks and measures the records, the loader takes one arena block for them, a `WRITE` pass fills it
     /// (the generic records of the module follow the services' records), and the registry walker checks and applies it. Returns the block (address, size; 0, 0 when no record was
     /// written) and the rows the module uses. Nothing stays allocated on an error; the caller's undo gives the services their `remove`.
-    unsafe fn commit_services(&mut self, rec: usize, c: &crate::package::collect::Collect, keys: &crate::package::collect::KeysCopy, base: u32, image_size: u32) -> Result<(u32, u32, (u32, u32, u32)), i32> {
+    unsafe fn commit_services(
+        &mut self,
+        rec: usize,
+        c: &crate::package::collect::Collect,
+        keys: &crate::package::collect::KeysCopy,
+        base: u32,
+        image_size: u32,
+    ) -> Result<(u32, u32, (u32, u32, u32)), i32> {
         use dkrt_abi::service::{commit_phase, ModuleCommitCtx, RecordSink};
         let mut sink = RecordSink::measure();
-        let ctx = ModuleCommitCtx { phase: commit_phase::PREPARE, base, image_size, keys, sink: &mut sink };
+        let ctx = ModuleCommitCtx {
+            phase: commit_phase::PREPARE,
+            base,
+            image_size,
+            keys,
+            sink: &mut sink,
+        };
         let r = self.r.module_commit(rec, &ctx);
         if r != OK {
             return Err(r);
@@ -112,7 +143,13 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             Some(b) => RecordSink::over(b.ptr, size),
             None => RecordSink::over(core::ptr::null_mut(), 0),
         };
-        let ctx = ModuleCommitCtx { phase: commit_phase::WRITE, base, image_size, keys, sink: &mut out };
+        let ctx = ModuleCommitCtx {
+            phase: commit_phase::WRITE,
+            base,
+            image_size,
+            keys,
+            sink: &mut out,
+        };
         let r = self.r.module_commit(rec, &ctx);
         let free = |l: &mut Self| {
             if let Some(b) = blk {
@@ -135,13 +172,20 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             wr32(b.ptr.add(8), self.p.device_id());
             wr32(b.ptr.add(12), count);
             // check before anything of the module's rows is declared: a refusal leaves everything as it was
-            let r = crate::package::registry::check(b.ptr, size as u32, image_size, self.p.device_id());
+            let r =
+                crate::package::registry::check(b.ptr, size as u32, image_size, self.p.device_id());
             if r != OK {
                 free(self);
                 return Err(r);
             }
         }
-        let ctx = ModuleCommitCtx { phase: commit_phase::DECLARE, base, image_size, keys, sink: &mut out };
+        let ctx = ModuleCommitCtx {
+            phase: commit_phase::DECLARE,
+            base,
+            image_size,
+            keys,
+            sink: &mut out,
+        };
         let r = self.r.module_commit(rec, &ctx);
         if r != OK {
             free(self);
@@ -165,10 +209,13 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         Ok((b.addr.get(), size as u32, rows))
     }
 
-
     /// One pass of the DSP state machine (`dsp::step_with`), with the DSP backend of the installer writing the slots of a service file once its code is acknowledged.
     pub(crate) unsafe fn dsp_advance(&mut self, l: ServiceTable) -> dsp::Advance {
-        let area = if dsp::have_link() { dsp::area_base() } else { 0 };
+        let area = if dsp::have_link() {
+            dsp::area_base()
+        } else {
+            0
+        };
         let di = &mut self.dsp_install;
         dsp::step_with(l, &mut |rec| di.sequence(rec as u8, area))
     }

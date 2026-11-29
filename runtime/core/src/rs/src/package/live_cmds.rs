@@ -1,9 +1,9 @@
 //! The upload commands about the loaded modules: CAPACITY (the handler only; the reply is built in `capacity.rs`) and the live load, unload and reload (RELOAD, RELOAD_STATE, LOAD, UNLOAD).
 
 use crate::package::resident::store_writer as sw;
-use dkrt_abi::mem::wr32;
 use crate::package::resident::transport::{rbody, reply};
 use core::ptr::addr_of_mut;
+use dkrt_abi::mem::wr32;
 use dkrt_sdk::proto::*;
 use dkrt_sdk::{LIVE_LOAD, LIVE_RELOAD, LIVE_UNLOAD, OK};
 
@@ -59,7 +59,12 @@ pub(crate) unsafe fn h_load(seq: u32, _buf: *mut u8, body: *const u8, blen: usiz
 pub(crate) unsafe fn h_unload(seq: u32, _buf: *mut u8, body: *const u8, blen: usize) -> i32 {
     cmd_unload(seq, body, blen)
 }
-pub(crate) unsafe fn h_reload_state(seq: u32, _buf: *mut u8, _body: *const u8, _blen: usize) -> i32 {
+pub(crate) unsafe fn h_reload_state(
+    seq: u32,
+    _buf: *mut u8,
+    _body: *const u8,
+    _blen: usize,
+) -> i32 {
     cmd_reload_state(seq)
 }
 

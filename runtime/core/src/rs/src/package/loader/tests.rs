@@ -3,32 +3,32 @@
 //! the registry.
 use super::*;
 use crate::fake_platform::FakePlatform;
-use dkrt_abi::sha256::Sha;
 use crate::test_lock::LOCK;
 use dkrt_abi::profiles;
+use dkrt_abi::sha256::Sha;
 use std::collections::BTreeMap;
 use std::vec::Vec;
 
 // the seams between the real packed artifacts (`core/runtime:test-assembly`)
 pub(crate) mod assembly_tests;
 mod boot_effects_assembly_tests;
+mod check;
+mod commit;
 mod dsp_provider_tests;
 mod golden;
 mod host_boot_env;
 mod host_ops;
-mod manager_assembly_tests;
-mod patch_assembly_tests;
-mod park_tests;
-mod seam_tests;
-mod payloads;
-mod state_reload_assembly_tests;
-mod check;
-mod commit;
 mod live;
 mod load;
+mod manager_assembly_tests;
+mod park_tests;
+mod patch_assembly_tests;
+mod payloads;
 mod plan;
 mod port;
 mod provider_reload;
+mod seam_tests;
+mod state_reload_assembly_tests;
 mod unload;
 
 // ---- the single-record steps the loader tests drive ------------------------------------------------------------------------------------------------------
@@ -44,11 +44,16 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
 
 /// The package manager over `l` with the records `active` taken as up, as `lifecycle::test_up` does for the cleanup tests (the single-record steps loaded them): the live job's steps
 /// (`Rt::unload`, `reload_load_with`, `live_load_with`) then run through the manager and its seams, which are the production take-down and load.
-unsafe fn adopt(l: &mut Fake, active: &[usize]) -> Box<crate::package::lifecycle::Rt<FakePlatform, FakeImages, FakeRegistry>> {
+unsafe fn adopt(
+    l: &mut Fake,
+    active: &[usize],
+) -> Box<crate::package::lifecycle::Rt<FakePlatform, FakeImages, FakeRegistry>> {
     let mut rt = Box::new(crate::package::lifecycle::Rt::new(l as *mut Fake));
     rt.init(&[None; MAX_MODULES], SEL_MAX).unwrap();
     for &r in active {
-        rt.manager().unwrap().assume_active(dkrt_abi::package::PackageId(r as u8));
+        rt.manager()
+            .unwrap()
+            .assume_active(dkrt_abi::package::PackageId(r as u8));
     }
     rt
 }
@@ -97,7 +102,8 @@ unsafe extern "C" fn probe_step(_: *mut u8) -> i32 {
 
 /// The row a service file declares in these tests; `svc-test` is a `[[service]]` that no runtime row owns.
 fn test_row() -> &'static dkrt_abi::provider::ProviderRow {
-    static ROW: std::sync::OnceLock<&'static dkrt_abi::provider::ProviderRow> = std::sync::OnceLock::new();
+    static ROW: std::sync::OnceLock<&'static dkrt_abi::provider::ProviderRow> =
+        std::sync::OnceLock::new();
     ROW.get_or_init(|| crate::package::fixture_provider::Nothing::named("svc-test").row())
 }
 /// The instance block of that row (its owner is zero-size).
@@ -150,7 +156,10 @@ impl Images for FakeImages {
             None => Err(E_NOT_FOUND),
             Some(f) => {
                 self.staged = f.clone();
-                Ok(Staged { ptr: self.staged.as_ptr(), size: self.staged.len() as u32 })
+                Ok(Staged {
+                    ptr: self.staged.as_ptr(),
+                    size: self.staged.len() as u32,
+                })
             }
         }
     }
@@ -185,15 +194,27 @@ impl Images for FakeImages {
         let ptr = mem.as_mut_ptr() as *mut u8;
         self.live.push((addr, mem));
         self.log.push(Ev::Alloc(addr, n));
-        Some(Block { ptr, addr: dkrt_abi::dev_addr::DevAddr::new(addr) })
+        Some(Block {
+            ptr,
+            addr: dkrt_abi::dev_addr::DevAddr::new(addr),
+        })
     }
     unsafe fn free(&mut self, addr: dkrt_abi::dev_addr::DevAddr) {
         let addr = addr.get();
-        let at = self.live.iter().position(|b| b.0 == addr).expect("free of a block that is not live");
+        let at = self
+            .live
+            .iter()
+            .position(|b| b.0 == addr)
+            .expect("free of a block that is not live");
         self.live.remove(at);
         self.log.push(Ev::Free(addr));
     }
-    unsafe fn list(&mut self, prefix: *const u8, out: *mut dkrt_sdk::DkrtStoreEntry, max: u32) -> i32 {
+    unsafe fn list(
+        &mut self,
+        prefix: *const u8,
+        out: *mut dkrt_sdk::DkrtStoreEntry,
+        max: u32,
+    ) -> i32 {
         if self.busy {
             return E_BUSY;
         }
@@ -221,21 +242,42 @@ impl Images for FakeImages {
         if rec >= MAX_MODULES && PROBE_FILES.load(std::sync::atomic::Ordering::SeqCst) {
             // what `dk_files_open` of a service file asks of the runtime: the listing client of the running record, in its `init`
             crate::dlog::set_source_for_test(rec as u8 + 1);
-            PROBED_CLIENT.store(crate::package::files::client(), std::sync::atomic::Ordering::SeqCst);
+            PROBED_CLIENT.store(
+                crate::package::files::client(),
+                std::sync::atomic::Ordering::SeqCst,
+            );
             crate::dlog::set_source_for_test(0);
         }
         match self.init {
             Init::Ok => OK,
             // (`ctx` is the context address as a u32: not a host pointer)
-            Init::DeclaresRow => crate::package::collect::dk_provider_declare_row(core::ptr::addr_of_mut!(crate::package::entry::DKRT_CTXS[rec]) as *mut u8, test_row(), test_instance()),
+            Init::DeclaresRow => crate::package::collect::dk_provider_declare_row(
+                core::ptr::addr_of_mut!(crate::package::entry::DKRT_CTXS[rec]) as *mut u8,
+                test_row(),
+                test_instance(),
+            ),
             Init::Fails(e) => e,
             Init::PostsJobAndPoll => {
-                assert!(crate::worker::post(rec as u8 + 1, Some(probe_step), None, core::ptr::null_mut()) > 0);
+                assert!(
+                    crate::worker::post(
+                        rec as u8 + 1,
+                        Some(probe_step),
+                        None,
+                        core::ptr::null_mut()
+                    ) > 0
+                );
                 assert_eq!(crate::api::dkrt_poll_add(init as usize), OK);
                 OK
             }
             Init::PostsRunningJob => {
-                assert!(crate::worker::post(rec as u8 + 1, Some(probe_step), None, core::ptr::null_mut()) > 0);
+                assert!(
+                    crate::worker::post(
+                        rec as u8 + 1,
+                        Some(probe_step),
+                        None,
+                        core::ptr::null_mut()
+                    ) > 0
+                );
                 crate::worker::tick();
                 OK
             }
@@ -309,10 +351,17 @@ impl Registry for FakeRegistry {
         self.asked.borrow_mut().push(Ev::AbiOk(fingerprint));
         self.abi
     }
-    unsafe fn add(&mut self, rec: usize, row: Option<crate::package::provider_rows::RowSource<'_>>, _order: Option<u32>) -> i32 {
+    unsafe fn add(
+        &mut self,
+        rec: usize,
+        row: Option<crate::package::provider_rows::RowSource<'_>>,
+        _order: Option<u32>,
+    ) -> i32 {
         self.log.push(match row {
             None => Ev::Add(rec),
-            Some(crate::package::provider_rows::RowSource { row, instance, .. }) => Ev::AddProvider(rec, row as *const _, instance),
+            Some(crate::package::provider_rows::RowSource { row, instance, .. }) => {
+                Ev::AddProvider(rec, row as *const _, instance)
+            }
         });
         self.add_result
     }
@@ -325,7 +374,8 @@ impl Registry for FakeRegistry {
     }
     unsafe fn module_commit(&mut self, rec: usize, c: &dkrt_abi::service::ModuleCommitCtx) -> i32 {
         order("commit");
-        self.svc.push(Svc::Commit(rec, c.phase, c.base, c.image_size));
+        self.svc
+            .push(Svc::Commit(rec, c.phase, c.base, c.image_size));
         let f = self.service;
         if let Some((phase, code)) = f.refuse {
             if phase == c.phase {
@@ -333,7 +383,11 @@ impl Registry for FakeRegistry {
             }
         }
         if f.record != 0 {
-            let n = if c.phase == dkrt_abi::service::commit_phase::WRITE { f.record + f.skew } else { f.record };
+            let n = if c.phase == dkrt_abi::service::commit_phase::WRITE {
+                f.record + f.skew
+            } else {
+                f.record
+            };
             let sink = &mut *c.sink;
             sink.head(0xdead, 8 + f.record);
             sink.bytes(&vec![0u8; n]);
@@ -355,7 +409,10 @@ fn seal(v: &mut [u8]) {
     unsafe {
         sha.update(v.as_ptr(), dkneeds::H_SHA);
         sha.update_zeros(32);
-        sha.update(v.as_ptr().add(dkneeds::H_SHA as usize + 32), n - (dkneeds::H_SHA + 32));
+        sha.update(
+            v.as_ptr().add(dkneeds::H_SHA as usize + 32),
+            n - (dkneeds::H_SHA + 32),
+        );
         sha.finish(got.as_mut_ptr());
     }
     v[dkneeds::H_SHA as usize..dkneeds::H_SHA as usize + 32].copy_from_slice(&got);
@@ -393,7 +450,11 @@ fn module_file_with(relocs: &[(u32, u32)], imports: &[&[u8]]) -> Vec<u8> {
         v[at..at + name.len()].copy_from_slice(name);
     }
     put(&mut v, keys_off as u32, dkneeds::keys::MAGIC);
-    put(&mut v, keys_off as u32 + 4, (dkneeds::keys::VERSION as u32) << 16);
+    put(
+        &mut v,
+        keys_off as u32 + 4,
+        (dkneeds::keys::VERSION as u32) << 16,
+    );
     seal(&mut v);
     v
 }
@@ -418,14 +479,30 @@ unsafe fn loader_of(init: Init, file: Vec<u8>) -> Fake {
     crate::package::cleanup_tests::lenient_tick_drop();
     let mut files = BTreeMap::new();
     files.insert(PATH[..PATH.len() - 1].to_vec(), file);
-    let imgs = FakeImages { files, staged: Vec::new(), live: Vec::new(), allocs: 0, fail_alloc: None, init, log: Vec::new(), boot_at_stage: Vec::new(), busy: false, stage_fails: None, stage_count: 0 };
+    let imgs = FakeImages {
+        files,
+        staged: Vec::new(),
+        live: Vec::new(),
+        allocs: 0,
+        fail_alloc: None,
+        init,
+        log: Vec::new(),
+        boot_at_stage: Vec::new(),
+        busy: false,
+        stage_fails: None,
+        stage_count: 0,
+    };
     let reg = FakeRegistry {
         abi: true,
         add_result: OK,
         log: Vec::new(),
         asked: Default::default(),
         svc: Vec::new(),
-        service: FakeService { record: 0, skew: 0, refuse: None },
+        service: FakeService {
+            record: 0,
+            skew: 0,
+            refuse: None,
+        },
     };
     ORDER.lock().unwrap_or_else(|e| e.into_inner()).clear();
     let mut l = Loader::new(FakePlatform::new(profiles::DT2), imgs, reg);
@@ -465,9 +542,24 @@ fn svc_table<'a>() -> dkneeds::keys::Table<'a> {
     static EXPORTS: std::sync::OnceLock<[Pair; 1]> = std::sync::OnceLock::new();
     static HOOKS: std::sync::OnceLock<[Pair; 1]> = std::sync::OnceLock::new();
     Table {
-        provides: PROVIDES.get_or_init(|| [Pair { a: name_hash(SVC), b: 0x000802 }]),
-        exports: EXPORTS.get_or_init(|| [Pair { a: name_hash("dk_svctest_ping"), b: 8 }]),
-        hooks: HOOKS.get_or_init(|| [Pair { a: name_hash("hook.a"), b: 4 }]),
+        provides: PROVIDES.get_or_init(|| {
+            [Pair {
+                a: name_hash(SVC),
+                b: 0x000802,
+            }]
+        }),
+        exports: EXPORTS.get_or_init(|| {
+            [Pair {
+                a: name_hash("dk_svctest_ping"),
+                b: 8,
+            }]
+        }),
+        hooks: HOOKS.get_or_init(|| {
+            [Pair {
+                a: name_hash("hook.a"),
+                b: 4,
+            }]
+        }),
         ..Default::default()
     }
 }
@@ -475,8 +567,14 @@ fn svc_table<'a>() -> dkneeds::keys::Table<'a> {
 /// What `init` of that service declares: its hook (entry 4) and its export (entry 8).
 fn svc_init() -> Init {
     use dkneeds::keys::name_hash;
-    let items: Vec<(u16, u32, u32)> =
-        vec![(dkrt_abi::service::Declare::HOOK, name_hash("hook.a"), 4), (dkrt_abi::service::Declare::EXPORT, name_hash("dk_svctest_ping"), 8)];
+    let items: Vec<(u16, u32, u32)> = vec![
+        (dkrt_abi::service::Declare::HOOK, name_hash("hook.a"), 4),
+        (
+            dkrt_abi::service::Declare::EXPORT,
+            name_hash("dk_svctest_ping"),
+            8,
+        ),
+    ];
     Init::Declare(Box::leak(items.into_boxed_slice()))
 }
 
@@ -486,14 +584,35 @@ unsafe fn provider_loader(file: Vec<u8>, init: Init) -> Fake {
     let mut l = loader_of(init, file);
     l.p.put_code(SITE, &STOCK);
     set_fw_id(&l, Some(FW_ID));
-    put_port(&mut l, &[(("hook.a", SITE, STOCK.len() as u16, dkneeds::keys::SITE_RAW, check8(&STOCK)), 0)]);
+    put_port(
+        &mut l,
+        &[(
+            (
+                "hook.a",
+                SITE,
+                STOCK.len() as u16,
+                dkneeds::keys::SITE_RAW,
+                check8(&STOCK),
+            ),
+            0,
+        )],
+    );
     l
 }
 
 /// The names of the task facts (`park.rs`) flagged absent, sorted as the port file lists them: a firmware without those tasks.
 fn absent_task_names() -> Vec<dkneeds::keys::NameRec> {
     use dkneeds::keys::{name_hash_bytes, NameRec, FLAG_ABSENT, NAME_FW};
-    let mut v: Vec<NameRec> = park::TASK_NAMES.iter().map(|n| NameRec { hash: name_hash_bytes(n), addr: 0, n: 0, kind: NAME_FW, flags: FLAG_ABSENT }).collect();
+    let mut v: Vec<NameRec> = park::TASK_NAMES
+        .iter()
+        .map(|n| NameRec {
+            hash: name_hash_bytes(n),
+            addr: 0,
+            n: 0,
+            kind: NAME_FW,
+            flags: FLAG_ABSENT,
+        })
+        .collect();
     v.sort_by_key(|n| n.hash);
     v
 }
@@ -505,15 +624,46 @@ unsafe fn put_port(l: &mut Fake, sites: &[((&str, u32, u16, u8, [u8; 8]), u8)]) 
 }
 
 /// [`put_port`] with the names `names` (sorted by hash) in the table.
-unsafe fn put_port_names(l: &mut Fake, sites: &[((&str, u32, u16, u8, [u8; 8]), u8)], names: &[dkneeds::keys::NameRec]) {
+unsafe fn put_port_names(
+    l: &mut Fake,
+    sites: &[((&str, u32, u16, u8, [u8; 8]), u8)],
+    names: &[dkneeds::keys::NameRec],
+) {
     use dkneeds::keys::{name_hash, write_table, Pair, SiteRec, Table};
-    let recs: Vec<SiteRec> = sites.iter().map(|&((h, addr, len, kind, check), flags)| SiteRec { hash: name_hash(h), addr, len, kind, flags, check }).collect();
-    let t = Table { provides: &[Pair { a: name_hash("port"), b: 0x000100 }], fw: &[FW_ID], names, sites: &recs, ..Default::default() };
+    let recs: Vec<SiteRec> = sites
+        .iter()
+        .map(|&((h, addr, len, kind, check), flags)| SiteRec {
+            hash: name_hash(h),
+            addr,
+            len,
+            kind,
+            flags,
+            check,
+        })
+        .collect();
+    let t = Table {
+        provides: &[Pair {
+            a: name_hash("port"),
+            b: 0x000100,
+        }],
+        fw: &[FW_ID],
+        names,
+        sites: &recs,
+        ..Default::default()
+    };
     let mut bytes = vec![0u8; dkneeds::keys::table_size(&t)];
     write_table(&t, &mut bytes).unwrap();
     let j = PROVIDER_MAX - 1;
     let bytes: &'static mut [u8] = Box::leak(bytes.into_boxed_slice());
-    l.provs[j] = ProvRec { block: Some(Block { ptr: bytes.as_mut_ptr(), addr: dkrt_abi::dev_addr::DevAddr::NULL }), len: bytes.len() as u32, image_size: 16, ..ProvRec::EMPTY };
+    l.provs[j] = ProvRec {
+        block: Some(Block {
+            ptr: bytes.as_mut_ptr(),
+            addr: dkrt_abi::dev_addr::DevAddr::NULL,
+        }),
+        len: bytes.len() as u32,
+        image_size: 16,
+        ..ProvRec::EMPTY
+    };
     l.roles[MAX_MODULES + j] = 2;
     records::module(MAX_MODULES + j).used = 1;
     records::module(MAX_MODULES + j).base = 0x7000_0000;
@@ -530,7 +680,6 @@ fn set_fw_id(l: &Fake, id: Option<[u8; 8]>) {
     }
 }
 
-
 fn site_bytes(l: &Fake, n: usize) -> Vec<u8> {
     let mut out = vec![0u8; n];
     unsafe { l.p.read_code(SITE, &mut out) };
@@ -541,7 +690,15 @@ fn site_bytes(l: &Fake, n: usize) -> Vec<u8> {
 fn row_service_file() -> Vec<u8> {
     use dkneeds::keys::{name_hash, Pair, Table};
     static PROVIDES: std::sync::OnceLock<[Pair; 1]> = std::sync::OnceLock::new();
-    let table = Table { provides: PROVIDES.get_or_init(|| [Pair { a: name_hash(SVC), b: 0x000802 }]), ..Default::default() };
+    let table = Table {
+        provides: PROVIDES.get_or_init(|| {
+            [Pair {
+                a: name_hash(SVC),
+                b: 0x000802,
+            }]
+        }),
+        ..Default::default()
+    };
     service_file(&table, 0)
 }
 
@@ -565,7 +722,10 @@ fn consumer_file_with_import(table: &dkneeds::keys::Table, name: &[u8]) -> Vec<u
 
 /// The boot record of the selection `paths` (NUL terminated store paths), the boot info as the hook leaves it, and the package manager over `l`: the boot has run when this returns.
 /// Boxed, so the seams' pointers into the lifecycle stay valid.
-unsafe fn boot_selection(l: &mut Fake, paths: &[&[u8]]) -> Box<crate::package::lifecycle::Rt<FakePlatform, FakeImages, FakeRegistry>> {
+unsafe fn boot_selection(
+    l: &mut Fake,
+    paths: &[&[u8]],
+) -> Box<crate::package::lifecycle::Rt<FakePlatform, FakeImages, FakeRegistry>> {
     let mut rec = dkrt_sdk::sel::Record::empty();
     rec.count = paths.len() as u32;
     for (k, p) in paths.iter().enumerate() {
@@ -582,10 +742,22 @@ unsafe fn boot_selection(l: &mut Fake, paths: &[&[u8]]) -> Box<crate::package::l
 /// A capacity with room for everything the tests take.
 fn wide_caps() -> Vec<DkrtCap> {
     use dkrt_sdk::proto::*;
-    [CAPK_MODULES, CAPK_SELECTION, CAPK_MACHINE_ROWS, CAPK_PARAM_ROWS, CAPK_PAGE_ROWS, CAPK_ARENA]
-        .iter()
-        .map(|k| DkrtCap { kind: *k as u32, limit: 1 << 20, used: 0, largest: 1 << 20 })
-        .collect()
+    [
+        CAPK_MODULES,
+        CAPK_SELECTION,
+        CAPK_MACHINE_ROWS,
+        CAPK_PARAM_ROWS,
+        CAPK_PAGE_ROWS,
+        CAPK_ARENA,
+    ]
+    .iter()
+    .map(|k| DkrtCap {
+        kind: *k as u32,
+        limit: 1 << 20,
+        used: 0,
+        largest: 1 << 20,
+    })
+    .collect()
 }
 
 const SVC_PATH: &[u8] = b"services/svc-test.dks";
@@ -604,7 +776,13 @@ unsafe fn staged_boot(svc: Vec<u8>, consumer: Vec<u8>) -> Fake {
 fn user_table() -> dkneeds::keys::Table<'static> {
     static NEEDS: std::sync::OnceLock<[dkneeds::keys::Need; 1]> = std::sync::OnceLock::new();
     dkneeds::keys::Table {
-        needs: NEEDS.get_or_init(|| [dkneeds::keys::Need { service: dkneeds::keys::name_hash(SVC), min_version: 0x000802, hard: true }]),
+        needs: NEEDS.get_or_init(|| {
+            [dkneeds::keys::Need {
+                service: dkneeds::keys::name_hash(SVC),
+                min_version: 0x000802,
+                hard: true,
+            }]
+        }),
         ..Default::default()
     }
 }
@@ -620,7 +798,10 @@ impl Drop for TableBadGuard {
 
 /// The bytes of a header table that has only `needs`.
 fn needs_table(needs: &[dkneeds::keys::Need]) -> Vec<u8> {
-    let t = dkneeds::keys::Table { needs, ..Default::default() };
+    let t = dkneeds::keys::Table {
+        needs,
+        ..Default::default()
+    };
     let mut b = vec![0u8; dkneeds::keys::table_size(&t)];
     dkneeds::keys::write_table(&t, &mut b).unwrap();
     b
@@ -629,14 +810,28 @@ fn needs_table(needs: &[dkneeds::keys::Need]) -> Vec<u8> {
 /// A service whose table holds `slots` (one `SLOTS` item of the entry `entry`) and whose `init` declares what the table says.
 unsafe fn slot_provider(entry: u32) -> Fake {
     use dkneeds::keys::{name_hash, Slot, Table};
-    let slots: &'static [Slot] = Box::leak(Box::new([Slot { id: name_hash("the.entry"), flags: 0, entry }]));
-    let table = Table { slots, ..svc_table() };
-    let mut items = vec![(dkrt_abi::service::Declare::SLOT, name_hash("the.entry"), entry)];
+    let slots: &'static [Slot] = Box::leak(Box::new([Slot {
+        id: name_hash("the.entry"),
+        flags: 0,
+        entry,
+    }]));
+    let table = Table {
+        slots,
+        ..svc_table()
+    };
+    let mut items = vec![(
+        dkrt_abi::service::Declare::SLOT,
+        name_hash("the.entry"),
+        entry,
+    )];
     items.extend_from_slice(match svc_init() {
         Init::Declare(i) => i,
         _ => unreachable!(),
     });
-    provider_loader(service_file(&table, 0), Init::Declare(Box::leak(items.into_boxed_slice())))
+    provider_loader(
+        service_file(&table, 0),
+        Init::Declare(Box::leak(items.into_boxed_slice())),
+    )
 }
 
 /// What a refused provider leaves behind: nothing allocated, nothing published or installed, the site stock and the record free.
@@ -651,8 +846,15 @@ unsafe fn assert_provider_undone(l: &Fake, published: usize) {
 /// The service of `slot_provider` with the flags of its one `SLOTS` item given, and a `init` that declares the slot only when `declared`.
 unsafe fn masked_slot_provider(flags: u32, declared: bool) -> Fake {
     use dkneeds::keys::{name_hash, Slot, Table};
-    let slots: &'static [Slot] = Box::leak(Box::new([Slot { id: name_hash("the.entry"), flags, entry: 4 }]));
-    let table = Table { slots, ..svc_table() };
+    let slots: &'static [Slot] = Box::leak(Box::new([Slot {
+        id: name_hash("the.entry"),
+        flags,
+        entry: 4,
+    }]));
+    let table = Table {
+        slots,
+        ..svc_table()
+    };
     let mut items = vec![];
     if declared {
         items.push((dkrt_abi::service::Declare::SLOT, name_hash("the.entry"), 4));
@@ -661,7 +863,10 @@ unsafe fn masked_slot_provider(flags: u32, declared: bool) -> Fake {
         Init::Declare(i) => i,
         _ => unreachable!(),
     });
-    provider_loader(service_file(&table, 0), Init::Declare(Box::leak(items.into_boxed_slice())))
+    provider_loader(
+        service_file(&table, 0),
+        Init::Declare(Box::leak(items.into_boxed_slice())),
+    )
 }
 
 const PATH_B: &[u8] = b"mods/b.dkm\0";
@@ -671,7 +876,13 @@ fn keyed_file(name: u8, keys: &[u32]) -> Vec<u8> {
     use dkneeds::keys::{write_table, KeyGroup, Table};
     let mut v = module_file();
     v.truncate(v.len() - 8);
-    let t = Table { keys: &[KeyGroup { kind: dkneeds::KIND_MACHINE, keys }], ..Default::default() };
+    let t = Table {
+        keys: &[KeyGroup {
+            kind: dkneeds::KIND_MACHINE,
+            keys,
+        }],
+        ..Default::default()
+    };
     let at = v.len();
     v.resize(at + dkneeds::keys::table_size(&t), 0);
     write_table(&t, &mut v[at..]).unwrap();
@@ -719,7 +930,8 @@ const PATH_C: &[u8] = b"mods/c.dkm\0";
 /// What a live job leaves of module `a` in a closed loader: a loader with `a` live at index 0 and a second file `b` (key 9) in the store at `PATH_B`.
 unsafe fn live_a_with_b() -> Fake {
     let mut l = live_a();
-    l.m.files.insert(PATH_B[..PATH_B.len() - 1].to_vec(), keyed_file(b'b', &[9]));
+    l.m.files
+        .insert(PATH_B[..PATH_B.len() - 1].to_vec(), keyed_file(b'b', &[9]));
     l
 }
 
@@ -743,20 +955,70 @@ fn check8(b: &[u8]) -> [u8; 8] {
 /// A port file for `FW_ID`: the name `NAME_H` at 0x1234, an absent name, and the sites `HOOK_H` (a tail copy of `STOCK` at `SITE`), a raw one and an absent one.
 /// The image is the `rts` and 30 bytes; `bss` holds the copy.
 fn port_file_with(bss: u32, tweak: impl Fn(&mut Vec<dkneeds::keys::SiteRec>)) -> Vec<u8> {
-    use dkneeds::keys::{name_hash, NameRec, Pair, SiteRec, Table, FLAG_ABSENT, SITE_RAW, SITE_TAIL};
+    use dkneeds::keys::{
+        name_hash, NameRec, Pair, SiteRec, Table, FLAG_ABSENT, SITE_RAW, SITE_TAIL,
+    };
     let names = [
-        NameRec { hash: name_hash(NAME_H), addr: 0x1234, n: 0, kind: 0, flags: 0 },
-        NameRec { hash: name_hash("cf.other"), addr: 0, n: 0, kind: 0, flags: FLAG_ABSENT },
-        NameRec { hash: name_hash(HOOK_H), addr: SITE + 6, n: 0, kind: 1, flags: 0 },
+        NameRec {
+            hash: name_hash(NAME_H),
+            addr: 0x1234,
+            n: 0,
+            kind: 0,
+            flags: 0,
+        },
+        NameRec {
+            hash: name_hash("cf.other"),
+            addr: 0,
+            n: 0,
+            kind: 0,
+            flags: FLAG_ABSENT,
+        },
+        NameRec {
+            hash: name_hash(HOOK_H),
+            addr: SITE + 6,
+            n: 0,
+            kind: 1,
+            flags: 0,
+        },
     ];
     let mut sites = vec![
-        SiteRec { hash: name_hash(HOOK_H), addr: SITE, len: 6, kind: SITE_TAIL, flags: 0, check: check8(&STOCK) },
-        SiteRec { hash: name_hash("hook.raw"), addr: 0x400b_0000, len: 6, kind: SITE_RAW, flags: 0, check: [0; 8] },
-        SiteRec { hash: name_hash("hook.gone"), addr: 0, len: 0, kind: SITE_RAW, flags: FLAG_ABSENT, check: [0; 8] },
+        SiteRec {
+            hash: name_hash(HOOK_H),
+            addr: SITE,
+            len: 6,
+            kind: SITE_TAIL,
+            flags: 0,
+            check: check8(&STOCK),
+        },
+        SiteRec {
+            hash: name_hash("hook.raw"),
+            addr: 0x400b_0000,
+            len: 6,
+            kind: SITE_RAW,
+            flags: 0,
+            check: [0; 8],
+        },
+        SiteRec {
+            hash: name_hash("hook.gone"),
+            addr: 0,
+            len: 0,
+            kind: SITE_RAW,
+            flags: FLAG_ABSENT,
+            check: [0; 8],
+        },
     ];
     tweak(&mut sites);
-    let provides = [Pair { a: name_hash("port"), b: 0x000100 }];
-    let table = Table { provides: &provides, fw: &[FW_ID], names: &names, sites: &sites, ..Default::default() };
+    let provides = [Pair {
+        a: name_hash("port"),
+        b: 0x000100,
+    }];
+    let table = Table {
+        provides: &provides,
+        fw: &[FW_ID],
+        names: &names,
+        sites: &sites,
+        ..Default::default()
+    };
     let mut v = service_file_of(module_file(), &table, 0);
     put(&mut v, dkneeds::H_ROLE, 2);
     put(&mut v, dkneeds::H_BSS, bss);
@@ -776,7 +1038,8 @@ fn port_file() -> Vec<u8> {
 unsafe fn port_loader(file: Vec<u8>) -> Fake {
     let mut l = loader_of(Init::Ok, Vec::new());
     l.m.files.clear();
-    l.m.files.insert(PORT_PATH[..PORT_PATH.len() - 1].to_vec(), file);
+    l.m.files
+        .insert(PORT_PATH[..PORT_PATH.len() - 1].to_vec(), file);
     l.p.put_code(SITE, &STOCK);
     set_fw_id(&l, Some(FW_ID));
     l
@@ -786,10 +1049,20 @@ unsafe fn port_loader(file: Vec<u8>) -> Fake {
 fn importing_service(names: &[&str]) -> Vec<u8> {
     use dkneeds::keys::{name_hash, Pair, Table};
     static PROVIDES: std::sync::OnceLock<[Pair; 1]> = std::sync::OnceLock::new();
-    let table = Table { provides: PROVIDES.get_or_init(|| [Pair { a: name_hash(SVC), b: 0x000802 }]), ..Default::default() };
+    let table = Table {
+        provides: PROVIDES.get_or_init(|| {
+            [Pair {
+                a: name_hash(SVC),
+                b: 0x000802,
+            }]
+        }),
+        ..Default::default()
+    };
     let imports: Vec<Vec<u8>> = names.iter().map(|n| n.as_bytes().to_vec()).collect();
     let refs: Vec<&[u8]> = imports.iter().map(|v| &v[..]).collect();
-    let relocs: Vec<(u32, u32)> = (0..names.len()).map(|i| (4 + 4 * i as u32, 1 << 24 | i as u32)).collect();
+    let relocs: Vec<(u32, u32)> = (0..names.len())
+        .map(|i| (4 + 4 * i as u32, 1 << 24 | i as u32))
+        .collect();
     let mut f = module_file_with(&relocs, &refs);
     for i in 0..names.len() {
         f[IMAGE_OFF + 7 + 4 * i] = 4;

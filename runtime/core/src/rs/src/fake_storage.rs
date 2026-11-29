@@ -1,8 +1,8 @@
 //! Host tests of `Storage`: the contract table against `FakeStorage` (its implementation is in `dkrt-test-support`, shared with the service crates).
 
-pub use dkrt_test_support::FakeStorage;
 use dkrt_abi::storage::*;
 use dkrt_sdk::*;
+pub use dkrt_test_support::FakeStorage;
 use std::collections::BTreeMap;
 use std::vec::Vec;
 
@@ -42,10 +42,18 @@ pub(crate) fn rows(table: &str) -> (Vec<Row>, Vec<Row>) {
     let mut current: Option<(bool, Row)> = None;
     let mut done = |c: &mut Option<(bool, Row)>| {
         if let Some((is_file, row)) = c.take() {
-            if is_file { files.push(row) } else { cases.push(row) }
+            if is_file {
+                files.push(row)
+            } else {
+                cases.push(row)
+            }
         }
     };
-    for line in table.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
+    for line in table
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+    {
         if line == "[[file]]" || line == "[[case]]" {
             done(&mut current);
             current = Some((line == "[[file]]", Row::new()));
@@ -81,7 +89,13 @@ fn tree(files: &[Row], samples_max: u32) -> FakeStorage {
         for (at, _) in path.iter().enumerate().filter(|(_, b)| **b == b'/') {
             s.add_dir(root, &path[..at]);
         }
-        s.add_file(root, path, &ramp(f["size"].parse().unwrap()), HASH_ELEKTRON32, H);
+        s.add_file(
+            root,
+            path,
+            &ramp(f["size"].parse().unwrap()),
+            HASH_ELEKTRON32,
+            H,
+        );
     }
     s
 }
@@ -99,11 +113,18 @@ pub(crate) fn path_of(case: &Row, limit: u32) -> Vec<u8> {
     if case.contains_key("path_nul") {
         return b"a\0b".to_vec();
     }
-    case.get("path").map_or_else(Vec::new, |p| p.as_bytes().to_vec())
+    case.get("path")
+        .map_or_else(Vec::new, |p| p.as_bytes().to_vec())
 }
 
 fn err_name(e: i32) -> String {
-    for (name, code) in [("E_NOT_FOUND", E_NOT_FOUND), ("E_FORMAT", E_FORMAT), ("E_READ", E_READ), ("E_TOO_BIG", E_TOO_BIG), ("E_SEL_PATH", E_SEL_PATH)] {
+    for (name, code) in [
+        ("E_NOT_FOUND", E_NOT_FOUND),
+        ("E_FORMAT", E_FORMAT),
+        ("E_READ", E_READ),
+        ("E_TOO_BIG", E_TOO_BIG),
+        ("E_SEL_PATH", E_SEL_PATH),
+    ] {
         if e == code {
             return name.to_string();
         }
@@ -134,23 +155,39 @@ pub(crate) fn answer<S: Storage>(s: &S, case: &Row) -> String {
         match case["call"].as_str() {
             "path_max" => s.path_max(root).to_string(),
             "stat" => s.stat(root, &path).map_or_else(err_name, |st| kind(&st)),
-            "stat_head" => s.stat_head(root, &path, &mut out).map_or_else(err_name, |(st, n)| {
-                if n == 64 {
-                    assert_eq!(out.to_vec(), ramp(64), "{}: the head is the ramp", case["id"]);
-                }
-                std::format!("{} head={n}", kind(&st))
-            }),
+            "stat_head" => s
+                .stat_head(root, &path, &mut out)
+                .map_or_else(err_name, |(st, n)| {
+                    if n == 64 {
+                        assert_eq!(
+                            out.to_vec(),
+                            ramp(64),
+                            "{}: the head is the ramp",
+                            case["id"]
+                        );
+                    }
+                    std::format!("{} head={n}", kind(&st))
+                }),
             "read_all" => {
                 let cap = num("cap") as usize;
                 let mut buf = std::vec![0xeeu8; cap];
                 let r = s.read_all(root, &path, buf.as_mut_ptr(), cap as u32);
                 match r {
                     Ok(n) => {
-                        assert_eq!(buf[..n as usize], ramp(n as usize), "{}: the bytes are the ramp", case["id"]);
+                        assert_eq!(
+                            buf[..n as usize],
+                            ramp(n as usize),
+                            "{}: the bytes are the ramp",
+                            case["id"]
+                        );
                         std::format!("size={n}")
                     }
                     Err(e) => {
-                        assert!(buf.iter().all(|b| *b == 0xee), "{}: an error writes nothing", case["id"]);
+                        assert!(
+                            buf.iter().all(|b| *b == 0xee),
+                            "{}: an error writes nothing",
+                            case["id"]
+                        );
                         err_name(e)
                     }
                 }
@@ -158,7 +195,8 @@ pub(crate) fn answer<S: Storage>(s: &S, case: &Row) -> String {
             "list" => match list(s, root, &path) {
                 Err(e) => err_name(e),
                 Ok(found) => {
-                    let mut got: Vec<String> = found.iter().map(|(n, st)| entry_text(n, st)).collect();
+                    let mut got: Vec<String> =
+                        found.iter().map(|(n, st)| entry_text(n, st)).collect();
                     got.sort();
                     let want = |k: &str| {
                         let mut w: Vec<String> = case[k].split(',').map(str::to_string).collect();
@@ -193,7 +231,10 @@ fn the_contract_table_holds_for_the_fake() {
         assert!(!ids.contains(id), "{id}: twice");
         ids.push(id.clone());
         assert!(case.contains_key("what"), "{id}: says what it checks");
-        assert!(case.contains_key("device") != case.contains_key("device_pending"), "{id}: a device check or a reason, not both");
+        assert!(
+            case.contains_key("device") != case.contains_key("device_pending"),
+            "{id}: a device check or a reason, not both"
+        );
         if let Some(d) = case.get("device") {
             assert_eq!(d, "list", "{id}: the device runs listings");
             assert_eq!(case["call"], "list", "{id}: a device row is a listing");
@@ -204,8 +245,17 @@ fn the_contract_table_holds_for_the_fake() {
         for case in &cases {
             let want = &case["expect"];
             let got = answer(&s, case);
-            let want = if want == "profile" { p.sample_path_max.to_string() } else { want.clone() };
-            assert_eq!(got.split_whitespace().next(), want.split_whitespace().next(), "{} on {p:?}", case["id"]);
+            let want = if want == "profile" {
+                p.sample_path_max.to_string()
+            } else {
+                want.clone()
+            };
+            assert_eq!(
+                got.split_whitespace().next(),
+                want.split_whitespace().next(),
+                "{} on {p:?}",
+                case["id"]
+            );
             if !want.starts_with("list") {
                 assert_eq!(got, want, "{} on {p:?}", case["id"]);
             }
@@ -220,7 +270,11 @@ fn the_platform_path_max_is_the_profile_limit() {
     for p in profiles::ALL {
         let f = FakePlatform::new(p);
         assert_eq!(f.path_max(ROOT_SAMPLES), p.sample_path_max, "{p:?}");
-        assert_eq!(f.path_max(ROOT_STORE), dkrt_sdk::store::PATH_MAX as u32, "{p:?}");
+        assert_eq!(
+            f.path_max(ROOT_STORE),
+            dkrt_sdk::store::PATH_MAX as u32,
+            "{p:?}"
+        );
     }
 }
 
@@ -239,7 +293,16 @@ fn list_with_pending_gives_pending_before_each_entry() {
         s.add_file(ROOT_SAMPLES, b"EMPTY/b", b"2", HASH_NONE, [0; 32]);
         s.list_open(ROOT_SAMPLES, b"EMPTY", cur).unwrap();
         let steps: Vec<ListStep> = (0..5).map(|_| s.list_next(cur, &mut e).unwrap()).collect();
-        assert_eq!(steps, [ListStep::Pending, ListStep::Entry, ListStep::Pending, ListStep::Entry, ListStep::End]);
+        assert_eq!(
+            steps,
+            [
+                ListStep::Pending,
+                ListStep::Entry,
+                ListStep::Pending,
+                ListStep::Entry,
+                ListStep::End
+            ]
+        );
         assert_eq!(e.name(), b"b");
         // the end stays the end
         assert_eq!(s.list_next(cur, &mut e), Ok(ListStep::End));

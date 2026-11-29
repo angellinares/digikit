@@ -5,7 +5,10 @@ tests the form of the generated defines. (The include expansion is tested in pac
 
 import re
 
+import pytest
 from support.paths import REPO_ROOT
+
+pytestmark = pytest.mark.port
 
 MOD = REPO_ROOT / "runtime" / "platform" / "dsp-voice"
 

@@ -4,7 +4,13 @@
   "tags": [
     "test-only"
   ],
-  "implicitDependencies": ["core/services/fx", "core/fx", "core/dynfx", "core/runtime-package", "dkrt-svc-fx"],
+  "implicitDependencies": [
+    "core/services/fx",
+    "core/fx",
+    "core/dynfx",
+    "core/runtime-package",
+    "dkrt-svc-fx"
+  ],
   "metadata": {
     "runtimeAcceptance": [
       {
@@ -84,7 +90,8 @@
           "fx-track-route.device.test.ts"
         ],
         "aliases": {
-          "test/dyn-fx-gain-both-2": "test/dyn-fx-gain-both"
+          "test/dyn-fx-gain-both-2": "test/dyn-fx-gain-both",
+          "test/dyn-fx-gain-both-3": "test/dyn-fx-gain-both"
         },
         "dsp": "sharc",
         "modules": [

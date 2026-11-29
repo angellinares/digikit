@@ -33,7 +33,12 @@ fn events_of(s: &mut Script, op: u32) -> (std::vec::Vec<(u32, u32, i32)>, std::v
         }
         dlog::test_reset_sinks();
         let seen = &*core::ptr::addr_of!(SEEN);
-        (seen.iter().map(|e| (e.a[2] & 0xff, e.a[2] >> 8 & 0xff, e.a[3] as i32)).collect(), seen.iter().map(|e| e.a[0]).collect())
+        (
+            seen.iter()
+                .map(|e| (e.a[2] & 0xff, e.a[2] >> 8 & 0xff, e.a[3] as i32))
+                .collect(),
+            seen.iter().map(|e| e.a[0]).collect(),
+        )
     }
 }
 
@@ -65,13 +70,33 @@ fn a_refused_job_ends_its_check_with_the_refusal() {
     s.found = None;
     s.check = E_FORMAT;
     let (got, _) = events_of(&mut s, LIVE_LOAD);
-    assert_eq!(got, [ev(Phase::Begin, Step::JobCheck, 0), ev(Phase::End, Step::JobCheck, E_FORMAT), ev(Phase::Note, Step::JobDone, E_FORMAT)]);
+    assert_eq!(
+        got,
+        [
+            ev(Phase::Begin, Step::JobCheck, 0),
+            ev(Phase::End, Step::JobCheck, E_FORMAT),
+            ev(Phase::Note, Step::JobDone, E_FORMAT)
+        ]
+    );
 }
 
 #[test]
 fn a_reload_passes_quiesce_unload_and_load_in_order() {
     let mut s = Script::new();
     let (got, _) = events_of(&mut s, LIVE_RELOAD);
-    let begins: std::vec::Vec<u32> = got.iter().filter(|e| e.0 == Phase::Begin as u32).map(|e| e.1).collect();
-    assert_eq!(begins, [Step::JobCheck, Step::JobQuiesce, Step::JobUnload, Step::JobLoad].map(|s| s as u32));
+    let begins: std::vec::Vec<u32> = got
+        .iter()
+        .filter(|e| e.0 == Phase::Begin as u32)
+        .map(|e| e.1)
+        .collect();
+    assert_eq!(
+        begins,
+        [
+            Step::JobCheck,
+            Step::JobQuiesce,
+            Step::JobUnload,
+            Step::JobLoad
+        ]
+        .map(|s| s as u32)
+    );
 }

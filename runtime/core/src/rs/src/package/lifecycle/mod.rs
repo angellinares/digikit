@@ -42,13 +42,16 @@ pub(crate) use install::{RtColdFire, RtInstallers, RtSharc};
 pub(crate) use linker::RtLinker;
 pub(crate) use manifest::{CoreApis, RtManifest};
 pub(crate) use placer::RtPlacer;
+#[cfg(test)]
+pub(crate) use rt::test_up;
 pub(crate) use rt::{boot, dsp_step, get};
 #[cfg(test)]
 pub(crate) use rt::{verdict_of, Manager, Rt};
-#[cfg(test)]
-pub(crate) use rt::test_up;
 pub(crate) use session::Session;
-pub(crate) use trace::{emit as trace_emit, NO_PACKAGE as TRACE_NO_PACKAGE, on as trace_on, stem_hash, traced_seams, RtTrace};
+pub(crate) use trace::{
+    emit as trace_emit, on as trace_on, stem_hash, traced_seams, RtTrace,
+    NO_PACKAGE as TRACE_NO_PACKAGE,
+};
 
 #[cfg(test)]
 mod assembly_tests;

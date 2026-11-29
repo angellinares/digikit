@@ -6,6 +6,8 @@ import subprocess
 import pytest
 from support.paths import REPO_ROOT
 
+pytestmark = pytest.mark.port
+
 
 @pytest.mark.skipif(shutil.which("cc") is None, reason="no host C compiler")
 def test_native_frame_level_and_lifetime_bounds(tmp_path):

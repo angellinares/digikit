@@ -4,10 +4,12 @@ import { describe, expect, it } from 'vitest';
 import { deviceShorts } from '../device-files.mjs';
 import { ownershipSelection } from '../device-owners.mjs';
 import { gateContext, selectableChanges } from '../gate-context.mjs';
+import { objectGated } from '../object-feeds.mjs';
+import { changedObjects, objectChangeMessage } from '../object-state.mjs';
 import { declaredUsers, portEntryUsers } from '../port-entries.mjs';
 import { areaSelection, checkComplete, classify, loadAreas, portAreaSelection } from '../runtime-areas.mjs';
 import { applyConfinement, confinedToSelection, isDocumentationFile } from '../selection-files.mjs';
-import { changedFiles, smokeSelected } from '../test-subset.mjs';
+import { changedFiles, FAN_OUT_LIMIT, smokeSelected } from '../test-subset.mjs';
 
 const areas = loadAreas();
 const [DEV] = deviceShorts();
@@ -343,5 +345,116 @@ describe('provenance-only built objects', () => {
   it('does not treat a new object or another file as provenance-only', () => {
     expect(ctx(object(), undefined).provenanceOnly(O)).toBe(false);
     expect(ctx(object(), object()).provenanceOnly('runtime/core/src/x.rs')).toBe(false);
+  });
+});
+
+describe('object-gated selection', () => {
+  const SRC = 'runtime/core/src/rs/src/a.rs';
+  const OBJ = 'runtime/core/build/runtime.dko.json';
+  const feedsOnly = { [SRC]: { objects: [OBJ], artifact: false } };
+  const gate = (files, feeds, differs) => objectGated(files, (f) => feeds[f], new Set(differs));
+
+  it('selects none for a source that feeds only objects that did not change', () => {
+    expect(gate([SRC], feedsOnly, [])).toEqual({ unchanged: [{ file: SRC, objects: [OBJ] }], kept: [] });
+  });
+
+  it('keeps a source whose object changed beyond provenance', () => {
+    expect(gate([SRC], feedsOnly, [OBJ])).toEqual({ unchanged: [], kept: [SRC] });
+  });
+
+  it('treats a provenance-only object diff as unchanged (the object is not in the differing set)', () => {
+    const O = OBJ;
+    const c = gateContext('/x', 'main', {
+      read: () => JSON.stringify({ source_sha256: 'b', sections: [1] }),
+      show: () => JSON.stringify({ source_sha256: 'a', sections: [1] }),
+      declarationTexts: () => [],
+      deviceGlobs: () => [],
+    });
+    const { files } = selectableChanges([O], c);
+    expect(gate([SRC], feedsOnly, files)).toEqual({ unchanged: [{ file: SRC, objects: [O] }], kept: [] });
+  });
+
+  it("keeps today's rule for a source that also feeds a pack, a daemon or a CLI", () => {
+    const feeds = { [SRC]: { objects: [OBJ], artifact: true } };
+    expect(gate([SRC], feeds, [])).toEqual({ unchanged: [], kept: [SRC] });
+  });
+
+  it('keeps a file the graph does not know or that feeds no object', () => {
+    expect(gate(['x/unknown.rs'], {}, [])).toEqual({ unchanged: [], kept: ['x/unknown.rs'] });
+    expect(gate([SRC], { [SRC]: { objects: [], artifact: false } }, [])).toEqual({ unchanged: [], kept: [SRC] });
+  });
+});
+
+describe('committed objects during a gate run', () => {
+  const state = (o) => new Map(Object.entries(o));
+
+  it('reports a rewritten, a new and a removed object', () => {
+    const before = state({ 'a/build/x.dko.json': '1', 'b/build/y.dko.json': '2', 'c/build/z.dko.json': '3' });
+    const after = state({ 'a/build/x.dko.json': '1', 'b/build/y.dko.json': '9', 'd/build/w.dko.json': '4' });
+    expect(changedObjects(before, after)).toEqual(['b/build/y.dko.json', 'c/build/z.dko.json', 'd/build/w.dko.json']);
+  });
+
+  it('is silent when nothing moved and names the files and the fix when something did', () => {
+    expect(changedObjects(state({ a: '1' }), state({ a: '1' }))).toEqual([]);
+    expect(objectChangeMessage([])).toBe('');
+    const message = objectChangeMessage(['runtime/core/build/runtime.dko.json']);
+    expect(message).toContain('runtime/core/build/runtime.dko.json');
+    expect(message).toContain('rebuild and commit');
+  });
+});
+
+describe('hub files (imported by more than FAN_OUT_LIMIT device test files)', () => {
+  const many = (n) => Array.from({ length: n }, (_, i) => `t${i}`);
+  const hubProjects = [
+    { ...project('suite', 'tests/suite', many(FAN_OUT_LIMIT + 1)), subjects: [] },
+    { ...project('named', 'tests/named', ['named']), subjects: ['pkg/driver'] },
+    { name: 'pkg/driver', root: 'packages/driver', subjects: [], targets: [], metadata: {} },
+  ];
+  // Every test of `suite` imports packages/driver/src/a.ts; only `named` and the first suite test import b.ts.
+  const closureOf = (root, file) => [
+    'packages/driver/src/a.ts',
+    ...(root === 'tests/named' || file === 't0.device.test.ts' ? ['packages/driver/src/b.ts'] : []),
+  ];
+  const sel = (changed) => ownershipSelection(hubProjects, { changed, closureOf });
+
+  it('selects the tests naming the owner, not the importers, and reports the hub', () => {
+    const got = sel(['packages/driver/src/a.ts']);
+    expect(got.tests.map((t) => t.project)).toEqual(['named']);
+    expect(got.hubs.map((h) => [h.file, h.count, h.project])).toEqual([
+      ['packages/driver/src/a.ts', FAN_OUT_LIMIT + 2, 'pkg/driver'],
+    ]);
+    expect(got.hubNotes[0]).toMatch(
+      /a\.ts: imported by 27 device test files \(limit 25\), a hub: selects the smoke set/,
+    );
+  });
+
+  it('keeps the importers of a file below the limit', () => {
+    const got = sel(['packages/driver/src/b.ts']);
+    expect([...new Set(got.tests.map((t) => t.project))].sort()).toEqual(['named', 'suite']);
+    expect(got.hubs).toEqual([]);
+  });
+
+  it('treats a file imported by exactly the limit as no hub', () => {
+    const edge = [
+      { ...project('suite', 'tests/suite', many(FAN_OUT_LIMIT)), subjects: [] },
+      { name: 'pkg/driver', root: 'packages/driver', subjects: [], targets: [], metadata: {} },
+    ];
+    const got = ownershipSelection(edge, {
+      changed: ['packages/driver/src/a.ts'],
+      closureOf: () => ['packages/driver/src/a.ts'],
+    });
+    expect(got.hubs).toEqual([]);
+    expect(got.tests).toHaveLength(FAN_OUT_LIMIT);
+  });
+
+  it('makes a test-support or dk-session file a hub', () => {
+    const support = [
+      ...hubProjects,
+      { name: 'test-support', root: 'packages/test-support', subjects: [], targets: [], metadata: {} },
+    ];
+    for (const file of ['packages/test-support/src/session.ts', 'packages/dk-session/src/waits.ts']) {
+      const got = ownershipSelection(support, { changed: [file], closureOf: () => [file] });
+      expect(got.hubs.map((h) => h.file)).toEqual([file]);
+    }
   });
 });

@@ -17,11 +17,11 @@ use super::*;
 use crate::fake_platform::{Call, FakePlatform};
 use crate::package::lifecycle::{Manager, RtManifest, Session};
 use crate::test_lock::LOCK;
-use dkrt_lifecycle::{LifecycleError, PackageId, Report, State};
 use dkneeds::keys::{name_hash, tag, Keys};
 use dkrt_abi::plan::{Reason, Verdict};
 use dkrt_abi::profiles;
 use dkrt_abi::service::Declare;
+use dkrt_lifecycle::{LifecycleError, PackageId, Report, State};
 use dkrt_sdk::proto::*;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -50,14 +50,29 @@ pub(crate) struct Dev {
     toml: &'static str,
 }
 
-const DT2: Dev = Dev { name: "dt2", profile: profiles::DT2, firmware: "firmware/Digitakt_II_OS1.17.syx", toml: "devices/digitakt-ii.toml" };
-const DN2: Dev = Dev { name: "dn2", profile: profiles::DN2, firmware: "firmware/Digitone_II_OS1.12.syx", toml: "devices/digitone-ii.toml" };
+const DT2: Dev = Dev {
+    name: "dt2",
+    profile: profiles::DT2,
+    firmware: "firmware/Digitakt_II_OS1.17.syx",
+    toml: "devices/digitakt-ii.toml",
+};
+const DN2: Dev = Dev {
+    name: "dn2",
+    profile: profiles::DN2,
+    firmware: "firmware/Digitone_II_OS1.12.syx",
+    toml: "devices/digitone-ii.toml",
+};
 pub(crate) const DEVICES: [Dev; 2] = [DT2, DN2];
 
 impl Dev {
     /// The name of the port file of the firmware: `<device>-<version>`, the version from the firmware file's name (`..._OS1.17.syx`).
     fn port(&self) -> String {
-        let stem = self.firmware.rsplit('/').next().unwrap().trim_end_matches(".syx");
+        let stem = self
+            .firmware
+            .rsplit('/')
+            .next()
+            .unwrap()
+            .trim_end_matches(".syx");
         std::format!("{}-{}", self.name, stem.rsplit("OS").next().unwrap())
     }
 
@@ -79,7 +94,10 @@ fn read(path: &Path, make: &str) -> Vec<u8> {
 
 /// The packed file of module `id`'s leaf name: a `.dkm`, or a `.dks` for a service.
 pub(crate) fn packed(dev: Dev, leaf: &str, ext: &str, nx: &str) -> Vec<u8> {
-    read(&repo().join(format!("dist/modules/{}/{leaf}.{ext}", dev.name)), &format!("pnpm nx:pilot run {nx}:pack"))
+    read(
+        &repo().join(format!("dist/modules/{}/{leaf}.{ext}", dev.name)),
+        &format!("pnpm nx:pilot run {nx}:pack"),
+    )
 }
 
 /// A service file as the card holds it: the packed file, which names the firmware only by imports and holds no firmware bytes.
@@ -100,22 +118,36 @@ pub(super) fn stock_sites(dev: Dev) -> std::collections::BTreeMap<u32, (u32, Vec
         .arg("--port")
         .arg(repo().join(std::format!("ports/{}.toml", dev.port())))
         .output()
-        .unwrap_or_else(|e| panic!("patchkit port stock: {e}; run `pnpm nx:pilot run patchkit:cli`"));
-    assert!(out.status.success(), "patchkit port stock: {}", String::from_utf8_lossy(&out.stderr));
+        .unwrap_or_else(|e| {
+            panic!("patchkit port stock: {e}; run `pnpm nx:pilot run patchkit:cli`")
+        });
+    assert!(
+        out.status.success(),
+        "patchkit port stock: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let table: toml::Table = String::from_utf8(out.stdout).unwrap().parse().unwrap();
     table
         .iter()
         .map(|(hook, v)| {
             let hex = v["stock"].as_str().unwrap();
-            let bytes: Vec<u8> = (0..hex.len() / 2).map(|i| u8::from_str_radix(&hex[2 * i..2 * i + 2], 16).unwrap()).collect();
-            (name_hash(hook), (v["addr"].as_integer().unwrap() as u32, bytes))
+            let bytes: Vec<u8> = (0..hex.len() / 2)
+                .map(|i| u8::from_str_radix(&hex[2 * i..2 * i + 2], 16).unwrap())
+                .collect();
+            (
+                name_hash(hook),
+                (v["addr"].as_integer().unwrap() as u32, bytes),
+            )
         })
         .collect()
 }
 
 /// The port file of the test image for the device's firmware, as the card holds it: the production port file and the hooks of the fixture service `test/svc-test`.
 fn port_file(dev: Dev) -> Vec<u8> {
-    read(&repo().join(format!("dist/ports-test/{}.dkport", dev.port())), "pnpm nx:pilot run patchkit:ports-test")
+    read(
+        &repo().join(format!("dist/ports-test/{}.dkport", dev.port())),
+        "pnpm nx:pilot run patchkit:ports-test",
+    )
 }
 
 fn be(f: &[u8], at: u32) -> u32 {
@@ -124,26 +156,40 @@ fn be(f: &[u8], at: u32) -> u32 {
 
 /// The header table of a file.
 pub(crate) fn table_of(f: &[u8]) -> Vec<u8> {
-    let (off, len) = (be(f, dkneeds::H_REG_OFF) as usize, be(f, dkneeds::H_REG_SIZE) as usize);
+    let (off, len) = (
+        be(f, dkneeds::H_REG_OFF) as usize,
+        be(f, dkneeds::H_REG_SIZE) as usize,
+    );
     f[off..off + len].to_vec()
 }
 
 /// The `"hex"` strings of an object file (`*.dko.json`), in file order.
 fn hex_sections(json: &str) -> Vec<&str> {
-    json.split("\"hex\": \"").skip(1).map(|s| s.split('"').next().unwrap()).collect()
+    json.split("\"hex\": \"")
+        .skip(1)
+        .map(|s| s.split('"').next().unwrap())
+        .collect()
 }
 
 /// The ABI word the object of a service carries (`dk_svc_abi`, an 8-digit hex string in the `.rodata.dk_svc_abi` section).
 fn object_abi(json: &str) -> &str {
-    let at = json.find("\".rodata.dk_svc_abi\"").expect("no dk_svc_abi section");
-    let from = json[..at].rfind("\"hex\": \"").expect("no hex before dk_svc_abi") + 8;
+    let at = json
+        .find("\".rodata.dk_svc_abi\"")
+        .expect("no dk_svc_abi section");
+    let from = json[..at]
+        .rfind("\"hex\": \"")
+        .expect("no hex before dk_svc_abi")
+        + 8;
     json[from..].split('"').next().unwrap()
 }
 
 /// The committed object of the system package (its sections, joined): `cmpi.l #SVC_ABI,d0` of `abi_ok` is `0c80` and the word. The loader, and so the check, is package
 /// code since RC2s-2 step d (the resident object holds none). A host build has another `SVC_ABI` (64-bit sizes), so the code of the device is the object.
 fn package_object() -> String {
-    let json = read(&repo().join("runtime/core/build/package.dko.json"), "patchkit build runtime/core");
+    let json = read(
+        &repo().join("runtime/core/build/package.dko.json"),
+        "patchkit build runtime/core",
+    );
     hex_sections(std::str::from_utf8(&json).unwrap()).join("|")
 }
 
@@ -154,9 +200,17 @@ pub(super) struct DeviceRegistry {
 
 impl Registry for DeviceRegistry {
     fn abi_ok(&self, fingerprint: u32) -> bool {
-        fingerprint == 0 || self.runtime.contains(&std::format!("0c80{fingerprint:08x}"))
+        fingerprint == 0
+            || self
+                .runtime
+                .contains(&std::format!("0c80{fingerprint:08x}"))
     }
-    unsafe fn add(&mut self, rec: usize, row: Option<crate::package::provider_rows::RowSource<'_>>, order: Option<u32>) -> i32 {
+    unsafe fn add(
+        &mut self,
+        rec: usize,
+        row: Option<crate::package::provider_rows::RowSource<'_>>,
+        order: Option<u32>,
+    ) -> i32 {
         RealRegistry.add(rec, row, order)
     }
     unsafe fn remove(&mut self, rec: usize) {
@@ -176,13 +230,25 @@ impl Registry for DeviceRegistry {
 fn set_modules(dev: Dev, set: &str) -> Vec<String> {
     let text = String::from_utf8(read(&repo().join(dev.toml), "git checkout devices")).unwrap();
     let file: toml::Table = text.parse().unwrap_or_else(|e| panic!("{}: {e}", dev.toml));
-    let roots = file["patch_sets"].get(set).unwrap_or_else(|| panic!("{}: no patch set {set}", dev.name));
+    let roots = file["patch_sets"]
+        .get(set)
+        .unwrap_or_else(|| panic!("{}: no patch set {set}", dev.name));
     let requires = module_requires();
     let mut all: Vec<String> = Vec::new();
     let mut todo: Vec<String> = strings(roots);
     while let Some(id) = todo.pop() {
         if !all.contains(&id) {
-            todo.extend(requires.get(&id).unwrap_or_else(|| panic!("{}: set {set} names {id}, which no shipped module.toml declares", dev.name)).clone());
+            todo.extend(
+                requires
+                    .get(&id)
+                    .unwrap_or_else(|| {
+                        panic!(
+                            "{}: set {set} names {id}, which no shipped module.toml declares",
+                            dev.name
+                        )
+                    })
+                    .clone(),
+            );
             all.push(id);
         }
     }
@@ -190,7 +256,9 @@ fn set_modules(dev: Dev, set: &str) -> Vec<String> {
 }
 
 fn strings(v: &toml::Value) -> Vec<String> {
-    v.as_array().map(|a| a.iter().map(|x| x.as_str().unwrap().to_string()).collect()).unwrap_or_default()
+    v.as_array()
+        .map(|a| a.iter().map(|x| x.as_str().unwrap().to_string()).collect())
+        .unwrap_or_default()
 }
 
 /// The `requires` of every shipped module, by id (`[module] id` and `requires` of each `module.toml`).
@@ -198,13 +266,21 @@ fn module_requires() -> std::collections::BTreeMap<String, Vec<String>> {
     fn walk(dir: &Path, out: &mut std::collections::BTreeMap<String, Vec<String>>) {
         for e in std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()) {
             if e.is_dir() {
-                if !["build", "target", "node_modules"].contains(&e.file_name().unwrap().to_str().unwrap()) {
+                if !["build", "target", "node_modules"]
+                    .contains(&e.file_name().unwrap().to_str().unwrap())
+                {
                     walk(&e, out);
                 }
             } else if e.file_name().unwrap() == "module.toml" {
-                let t: toml::Table = std::fs::read_to_string(&e).unwrap().parse().unwrap_or_else(|x| panic!("{}: {x}", e.display()));
+                let t: toml::Table = std::fs::read_to_string(&e)
+                    .unwrap()
+                    .parse()
+                    .unwrap_or_else(|x| panic!("{}: {x}", e.display()));
                 let m = &t["module"];
-                out.insert(m["id"].as_str().unwrap().to_string(), m.get("requires").map(strings).unwrap_or_default());
+                out.insert(
+                    m["id"].as_str().unwrap().to_string(),
+                    m.get("requires").map(strings).unwrap_or_default(),
+                );
             }
         }
     }
@@ -220,15 +296,22 @@ fn module_requires() -> std::collections::BTreeMap<String, Vec<String>> {
 /// without `requires`.
 fn adapter_of(import: &str) -> Option<String> {
     // the SDK's import table, read once: `import_addr` asks for every import of every file a test loads
-    static REQUIRES: std::sync::OnceLock<std::collections::HashMap<String, String>> = std::sync::OnceLock::new();
+    static REQUIRES: std::sync::OnceLock<std::collections::HashMap<String, String>> =
+        std::sync::OnceLock::new();
     REQUIRES
         .get_or_init(|| {
-            let text = String::from_utf8(read(&repo().join("sdk/sdk.toml"), "git checkout sdk")).unwrap();
+            let text =
+                String::from_utf8(read(&repo().join("sdk/sdk.toml"), "git checkout sdk")).unwrap();
             let sdk: toml::Table = text.parse().unwrap();
             let imports = sdk["import"].as_array().unwrap();
             imports
                 .iter()
-                .filter_map(|i| Some((i["name"].as_str()?.to_string(), i.get("requires")?.as_str()?.to_string())))
+                .filter_map(|i| {
+                    Some((
+                        i["name"].as_str()?.to_string(),
+                        i.get("requires")?.as_str()?.to_string(),
+                    ))
+                })
                 .collect()
         })
         .get(import)
@@ -245,23 +328,37 @@ pub(super) struct Image {
 impl Image {
     pub(super) fn read(dev: Dev, set: &str) -> Image {
         let path = repo().join(format!("dist/bytes/images/{}/set-{set}.info", dev.name));
-        let text = String::from_utf8(read(&path, "pnpm nx:pilot run patchkit:device-images")).unwrap();
+        let text =
+            String::from_utf8(read(&path, "pnpm nx:pilot run patchkit:device-images")).unwrap();
         let hex = |s: &str| u32::from_str_radix(s, 16).unwrap();
         let entries = text
             .lines()
             .map(|l| {
                 let w: Vec<&str> = l.split(' ').collect();
-                (w[0].to_string(), hex(w[1]), w[2].parse().unwrap(), hex(w[3]), w[4..].iter().map(|x| hex(x)).collect())
+                (
+                    w[0].to_string(),
+                    hex(w[1]),
+                    w[2].parse().unwrap(),
+                    hex(w[3]),
+                    w[4..].iter().map(|x| hex(x)).collect(),
+                )
             })
             .collect();
-        Image { entries, modules: set_modules(dev, set) }
+        Image {
+            entries,
+            modules: set_modules(dev, set),
+        }
     }
 
     /// The platform of the device with this image's table. `limits`: replacement values of the `cap_<kind>` words.
     fn platform(&self, dev: Dev, limits: &[(u8, u32)]) -> FakePlatform {
         let p = FakePlatform::new(dev.profile);
         for (_, hash, kind, at, words) in &self.entries {
-            let mut words = if words.is_empty() { std::vec![0] } else { words.clone() };
+            let mut words = if words.is_empty() {
+                std::vec![0]
+            } else {
+                words.clone()
+            };
             if let Some((_, v)) = limits.iter().find(|(k, _)| *hash == cap_hash(*k)) {
                 words[0] = *v;
             }
@@ -278,7 +375,12 @@ impl Image {
 
     /// The words of the data entry `name` of the table.
     fn words(&self, name: &str) -> Vec<u32> {
-        self.entries.iter().find(|e| e.0 == name).unwrap_or_else(|| panic!("the image table has no {name}")).4.clone()
+        self.entries
+            .iter()
+            .find(|e| e.0 == name)
+            .unwrap_or_else(|| panic!("the image table has no {name}"))
+            .4
+            .clone()
     }
 
     fn has(&self, hash: u32) -> bool {
@@ -306,13 +408,26 @@ pub(super) unsafe fn capacity(p: &FakePlatform) -> Vec<DkrtCap> {
                 (kind, p.profile.dsp_headroom, 0, 0)
             } else if kind == CAPK_DSP_VOICES {
                 (kind, p.profile.dsp_voices, 0, 0)
-            } else if [CAPK_ARENA, CAPK_STAGE, CAPK_DSP_AREA, CAPK_STORE, CAPK_SETTINGS].contains(&kind) {
+            } else if [
+                CAPK_ARENA,
+                CAPK_STAGE,
+                CAPK_DSP_AREA,
+                CAPK_STORE,
+                CAPK_SETTINGS,
+            ]
+            .contains(&kind)
+            {
                 (kind, big, 0, big)
             } else {
                 (kind, 0, 0, 0)
             };
             let v = crate::package::capacity::kind_value(p, &table, k, base);
-            DkrtCap { kind: kind as u32, limit: v.1, used: v.2, largest: v.3 }
+            DkrtCap {
+                kind: kind as u32,
+                limit: v.1,
+                used: v.2,
+                largest: v.3,
+            }
         })
         .collect()
 }
@@ -321,12 +436,19 @@ pub(super) unsafe fn capacity(p: &FakePlatform) -> Vec<DkrtCap> {
 
 /// The row of the provider fixture with a tick part one version newer than the core knows.
 fn newer_ping_row() -> &'static dkrt_abi::provider::ProviderRow {
-    use dkrt_abi::provider::{LifecycleV1, PartRef, ProviderRow, TickV1, LIFECYCLE_NEWEST, PART_LIFECYCLE, PART_TICK, TICK_NEWEST};
     use crate::package::core_api::RealCore;
+    use dkrt_abi::provider::{
+        LifecycleV1, PartRef, ProviderRow, TickV1, LIFECYCLE_NEWEST, PART_LIFECYCLE, PART_TICK,
+        TICK_NEWEST,
+    };
     static LIFE: LifecycleV1 = LifecycleV1::of::<dkrt_fixture_local_ping::LocalPing, RealCore>();
     static TICK: TickV1 = TickV1::of::<dkrt_fixture_local_ping::LocalPing, RealCore>();
     static PARTS: [PartRef; 2] = [
-        PartRef::new(PART_LIFECYCLE, LIFECYCLE_NEWEST, &LIFE as *const _ as *const ()),
+        PartRef::new(
+            PART_LIFECYCLE,
+            LIFECYCLE_NEWEST,
+            &LIFE as *const _ as *const (),
+        ),
         PartRef::new(PART_TICK, TICK_NEWEST + 1, &TICK as *const _ as *const ()),
     ];
     static ROW: ProviderRow = ProviderRow::new(dkrt_abi::provider::name_hash("local-ping"), &PARTS);
@@ -337,7 +459,9 @@ fn newer_ping_row() -> &'static dkrt_abi::provider::ProviderRow {
 /// table cannot differ on the host (the row is the test binary's).
 fn state_beyond_ping_row() -> &'static dkrt_abi::provider::ProviderRow {
     use crate::package::core_api::RealCore;
-    use dkrt_abi::provider::{check, PartLookup, PartRef, ProviderRow, StateV1, PART_STATE, STATE_NEWEST};
+    use dkrt_abi::provider::{
+        check, PartLookup, PartRef, ProviderRow, StateV1, PART_STATE, STATE_NEWEST,
+    };
     use dkrt_fixture_local_ping::LocalPing;
     let own = dkrt_fixture_local_ping::dk_svc_row();
     // SAFETY: the row and its tables are statics of the fixture
@@ -350,17 +474,31 @@ fn state_beyond_ping_row() -> &'static dkrt_abi::provider::ProviderRow {
         .collect();
     let state: &'static StateV1 = Box::leak(Box::new({
         let own = StateV1::of::<LocalPing, RealCore>();
-        StateV1 { accepts_from: own.version + 1, ..own }
+        StateV1 {
+            accepts_from: own.version + 1,
+            ..own
+        }
     }));
-    parts.push(PartRef::new(PART_STATE, STATE_NEWEST, state as *const _ as *const ()));
-    Box::leak(Box::new(ProviderRow::new(own.name(), Box::leak(parts.into_boxed_slice()))))
+    parts.push(PartRef::new(
+        PART_STATE,
+        STATE_NEWEST,
+        state as *const _ as *const (),
+    ));
+    Box::leak(Box::new(ProviderRow::new(
+        own.name(),
+        Box::leak(parts.into_boxed_slice()),
+    )))
 }
 
 fn other_name_ping_row() -> &'static dkrt_abi::provider::ProviderRow {
-    use dkrt_abi::provider::{LifecycleV1, PartRef, ProviderRow, LIFECYCLE_NEWEST, PART_LIFECYCLE};
     use crate::package::core_api::RealCore;
+    use dkrt_abi::provider::{LifecycleV1, PartRef, ProviderRow, LIFECYCLE_NEWEST, PART_LIFECYCLE};
     static LIFE: LifecycleV1 = LifecycleV1::of::<dkrt_fixture_local_ping::LocalPing, RealCore>();
-    static PARTS: [PartRef; 1] = [PartRef::new(PART_LIFECYCLE, LIFECYCLE_NEWEST, &LIFE as *const _ as *const ())];
+    static PARTS: [PartRef; 1] = [PartRef::new(
+        PART_LIFECYCLE,
+        LIFECYCLE_NEWEST,
+        &LIFE as *const _ as *const (),
+    )];
     static ROW: ProviderRow = ProviderRow::new(dkrt_abi::provider::name_hash("local-pong"), &PARTS);
     &ROW
 }
@@ -407,25 +545,46 @@ pub(super) struct Card {
 pub(super) enum Builder {
     Machine(u32),
     Fx(u32),
-    Workbench { offset: usize, len: usize },
+    Workbench {
+        offset: usize,
+        len: usize,
+    },
     /// `dk_workbench_register_queries` with a table of `count` entries whose method numbers are `methods`, read from the packed table. The host cannot run ColdFire code, so each entry gets a host stand-in function.
-    Queries { count: u32, methods: [u8; crate::package::module_ui::QUERIES_MAX] },
+    Queries {
+        count: u32,
+        methods: [u8; crate::package::module_ui::QUERIES_MAX],
+    },
 }
 
 impl Card {
     /// `addr..addr+len` as a place in the arena of the card: `blk<slot>+<offset>` inside a live block, `freed:blk<slot>+<offset>` inside a block that went back (a stand-in
     /// address, never a host address). `None`: a use after free, an access past a block's end or a host pointer. A load that fails is flushed before its block goes back.
     pub(super) fn arena_ref(&self, addr: u32, len: u32) -> Option<String> {
-        let at = |(base, size): (u32, u32)| (addr >= base && addr - base < size && len <= size - (addr - base)).then(|| std::format!("blk{}+{}", base / 0x0010_0000, addr - base));
-        if let Some(r) = self.live.iter().map(|b| (b.0, b.1.len() as u32 * 16)).find_map(at) {
+        let at = |(base, size): (u32, u32)| {
+            (addr >= base && addr - base < size && len <= size - (addr - base))
+                .then(|| std::format!("blk{}+{}", base / 0x0010_0000, addr - base))
+        };
+        if let Some(r) = self
+            .live
+            .iter()
+            .map(|b| (b.0, b.1.len() as u32 * 16))
+            .find_map(at)
+        {
             return Some(r);
         }
-        self.freed.iter().copied().find_map(at).map(|r| std::format!("freed:{r}"))
+        self.freed
+            .iter()
+            .copied()
+            .find_map(at)
+            .map(|r| std::format!("freed:{r}"))
     }
 
     fn new(files: Vec<(String, Vec<u8>)>, device: u32) -> Card {
         Card {
-            files: files.into_iter().map(|(n, b)| (n.into_bytes(), b)).collect(),
+            files: files
+                .into_iter()
+                .map(|(n, b)| (n.into_bytes(), b))
+                .collect(),
             staged: Vec::new(),
             staged_path: Vec::new(),
             live: Vec::new(),
@@ -455,7 +614,10 @@ impl Images for Card {
             Some((_, bytes)) => {
                 self.staged = bytes.clone();
                 self.staged_path = key;
-                Ok(Staged { ptr: self.staged.as_ptr(), size: self.staged.len() as u32 })
+                Ok(Staged {
+                    ptr: self.staged.as_ptr(),
+                    size: self.staged.len() as u32,
+                })
             }
         }
     }
@@ -468,11 +630,18 @@ impl Images for Card {
         let mut mem = std::vec![0u128; (n as usize + 15) / 16];
         let ptr = mem.as_mut_ptr() as *mut u8;
         self.live.push((addr, mem));
-        Some(Block { ptr, addr: dkrt_abi::dev_addr::DevAddr::new(addr) })
+        Some(Block {
+            ptr,
+            addr: dkrt_abi::dev_addr::DevAddr::new(addr),
+        })
     }
     unsafe fn free(&mut self, addr: dkrt_abi::dev_addr::DevAddr) {
         let addr = addr.get();
-        let at = self.live.iter().position(|b| b.0 == addr).expect("free of a block that is not live");
+        let at = self
+            .live
+            .iter()
+            .position(|b| b.0 == addr)
+            .expect("free of a block that is not live");
         let (_, mem) = self.live.remove(at);
         self.freed.push((addr, mem.len() as u32 * 16));
     }
@@ -481,15 +650,22 @@ impl Images for Card {
         let n = core::slice::from_raw_parts(name, cstr_len(name, 64));
         // An import that another module provides (`requires` of its `[[import]]`) is optional on the device: it binds to the absent stub when the provider is not in the
         // image, so it gets a stand-in here too. A name that is neither is unknown and stays 0.
-        let provided = core::str::from_utf8(n).ok().is_some_and(|n| adapter_of(n).is_some());
-        if provided || dkrt_sdk::api::BUILTIN_NAMES.iter().any(|b| b.as_bytes() == n) {
+        let provided = core::str::from_utf8(n)
+            .ok()
+            .is_some_and(|n| adapter_of(n).is_some());
+        if provided
+            || dkrt_sdk::api::BUILTIN_NAMES
+                .iter()
+                .any(|b| b.as_bytes() == n)
+        {
             0x1000
         } else {
             0
         }
     }
     unsafe fn svc_import_addr(&mut self, name: *const u8) -> u32 {
-        self.imports.with_addresses(|| RealImages.svc_import_addr(name))
+        self.imports
+            .with_addresses(|| RealImages.svc_import_addr(name))
     }
     unsafe fn import_needs(&mut self, name: *const u8) -> Option<&'static str> {
         let _ = name;
@@ -524,11 +700,16 @@ impl Images for Card {
             let ctx = core::ptr::addr_of_mut!(crate::package::entry::DKRT_CTXS[rec]) as *mut u8; // not `ctx_arg`: the loader's host seam narrows it to 32 bits
             for call in &self.init_calls {
                 match *call {
-                    Builder::Machine(i) => crate::package::handlers::machines_fixture::add_machine(ctx, i),
+                    Builder::Machine(i) => {
+                        crate::package::handlers::machines_fixture::add_machine(ctx, i)
+                    }
                     Builder::Fx(i) => crate::package::handlers::fx_fixture::add_fx(ctx, i),
                     Builder::Queries { count, methods } => {
-                        let table = crate::package::module_ui::stand_in_queries(&methods[..count as usize]);
-                        let status = crate::package::module_ui::dk_workbench_register_queries(ctx, table, count);
+                        let table =
+                            crate::package::module_ui::stand_in_queries(&methods[..count as usize]);
+                        let status = crate::package::module_ui::dk_workbench_register_queries(
+                            ctx, table, count,
+                        );
                         if status != OK {
                             crate::dlog::leave_module(prev);
                             return status;
@@ -536,7 +717,11 @@ impl Images for Card {
                     }
                     Builder::Workbench { offset, len } => {
                         let bytes = &f[offset..offset + len];
-                        let status = crate::package::module_ui::dk_workbench_register(ctx, bytes.as_ptr(), len as u32);
+                        let status = crate::package::module_ui::dk_workbench_register(
+                            ctx,
+                            bytes.as_ptr(),
+                            len as u32,
+                        );
                         if status != OK {
                             crate::dlog::leave_module(prev);
                             return status;
@@ -554,7 +739,11 @@ impl Images for Card {
         let ctx = core::ptr::addr_of_mut!(crate::package::entry::DKRT_CTXS[rec]) as *mut u8;
         let mut kinds: Vec<(u32, u32)> = Vec::new();
         // the init of a service declares the hooks that its device has, with the bare entry: the packed table lists the hooks of every device, with a device mask in the entry
-        let port = self.files.iter().find(|(n, _)| n.starts_with(b"ports/")).map(|(_, f)| table_of(f));
+        let port = self
+            .files
+            .iter()
+            .find(|(n, _)| n.starts_with(b"ports/"))
+            .map(|(_, f)| table_of(f));
         let port = port.as_ref().map(|t| Keys::parse(t).unwrap());
         for i in 0..keys.decl.n {
             let mut d = keys.decl.items[i];
@@ -565,7 +754,12 @@ impl Images for Card {
                 let optional = dkneeds::keys::hook_is_optional(d.b);
                 d.b &= dkneeds::keys::HOOK_ENTRY_MASK;
                 // only an `optional` hook is left out where the port lacks its site: a required one is declared (the load refuses it)
-                if optional && port.as_ref().is_some_and(|p| p.find_site(d.a).is_some_and(|x| x.flags & dkneeds::keys::FLAG_ABSENT != 0)) {
+                if optional
+                    && port.as_ref().is_some_and(|p| {
+                        p.find_site(d.a)
+                            .is_some_and(|x| x.flags & dkneeds::keys::FLAG_ABSENT != 0)
+                    })
+                {
                     continue;
                 }
             }
@@ -578,17 +772,34 @@ impl Images for Card {
             }
             let r = if d.tag == Declare::KIND {
                 kinds.push((d.a, d.b));
-                crate::package::collect::dk_service_declare_kind(ctx, d.a, d.b, at(d.c + if self.skew_kind_handler { 4 } else { 0 }))
+                crate::package::collect::dk_service_declare_kind(
+                    ctx,
+                    d.a,
+                    d.b,
+                    at(d.c + if self.skew_kind_handler { 4 } else { 0 }),
+                )
             } else if d.tag == Declare::SLOT {
                 crate::package::collect::dk_service_declare_slot(ctx, d.a, d.b, at(d.c))
             } else if d.tag == Declare::HOOK && dkneeds::keys::hook_is_patch(d.b) {
                 // a patch: `init` declares the bytes `start` computed (the fixture `local-patch` gives `PATCH_TEST_VALUE`) with the length of the port file's site
-                let len = port.as_ref().and_then(|p| p.find_site(d.a)).map_or(2, |s| s.len as u32);
-                crate::package::collect::dk_service_declare_patch(ctx, d.a, PATCH_TEST_VALUE, if self.skew_patch_len { len * 2 } else { len })
+                let len = port
+                    .as_ref()
+                    .and_then(|p| p.find_site(d.a))
+                    .map_or(2, |s| s.len as u32);
+                crate::package::collect::dk_service_declare_patch(
+                    ctx,
+                    d.a,
+                    PATCH_TEST_VALUE,
+                    if self.skew_patch_len { len * 2 } else { len },
+                )
             } else if d.tag == Declare::HOOK {
                 crate::package::collect::dk_service_declare_hook(ctx, d.a, at(d.b))
             } else if d.tag == Declare::EXPORT {
-                crate::package::collect::dk_service_declare_export(ctx, d.a, at(d.b & !dkneeds::keys::EXPORT_FLAGS))
+                crate::package::collect::dk_service_declare_export(
+                    ctx,
+                    d.a,
+                    at(d.b & !dkneeds::keys::EXPORT_FLAGS),
+                )
             } else {
                 crate::package::collect::dk_service_declare_resource(ctx, d.a, d.b)
             };
@@ -596,40 +807,70 @@ impl Images for Card {
         }
         // the row: the name of the file, the kinds of its table
         let stem = String::from_utf8(self.staged_path.clone()).unwrap();
-        let stem = stem.trim_start_matches("services/").trim_end_matches(".dks").to_string();
+        let stem = stem
+            .trim_start_matches("services/")
+            .trim_end_matches(".dks")
+            .to_string();
         if stem == "local-ping" {
             // the file provides a `ProviderRow` over an owner object: the fixture's own row and instance (`dk_svc_start` is what its `init` does before the declarations)
             // a card load is a fresh file: an instance that an earlier case left (a boot that ended without the unload) is not this file's
             dkrt_fixture_local_ping::dk_svc_stop();
-            let instance = dkrt_fixture_local_ping::dk_svc_start().expect("the instance of local-ping starts");
+            let instance =
+                dkrt_fixture_local_ping::dk_svc_start().expect("the instance of local-ping starts");
             self.provider_recs.push(rec);
-            let row = if self.wrong_name { other_name_ping_row() } else if self.newer_parts { newer_ping_row() } else if self.state_beyond { state_beyond_ping_row() } else { dkrt_fixture_local_ping::dk_svc_row() };
+            let row = if self.wrong_name {
+                other_name_ping_row()
+            } else if self.newer_parts {
+                newer_ping_row()
+            } else if self.state_beyond {
+                state_beyond_ping_row()
+            } else {
+                dkrt_fixture_local_ping::dk_svc_row()
+            };
             return crate::package::collect::dk_provider_declare_row(ctx, row, instance);
         }
         if stem == "local-payload" {
             // the payload fixture, as local-ping: its own row (with the payloads part) over an instance that `dk_svc_start` makes
             dkrt_fixture_local_payload::dk_svc_stop();
-            let instance = dkrt_fixture_local_payload::dk_svc_start().expect("the instance of local-payload starts");
+            let instance = dkrt_fixture_local_payload::dk_svc_start()
+                .expect("the instance of local-payload starts");
             self.provider_recs.push(rec);
-            return crate::package::collect::dk_provider_declare_row(ctx, dkrt_fixture_local_payload::dk_svc_row(), instance);
+            return crate::package::collect::dk_provider_declare_row(
+                ctx,
+                dkrt_fixture_local_payload::dk_svc_row(),
+                instance,
+            );
         }
         let name: &'static str = Box::leak(stem.into_boxed_str());
         let kinds: &'static [(u32, u32)] = Box::leak(kinds.into_boxed_slice());
         if self.real_rows && name == "fx" {
             // the fx file provides a `ProviderRow` over its owner: the file's own row and an instance (what its `init` makes before the declarations)
             crate::package::handlers::dks_decls::fx_stop();
-            let instance = crate::package::handlers::dks_decls::fx_start().expect("the owner of the fx file starts");
+            let instance = crate::package::handlers::dks_decls::fx_start()
+                .expect("the owner of the fx file starts");
             self.provider_recs.push(rec);
-            return crate::package::collect::dk_provider_declare_row(ctx, crate::package::handlers::dks_decls::fx_row(), instance);
+            return crate::package::collect::dk_provider_declare_row(
+                ctx,
+                crate::package::handlers::dks_decls::fx_row(),
+                instance,
+            );
         }
         if self.real_rows && name == "machines" {
             // the machines file provides a `ProviderRow` over its owner, as the fx file does
             let instance = crate::package::handlers::dks_decls::machines_start();
             self.provider_recs.push(rec);
-            return crate::package::collect::dk_provider_declare_row(ctx, crate::package::handlers::dks_decls::machines_file_row(), instance);
+            return crate::package::collect::dk_provider_declare_row(
+                ctx,
+                crate::package::handlers::dks_decls::machines_file_row(),
+                instance,
+            );
         }
         // any other file: a provider that owns the kinds of its table and does nothing with them
-        crate::package::collect::dk_provider_declare_row(ctx, crate::package::fixture_provider::Nothing::owning(name, kinds).row(), crate::package::fixture_provider::instance())
+        crate::package::collect::dk_provider_declare_row(
+            ctx,
+            crate::package::fixture_provider::Nothing::owning(name, kinds).row(),
+            crate::package::fixture_provider::instance(),
+        )
     }
     fn image_extent(&mut self, _: u32, _: u32) -> core::ops::Range<usize> {
         // the rows of a host test are statics of the test binary, in no package image
@@ -685,7 +926,11 @@ impl Drop for Clean {
             for rec in MAX_MODULES..MAX_MODULES + PROVIDER_MAX {
                 crate::package::provider_rows::remove(rec);
             }
-            crate::package::provider_rows::add(MAX_MODULES + PROVIDER_MAX - 1, crate::package::handlers::test_seams::machines_row(), Some(200));
+            crate::package::provider_rows::add(
+                MAX_MODULES + PROVIDER_MAX - 1,
+                crate::package::handlers::test_seams::machines_row(),
+                Some(200),
+            );
         }
     }
 }
@@ -696,48 +941,130 @@ pub(super) struct Fixture {
     pub(super) nx: &'static str,
 }
 
-pub(super) const SINE: Fixture = Fixture { leaf: "sine", nx: "test/sine" };
-const DYN_DN2: Fixture = Fixture { leaf: "dyn-dn2", nx: "test/dyn-dn2" };
-pub(super) const FX_GAIN: Fixture = Fixture { leaf: "dyn-fx-gain", nx: "test/dyn-fx-gain" };
-pub(super) const LFO_SHAPE: Fixture = Fixture { leaf: "lfo-shape", nx: "test/lfo-shape" };
+pub(super) const SINE: Fixture = Fixture {
+    leaf: "sine",
+    nx: "test/sine",
+};
+const DYN_DN2: Fixture = Fixture {
+    leaf: "dyn-dn2",
+    nx: "test/dyn-dn2",
+};
+pub(super) const FX_GAIN: Fixture = Fixture {
+    leaf: "dyn-fx-gain",
+    nx: "test/dyn-fx-gain",
+};
+pub(super) const LFO_SHAPE: Fixture = Fixture {
+    leaf: "lfo-shape",
+    nx: "test/lfo-shape",
+};
 /// A second shape under another module id: another shape key.
-const LFO_SHAPE_B: Fixture = Fixture { leaf: "lfo-shape-b", nx: "test/lfo-shape-b" };
-pub(super) const SVC_USER: Fixture = Fixture { leaf: "svc-test-user", nx: "test/svc-test-user" };
+const LFO_SHAPE_B: Fixture = Fixture {
+    leaf: "lfo-shape-b",
+    nx: "test/lfo-shape-b",
+};
+pub(super) const SVC_USER: Fixture = Fixture {
+    leaf: "svc-test-user",
+    nx: "test/svc-test-user",
+};
 /// The test service with ColdFire hooks in the port file of the test image, and its user.
 /// A service that takes one patch of the firmware (two bytes, a dead size bound of the chooser's order vector copy) and the module that needs it.
-pub(super) const LOCAL_PATCH: Fixture = Fixture { leaf: "local-patch", nx: "test/local-patch" };
-pub(super) const LOCAL_PATCH_USER: Fixture = Fixture { leaf: "local-patch-user", nx: "test/local-patch-user" };
-pub(super) const SVC_TEST: Fixture = Fixture { leaf: "svc-test", nx: "test/svc-test" };
-pub(super) const LOCAL_PING: Fixture = Fixture { leaf: "local-ping", nx: "test/local-ping" };
-pub(super) const LOCAL_PING_USER: Fixture = Fixture { leaf: "local-ping-user", nx: "test/local-ping-user" };
+pub(super) const LOCAL_PATCH: Fixture = Fixture {
+    leaf: "local-patch",
+    nx: "test/local-patch",
+};
+pub(super) const LOCAL_PATCH_USER: Fixture = Fixture {
+    leaf: "local-patch-user",
+    nx: "test/local-patch-user",
+};
+pub(super) const SVC_TEST: Fixture = Fixture {
+    leaf: "svc-test",
+    nx: "test/svc-test",
+};
+pub(super) const LOCAL_PING: Fixture = Fixture {
+    leaf: "local-ping",
+    nx: "test/local-ping",
+};
+pub(super) const LOCAL_PING_USER: Fixture = Fixture {
+    leaf: "local-ping-user",
+    nx: "test/local-ping-user",
+};
 /// The service that takes payloads (the payloads part) and the module that carries two for it.
-pub(super) const LOCAL_PAYLOAD: Fixture = Fixture { leaf: "local-payload", nx: "test/local-payload" };
-pub(super) const LOCAL_PAYLOAD_USER: Fixture = Fixture { leaf: "local-payload-user", nx: "test/local-payload-user" };
-pub(super) const LOCAL_PING_USER_B: Fixture = Fixture { leaf: "local-ping-user-b", nx: "test/local-ping-user-b" };
+pub(super) const LOCAL_PAYLOAD: Fixture = Fixture {
+    leaf: "local-payload",
+    nx: "test/local-payload",
+};
+pub(super) const LOCAL_PAYLOAD_USER: Fixture = Fixture {
+    leaf: "local-payload-user",
+    nx: "test/local-payload-user",
+};
+pub(super) const LOCAL_PING_USER_B: Fixture = Fixture {
+    leaf: "local-ping-user-b",
+    nx: "test/local-ping-user-b",
+};
 /// A module that binds a key combination with `dk_shortcut_add`: a user of the shortcuts service file, no DSP section.
-pub(super) const SHORTCUT_DEMO: Fixture = Fixture { leaf: "shortcut-demo", nx: "test/shortcut-demo" };
+pub(super) const SHORTCUT_DEMO: Fixture = Fixture {
+    leaf: "shortcut-demo",
+    nx: "test/shortcut-demo",
+};
 /// A module that calls `dk_sample_pool_open` and the pool calls without owning a table: a user of the samples service file, no DSP section.
-const TRACK_SELECT: Fixture = Fixture { leaf: "track-select", nx: "test/track-select" };
+const TRACK_SELECT: Fixture = Fixture {
+    leaf: "track-select",
+    nx: "test/track-select",
+};
 
 /// A module that keeps one setting and calls `dk_project_status`: a user of the project service file, no DSP section; it knows nothing of projects.
-pub(super) const PROJECT_USER: Fixture = Fixture { leaf: "project-user", nx: "test/project-user" };
+pub(super) const PROJECT_USER: Fixture = Fixture {
+    leaf: "project-user",
+    nx: "test/project-user",
+};
 
 /// The service files of the card: the services of the runtime and the test service.
 pub(super) const SERVICES: [Fixture; 7] = [
-    Fixture { leaf: "fx", nx: "core/services/fx" },
-    Fixture { leaf: "machines", nx: "core/services/machines" },
-    Fixture { leaf: "lfo", nx: "core/services/lfo" },
-    Fixture { leaf: "samples", nx: "core/services/samples" },
-    Fixture { leaf: "svc-test", nx: "test/svc-test" },
-    Fixture { leaf: "shortcuts", nx: "core/services/shortcuts" },
-    Fixture { leaf: "project", nx: "core/services/project" },
+    Fixture {
+        leaf: "fx",
+        nx: "core/services/fx",
+    },
+    Fixture {
+        leaf: "machines",
+        nx: "core/services/machines",
+    },
+    Fixture {
+        leaf: "lfo",
+        nx: "core/services/lfo",
+    },
+    Fixture {
+        leaf: "samples",
+        nx: "core/services/samples",
+    },
+    Fixture {
+        leaf: "svc-test",
+        nx: "test/svc-test",
+    },
+    Fixture {
+        leaf: "shortcuts",
+        nx: "core/services/shortcuts",
+    },
+    Fixture {
+        leaf: "project",
+        nx: "core/services/project",
+    },
 ];
 
 fn card_of(dev: Dev, modules: &[&Fixture], services: &[Fixture]) -> Vec<(String, Vec<u8>)> {
-    let mut files: Vec<(String, Vec<u8>)> =
-        modules.iter().map(|m| (std::format!("modules/{}.dkm", m.leaf), packed(dev, m.leaf, "dkm", m.nx))).collect();
+    let mut files: Vec<(String, Vec<u8>)> = modules
+        .iter()
+        .map(|m| {
+            (
+                std::format!("modules/{}.dkm", m.leaf),
+                packed(dev, m.leaf, "dkm", m.nx),
+            )
+        })
+        .collect();
     for s in services {
-        files.push((std::format!("services/{}.dks", s.leaf), service_file(dev, s.leaf, s.nx)));
+        files.push((
+            std::format!("services/{}.dks", s.leaf),
+            service_file(dev, s.leaf, s.nx),
+        ));
     }
     files.push((std::format!("ports/{}.dkport", dev.port()), port_file(dev)));
     files
@@ -751,21 +1078,39 @@ pub(super) struct Plan {
 
 /// The selection `modules` of a boot from a card with `services`, over the platform of `image`: the loader with every module captured and the providers the search found for their
 /// hard needs. Nothing is loaded yet.
-pub(super) unsafe fn planned(dev: Dev, image: &Image, limits: &[(u8, u32)], modules: &[&Fixture], services: &[Fixture]) -> (Boot, Plan) {
+pub(super) unsafe fn planned(
+    dev: Dev,
+    image: &Image,
+    limits: &[(u8, u32)],
+    modules: &[&Fixture],
+    services: &[Fixture],
+) -> (Boot, Plan) {
     let files = card_of(dev, modules, services);
     let p = image.platform(dev, limits);
     // the stock bytes of every hook site are live in the firmware (the check values of the port file are of them)
     for (addr, bytes) in stock_sites(dev).values() {
         p.put_code(*addr, bytes);
     }
-    let mut l = Loader::new(p, Card::new(files, dev.profile.id), DeviceRegistry { runtime: package_object() });
+    let mut l = Loader::new(
+        p,
+        Card::new(files, dev.profile.id),
+        DeviceRegistry {
+            runtime: package_object(),
+        },
+    );
     l.reset_plan();
     for (k, m) in modules.iter().enumerate() {
         l.capture(k, &packed(dev, m.leaf, "dkm", m.nx));
     }
     l.find_providers(modules.len());
     let np = l.found.n;
-    (l, Plan { n: modules.len(), np })
+    (
+        l,
+        Plan {
+            n: modules.len(),
+            np,
+        },
+    )
 }
 
 /// A boot of the selection through the package manager over the real seams: what it did, and the means to ask about the packages afterwards.
@@ -784,8 +1129,17 @@ impl Run {
         match self.refusal(k) {
             None => Verdict::Accepted,
             Some(why) => {
-                let service = if let LifecycleError::NeedRefused { service, .. } = why { service } else { id };
-                let hash = self.pm.graph().node(service).and_then(|n| n.provides()).map_or(0, |a| a.name());
+                let service = if let LifecycleError::NeedRefused { service, .. } = why {
+                    service
+                } else {
+                    id
+                };
+                let hash = self
+                    .pm
+                    .graph()
+                    .node(service)
+                    .and_then(|n| n.provides())
+                    .map_or(0, |a| a.name());
                 crate::package::lifecycle::verdict_of(&why, self.s.reason(id), hash)
             }
         }
@@ -794,12 +1148,17 @@ impl Run {
     /// Why the manager did not bring up the module at selection index `k`, if it did not.
     pub fn refusal(&self, k: usize) -> Option<LifecycleError> {
         let id = PackageId(k as u8);
-        self.report.refused().iter().find(|r| r.package == id).map(|r| r.reason)
+        self.report
+            .refused()
+            .iter()
+            .find(|r| r.package == id)
+            .map(|r| r.reason)
     }
 
     /// The load status of the refusal of module `k`: `OK` when it was brought up.
     pub fn code(&self, k: usize) -> i32 {
-        self.refusal(k).map_or(OK, |why| crate::package::lifecycle::code_of(&why))
+        self.refusal(k)
+            .map_or(OK, |why| crate::package::lifecycle::code_of(&why))
     }
 
     pub fn is_up(&self, id: PackageId) -> bool {
@@ -809,7 +1168,12 @@ impl Run {
 
 /// The live capacity of the platform of `l` with `own` given back (`loader::live_capacity` over the capacity of the fake platform; `(0, 0)`: what the live check counts).
 pub(super) unsafe fn live_cap_with(l: &Boot, own: (u32, u32)) -> Vec<DkrtCap> {
-    let mut caps = [DkrtCap { kind: 0, limit: 0, used: 0, largest: 0 }; crate::package::loader::CAP_MAX];
+    let mut caps = [DkrtCap {
+        kind: 0,
+        limit: 0,
+        used: 0,
+        largest: 0,
+    }; crate::package::loader::CAP_MAX];
     let c = capacity(&l.p);
     let n = crate::package::loader::live_capacity(&mut caps, own, |out| {
         out[..c.len()].copy_from_slice(&c);
@@ -838,8 +1202,16 @@ pub(super) unsafe fn boot_record(leaves: &[&str]) -> dkrt_sdk::sel::Record {
 
 /// Boot `modules` (the first `plan.n` of the selection) through the package manager over `l`, with the capacity of its platform. With `pin_services` the providers the search found
 /// are roots too, so they stay up whatever happens to a module that the host cannot load.
-pub(super) unsafe fn boot_run(l: &mut Boot, plan: &Plan, modules: &[&Fixture], pin_services: bool) -> Run {
-    let paths: Vec<Vec<u8>> = modules.iter().map(|m| std::format!("modules/{}.dkm\0", m.leaf).into_bytes()).collect();
+pub(super) unsafe fn boot_run(
+    l: &mut Boot,
+    plan: &Plan,
+    modules: &[&Fixture],
+    pin_services: bool,
+) -> Run {
+    let paths: Vec<Vec<u8>> = modules
+        .iter()
+        .map(|m| std::format!("modules/{}.dkm\0", m.leaf).into_bytes())
+        .collect();
     let mut at = [None; MAX_MODULES];
     for (k, p) in paths.iter().enumerate() {
         at[k] = Some(p.as_ptr());
@@ -857,12 +1229,19 @@ pub(super) unsafe fn boot_run(l: &mut Boot, plan: &Plan, modules: &[&Fixture], p
     let report = pm.boot(&roots).unwrap();
     l.phase = Phase::Closed;
     crate::package::boot_idx::set(u32::MAX);
-    Run { pm, report, s, _paths: paths }
+    Run {
+        pm,
+        report,
+        s,
+        _paths: paths,
+    }
 }
 
 /// The store paths of the providers the search found.
 fn found(l: &Boot, plan: &Plan) -> BTreeSet<String> {
-    (0..plan.np).map(|j| String::from_utf8(l.found.path(j).to_vec()).unwrap()).collect()
+    (0..plan.np)
+        .map(|j| String::from_utf8(l.found.path(j).to_vec()).unwrap())
+        .collect()
 }
 
 /// The hook sites (hook name hash, address) that the service files which loaded install: each `HOOKS` item of the packed file that the port file lists as present.
@@ -886,13 +1265,19 @@ fn binds_split(dev: Dev, l: &Boot, plan: &Plan, patches: bool) -> Vec<(u32, u32)
         if !path.starts_with("services/") || unsafe { records::module(MAX_MODULES + j).used } == 0 {
             continue;
         }
-        let (_, file) = l.m.files.iter().find(|(n, _)| *n == path.as_bytes()).unwrap();
+        let (_, file) =
+            l.m.files
+                .iter()
+                .find(|(n, _)| *n == path.as_bytes())
+                .unwrap();
         let t = table_of(file);
         let keys = Keys::parse(&t).unwrap();
         for i in 0..keys.count(tag::HOOKS) {
             let (hash, entry, _) = keys.words(tag::HOOKS, i).unwrap();
             // the entry of another device (one name may have an entry for each device)
-            if !dkneeds::keys::hook_for_device(entry, dev.profile.id) || dkneeds::keys::hook_is_patch(entry) != patches {
+            if !dkneeds::keys::hook_for_device(entry, dev.profile.id)
+                || dkneeds::keys::hook_is_patch(entry) != patches
+            {
                 continue;
             }
             let site = port.find_site(hash).expect("the port file lists the hook");
@@ -909,31 +1294,53 @@ fn binds_split(dev: Dev, l: &Boot, plan: &Plan, patches: bool) -> Vec<(u32, u32)
 unsafe fn imports_resolve(l: &mut Boot, image: &Image, file: &[u8], what: &str) -> bool {
     let mut adapter_imports = false;
     let role = be(file, dkneeds::H_ROLE);
-    let (off, n) = (be(file, dkneeds::H_IMPORT_OFF) as usize, be(file, dkneeds::H_IMPORT_N) as usize);
+    let (off, n) = (
+        be(file, dkneeds::H_IMPORT_OFF) as usize,
+        be(file, dkneeds::H_IMPORT_N) as usize,
+    );
     for i in 0..n {
         let at = off + i * dkneeds::CF_IMPORT_LEN as usize;
         let name = &file[at..at + dkneeds::CF_IMPORT_LEN as usize];
-        let len = name.iter().position(|c| *c == 0).expect("an import name without NUL");
+        let len = name
+            .iter()
+            .position(|c| *c == 0)
+            .expect("an import name without NUL");
         // the loader's stand-in for an import another module provides is not an answer here: this check asks whether the image has that module
         let provided = adapter_of(std::str::from_utf8(&name[..len]).unwrap()).is_some();
-        let mut a = if provided { 0 } else { l.m.import_addr(name.as_ptr()) };
+        let mut a = if provided {
+            0
+        } else {
+            l.m.import_addr(name.as_ptr())
+        };
         if a == 0 && role == 1 {
             a = l.m.svc_import_addr(name.as_ptr());
         }
         if a == 0 {
             // the export of a loaded provider, bound to the consumers that need it
-            a = l.exports.owned(name_hash(std::str::from_utf8(&name[..len]).unwrap())).map_or(0, |e| e.0);
+            a = l
+                .exports
+                .owned(name_hash(std::str::from_utf8(&name[..len]).unwrap()))
+                .map_or(0, |e| e.0);
         }
         // a service of an image adapter: the host cannot link it, so it is accepted when the image set has the adapter (the module then loads there, and its `_open`
         // answers DK_E_MISSING on a device without it); an image without the adapter is no place for the module
-        let adapter = if a == 0 { adapter_of(std::str::from_utf8(&name[..len]).unwrap()) } else { None };
+        let adapter = if a == 0 {
+            adapter_of(std::str::from_utf8(&name[..len]).unwrap())
+        } else {
+            None
+        };
         if let Some(m) = adapter {
             if image.modules.iter().any(|r| *r == m) {
                 adapter_imports = true;
                 continue;
             }
         }
-        assert_ne!(a, 0, "{what} imports {}, which the runtime and the loaded services do not have", String::from_utf8_lossy(&name[..len]));
+        assert_ne!(
+            a,
+            0,
+            "{what} imports {}, which the runtime and the loaded services do not have",
+            String::from_utf8_lossy(&name[..len])
+        );
     }
     adapter_imports
 }
@@ -946,12 +1353,23 @@ fn dsp_info_of(dev: Dev, l: &Boot, plan: &Plan) -> Option<Vec<u32>> {
         let path = l.found.path(j);
         let (_, file) = l.m.files.iter().find(|(n, _)| *n == path).unwrap();
         if be(file, dkneeds::H_DSP_SIZE) != 0 {
-            device = Some(be(file, be(file, dkneeds::H_DSP_OFF) + dkneeds::DSP_H_DEVICE));
+            device = Some(be(
+                file,
+                be(file, dkneeds::H_DSP_OFF) + dkneeds::DSP_H_DEVICE,
+            ));
         }
     }
     let device = device?;
-    let src = std::fs::read_to_string(repo().join(std::format!("runtime/platform/dyndsp/src/cf/dyndsp-{}.s", dev.name))).unwrap();
-    let names: Vec<&str> = src.lines().filter_map(|t| t.trim().strip_prefix("DSP_IMPORT ")).map(str::trim).collect();
+    let src = std::fs::read_to_string(repo().join(std::format!(
+        "runtime/platform/dyndsp/src/cf/dyndsp-{}.s",
+        dev.name
+    )))
+    .unwrap();
+    let names: Vec<&str> = src
+        .lines()
+        .filter_map(|t| t.trim().strip_prefix("DSP_IMPORT "))
+        .map(str::trim)
+        .collect();
     let mut t = vec![0u32; dkrt_abi::dsp::I_IMPORTS];
     t[dkrt_abi::dsp::I_MAGIC] = dkrt_abi::dsp::INFO_MAGIC;
     t[dkrt_abi::dsp::I_DEVICE] = device;
@@ -964,7 +1382,10 @@ fn dsp_info_of(dev: Dev, l: &Boot, plan: &Plan) -> Option<Vec<u32>> {
         // an entry is a NUL padded name and, at `DSP_IMPORT_ADDR`, the address as a host word (the runtime reads the table in place)
         let mut e = [0u8; dkneeds::DSP_IMPORT_LEN as usize];
         e[..n.len()].copy_from_slice(n.as_bytes());
-        let mut words: Vec<u32> = e.chunks(4).map(|c| u32::from_ne_bytes(c.try_into().unwrap())).collect();
+        let mut words: Vec<u32> = e
+            .chunks(4)
+            .map(|c| u32::from_ne_bytes(c.try_into().unwrap()))
+            .collect();
         words[dkneeds::DSP_IMPORT_ADDR as usize / 4] = 0x1000 + 4 * i as u32;
         t.extend_from_slice(&words);
     }
@@ -983,7 +1404,11 @@ pub(super) unsafe fn dsp_env(dev: Dev, l: &Boot, plan: &Plan) -> Option<DspEnv> 
     let info = dsp_info_of(dev, l, plan)?;
     let guard = crate::package::cleanup_tests::VoiceInfoGuard::set(info.as_ptr());
     let script = crate::package::cleanup_tests::LinkScript::new(true);
-    Some(DspEnv { _script: script, _guard: guard, _info: info })
+    Some(DspEnv {
+        _script: script,
+        _guard: guard,
+        _info: info,
+    })
 }
 
 /// The seam of a fixture with its provider: the graph and the rules of the core accept the module and the search finds `want` on the card, the package manager brings the providers up (the
@@ -991,10 +1416,17 @@ pub(super) unsafe fn dsp_env(dev: Dev, l: &Boot, plan: &Plan) -> Option<DspEnv> 
 unsafe fn fits(dev: Dev, set: &str, modules: &[&Fixture], want: &[&str]) {
     let image = Image::read(dev, set);
     let (mut l, plan) = planned(dev, &image, &[], modules, &SERVICES);
-    let what = std::format!("{} {set} {:?}", dev.name, modules.iter().map(|m| m.leaf).collect::<Vec<_>>());
+    let what = std::format!(
+        "{} {set} {:?}",
+        dev.name,
+        modules.iter().map(|m| m.leaf).collect::<Vec<_>>()
+    );
     let got = found(&l, &plan);
     for w in want {
-        assert!(got.contains(&std::format!("services/{w}.dks")), "{what}: the search found {got:?}, not {w}");
+        assert!(
+            got.contains(&std::format!("services/{w}.dks")),
+            "{what}: the search found {got:?}, not {w}"
+        );
     }
     // a provider with a DSP part (the machines service) reaches the DSP loader from its load: the host gives it the import table of `core/dyndsp` (every name of its
     // sources, an address that is not 0) and a link that acknowledges, and stops there (the DSP code and the slots follow in the UI loop, `dsp_provider_tests`)
@@ -1002,26 +1434,57 @@ unsafe fn fits(dev: Dev, set: &str, modules: &[&Fixture], want: &[&str]) {
     // the providers are roots too: they stay up whatever happens to a module that the host cannot load
     let run = boot_run(&mut l, &plan, modules, true);
     for k in 0..modules.len() {
-        assert_eq!(run.verdict(k), Verdict::Accepted, "{what}: {}: {:?} missing {:?} import_hash {:x} found {:?}", modules[k].leaf, run.report.refused(), String::from_utf8_lossy(&l.missing), l.import_hash, found(&l, &plan));
+        assert_eq!(
+            run.verdict(k),
+            Verdict::Accepted,
+            "{what}: {}: {:?} missing {:?} import_hash {:x} found {:?}",
+            modules[k].leaf,
+            run.report.refused(),
+            String::from_utf8_lossy(&l.missing),
+            l.import_hash,
+            found(&l, &plan)
+        );
     }
     for j in 0..plan.np {
         assert!(
             run.is_up(PackageId((MAX_MODULES + j) as u8)),
             "{what}: provider {} did not load: {:?}",
             String::from_utf8_lossy(l.found.path(j)),
-            run.report.refused().iter().map(|r| r.reason).collect::<Vec<_>>()
+            run.report
+                .refused()
+                .iter()
+                .map(|r| r.reason)
+                .collect::<Vec<_>>()
         );
     }
     // the rows the files declared are in the table of the services
     for w in want {
-        assert!(crate::package::provider_rows::has(w), "{what}: no row {w} in the table");
+        assert!(
+            crate::package::provider_rows::has(w),
+            "{what}: no row {w} in the table"
+        );
     }
     // the hook sites of the files: one `jmp` written for each hook of a service file that the port lists as present, at its address, under one mask
     let binds = binds_of(dev, &l, &plan);
     let patches = patches_of(dev, &l, &plan);
     assert_eq!(l.installer.count(), binds.len(), "{what}: installed sites");
-    assert_eq!(l.installer.patch_count(), patches.len(), "{what}: installed patches");
-    let written: Vec<u32> = l.p.calls.borrow().iter().filter_map(|c| if let Call::Write { addr, .. } = c { Some(*addr) } else { None }).collect();
+    assert_eq!(
+        l.installer.patch_count(),
+        patches.len(),
+        "{what}: installed patches"
+    );
+    let written: Vec<u32> =
+        l.p.calls
+            .borrow()
+            .iter()
+            .filter_map(|c| {
+                if let Call::Write { addr, .. } = c {
+                    Some(*addr)
+                } else {
+                    None
+                }
+            })
+            .collect();
     let mut sites: Vec<u32> = binds.iter().chain(patches.iter()).map(|b| b.1).collect();
     sites.sort();
     let mut w2 = written.clone();
@@ -1033,7 +1496,12 @@ unsafe fn fits(dev: Dev, set: &str, modules: &[&Fixture], want: &[&str]) {
         // a module with a service of an image adapter among its imports (core/ui) is not loaded here: its link needs the adapter
         let adapter_imports = imports_resolve(&mut l, &image, &file, m.leaf);
         if be(&file, dkneeds::H_DSP_SIZE) == 0 && !adapter_imports {
-            assert!(run.is_up(PackageId(k as u8)), "{what}: load of {} (module {k}): {:?}", m.leaf, run.refusal(k));
+            assert!(
+                run.is_up(PackageId(k as u8)),
+                "{what}: load of {} (module {k}): {:?}",
+                m.leaf,
+                run.refusal(k)
+            );
         }
     }
 }
@@ -1047,20 +1515,35 @@ fn a_selected_consumer_loads_a_service_declared_outside_the_sdk() {
         let image = Image::read(dev, "emulator");
         unsafe {
             let (l, plan) = planned(dev, &image, &[], &[], &[LOCAL_PING]);
-            assert!(found(&l, &plan).is_empty(), "an unneeded provider on the card is not loaded");
+            assert!(
+                found(&l, &plan).is_empty(),
+                "an unneeded provider on the card is not loaded"
+            );
 
             let (mut l, plan) = planned(dev, &image, &[], &[&LOCAL_PING_USER], &[]);
             assert!(found(&l, &plan).is_empty());
             let service = name_hash("local-ping");
-            assert_eq!(boot_run(&mut l, &plan, &[&LOCAL_PING_USER], false).verdict(0), Verdict::Refused(Reason::NeedMissing(service)));
+            assert_eq!(
+                boot_run(&mut l, &plan, &[&LOCAL_PING_USER], false).verdict(0),
+                Verdict::Refused(Reason::NeedMissing(service))
+            );
 
             let (mut l, plan) = planned(dev, &image, &[], &[&LOCAL_PING_USER], &[LOCAL_PING]);
-            assert_eq!(found(&l, &plan), BTreeSet::from(["services/local-ping.dks".into()]));
+            assert_eq!(
+                found(&l, &plan),
+                BTreeSet::from(["services/local-ping.dks".into()])
+            );
 
             let mut newer_client = packed(dev, LOCAL_PING_USER.leaf, "dkm", LOCAL_PING_USER.nx);
             let table = table_of(&newer_client);
-            let at = table.windows(8).position(|w| w[..4] == service.to_be_bytes() && w[4..] == 0x010200u32.to_be_bytes()).unwrap()
-                + be(&newer_client, dkneeds::H_REG_OFF) as usize + 4;
+            let at = table
+                .windows(8)
+                .position(|w| {
+                    w[..4] == service.to_be_bytes() && w[4..] == 0x010200u32.to_be_bytes()
+                })
+                .unwrap()
+                + be(&newer_client, dkneeds::H_REG_OFF) as usize
+                + 4;
             newer_client[at..at + 4].copy_from_slice(&0x010201u32.to_be_bytes());
             seal(&mut newer_client);
             l.capture(0, &newer_client);
@@ -1070,16 +1553,26 @@ fn a_selected_consumer_loads_a_service_declared_outside_the_sdk() {
             seal(&mut newer_client);
             l.capture(0, &newer_client);
             let different_major = boot_run(&mut l, &plan, &[&LOCAL_PING_USER], false);
-            assert_eq!(different_major.verdict(0), Verdict::Refused(Reason::NeedVersion));
+            assert_eq!(
+                different_major.verdict(0),
+                Verdict::Refused(Reason::NeedVersion)
+            );
             // a module the graph refuses brings up none of its services
             assert!(!crate::package::provider_rows::has("local-ping"));
 
-            l.capture(0, &packed(dev, LOCAL_PING_USER.leaf, "dkm", LOCAL_PING_USER.nx));
+            l.capture(
+                0,
+                &packed(dev, LOCAL_PING_USER.leaf, "dkm", LOCAL_PING_USER.nx),
+            );
             let run = boot_run(&mut l, &plan, &[&LOCAL_PING_USER], false);
             assert_eq!(run.verdict(0), Verdict::Accepted);
             assert!(run.is_up(PackageId(MAX_MODULES as u8)));
             assert!(crate::package::provider_rows::has("local-ping"));
-            assert!(run.is_up(PackageId(0)), "the consumer loads against the provider: {:?}", run.refusal(0));
+            assert!(
+                run.is_up(PackageId(0)),
+                "the consumer loads against the provider: {:?}",
+                run.refusal(0)
+            );
         }
         clean_state();
     }
@@ -1122,8 +1615,17 @@ fn the_fx_service_file_loads_over_an_image_with_no_effect_pages_point() {
     for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
         for set in ["emulator", "device"] {
             let image = Image::read(*dev, set);
-            let has = |name: &str| image.entries.iter().any(|e| e.1 == name_hash(name) && e.2 == 0);
-            assert!(!has("fxpages_info"), "{} {set}: the image has a table for the effect pages", dev.name);
+            let has = |name: &str| {
+                image
+                    .entries
+                    .iter()
+                    .any(|e| e.1 == name_hash(name) && e.2 == 0)
+            };
+            assert!(
+                !has("fxpages_info"),
+                "{} {set}: the image has a table for the effect pages",
+                dev.name
+            );
             assert!(has("rows_info"), "{} {set}: no rows_info", dev.name);
             unsafe {
                 fits(*dev, set, &[&FX_GAIN], &["fx"]);
@@ -1153,8 +1655,14 @@ const LFO_TICK_SITES: [(&str, &str, [u8; 6]); 12] = [
 fn an_lfo_loads_with_the_lfo_service_file() {
     let _g = clean();
     // one file for every device
-    let files: Vec<Vec<u8>> = DEVICES.iter().map(|d| service_file(*d, "lfo", "core/services/lfo")).collect();
-    assert!(files.len() > 1 && files.iter().all(|f| *f == files[0]), "lfo.dks differs between devices");
+    let files: Vec<Vec<u8>> = DEVICES
+        .iter()
+        .map(|d| service_file(*d, "lfo", "core/services/lfo"))
+        .collect();
+    assert!(
+        files.len() > 1 && files.iter().all(|f| *f == files[0]),
+        "lfo.dks differs between devices"
+    );
     for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
         unsafe {
             fits(*dev, "emulator", &[&LFO_SHAPE], &["lfo"]);
@@ -1166,20 +1674,43 @@ fn an_lfo_loads_with_the_lfo_service_file() {
         let keys = Keys::parse(&table).unwrap();
         let pt = table_of(&port_file(*dev));
         let port = Keys::parse(&pt).unwrap();
-        let hooks: Vec<u32> = (0..keys.count(tag::HOOKS)).map(|i| keys.words(tag::HOOKS, i).unwrap().0).collect();
+        let hooks: Vec<u32> = (0..keys.count(tag::HOOKS))
+            .map(|i| keys.words(tag::HOOKS, i).unwrap().0)
+            .collect();
         for s in LFO_TICK_SITES.iter().filter(|s| s.0 == dev.name) {
             let h = name_hash(std::format!("cf.lfo.hook.{}", s.1).as_str());
-            assert!(!hooks.contains(&h), "{}: lfo.dks declares a hook at {}", dev.name, s.1);
-            assert!(port.find_site(h).is_none(), "{}: the port file still names cf.lfo.hook.{}", dev.name, s.1);
+            assert!(
+                !hooks.contains(&h),
+                "{}: lfo.dks declares a hook at {}",
+                dev.name,
+                s.1
+            );
+            assert!(
+                port.find_site(h).is_none(),
+                "{}: the port file still names cf.lfo.hook.{}",
+                dev.name,
+                s.1
+            );
         }
         // the four firmware words of the WAVE maximum (`DKRT_LFO_FW`) come from the port file
         let addr = |n: &str| match port.find_name(dkneeds::keys::NAME_FW, name_hash(n), 0) {
             Some(x) if x.flags & dkneeds::keys::FLAG_ABSENT == 0 => x.addr,
             other => panic!("{}: {n} is {other:?} in the port file", dev.name),
         };
-        let words = [addr("cf.param.data.descriptor_table"), addr("cf.lfo.data.wave_row.1"), addr("cf.lfo.data.wave_row.2"), addr("cf.lfo.data.wave_row.3")];
+        let words = [
+            addr("cf.param.data.descriptor_table"),
+            addr("cf.lfo.data.wave_row.1"),
+            addr("cf.lfo.data.wave_row.2"),
+            addr("cf.lfo.data.wave_row.3"),
+        ];
         for (k, code) in [79u32, 89, 99].into_iter().enumerate() {
-            assert_eq!(words[1 + k], words[0] + 60 * code, "{}: WAVE row {} is not table + 60 * {code}", dev.name, k + 1);
+            assert_eq!(
+                words[1 + k],
+                words[0] + 60 * code,
+                "{}: WAVE row {} is not table + 60 * {code}",
+                dev.name,
+                k + 1
+            );
         }
     }
 }
@@ -1199,12 +1730,26 @@ fn a_closure_reload_of_the_lfo_service_passes_the_provider_rules() {
             let lfo = lfo_package(&l, &plan).0 as usize;
             let path = "services/lfo.dks\0";
             assert_eq!(rt.refusal(lfo), None, "{}", dev.name);
-            assert_eq!(l.provider_check(lfo, path.as_ptr()), OK, "{}: provider_rules refuses lfo.dks", dev.name);
+            assert_eq!(
+                l.provider_check(lfo, path.as_ptr()),
+                OK,
+                "{}: provider_rules refuses lfo.dks",
+                dev.name
+            );
             let mut members = [0usize; records::REC_MAX];
             assert_eq!(rt.closure(lfo, &mut members), 2, "{}", dev.name);
-            assert_eq!(rt.reload_closure_with(lfo, path.as_ptr(), &live_cap(&l)), OK, "{}", dev.name);
+            assert_eq!(
+                rt.reload_closure_with(lfo, path.as_ptr(), &live_cap(&l)),
+                OK,
+                "{}",
+                dev.name
+            );
             let m = rt.manager().unwrap();
-            assert!(m.live().contains(PackageId(0)) && m.live().contains(PackageId(lfo as u8)), "{}: both are back", dev.name);
+            assert!(
+                m.live().contains(PackageId(0)) && m.live().contains(PackageId(lfo as u8)),
+                "{}: both are back",
+                dev.name
+            );
         }
         let _ = clean_state();
     }
@@ -1217,12 +1762,17 @@ fn a_closure_reload_of_the_lfo_service_passes_the_provider_rules() {
 fn an_image_without_the_wave_table_refuses_the_lfo_service_at_its_start() {
     let _g = clean();
     crate::package::handlers::lfo_tests::image_has_wave_table(false);
-    assert_eq!(crate::package::handlers::lfo_tests::start_status(), Some(dkrt_sdk::E_NO_REGISTRY));
+    assert_eq!(
+        crate::package::handlers::lfo_tests::start_status(),
+        Some(dkrt_sdk::E_NO_REGISTRY)
+    );
 }
 
 /// The package of `lfo.dks` among the providers the search found.
 fn lfo_package(l: &Boot, plan: &Plan) -> PackageId {
-    let j = (0..plan.np).find(|j| l.found.path(*j) == b"services/lfo.dks").expect("lfo.dks is found");
+    let j = (0..plan.np)
+        .find(|j| l.found.path(*j) == b"services/lfo.dks")
+        .expect("lfo.dks is found");
     PackageId((MAX_MODULES + j) as u8)
 }
 
@@ -1235,14 +1785,29 @@ fn an_lfo_service_file_of_another_abi_is_refused_before_anything_is_written() {
         unsafe {
             let (mut l, plan) = planned(*dev, &image, &[], &[&LFO_SHAPE], &SERVICES);
             let lfo = lfo_package(&l, &plan);
-            let at = l.m.files.iter().position(|(n, _)| n == b"services/lfo.dks").unwrap();
+            let at =
+                l.m.files
+                    .iter()
+                    .position(|(n, _)| n == b"services/lfo.dks")
+                    .unwrap();
             let word = be(&l.m.files[at].1, dkneeds::H_SVC_ABI);
             assert_ne!(word, 0, "lfo.dks has an ABI word");
             put(&mut l.m.files[at].1, dkneeds::H_SVC_ABI, word ^ 1);
             seal(&mut l.m.files[at].1);
             let run = boot_run(&mut l, &plan, &[&LFO_SHAPE], true);
-            let why = run.report.refused().iter().find(|r| r.package == lfo).expect("lfo.dks is refused").reason;
-            assert_eq!(crate::package::lifecycle::code_of(&why), E_SVC_ABI, "{}", dev.name);
+            let why = run
+                .report
+                .refused()
+                .iter()
+                .find(|r| r.package == lfo)
+                .expect("lfo.dks is refused")
+                .reason;
+            assert_eq!(
+                crate::package::lifecycle::code_of(&why),
+                E_SVC_ABI,
+                "{}",
+                dev.name
+            );
             assert_eq!(l.installer.count(), 0);
         }
         let _ = clean_state();
@@ -1260,8 +1825,19 @@ fn an_lfo_init_that_declares_another_kind_handler_than_the_table_is_refused() {
             let lfo = lfo_package(&l, &plan);
             l.m.skew_kind_handler = true;
             let run = boot_run(&mut l, &plan, &[&LFO_SHAPE], true);
-            let why = run.report.refused().iter().find(|r| r.package == lfo).expect("lfo.dks is refused").reason;
-            assert_eq!(crate::package::lifecycle::code_of(&why), E_DECL_KIND, "{}", dev.name);
+            let why = run
+                .report
+                .refused()
+                .iter()
+                .find(|r| r.package == lfo)
+                .expect("lfo.dks is refused")
+                .reason;
+            assert_eq!(
+                crate::package::lifecycle::code_of(&why),
+                E_DECL_KIND,
+                "{}",
+                dev.name
+            );
             assert_eq!(l.installer.count(), 0);
         }
         let _ = clean_state();
@@ -1278,26 +1854,61 @@ fn the_optional_lfo_hook_installs_only_where_the_port_declares_its_site() {
     let present: Vec<_> = DEVICES.iter().filter(|d| d.has_firmware()).collect();
     if present.len() < DEVICES.len() {
         // the case compares a device that has the site with one that has not: with a firmware missing it cannot, and the other cases cover each device alone
-        eprintln!("skipped: the firmware of {} of {} devices is missing", DEVICES.len() - present.len(), DEVICES.len());
+        eprintln!(
+            "skipped: the firmware of {} of {} devices is missing",
+            DEVICES.len() - present.len(),
+            DEVICES.len()
+        );
         return;
     }
     for dev in present {
         let pf = port_file(*dev);
         let pt = table_of(&pf);
-        let has = Keys::parse(&pt).unwrap().find_site(wave3).is_some_and(|s| s.flags & dkneeds::keys::FLAG_ABSENT == 0);
+        let has = Keys::parse(&pt)
+            .unwrap()
+            .find_site(wave3)
+            .is_some_and(|s| s.flags & dkneeds::keys::FLAG_ABSENT == 0);
         let file = service_file(*dev, "lfo", "core/services/lfo");
         let t = table_of(&file);
-        let entry = (0..Keys::parse(&t).unwrap().count(tag::HOOKS)).map(|i| Keys::parse(&t).unwrap().words(tag::HOOKS, i).unwrap()).find(|w| w.0 == wave3).expect("the table lists the optional hook").1;
-        assert_eq!(entry >> dkneeds::keys::HOOK_DEVICES_SHIFT, 0, "{}: an optional hook has no device mask", dev.name);
-        assert!(dkneeds::keys::hook_is_optional(entry), "{}: the table marks the hook optional", dev.name);
+        let entry = (0..Keys::parse(&t).unwrap().count(tag::HOOKS))
+            .map(|i| Keys::parse(&t).unwrap().words(tag::HOOKS, i).unwrap())
+            .find(|w| w.0 == wave3)
+            .expect("the table lists the optional hook")
+            .1;
+        assert_eq!(
+            entry >> dkneeds::keys::HOOK_DEVICES_SHIFT,
+            0,
+            "{}: an optional hook has no device mask",
+            dev.name
+        );
+        assert!(
+            dkneeds::keys::hook_is_optional(entry),
+            "{}: the table marks the hook optional",
+            dev.name
+        );
         let image = Image::read(*dev, "emulator");
         unsafe {
             let (mut l, plan) = planned(*dev, &image, &[], &[&LFO_SHAPE], &SERVICES);
             let run = boot_run(&mut l, &plan, &[&LFO_SHAPE], true);
-            assert_eq!(run.verdict(0), Verdict::Accepted, "{}: lfo.dks loads with the hook declared on every device", dev.name);
+            assert_eq!(
+                run.verdict(0),
+                Verdict::Accepted,
+                "{}: lfo.dks loads with the hook declared on every device",
+                dev.name
+            );
             let binds = binds_of(*dev, &l, &plan);
-            assert_eq!(binds.iter().any(|b| b.0 == wave3), has, "{}: installed exactly where the port has the site", dev.name);
-            assert_eq!(l.installer.count(), binds.len(), "{}: the installer holds the sites the table and the port give", dev.name);
+            assert_eq!(
+                binds.iter().any(|b| b.0 == wave3),
+                has,
+                "{}: installed exactly where the port has the site",
+                dev.name
+            );
+            assert_eq!(
+                l.installer.count(),
+                binds.len(),
+                "{}: the installer holds the sites the table and the port give",
+                dev.name
+            );
         }
         if has {
             with += 1;
@@ -1306,7 +1917,10 @@ fn the_optional_lfo_hook_installs_only_where_the_port_declares_its_site() {
         }
         let _ = clean_state();
     }
-    assert!(with > 0 && without > 0, "one device of the set has the site and one has not");
+    assert!(
+        with > 0 && without > 0,
+        "one device of the set has the site and one has not"
+    );
 }
 
 /// Two `lfo_shape` modules with different keys are both accepted (the refusal of one key twice is `of_two_lfo_shapes_with_one_key_the_first_loads_and_the_second_is_refused_by_the_boot` in `manager_assembly_tests.rs`).
@@ -1317,10 +1931,18 @@ fn two_lfo_shapes_with_different_keys_are_both_accepted() {
         let image = Image::read(*dev, "emulator");
         let key_of = |f: &Fixture| {
             let table = table_of(&packed(*dev, f.leaf, "dkm", f.nx));
-            let key = Keys::parse(&table).unwrap().keys_of(dkneeds::KIND_LFO_SHAPE).next().expect("the fixture has a shape key");
+            let key = Keys::parse(&table)
+                .unwrap()
+                .keys_of(dkneeds::KIND_LFO_SHAPE)
+                .next()
+                .expect("the fixture has a shape key");
             key
         };
-        assert_ne!(key_of(&LFO_SHAPE), key_of(&LFO_SHAPE_B), "the second fixture has its own key");
+        assert_ne!(
+            key_of(&LFO_SHAPE),
+            key_of(&LFO_SHAPE_B),
+            "the second fixture has its own key"
+        );
         unsafe {
             let (mut l, plan) = planned(*dev, &image, &[], &[&LFO_SHAPE, &LFO_SHAPE_B], &SERVICES);
             let _dsp = dsp_env(*dev, &l, &plan);
@@ -1336,13 +1958,25 @@ fn two_lfo_shapes_with_different_keys_are_both_accepted() {
 #[test]
 fn an_lfo_shape_without_the_lfo_service_file_is_refused_naming_the_service() {
     let _g = clean();
-    let others: Vec<Fixture> = SERVICES.iter().filter(|s| s.leaf != "lfo").map(|s| Fixture { leaf: s.leaf, nx: s.nx }).collect();
+    let others: Vec<Fixture> = SERVICES
+        .iter()
+        .filter(|s| s.leaf != "lfo")
+        .map(|s| Fixture {
+            leaf: s.leaf,
+            nx: s.nx,
+        })
+        .collect();
     for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
         let image = Image::read(*dev, "emulator");
         unsafe {
             let (mut l, plan) = planned(*dev, &image, &[], &[&LFO_SHAPE], &others);
             let run = boot_run(&mut l, &plan, &[&LFO_SHAPE], false);
-            assert_eq!(run.verdict(0), Verdict::Refused(Reason::NeedMissing(name_hash("lfo"))), "{}", dev.name);
+            assert_eq!(
+                run.verdict(0),
+                Verdict::Refused(Reason::NeedMissing(name_hash("lfo"))),
+                "{}",
+                dev.name
+            );
             assert_eq!(run.code(0), E_MISSING);
         }
         let _ = clean_state();
@@ -1369,12 +2003,27 @@ fn a_packed_module_is_reloaded_twice_through_the_plan_and_a_service_file_is_refu
             let mut caps = capacity(&l.p);
             crate::package::loader::live_caps(&mut caps, crate::package::loader::own_use(0));
             // a service file is no module: refused, and the module is as it was
-            assert_eq!(l.reload_check(0, "services/lfo.dks\0".as_ptr(), &caps), E_FORMAT, "{}", dev.name);
+            assert_eq!(
+                l.reload_check(0, "services/lfo.dks\0".as_ptr(), &caps),
+                E_FORMAT,
+                "{}",
+                dev.name
+            );
             assert_eq!(records::module(0).used, 1);
             for round in 0..2 {
-                assert_eq!(l.reload_check(0, path.as_ptr(), &caps), OK, "{} round {round}", dev.name);
+                assert_eq!(
+                    l.reload_check(0, path.as_ptr(), &caps),
+                    OK,
+                    "{} round {round}",
+                    dev.name
+                );
                 assert_eq!(rt.unload(0), OK, "{} round {round}", dev.name);
-                assert_eq!(rt.reload_load_with(0, path.as_ptr(), &live_cap(&l)), OK, "{} round {round}", dev.name);
+                assert_eq!(
+                    rt.reload_load_with(0, path.as_ptr(), &live_cap(&l)),
+                    OK,
+                    "{} round {round}",
+                    dev.name
+                );
                 assert_eq!((records::module(0).used, l.sel_of(0)), (1, 0));
             }
         }
@@ -1405,10 +2054,25 @@ fn a_packed_effect_module_is_reloaded_twice_through_the_plan() {
             let mut caps = capacity(&l.p);
             crate::package::loader::live_caps(&mut caps, crate::package::loader::own_use(0));
             for round in 0..2 {
-                assert_eq!(l.reload_check(0, path.as_ptr(), &caps), OK, "{} round {round}", dev.name);
+                assert_eq!(
+                    l.reload_check(0, path.as_ptr(), &caps),
+                    OK,
+                    "{} round {round}",
+                    dev.name
+                );
                 assert_eq!(rt.unload(0), OK, "{} round {round}", dev.name);
-                assert_eq!(rt.reload_load_with(0, path.as_ptr(), &live_cap(&l)), OK, "{} round {round}", dev.name);
-                assert_eq!((records::module(0).used, l.sel_of(0)), (1, 0), "{} round {round}", dev.name);
+                assert_eq!(
+                    rt.reload_load_with(0, path.as_ptr(), &live_cap(&l)),
+                    OK,
+                    "{} round {round}",
+                    dev.name
+                );
+                assert_eq!(
+                    (records::module(0).used, l.sel_of(0)),
+                    (1, 0),
+                    "{} round {round}",
+                    dev.name
+                );
             }
         }
         let _ = clean_state();
@@ -1427,8 +2091,15 @@ fn a_packed_module_is_unloaded_loaded_under_a_new_path_and_loaded_again_at_run_t
             let (mut l, plan) = planned(*dev, &image, &[], &[&LFO_SHAPE], &SERVICES);
             let _dsp = dsp_env(*dev, &l, &plan);
             let (path, copy) = ("modules/lfo-shape.dkm\0", "modules/lfo-shape-copy.dkm\0");
-            let bytes = l.m.files.iter().find(|(n, _)| n == b"modules/lfo-shape.dkm").expect("the module is on the card").1.clone();
-            l.m.files.push((b"modules/lfo-shape-copy.dkm".to_vec(), bytes));
+            let bytes =
+                l.m.files
+                    .iter()
+                    .find(|(n, _)| n == b"modules/lfo-shape.dkm")
+                    .expect("the module is on the card")
+                    .1
+                    .clone();
+            l.m.files
+                .push((b"modules/lfo-shape-copy.dkm".to_vec(), bytes));
             let rec = boot_record(&["lfo-shape"]);
             let mut rt = Box::new(crate::package::lifecycle::Rt::new(&mut l as *mut _));
             rt.boot_with(&rec, &capacity(&l.p));
@@ -1441,22 +2112,71 @@ fn a_packed_module_is_unloaded_loaded_under_a_new_path_and_loaded_again_at_run_t
                 c
             };
             // the module of that name is loaded: its copy is refused by name, before anything changes
-            assert_eq!(l.live_check_load(1, copy.as_ptr(), &caps(&l)), E_LOADED, "{}", dev.name);
+            assert_eq!(
+                l.live_check_load(1, copy.as_ptr(), &caps(&l)),
+                E_LOADED,
+                "{}",
+                dev.name
+            );
             assert_eq!((records::module(1).used, l.accepted[1]), (0, false));
             // an unload, then the copy at a new index (its file name was not in the boot's selection)
             assert_eq!(rt.unload(0), OK, "{}", dev.name);
             l.retire_index(0);
-            assert_eq!((records::module(0).used, l.accepted[0], l.sel_of(0)), (0, false, u8::MAX), "{}", dev.name);
-            assert_eq!(l.live_check_load(1, copy.as_ptr(), &caps(&l)), OK, "{}", dev.name);
-            assert_eq!(rt.live_load_with(1, copy.as_ptr(), &live_cap(&l)), OK, "{}", dev.name);
-            assert_eq!((records::module(1).used, l.sel_of(1), l.accepted[1]), (1, 1, true), "{}", dev.name);
+            assert_eq!(
+                (records::module(0).used, l.accepted[0], l.sel_of(0)),
+                (0, false, u8::MAX),
+                "{}",
+                dev.name
+            );
+            assert_eq!(
+                l.live_check_load(1, copy.as_ptr(), &caps(&l)),
+                OK,
+                "{}",
+                dev.name
+            );
+            assert_eq!(
+                rt.live_load_with(1, copy.as_ptr(), &live_cap(&l)),
+                OK,
+                "{}",
+                dev.name
+            );
+            assert_eq!(
+                (records::module(1).used, l.sel_of(1), l.accepted[1]),
+                (1, 1, true),
+                "{}",
+                dev.name
+            );
             // and down again, then the first path at its index
             assert_eq!(rt.unload(1), OK, "{}", dev.name);
             l.retire_index(1);
-            assert_eq!(l.live_check_load(0, path.as_ptr(), &caps(&l)), OK, "{}", dev.name);
-            assert_eq!(rt.live_load_with(0, path.as_ptr(), &live_cap(&l)), OK, "{}", dev.name);
-            assert_eq!((records::module(0).used, l.sel_of(0), l.accepted[0], l.accepted[1]), (1, 0, true, false), "{}", dev.name);
-            assert!(rt.manager().unwrap().live().contains(PackageId(0)), "{}", dev.name);
+            assert_eq!(
+                l.live_check_load(0, path.as_ptr(), &caps(&l)),
+                OK,
+                "{}",
+                dev.name
+            );
+            assert_eq!(
+                rt.live_load_with(0, path.as_ptr(), &live_cap(&l)),
+                OK,
+                "{}",
+                dev.name
+            );
+            assert_eq!(
+                (
+                    records::module(0).used,
+                    l.sel_of(0),
+                    l.accepted[0],
+                    l.accepted[1]
+                ),
+                (1, 0, true, false),
+                "{}",
+                dev.name
+            );
+            assert!(
+                rt.manager().unwrap().live().contains(PackageId(0)),
+                "{}",
+                dev.name
+            );
         }
         let _ = clean_state();
     }
@@ -1484,7 +2204,12 @@ fn a_sample_pool_user_is_refused_without_the_samples_service_file() {
         unsafe {
             let (mut l, plan) = planned(*dev, &image, &[], &[&TRACK_SELECT], &[]);
             let run = boot_run(&mut l, &plan, &[&TRACK_SELECT], false);
-            assert_ne!(run.verdict(0), Verdict::Accepted, "{}: the module needs a service the card does not hold", dev.name);
+            assert_ne!(
+                run.verdict(0),
+                Verdict::Accepted,
+                "{}: the module needs a service the card does not hold",
+                dev.name
+            );
         }
         let _ = clean_state();
     }
@@ -1495,16 +2220,32 @@ fn a_sample_pool_user_is_refused_without_the_samples_service_file() {
 #[test]
 fn a_sample_pool_user_is_refused_when_the_image_has_no_sample_pool_adapter() {
     let _g = clean();
-    for dev in DEVICES.iter().filter(|d| d.has_firmware() && d.name == "dn2") {
+    for dev in DEVICES
+        .iter()
+        .filter(|d| d.has_firmware() && d.name == "dn2")
+    {
         let image = Image::read(*dev, "device");
-        assert!(!image.modules.iter().any(|r| r == "core/sample-pool"), "the set is expected to leave the adapter out");
+        assert!(
+            !image.modules.iter().any(|r| r == "core/sample-pool"),
+            "the set is expected to leave the adapter out"
+        );
         unsafe {
             let (mut l, plan) = planned(*dev, &image, &[], &[&TRACK_SELECT], &SERVICES);
             // the search finds the file and cannot tell what the image lacks: the file fills a slot of the sample-pool adapter, the image has no such slot, so the file is refused at its activation (`E_FORMAT`) and the module then misses its service; the stand-in address of its optional imports plays no part
             assert_eq!(plan.np, 1);
             let run = boot_run(&mut l, &plan, &[&TRACK_SELECT], false);
-            assert_eq!(records::module(MAX_MODULES).used, 0, "{}: samples.dks loaded without the sample-pool adapter", dev.name);
-            assert!(matches!(run.verdict(0), Verdict::Refused(Reason::NeedMissing(_))), "{}: {:?}", dev.name, run.verdict(0));
+            assert_eq!(
+                records::module(MAX_MODULES).used,
+                0,
+                "{}: samples.dks loaded without the sample-pool adapter",
+                dev.name
+            );
+            assert!(
+                matches!(run.verdict(0), Verdict::Refused(Reason::NeedMissing(_))),
+                "{}: {:?}",
+                dev.name,
+                run.verdict(0)
+            );
         }
         let _ = clean_state();
     }
@@ -1529,7 +2270,8 @@ fn a_project_user_loads_with_the_project_service_file_and_takes_its_hooks() {
         let present = (0..keys.count(tag::HOOKS))
             .filter(|i| {
                 let w = keys.words(tag::HOOKS, *i).unwrap();
-                port.find_site(w.0).is_some_and(|s| s.flags & dkneeds::keys::FLAG_ABSENT == 0)
+                port.find_site(w.0)
+                    .is_some_and(|s| s.flags & dkneeds::keys::FLAG_ABSENT == 0)
             })
             .count();
         assert_eq!(keys.count(tag::HOOKS), 5, "{}", dev.name);
@@ -1547,25 +2289,48 @@ fn the_project_service_binds_the_firmware_slot_byte_from_the_port_file() {
     for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
         let dev = *dev;
         // the address the committed port data of the firmware holds for the name
-        let toml = std::fs::read_to_string(repo().join(std::format!("ports/{}.toml", dev.port()))).unwrap();
-        let block = toml.split("name = \"cf.project.value.slot_byte\"").nth(1).expect("the port data has the slot byte");
-        let want = block.lines().find_map(|l| l.strip_prefix("addr = 0x")).expect("an address");
+        let toml = std::fs::read_to_string(repo().join(std::format!("ports/{}.toml", dev.port())))
+            .unwrap();
+        let block = toml
+            .split("name = \"cf.project.value.slot_byte\"")
+            .nth(1)
+            .expect("the port data has the slot byte");
+        let want = block
+            .lines()
+            .find_map(|l| l.strip_prefix("addr = 0x"))
+            .expect("an address");
         let want = u32::from_str_radix(want.trim(), 16).unwrap();
         let file = service_file(dev, "project", "core/services/project");
-        let (off, n) = (be(&file, dkneeds::H_IMPORT_OFF) as usize, be(&file, dkneeds::H_IMPORT_N) as usize);
+        let (off, n) = (
+            be(&file, dkneeds::H_IMPORT_OFF) as usize,
+            be(&file, dkneeds::H_IMPORT_N) as usize,
+        );
         let import = std::format!("dk_fw_{:08x}", name_hash("cf.project.value.slot_byte"));
         let imported = (0..n).any(|i| {
             let at = off + i * dkneeds::CF_IMPORT_LEN as usize;
             let name = &file[at..at + dkneeds::CF_IMPORT_LEN as usize];
             name.starts_with(import.as_bytes()) && name[import.len()] == 0
         });
-        assert!(imported, "{}: project.dks does not import {import}", dev.name);
+        assert!(
+            imported,
+            "{}: project.dks does not import {import}",
+            dev.name
+        );
         let pf = port_file(dev);
         let pt = table_of(&pf);
         let port = Keys::parse(&pt).unwrap();
-        match port.find_name(dkneeds::keys::NAME_FW, name_hash("cf.project.value.slot_byte"), 0) {
-            Some(x) if x.flags & dkneeds::keys::FLAG_ABSENT == 0 => assert_eq!(x.addr, want, "{}: the slot byte", dev.name),
-            other => panic!("{}: cf.project.value.slot_byte is {other:?} in the port file", dev.name),
+        match port.find_name(
+            dkneeds::keys::NAME_FW,
+            name_hash("cf.project.value.slot_byte"),
+            0,
+        ) {
+            Some(x) if x.flags & dkneeds::keys::FLAG_ABSENT == 0 => {
+                assert_eq!(x.addr, want, "{}: the slot byte", dev.name)
+            }
+            other => panic!(
+                "{}: cf.project.value.slot_byte is {other:?} in the port file",
+                dev.name
+            ),
         }
         // the file loads against that port file: every name it imports is listed
         unsafe {
@@ -1583,22 +2348,42 @@ fn the_project_service_imports_the_toast_as_an_optional_need_and_loads_with_it_b
     for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
         let dev = *dev;
         let file = service_file(dev, "project", "core/services/project");
-        let (off, n) = (be(&file, dkneeds::H_IMPORT_OFF) as usize, be(&file, dkneeds::H_IMPORT_N) as usize);
+        let (off, n) = (
+            be(&file, dkneeds::H_IMPORT_OFF) as usize,
+            be(&file, dkneeds::H_IMPORT_N) as usize,
+        );
         let imports: Vec<String> = (0..n)
             .map(|i| {
                 let at = off + i * dkneeds::CF_IMPORT_LEN as usize;
                 let name = &file[at..at + dkneeds::CF_IMPORT_LEN as usize];
-                String::from_utf8_lossy(&name[..name.iter().position(|b| *b == 0).unwrap()]).to_string()
+                String::from_utf8_lossy(&name[..name.iter().position(|b| *b == 0).unwrap()])
+                    .to_string()
             })
             .collect();
         for want in ["dk_ui_open", "dk_ui_toast"] {
-            assert!(imports.iter().any(|i| i == want), "{}: project.dks does not import {want}", dev.name);
+            assert!(
+                imports.iter().any(|i| i == want),
+                "{}: project.dks does not import {want}",
+                dev.name
+            );
         }
         let t = table_of(&file);
         let keys = Keys::parse(&t).unwrap();
-        let ui: Vec<_> = keys.needs().filter(|n| n.service == name_hash("ui")).collect();
-        assert_eq!(ui.len(), 1, "{}: one need of the UI service: {ui:?}", dev.name);
-        assert!(!ui[0].hard, "{}: the UI service is a hard need of project.dks", dev.name);
+        let ui: Vec<_> = keys
+            .needs()
+            .filter(|n| n.service == name_hash("ui"))
+            .collect();
+        assert_eq!(
+            ui.len(),
+            1,
+            "{}: one need of the UI service: {ui:?}",
+            dev.name
+        );
+        assert!(
+            !ui[0].hard,
+            "{}: the UI service is a hard need of project.dks",
+            dev.name
+        );
         unsafe {
             fits(dev, "emulator", &[&PROJECT_USER], &["project"]);
         }
@@ -1615,9 +2400,21 @@ fn a_project_user_is_refused_without_the_project_service_file_and_every_site_sta
         unsafe {
             let (mut l, plan) = planned(*dev, &image, &[], &[&PROJECT_USER], &[]);
             let run = boot_run(&mut l, &plan, &[&PROJECT_USER], false);
-            assert_ne!(run.verdict(0), Verdict::Accepted, "{}: the module needs a service the card does not hold", dev.name);
+            assert_ne!(
+                run.verdict(0),
+                Verdict::Accepted,
+                "{}: the module needs a service the card does not hold",
+                dev.name
+            );
             assert_eq!(plan.np, 0, "{}", dev.name);
-            assert!(!l.p.calls.borrow().iter().any(|c| matches!(c, Call::Write { .. } | Call::Word { .. })), "{}: no site is written", dev.name);
+            assert!(
+                !l.p.calls
+                    .borrow()
+                    .iter()
+                    .any(|c| matches!(c, Call::Write { .. } | Call::Word { .. })),
+                "{}: no site is written",
+                dev.name
+            );
         }
         let _ = clean_state();
     }
@@ -1631,8 +2428,12 @@ fn the_project_service_is_refused_when_a_site_of_its_hooks_is_not_stock() {
         let image = Image::read(*dev, "emulator");
         unsafe {
             let (mut l, plan) = planned(*dev, &image, &[], &[&PROJECT_USER], &SERVICES);
-            let port = (0..plan.np).find(|j| l.found.path(*j).starts_with(b"ports/")).expect("the port file is found");
-            let j = (0..plan.np).find(|j| l.found.path(*j) == b"services/project.dks").expect("project.dks is found");
+            let port = (0..plan.np)
+                .find(|j| l.found.path(*j).starts_with(b"ports/"))
+                .expect("the port file is found");
+            let j = (0..plan.np)
+                .find(|j| l.found.path(*j) == b"services/project.dks")
+                .expect("project.dks is found");
             l.phase = Phase::Boot;
             let ppath = std::format!("ports/{}.dkport\0", dev.port());
             assert_eq!(l.load_provider(ppath.as_ptr(), port), OK, "{}", dev.name);
@@ -1651,8 +2452,19 @@ fn the_project_service_is_refused_when_a_site_of_its_hooks_is_not_stock() {
                 .collect();
             assert!(sites.len() >= 4, "{}: {sites:?}", dev.name);
             l.p.put_code(sites[0], &[0xff]);
-            assert_eq!(l.load_provider(b"services/project.dks\0".as_ptr(), j), E_HOOK_STOCK, "{}", dev.name);
-            assert!(!l.p.calls.borrow().iter().any(|c| matches!(c, Call::Write { .. } | Call::Word { .. })), "no site is written");
+            assert_eq!(
+                l.load_provider(b"services/project.dks\0".as_ptr(), j),
+                E_HOOK_STOCK,
+                "{}",
+                dev.name
+            );
+            assert!(
+                !l.p.calls
+                    .borrow()
+                    .iter()
+                    .any(|c| matches!(c, Call::Write { .. } | Call::Word { .. })),
+                "no site is written"
+            );
             assert_eq!(l.installer.count(), 0);
         }
         let _ = clean_state();
@@ -1669,10 +2481,23 @@ fn an_adapter_import_resolves_only_in_an_image_with_the_adapter() {
         unsafe {
             let (mut l, plan) = planned(*dev, &image, &[], &[&TRACK_SELECT], &SERVICES);
             let _run = boot_run(&mut l, &plan, &[&TRACK_SELECT], true);
-            assert!(imports_resolve(&mut l, &image, &file, "track-select"), "{}: the image has core/ui", dev.name);
-            let bare = Image { entries: Vec::new(), modules: Vec::new() };
-            let refused = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| imports_resolve(&mut l, &bare, &file, "track-select")));
-            assert!(refused.is_err(), "{}: an image without core/ui accepted dk_ui_*", dev.name);
+            assert!(
+                imports_resolve(&mut l, &image, &file, "track-select"),
+                "{}: the image has core/ui",
+                dev.name
+            );
+            let bare = Image {
+                entries: Vec::new(),
+                modules: Vec::new(),
+            };
+            let refused = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                imports_resolve(&mut l, &bare, &file, "track-select")
+            }));
+            assert!(
+                refused.is_err(),
+                "{}: an image without core/ui accepted dk_ui_*",
+                dev.name
+            );
         }
         let _ = clean_state();
     }
@@ -1683,23 +2508,53 @@ fn an_adapter_import_resolves_only_in_an_image_with_the_adapter() {
 /// `tests/guard.rs` of the machines service, `without_the_table_of_the_effect_chain_the_service_has_no_rows_and_no_slot` of the fx service).
 #[test]
 fn the_image_info_table_holds_the_dsp_and_effect_tables_the_services_read() {
-    use dkrt_abi::dsp::{FX_INFO_MAGIC, FX_ROW_WORDS, F_DEVICE, F_MAGIC, F_WORDS, INFO_MAGIC, I_DEVICE, I_MAGIC};
+    use dkrt_abi::dsp::{
+        FX_INFO_MAGIC, FX_ROW_WORDS, F_DEVICE, F_MAGIC, F_WORDS, INFO_MAGIC, I_DEVICE, I_MAGIC,
+    };
     let _g = clean();
     for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
         for set in ["emulator", "device"] {
             let image = Image::read(*dev, set);
-            let table = |name: &str| image.entries.iter().find(|e| e.1 == name_hash(name) && e.2 == 0).map(|e| e.4.clone());
-            let dsp = table("dyndsp_info").unwrap_or_else(|| panic!("{} {set}: no dyndsp_info", dev.name));
-            assert_eq!((dsp[I_MAGIC], dsp[I_DEVICE]), (INFO_MAGIC, dev.profile.id), "{} {set}: dyndsp_info", dev.name);
-            let fx = table("dynfx_info").unwrap_or_else(|| panic!("{} {set}: no dynfx_info", dev.name));
-            assert_eq!((fx[F_MAGIC], fx[F_DEVICE], fx[F_WORDS]), (FX_INFO_MAGIC, dev.profile.id, FX_ROW_WORDS), "{} {set}: dynfx_info", dev.name);
+            let table = |name: &str| {
+                image
+                    .entries
+                    .iter()
+                    .find(|e| e.1 == name_hash(name) && e.2 == 0)
+                    .map(|e| e.4.clone())
+            };
+            let dsp = table("dyndsp_info")
+                .unwrap_or_else(|| panic!("{} {set}: no dyndsp_info", dev.name));
+            assert_eq!(
+                (dsp[I_MAGIC], dsp[I_DEVICE]),
+                (INFO_MAGIC, dev.profile.id),
+                "{} {set}: dyndsp_info",
+                dev.name
+            );
+            let fx =
+                table("dynfx_info").unwrap_or_else(|| panic!("{} {set}: no dynfx_info", dev.name));
+            assert_eq!(
+                (fx[F_MAGIC], fx[F_DEVICE], fx[F_WORDS]),
+                (FX_INFO_MAGIC, dev.profile.id, FX_ROW_WORDS),
+                "{} {set}: dynfx_info",
+                dev.name
+            );
             // an image without the adapters: the platform has no entry of that name
-            let bare = Image { entries: Vec::new(), modules: Vec::new() }.platform(*dev, &[]);
+            let bare = Image {
+                entries: Vec::new(),
+                modules: Vec::new(),
+            }
+            .platform(*dev, &[]);
             unsafe {
                 use dkrt_abi::platform::Platform;
-                assert!(Platform::info(&bare, name_hash("dyndsp_info")).is_null() && Platform::info(&bare, name_hash("dynfx_info")).is_null());
+                assert!(
+                    Platform::info(&bare, name_hash("dyndsp_info")).is_null()
+                        && Platform::info(&bare, name_hash("dynfx_info")).is_null()
+                );
                 let full = image.platform(*dev, &[]);
-                assert!(!Platform::info(&full, name_hash("dyndsp_info")).is_null() && !Platform::info(&full, name_hash("dynfx_info")).is_null());
+                assert!(
+                    !Platform::info(&full, name_hash("dyndsp_info")).is_null()
+                        && !Platform::info(&full, name_hash("dynfx_info")).is_null()
+                );
             }
         }
     }
@@ -1722,7 +2577,14 @@ fn every_service_of_the_card_loads_together_on_the_emulator_and_the_device_image
     let _g = clean();
     for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
         for set in ["emulator", "device"] {
-            let mut modules: Vec<&Fixture> = std::vec![&SINE, &FX_GAIN, &LFO_SHAPE, &SVC_USER, &SHORTCUT_DEMO, &PROJECT_USER];
+            let mut modules: Vec<&Fixture> = std::vec![
+                &SINE,
+                &FX_GAIN,
+                &LFO_SHAPE,
+                &SVC_USER,
+                &SHORTCUT_DEMO,
+                &PROJECT_USER
+            ];
             let mut want = std::vec!["machines", "fx", "lfo", "svc-test", "shortcuts", "project"];
             // the samples service file needs the sample-pool adapter (`requires`), which the DN2 device image leaves out (the DN2 pool is not proven on hardware)
             if !(dev.name == "dn2" && set == "device") {
@@ -1746,14 +2608,29 @@ fn the_image_gives_the_limits_the_plan_judges_by() {
     let _g = clean();
     for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
         let image = Image::read(*dev, "emulator");
-        for kind in [CAPK_MACHINE_ROWS, CAPK_PARAM_ROWS, CAPK_PAGE_ROWS, CAPK_FX_SLOTS] {
-            assert!(image.has(cap_hash(kind)), "{}: the image has no cap_ entry with a word for capacity kind {kind}", dev.name);
+        for kind in [
+            CAPK_MACHINE_ROWS,
+            CAPK_PARAM_ROWS,
+            CAPK_PAGE_ROWS,
+            CAPK_FX_SLOTS,
+        ] {
+            assert!(
+                image.has(cap_hash(kind)),
+                "{}: the image has no cap_ entry with a word for capacity kind {kind}",
+                dev.name
+            );
         }
         // a limit under the uses of the module refuses it, naming the resource
         unsafe {
-            let (mut l, plan) = planned(*dev, &image, &[(CAPK_MACHINE_ROWS, 0)], &[&SINE], &SERVICES);
+            let (mut l, plan) =
+                planned(*dev, &image, &[(CAPK_MACHINE_ROWS, 0)], &[&SINE], &SERVICES);
             let run = boot_run(&mut l, &plan, &[&SINE], false);
-            assert_eq!(run.verdict(0), Verdict::Refused(Reason::Fit(CAPK_MACHINE_ROWS)), "{}", dev.name);
+            assert_eq!(
+                run.verdict(0),
+                Verdict::Refused(Reason::Fit(CAPK_MACHINE_ROWS)),
+                "{}",
+                dev.name
+            );
             assert_eq!(run.verdict(0).result(), E_PLAN_FIT);
             assert_eq!(run.code(0), E_PLAN_FIT);
         }
@@ -1769,7 +2646,12 @@ fn a_card_without_the_service_file_refuses_its_user_naming_the_service() {
         unsafe {
             let (mut l, plan) = planned(*dev, &image, &[], &[&SINE], &SERVICES[..1]); // fx only
             let run = boot_run(&mut l, &plan, &[&SINE], false);
-            assert_eq!(run.verdict(0), Verdict::Refused(Reason::NeedMissing(name_hash("machines"))), "{}", dev.name);
+            assert_eq!(
+                run.verdict(0),
+                Verdict::Refused(Reason::NeedMissing(name_hash("machines"))),
+                "{}",
+                dev.name
+            );
             assert_eq!(run.verdict(0).result(), E_MISSING);
         }
         let _ = clean_state();
@@ -1784,19 +2666,33 @@ fn the_same_machine_key_in_two_packed_modules_is_refused_by_the_boot_plan() {
     for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
         let image = Image::read(*dev, "emulator");
         let table = table_of(&packed(*dev, SINE.leaf, "dkm", SINE.nx));
-        let key = Keys::parse(&table).unwrap().keys_of(dkneeds::KIND_MACHINE).next().expect("the sine fixture has a machine key");
+        let key = Keys::parse(&table)
+            .unwrap()
+            .keys_of(dkneeds::KIND_MACHINE)
+            .next()
+            .expect("the sine fixture has a machine key");
         unsafe {
             let (mut l, plan) = planned(*dev, &image, &[], &[&SINE, &SINE], &SERVICES[1..2]); // machines only
-            // without the DSP section, which the host does not load: the first module goes up (the keys are the same bytes)
+                                                                                              // without the DSP section, which the host does not load: the first module goes up (the keys are the same bytes)
             swap_module(&mut l, 0, SINE.leaf, without_dsp(*dev, &SINE));
             swap_module(&mut l, 1, SINE.leaf, without_dsp(*dev, &SINE));
             let _dsp = dsp_env(*dev, &l, &plan);
             let run = boot_run(&mut l, &plan, &[&SINE, &SINE], false);
             assert_eq!(run.verdict(0), Verdict::Accepted, "{}", dev.name);
-            assert_eq!(run.verdict(1), Verdict::Refused(Reason::DuplicateKey(dkneeds::KIND_MACHINE, key)), "{}", dev.name);
+            assert_eq!(
+                run.verdict(1),
+                Verdict::Refused(Reason::DuplicateKey(dkneeds::KIND_MACHINE, key)),
+                "{}",
+                dev.name
+            );
             assert_eq!(run.verdict(1).result(), dkrt_sdk::E_PLAN_KEY);
             // the first module is intact: up, with its own blocks in the arena and nothing of the second (the blocks equal those of a boot of the first module alone)
-            assert!(run.is_up(PackageId(0)), "{}: the first module stays up: {:?}", dev.name, run.refusal(0));
+            assert!(
+                run.is_up(PackageId(0)),
+                "{}: the first module stays up: {:?}",
+                dev.name,
+                run.refusal(0)
+            );
             assert!(!run.is_up(PackageId(1)), "{}", dev.name);
             let blocks = |l: &Boot| l.m.live.iter().map(|b| b.1.len()).collect::<Vec<_>>();
             let both = blocks(&l);
@@ -1807,7 +2703,12 @@ fn the_same_machine_key_in_two_packed_modules_is_refused_by_the_boot_plan() {
             let _dsp = dsp_env(*dev, &alone, &plan);
             let run = boot_run(&mut alone, &plan, &[&SINE], false);
             assert!(run.is_up(PackageId(0)), "{}", dev.name);
-            assert_eq!(both, blocks(&alone), "{}: the arena holds the first module's blocks and nothing of the refused one", dev.name);
+            assert_eq!(
+                both,
+                blocks(&alone),
+                "{}: the arena holds the first module's blocks and nothing of the refused one",
+                dev.name
+            );
         }
         let _ = clean_state();
     }
@@ -1822,7 +2723,12 @@ fn a_card_without_the_fx_service_file_refuses_an_effect_naming_the_service() {
         unsafe {
             let (mut l, plan) = planned(*dev, &image, &[], &[&FX_GAIN], &SERVICES[1..]); // machines, lfo and the test service
             let run = boot_run(&mut l, &plan, &[&FX_GAIN], false);
-            assert_eq!(run.verdict(0), Verdict::Refused(Reason::NeedMissing(name_hash("fx"))), "{}", dev.name);
+            assert_eq!(
+                run.verdict(0),
+                Verdict::Refused(Reason::NeedMissing(name_hash("fx"))),
+                "{}",
+                dev.name
+            );
             assert_eq!(run.verdict(0).result(), E_MISSING);
         }
         let _ = clean_state();
@@ -1836,38 +2742,96 @@ fn a_module_that_binds_a_shortcut_needs_the_shortcuts_service_file() {
     let _g = clean();
     for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
         let module = table_of(&packed(*dev, SHORTCUT_DEMO.leaf, "dkm", SHORTCUT_DEMO.nx));
-        let needs: Vec<(u32, bool)> = Keys::parse(&module).unwrap().needs().map(|n| (n.service, n.hard)).collect();
+        let needs: Vec<(u32, bool)> = Keys::parse(&module)
+            .unwrap()
+            .needs()
+            .map(|n| (n.service, n.hard))
+            .collect();
         // a hard need on the service of its builder call; the other need is the runtime (the module calls `dk_selected_track`, an import of the runtime that the fixture logs)
-        assert!(needs.contains(&(name_hash("shortcuts"), true)), "{}: the module's needs {needs:?}", dev.name);
-        assert!(needs.iter().all(|n| n.0 == name_hash("shortcuts") || n.0 == name_hash("runtime")), "{}: the module's needs {needs:?}", dev.name);
+        assert!(
+            needs.contains(&(name_hash("shortcuts"), true)),
+            "{}: the module's needs {needs:?}",
+            dev.name
+        );
+        assert!(
+            needs
+                .iter()
+                .all(|n| n.0 == name_hash("shortcuts") || n.0 == name_hash("runtime")),
+            "{}: the module's needs {needs:?}",
+            dev.name
+        );
         let owner = service_file(*dev, "shortcuts", "core/services/shortcuts");
         let t = table_of(&owner);
         let keys = Keys::parse(&t).unwrap();
-        let kinds: Vec<u32> = (0..keys.count(tag::KINDS)).map(|i| keys.words(tag::KINDS, i).unwrap().0).collect();
-        assert_eq!(kinds, [dkrt_sdk::records::KIND_SHORTCUT], "{}: the kinds shortcuts.dks declares", dev.name);
+        let kinds: Vec<u32> = (0..keys.count(tag::KINDS))
+            .map(|i| keys.words(tag::KINDS, i).unwrap().0)
+            .collect();
+        assert_eq!(
+            kinds,
+            [dkrt_sdk::records::KIND_SHORTCUT],
+            "{}: the kinds shortcuts.dks declares",
+            dev.name
+        );
         // no hook: the key walker belongs to core/input (ports/fw/input.toml), which the service subscribes to (`input_keys_info`)
-        let hooks: Vec<u32> = (0..keys.count(tag::HOOKS)).map(|i| keys.words(tag::HOOKS, i).unwrap().0).collect();
-        assert_eq!(hooks, Vec::<u32>::new(), "{}: shortcuts.dks declares no hook", dev.name);
+        let hooks: Vec<u32> = (0..keys.count(tag::HOOKS))
+            .map(|i| keys.words(tag::HOOKS, i).unwrap().0)
+            .collect();
+        assert_eq!(
+            hooks,
+            Vec::<u32>::new(),
+            "{}: shortcuts.dks declares no hook",
+            dev.name
+        );
         let image = Image::read(*dev, "emulator");
         unsafe {
             // with the file on the card the module is accepted and the file is the provider that loads, and its builder import is one of its exports
             let (mut l, plan) = planned(*dev, &image, &[], &[&SHORTCUT_DEMO], &SERVICES[5..6]);
-            assert!(found(&l, &plan).contains("services/shortcuts.dks"), "{}", dev.name);
+            assert!(
+                found(&l, &plan).contains("services/shortcuts.dks"),
+                "{}",
+                dev.name
+            );
             let run = boot_run(&mut l, &plan, &[&SHORTCUT_DEMO], true);
             assert_eq!(run.verdict(0), Verdict::Accepted, "{}", dev.name);
             // it takes no firmware site: the file is admitted without the key hook
-            assert!(binds_of(*dev, &l, &plan).is_empty(), "{}: the sites shortcuts.dks installs", dev.name);
-            assert!(l.exports.owned(name_hash("dk_shortcut_add")).is_some(), "{}: dk_shortcut_add is no export of shortcuts.dks", dev.name);
-            let listed: Vec<u32> = (0..keys.count(tag::EXPORTS)).map(|i| keys.words(tag::EXPORTS, i).unwrap().0).collect();
-            assert_eq!(listed, [name_hash("dk_shortcut_add")], "{}: the header table's exports", dev.name);
-            assert!(import_names(&packed(*dev, SHORTCUT_DEMO.leaf, "dkm", SHORTCUT_DEMO.nx)).iter().any(|n| n == "dk_shortcut_add"), "{}", dev.name);
+            assert!(
+                binds_of(*dev, &l, &plan).is_empty(),
+                "{}: the sites shortcuts.dks installs",
+                dev.name
+            );
+            assert!(
+                l.exports.owned(name_hash("dk_shortcut_add")).is_some(),
+                "{}: dk_shortcut_add is no export of shortcuts.dks",
+                dev.name
+            );
+            let listed: Vec<u32> = (0..keys.count(tag::EXPORTS))
+                .map(|i| keys.words(tag::EXPORTS, i).unwrap().0)
+                .collect();
+            assert_eq!(
+                listed,
+                [name_hash("dk_shortcut_add")],
+                "{}: the header table's exports",
+                dev.name
+            );
+            assert!(
+                import_names(&packed(*dev, SHORTCUT_DEMO.leaf, "dkm", SHORTCUT_DEMO.nx))
+                    .iter()
+                    .any(|n| n == "dk_shortcut_add"),
+                "{}",
+                dev.name
+            );
         }
         let _ = clean_state();
         unsafe {
             // a card without the file refuses it, naming the service
             let (mut l, plan) = planned(*dev, &image, &[], &[&SHORTCUT_DEMO], &SERVICES[..5]);
             let run = boot_run(&mut l, &plan, &[&SHORTCUT_DEMO], false);
-            assert_eq!(run.verdict(0), Verdict::Refused(Reason::NeedMissing(name_hash("shortcuts"))), "{}", dev.name);
+            assert_eq!(
+                run.verdict(0),
+                Verdict::Refused(Reason::NeedMissing(name_hash("shortcuts"))),
+                "{}",
+                dev.name
+            );
             assert_eq!(run.verdict(0).result(), E_MISSING);
         }
         let _ = clean_state();
@@ -1876,12 +2840,19 @@ fn a_module_that_binds_a_shortcut_needs_the_shortcuts_service_file() {
 
 /// The builder imports of a service (`provided = true` in sdk/sdk.toml): a module links them to the exports of the file that owns them.
 fn builders_of(service: &str) -> Vec<&'static str> {
-    dkrt_sdk::api::PROVIDED.iter().filter(|(s, _)| *s == service).map(|(_, n)| *n).collect()
+    dkrt_sdk::api::PROVIDED
+        .iter()
+        .filter(|(s, _)| *s == service)
+        .map(|(_, n)| *n)
+        .collect()
 }
 
 /// The names a file imports.
 fn import_names(file: &[u8]) -> Vec<String> {
-    let (off, n) = (be(file, dkneeds::H_IMPORT_OFF) as usize, be(file, dkneeds::H_IMPORT_N) as usize);
+    let (off, n) = (
+        be(file, dkneeds::H_IMPORT_OFF) as usize,
+        be(file, dkneeds::H_IMPORT_N) as usize,
+    );
     (0..n)
         .map(|i| {
             let at = off + i * dkneeds::CF_IMPORT_LEN as usize;
@@ -1905,18 +2876,45 @@ fn the_builder_calls_of_a_module_resolve_to_the_exports_of_the_service_that_owns
                 let _dsp = dsp_env(*dev, &l, &plan);
                 let _run = boot_run(&mut l, &plan, &[module], true);
                 let file = packed(*dev, module.leaf, "dkm", module.nx);
-                let used: Vec<String> = import_names(&file).into_iter().filter(|n| builders.contains(&n.as_str())).collect();
-                assert!(used.len() >= 3, "{} {}: the module calls {used:?} of the {service} builders", dev.name, module.leaf);
+                let used: Vec<String> = import_names(&file)
+                    .into_iter()
+                    .filter(|n| builders.contains(&n.as_str()))
+                    .collect();
+                assert!(
+                    used.len() >= 3,
+                    "{} {}: the module calls {used:?} of the {service} builders",
+                    dev.name,
+                    module.leaf
+                );
                 for n in &used {
-                    assert!(l.exports.owned(name_hash(n)).is_some(), "{} {}: {n} is no export of {service}.dks", dev.name, module.leaf);
+                    assert!(
+                        l.exports.owned(name_hash(n)).is_some(),
+                        "{} {}: {n} is no export of {service}.dks",
+                        dev.name,
+                        module.leaf
+                    );
                 }
                 // and the file that owns them lists them in its header table
-                let owner = service_file(*dev, service, if service == "fx" { "core/services/fx" } else { "core/services/machines" });
+                let owner = service_file(
+                    *dev,
+                    service,
+                    if service == "fx" {
+                        "core/services/fx"
+                    } else {
+                        "core/services/machines"
+                    },
+                );
                 let t = table_of(&owner);
                 let keys = Keys::parse(&t).unwrap();
-                let listed: Vec<u32> = (0..keys.count(tag::EXPORTS)).map(|i| keys.words(tag::EXPORTS, i).unwrap().0).collect();
+                let listed: Vec<u32> = (0..keys.count(tag::EXPORTS))
+                    .map(|i| keys.words(tag::EXPORTS, i).unwrap().0)
+                    .collect();
                 for n in &used {
-                    assert!(listed.contains(&name_hash(n)), "{} {service}.dks: the header table does not export {n}", dev.name);
+                    assert!(
+                        listed.contains(&name_hash(n)),
+                        "{} {service}.dks: the header table does not export {n}",
+                        dev.name
+                    );
                 }
             }
             let _ = clean_state();
@@ -1933,13 +2931,22 @@ fn the_header_exports_of_a_service_file_are_its_provided_imports() {
             let owner = service_file(*dev, service, &format!("core/services/{service}"));
             let table = table_of(&owner);
             let keys = Keys::parse(&table).unwrap();
-            let listed: std::collections::BTreeSet<u32> = keys.exports()
+            let listed: std::collections::BTreeSet<u32> = keys
+                .exports()
                 .filter(|entry| entry.b & dkneeds::keys::EXPORT_QUERY == 0)
                 .map(|entry| entry.a)
                 .collect();
-            let want: std::collections::BTreeSet<u32> = builders_of(service).into_iter().map(name_hash).collect();
-            assert!(!want.is_empty(), "{service} provides nothing in sdk/sdk.toml");
-            assert_eq!(listed, want, "{} {service}.dks: header EXPORTS differ from the provided imports", dev.name);
+            let want: std::collections::BTreeSet<u32> =
+                builders_of(service).into_iter().map(name_hash).collect();
+            assert!(
+                !want.is_empty(),
+                "{service} provides nothing in sdk/sdk.toml"
+            );
+            assert_eq!(
+                listed, want,
+                "{} {service}.dks: header EXPORTS differ from the provided imports",
+                dev.name
+            );
         }
     }
 }
@@ -1956,22 +2963,41 @@ fn the_service_query_is_private_to_its_provider_and_reaches_its_typed_dispatcher
         let keys = Keys::parse(&table).unwrap();
         let name = name_hash("local-ping");
         let query = name_hash(dkrt_sdk::RESIDENT_QUERY_ENTRY);
-        let export = keys.exports().find(|e| e.a == query).expect("local-ping has a query entry");
-        assert_eq!(export.b & dkneeds::keys::EXPORT_FLAGS, dkneeds::keys::EXPORT_FLAGS);
+        let export = keys
+            .exports()
+            .find(|e| e.a == query)
+            .expect("local-ping has a query entry");
+        assert_eq!(
+            export.b & dkneeds::keys::EXPORT_FLAGS,
+            dkneeds::keys::EXPORT_FLAGS
+        );
         let version = keys.words(tag::PROVIDES, 0).unwrap().1;
         unsafe {
             let (mut l, plan) = planned(*dev, &image, &[], &[&LOCAL_PING_USER], &[LOCAL_PING]);
             assert_eq!(l.resident_query(name, version), Err(E_MISSING));
             let _run = boot_run(&mut l, &plan, &[&LOCAL_PING_USER], true);
-            let j = (0..plan.np).find(|j| l.found.path(*j) == b"services/local-ping.dks").unwrap();
+            let j = (0..plan.np)
+                .find(|j| l.found.path(*j) == b"services/local-ping.dks")
+                .unwrap();
             let base = records::module(MAX_MODULES + j).base;
-            assert_eq!(l.resident_query(name, version), Ok(base + (export.b & !dkneeds::keys::EXPORT_FLAGS)));
+            assert_eq!(
+                l.resident_query(name, version),
+                Ok(base + (export.b & !dkneeds::keys::EXPORT_FLAGS))
+            );
             assert_eq!(l.resident_query(name, version + 1), Err(E_CONTRACT));
-            assert_eq!(l.resident_query(name_hash("machines"), version), Err(E_MISSING));
+            assert_eq!(
+                l.resident_query(name_hash("machines"), version),
+                Err(E_MISSING)
+            );
             assert_eq!(l.exports.owned(query), None);
             // An ordinary legacy export with the same hash cannot change which entry the broker uses.
-            l.exports.publish_with_scope(MAX_MODULES + j + 1, query, base, true).unwrap();
-            assert_eq!(l.resident_query(name, version), Ok(base + (export.b & !dkneeds::keys::EXPORT_FLAGS)));
+            l.exports
+                .publish_with_scope(MAX_MODULES + j + 1, query, base, true)
+                .unwrap();
+            assert_eq!(
+                l.resident_query(name, version),
+                Ok(base + (export.b & !dkneeds::keys::EXPORT_FLAGS))
+            );
 
             // the entry answers from the owner in the file's cell: the boot's `init` started it, so stop it for the "no provider" answer and start it as `init` does
             let ask = dkrt_fixture_local_ping::dk_service_query_v1;
@@ -1979,11 +3005,49 @@ fn the_service_query_is_private_to_its_provider_and_reaches_its_typed_dispatcher
             let out = reply.as_mut_ptr().cast();
             let len = reply.len() as u32;
             dkrt_fixture_local_ping::dk_svc_stop();
-            assert_eq!(ask(dkrt_fixture_local_ping::OP_COUNTERS, core::ptr::null(), 0, out, len), E_MISSING, "no owner, no provider");
+            assert_eq!(
+                ask(
+                    dkrt_fixture_local_ping::OP_COUNTERS,
+                    core::ptr::null(),
+                    0,
+                    out,
+                    len
+                ),
+                E_MISSING,
+                "no owner, no provider"
+            );
             dkrt_fixture_local_ping::dk_svc_start().expect("the owner starts");
-            assert_eq!(ask(dkrt_fixture_local_ping::OP_COUNTERS, core::ptr::null(), 0, out, len), len as i32, "the reply is the counters");
-            assert_eq!(ask(dkrt_fixture_local_ping::OP_COUNT + 1, core::ptr::null(), 0, out, len), E_NOT_FOUND);
-            assert_eq!(ask(dkrt_fixture_local_ping::OP_COUNTERS, core::ptr::null(), 0, out, len - 1), E_TOO_BIG);
+            assert_eq!(
+                ask(
+                    dkrt_fixture_local_ping::OP_COUNTERS,
+                    core::ptr::null(),
+                    0,
+                    out,
+                    len
+                ),
+                len as i32,
+                "the reply is the counters"
+            );
+            assert_eq!(
+                ask(
+                    dkrt_fixture_local_ping::OP_COUNT + 1,
+                    core::ptr::null(),
+                    0,
+                    out,
+                    len
+                ),
+                E_NOT_FOUND
+            );
+            assert_eq!(
+                ask(
+                    dkrt_fixture_local_ping::OP_COUNTERS,
+                    core::ptr::null(),
+                    0,
+                    out,
+                    len - 1
+                ),
+                E_TOO_BIG
+            );
         }
         clean_state();
     }
@@ -1991,15 +3055,22 @@ fn the_service_query_is_private_to_its_provider_and_reaches_its_typed_dispatcher
 
 /// A service file built for another ABI is refused by its own load; one whose hook site is not stock changes nothing.
 #[test]
-fn a_provider_with_another_abi_word_or_a_site_that_is_not_stock_is_refused_before_anything_is_written() {
+fn a_provider_with_another_abi_word_or_a_site_that_is_not_stock_is_refused_before_anything_is_written(
+) {
     let _g = clean();
     for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
         let image = Image::read(*dev, "emulator");
         unsafe {
             // the word of the file is not the one of the runtime object
             let (mut l, plan) = planned(*dev, &image, &[], &[&FX_GAIN], &SERVICES);
-            let j = (0..plan.np).find(|j| l.found.path(*j) == b"services/fx.dks").expect("fx.dks is found");
-            let at = l.m.files.iter().position(|(n, _)| n == b"services/fx.dks").unwrap();
+            let j = (0..plan.np)
+                .find(|j| l.found.path(*j) == b"services/fx.dks")
+                .expect("fx.dks is found");
+            let at =
+                l.m.files
+                    .iter()
+                    .position(|(n, _)| n == b"services/fx.dks")
+                    .unwrap();
             let word = be(&l.m.files[at].1, dkneeds::H_SVC_ABI);
             assert_ne!(word, 0, "fx.dks has an ABI word");
             put(&mut l.m.files[at].1, dkneeds::H_SVC_ABI, word ^ 1);
@@ -2007,14 +3078,21 @@ fn a_provider_with_another_abi_word_or_a_site_that_is_not_stock_is_refused_befor
             l.phase = Phase::Boot;
             let path = "services/fx.dks\0";
             assert_eq!(l.load_provider(path.as_ptr(), j), E_SVC_ABI, "{}", dev.name);
-            assert!(l.m.live.is_empty(), "nothing is allocated for a refused file");
+            assert!(
+                l.m.live.is_empty(),
+                "nothing is allocated for a refused file"
+            );
         }
         let _ = clean_state();
         unsafe {
             // a hook site whose live bytes are not the stock bytes of the port file's check value: the port file loads first, then the file that takes the site
             let (mut l, plan) = planned(*dev, &image, &[], &[&FX_GAIN], &SERVICES);
-            let port = (0..plan.np).find(|j| l.found.path(*j).starts_with(b"ports/")).expect("the port file is found");
-            let j = (0..plan.np).find(|j| l.found.path(*j) == b"services/fx.dks").unwrap();
+            let port = (0..plan.np)
+                .find(|j| l.found.path(*j).starts_with(b"ports/"))
+                .expect("the port file is found");
+            let j = (0..plan.np)
+                .find(|j| l.found.path(*j) == b"services/fx.dks")
+                .unwrap();
             l.phase = Phase::Boot;
             let ppath = std::format!("ports/{}.dkport\0", dev.port());
             assert_eq!(l.load_provider(ppath.as_ptr(), port), OK, "{}", dev.name);
@@ -2028,12 +3106,25 @@ fn a_provider_with_another_abi_word_or_a_site_that_is_not_stock_is_refused_befor
             let addr = (0..fk.count(tag::HOOKS))
                 .map(|i| fk.words(tag::HOOKS, i).unwrap().0)
                 .filter_map(|h| pk.find_site(h))
-                .find(|s| s.kind == dkneeds::keys::SITE_RAW && s.flags & dkneeds::keys::FLAG_ABSENT == 0)
+                .find(|s| {
+                    s.kind == dkneeds::keys::SITE_RAW && s.flags & dkneeds::keys::FLAG_ABSENT == 0
+                })
                 .expect("fx.dks has a raw hook")
                 .addr;
             l.p.put_code(addr, &[0xff]);
-            assert_eq!(l.load_provider(b"services/fx.dks\0".as_ptr(), j), E_HOOK_STOCK, "{}", dev.name);
-            assert!(!l.p.calls.borrow().iter().any(|c| matches!(c, Call::Write { .. } | Call::Word { .. })), "no site is written");
+            assert_eq!(
+                l.load_provider(b"services/fx.dks\0".as_ptr(), j),
+                E_HOOK_STOCK,
+                "{}",
+                dev.name
+            );
+            assert!(
+                !l.p.calls
+                    .borrow()
+                    .iter()
+                    .any(|c| matches!(c, Call::Write { .. } | Call::Word { .. })),
+                "no site is written"
+            );
             assert_eq!(l.installer.count(), 0);
         }
         let _ = clean_state();
@@ -2044,34 +3135,76 @@ fn a_provider_with_another_abi_word_or_a_site_that_is_not_stock_is_refused_befor
 /// image, so the port file of the device is found on the card and loads. The same file on an image of another firmware is not found by the search; loaded by its path it is
 /// refused as a site that is not stock before anything is allocated or written.
 #[test]
-fn the_port_file_carries_the_identity_of_its_image_and_a_port_file_for_another_firmware_is_not_taken() {
+fn the_port_file_carries_the_identity_of_its_image_and_a_port_file_for_another_firmware_is_not_taken(
+) {
     let _g = clean();
     for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
         let image = Image::read(*dev, "emulator");
-        let id = image.entries.iter().find(|e| e.1 == name_hash("fw_id")).unwrap_or_else(|| panic!("{}: the image has no fw_id entry", dev.name));
-        assert_eq!((id.2, id.4.len() >= 2), (0, true), "{}: fw_id is a data entry of at least two words", dev.name);
+        let id = image
+            .entries
+            .iter()
+            .find(|e| e.1 == name_hash("fw_id"))
+            .unwrap_or_else(|| panic!("{}: the image has no fw_id entry", dev.name));
+        assert_eq!(
+            (id.2, id.4.len() >= 2),
+            (0, true),
+            "{}: fw_id is a data entry of at least two words",
+            dev.name
+        );
         let words = [id.4[0], id.4[1]];
         let pf = port_file(*dev);
         let pt = table_of(&pf);
-        let fw = Keys::parse(&pt).unwrap().fw(0).expect("the port file has its FW item");
+        let fw = Keys::parse(&pt)
+            .unwrap()
+            .fw(0)
+            .expect("the port file has its FW item");
         let be32 = |b: &[u8]| u32::from_be_bytes([b[0], b[1], b[2], b[3]]);
-        assert_eq!([be32(&fw[..4]), be32(&fw[4..])], words, "{}: the port file is for the firmware of the image", dev.name);
+        assert_eq!(
+            [be32(&fw[..4]), be32(&fw[4..])],
+            words,
+            "{}: the port file is for the firmware of the image",
+            dev.name
+        );
         unsafe {
             // the search takes it
             let (mut l, plan) = planned(*dev, &image, &[], &[&FX_GAIN], &SERVICES);
             let ppath = std::format!("ports/{}.dkport", dev.port());
-            assert!((0..plan.np).any(|j| l.found.path(j) == ppath.as_bytes()), "{}: the port file is not found", dev.name);
+            assert!(
+                (0..plan.np).any(|j| l.found.path(j) == ppath.as_bytes()),
+                "{}: the port file is not found",
+                dev.name
+            );
             // another firmware: the image's id differs by one bit; the search finds no port file, and a load by path is refused
             let h = name_hash("fw_id");
-            l.p.info_entries.borrow_mut().iter_mut().find(|(x, _)| *x == h).unwrap().1[1] ^= 1;
+            l.p.info_entries
+                .borrow_mut()
+                .iter_mut()
+                .find(|(x, _)| *x == h)
+                .unwrap()
+                .1[1] ^= 1;
             l.find_providers(1);
-            assert!(!(0..l.found.n).any(|j| l.found.path(j).starts_with(b"ports/")), "{}: a port file for another firmware was found", dev.name);
+            assert!(
+                !(0..l.found.n).any(|j| l.found.path(j).starts_with(b"ports/")),
+                "{}: a port file for another firmware was found",
+                dev.name
+            );
             l.phase = Phase::Boot;
             let allocs = l.m.allocs;
             let p0 = std::format!("{ppath}\0");
-            assert_eq!(l.load_provider(p0.as_ptr(), 0), E_HOOK_STOCK, "{}", dev.name);
+            assert_eq!(
+                l.load_provider(p0.as_ptr(), 0),
+                E_HOOK_STOCK,
+                "{}",
+                dev.name
+            );
             assert_eq!(l.m.allocs, allocs, "nothing is allocated");
-            assert!(!l.p.calls.borrow().iter().any(|c| matches!(c, Call::Write { .. } | Call::Word { .. } | Call::Mask)), "nothing is written");
+            assert!(
+                !l.p.calls
+                    .borrow()
+                    .iter()
+                    .any(|c| matches!(c, Call::Write { .. } | Call::Word { .. } | Call::Mask)),
+                "nothing is written"
+            );
             assert_eq!(l.installer.count(), 0);
         }
         let _ = clean_state();
@@ -2093,22 +3226,42 @@ fn every_hook_and_firmware_import_of_a_service_file_is_listed_by_the_port_file()
             let keys = Keys::parse(&t).unwrap();
             for i in 0..keys.count(tag::HOOKS) {
                 let w = keys.words(tag::HOOKS, i).unwrap();
-                assert!(port.find_site(w.0).is_some(), "{} {}: hook {:08x} is not in the port file", dev.name, s.leaf, w.0);
+                assert!(
+                    port.find_site(w.0).is_some(),
+                    "{} {}: hook {:08x} is not in the port file",
+                    dev.name,
+                    s.leaf,
+                    w.0
+                );
                 checked += 1;
             }
             for n in import_names(&file) {
                 if let Some(r) = super::super::port::parse_import(n.as_bytes()) {
                     let lookup = super::super::port::lookup(&port, 0x1000, 16, r);
-                    assert!(!matches!(lookup, super::super::port::Lookup::Unlisted(_)), "{} {}: {n} is not in the port file", dev.name, s.leaf);
+                    assert!(
+                        !matches!(lookup, super::super::port::Lookup::Unlisted(_)),
+                        "{} {}: {n} is not in the port file",
+                        dev.name,
+                        s.leaf
+                    );
                     checked += 1;
                 }
             }
             // a service that names the firmware needs the port file
-            let names_fw = keys.count(tag::HOOKS) != 0 || import_names(&file).iter().any(|n| super::super::port::parse_import(n.as_bytes()).is_some());
-            let needs_port = keys.needs().any(|n| n.service == name_hash("port") && n.hard);
+            let names_fw = keys.count(tag::HOOKS) != 0
+                || import_names(&file)
+                    .iter()
+                    .any(|n| super::super::port::parse_import(n.as_bytes()).is_some());
+            let needs_port = keys
+                .needs()
+                .any(|n| n.service == name_hash("port") && n.hard);
             assert_eq!(names_fw, needs_port, "{} {}: a service that names the firmware has a hard need of `port`, and no other has", dev.name, s.leaf);
         }
-        assert!(checked > 0, "{}: no hook or firmware import was compared", dev.name);
+        assert!(
+            checked > 0,
+            "{}: no hook or firmware import was compared",
+            dev.name
+        );
     }
 }
 
@@ -2119,8 +3272,14 @@ fn every_hook_and_firmware_import_of_a_service_file_is_listed_by_the_port_file()
 #[test]
 fn the_service_objects_and_files_carry_the_abi_word_of_the_package_object() {
     let package = package_object();
-    for s in SERVICES.iter().filter(|s| s.nx.starts_with("core/") && s.leaf != "samples") {
-        let json = read(&repo().join(format!("services/{}/dks/build/{}.dko.json", s.leaf, s.leaf)), "patchkit build --tree services");
+    for s in SERVICES
+        .iter()
+        .filter(|s| s.nx.starts_with("core/") && s.leaf != "samples")
+    {
+        let json = read(
+            &repo().join(format!("services/{}/dks/build/{}.dko.json", s.leaf, s.leaf)),
+            "patchkit build --tree services",
+        );
         let abi = object_abi(std::str::from_utf8(&json).unwrap()).to_string();
         assert!(
             package.contains(&std::format!("0c80{abi}")),
@@ -2130,7 +3289,13 @@ fn the_service_objects_and_files_carry_the_abi_word_of_the_package_object() {
         );
         for dev in DEVICES {
             let file = packed(dev, s.leaf, "dks", s.nx);
-            assert_eq!(std::format!("{:08x}", be(&file, dkneeds::H_SVC_ABI)), abi, "{} {}: the packed file has another ABI word", dev.name, s.leaf);
+            assert_eq!(
+                std::format!("{:08x}", be(&file, dkneeds::H_SVC_ABI)),
+                abi,
+                "{} {}: the packed file has another ABI word",
+                dev.name,
+                s.leaf
+            );
         }
     }
 }
@@ -2165,15 +3330,18 @@ fn the_init_of_each_service_file_declares_what_its_header_table_carries() {
     // the entries a service declares are host functions here: the map gives them device addresses
     let map = crate::fake_platform::address_map::AddressMap::new();
     let _space = map.install();
-    let services: Vec<(&Fixture, crate::package::handlers::dks_decls::DeclareFn)> = crate::package::handlers::dks_decls::declarations()
-        .iter()
-        .map(|(leaf, declare)| (SERVICES.iter().find(|s| s.leaf == *leaf).unwrap(), *declare))
-        .collect();
+    let services: Vec<(&Fixture, crate::package::handlers::dks_decls::DeclareFn)> =
+        crate::package::handlers::dks_decls::declarations()
+            .iter()
+            .map(|(leaf, declare)| (SERVICES.iter().find(|s| s.leaf == *leaf).unwrap(), *declare))
+            .collect();
     for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
         for (s, declare) in &services {
             // the packed file carries the hooks of both devices (with a device mask in the entry) and the slot fills of both (with a device mask in the flags): the loader drops the masks, the hooks the port file lists as absent and the slots of the other device
             let file = service_file(*dev, s.leaf, s.nx);
-            let header = crate::package::collect::KeysCopy::from_bytes(&table_of(&file)).unwrap().decl;
+            let header = crate::package::collect::KeysCopy::from_bytes(&table_of(&file))
+                .unwrap()
+                .decl;
             let pf = port_file(*dev);
             let pt = table_of(&pf);
             let port = Keys::parse(&pt).unwrap();
@@ -2181,11 +3349,23 @@ fn the_init_of_each_service_file_declares_what_its_header_table_carries() {
                 .filter(|i| {
                     let d = header.items[*i];
                     // a slot fill of another device's image is skipped by the loader
-                    !(d.tag == Declare::HOOK && dkneeds::keys::hook_is_optional(d.b) && port.find_site(d.a).is_some_and(|x| x.flags & dkneeds::keys::FLAG_ABSENT != 0))
-                        && !(d.tag == Declare::HOOK && !dkneeds::keys::hook_for_device(d.b, dev.profile.id))
-                        && !(d.tag == Declare::SLOT && !dkneeds::keys::slot_for_device(d.b, dev.profile.id))
+                    !(d.tag == Declare::HOOK
+                        && dkneeds::keys::hook_is_optional(d.b)
+                        && port
+                            .find_site(d.a)
+                            .is_some_and(|x| x.flags & dkneeds::keys::FLAG_ABSENT != 0))
+                        && !(d.tag == Declare::HOOK
+                            && !dkneeds::keys::hook_for_device(d.b, dev.profile.id))
+                        && !(d.tag == Declare::SLOT
+                            && !dkneeds::keys::slot_for_device(d.b, dev.profile.id))
                 })
-                .map(|i| plain(header.items[i].tag, header.items[i].a, header.items[i].b & !dkneeds::keys::SLOT_DEVICES_MASK))
+                .map(|i| {
+                    plain(
+                        header.items[i].tag,
+                        header.items[i].a,
+                        header.items[i].b & !dkneeds::keys::SLOT_DEVICES_MASK,
+                    )
+                })
                 .collect();
             let mut got: Vec<(u16, u32, u32)> = Vec::new();
             unsafe {
@@ -2195,7 +3375,11 @@ fn the_init_of_each_service_file_declares_what_its_header_table_carries() {
                 let r = declare(ctx);
                 crate::package::collect::end();
                 crate::package::entry::unbind(0);
-                assert_eq!(r, OK, "{} {}: init refused its own declarations", dev.name, s.leaf);
+                assert_eq!(
+                    r, OK,
+                    "{} {}: init refused its own declarations",
+                    dev.name, s.leaf
+                );
                 for i in 0..col.decl.n {
                     let d = col.decl.items[i];
                     // the row and the provider's instance are the core's own, not entries of the header table
@@ -2208,11 +3392,26 @@ fn the_init_of_each_service_file_declares_what_its_header_table_carries() {
             // as absent when it is `optional` (`declared_offsets`), so it is not compared; a required hook that the port lacks stays and is refused by the load. A fill of another device is dropped the same way. Per name, as many declarations go as the table has items of other devices for it, never more than the file declared above the table's own.
             for i in 0..header.n {
                 let h = header.items[i];
-                let absent = dkneeds::keys::hook_is_optional(h.b) && port.find_site(h.a).is_some_and(|x| x.flags & dkneeds::keys::FLAG_ABSENT != 0);
-                if h.tag == Declare::HOOK && (absent || !dkneeds::keys::hook_for_device(h.b, dev.profile.id)) {
-                    let (g, w) = (got.iter().filter(|x| x.0 == Declare::HOOK && x.1 == h.a).count(), want.iter().filter(|x| x.0 == Declare::HOOK && x.1 == h.a).count());
+                let absent = dkneeds::keys::hook_is_optional(h.b)
+                    && port
+                        .find_site(h.a)
+                        .is_some_and(|x| x.flags & dkneeds::keys::FLAG_ABSENT != 0);
+                if h.tag == Declare::HOOK
+                    && (absent || !dkneeds::keys::hook_for_device(h.b, dev.profile.id))
+                {
+                    let (g, w) = (
+                        got.iter()
+                            .filter(|x| x.0 == Declare::HOOK && x.1 == h.a)
+                            .count(),
+                        want.iter()
+                            .filter(|x| x.0 == Declare::HOOK && x.1 == h.a)
+                            .count(),
+                    );
                     if g > w {
-                        let at = got.iter().position(|x| x.0 == Declare::HOOK && x.1 == h.a).unwrap();
+                        let at = got
+                            .iter()
+                            .position(|x| x.0 == Declare::HOOK && x.1 == h.a)
+                            .unwrap();
                         got.remove(at);
                     }
                 }
@@ -2220,7 +3419,10 @@ fn the_init_of_each_service_file_declares_what_its_header_table_carries() {
             got.sort();
             want.sort();
             let show = |v: &[(u16, u32, u32)], other: &[(u16, u32, u32)]| {
-                v.iter().filter(|x| !other.contains(x)).map(|x| std::format!("{} {:08x}", name(x.0), x.1)).collect::<Vec<_>>()
+                v.iter()
+                    .filter(|x| !other.contains(x))
+                    .map(|x| std::format!("{} {:08x}", name(x.0), x.1))
+                    .collect::<Vec<_>>()
             };
             assert!(
                 got == want,
@@ -2255,13 +3457,26 @@ fn the_boot_loads_accepted_modules_and_reports_a_refused_one_without_loading_it(
     let _g = clean();
     for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
         let image = Image::read(*dev, "emulator");
-        if be(&packed(*dev, SVC_USER.leaf, "dkm", SVC_USER.nx), dkneeds::H_DSP_SIZE) != 0 {
-            eprintln!("SKIP {}: {} has a DSP section, which the host cannot load", dev.name, SVC_USER.leaf);
+        if be(
+            &packed(*dev, SVC_USER.leaf, "dkm", SVC_USER.nx),
+            dkneeds::H_DSP_SIZE,
+        ) != 0
+        {
+            eprintln!(
+                "SKIP {}: {} has a DSP section, which the host cannot load",
+                dev.name, SVC_USER.leaf
+            );
             continue;
         }
         unsafe {
             // a machine row limit of 0 refuses `sine` (the rules of the core name the resource); `svc-test-user` needs no machine row
-            let (mut l, _plan) = planned(*dev, &image, &[(CAPK_MACHINE_ROWS, 0)], &[&SVC_USER, &SINE], &SERVICES);
+            let (mut l, _plan) = planned(
+                *dev,
+                &image,
+                &[(CAPK_MACHINE_ROWS, 0)],
+                &[&SVC_USER, &SINE],
+                &SERVICES,
+            );
             let rec = boot_record(&[SVC_USER.leaf, SINE.leaf]);
             let mut rt = Box::new(crate::package::lifecycle::Rt::new(&mut l as *mut _));
             rt.boot_with(&rec, &capacity(&l.p));
@@ -2269,15 +3484,38 @@ fn the_boot_loads_accepted_modules_and_reports_a_refused_one_without_loading_it(
             let b = crate::boot::info();
             assert_eq!(b.results[..2], [OK, E_PLAN_FIT], "{}", dev.name);
             assert_eq!(b.loaded, 1, "{}", dev.name);
-            assert_eq!((b.states[0], b.states[1]), (STATE_ACTIVE, STATE_REFUSED), "{}", dev.name);
+            assert_eq!(
+                (b.states[0], b.states[1]),
+                (STATE_ACTIVE, STATE_REFUSED),
+                "{}",
+                dev.name
+            );
             assert_eq!(b.detail[1], [CAPK_MACHINE_ROWS as u32, 0], "{}", dev.name);
             // the services were told which modules stay: the refused one takes no number
-            assert_eq!((l.accepted[0], l.accepted[1]), (true, false), "{}", dev.name);
+            assert_eq!(
+                (l.accepted[0], l.accepted[1]),
+                (true, false),
+                "{}",
+                dev.name
+            );
             // the accepted module is live in the first record; the refused file was never read from the store
-            assert_eq!((st().modules[0].used, st().modules[1].used, st().loads), (1, 0, 1), "{}", dev.name);
-            assert_eq!(l.m.staged_path, b"modules/svc-test-user.dkm".to_vec(), "{}: the last file staged", dev.name);
+            assert_eq!(
+                (st().modules[0].used, st().modules[1].used, st().loads),
+                (1, 0, 1),
+                "{}",
+                dev.name
+            );
+            assert_eq!(
+                l.m.staged_path,
+                b"modules/svc-test-user.dkm".to_vec(),
+                "{}: the last file staged",
+                dev.name
+            );
             // each result names its file's leaf
-            let leaf = |k: usize| core::slice::from_raw_parts(crate::boot::boot_name(k), dkrt_abi::state::NAME_LEN).to_vec();
+            let leaf = |k: usize| {
+                core::slice::from_raw_parts(crate::boot::boot_name(k), dkrt_abi::state::NAME_LEN)
+                    .to_vec()
+            };
             assert_eq!(&leaf(0)[..17], b"svc-test-user.dkm");
             assert_eq!(&leaf(1)[..8], b"sine.dkm");
             // the boot leaves the loader closed
@@ -2297,27 +3535,68 @@ fn the_modules_reply_carries_the_version_and_the_needed_runtime_of_each_loaded_f
         let image = Image::read(*dev, "emulator");
         unsafe {
             let selection = [&LFO_SHAPE, &LOCAL_PING_USER];
-            let services = [Fixture { leaf: SERVICES[2].leaf, nx: SERVICES[2].nx }, Fixture { leaf: LOCAL_PING.leaf, nx: LOCAL_PING.nx }];
+            let services = [
+                Fixture {
+                    leaf: SERVICES[2].leaf,
+                    nx: SERVICES[2].nx,
+                },
+                Fixture {
+                    leaf: LOCAL_PING.leaf,
+                    nx: LOCAL_PING.nx,
+                },
+            ];
             let (mut l, plan) = planned(*dev, &image, &[], &selection, &services);
             let _dsp = dsp_env(*dev, &l, &plan);
             let rec = boot_record(&[LFO_SHAPE.leaf, LOCAL_PING_USER.leaf]);
             let mut rt = Box::new(crate::package::lifecycle::Rt::new(&mut l as *mut _));
             rt.boot_with(&rec, &capacity(&l.p));
-            assert_eq!(crate::boot::info().loaded, 2, "{}: both modules load", dev.name);
+            assert_eq!(
+                crate::boot::info().loaded,
+                2,
+                "{}: both modules load",
+                dev.name
+            );
 
             crate::package::module_cmds::cmd_modules(1, [0u8].as_ptr(), 1);
             let rb = crate::package::resident::transport::rbody().add(1);
             assert_eq!(*rb.add(16), 2, "{}: the total of loaded modules", dev.name);
-            assert_eq!(*rb.add(17), 2, "{}: both records are in the reply", dev.name);
+            assert_eq!(
+                *rb.add(17),
+                2,
+                "{}: both records are in the reply",
+                dev.name
+            );
             let mut at = 18usize;
             let mut versions = Vec::new();
             for m in selection {
                 let file = packed(*dev, m.leaf, "dkm", m.nx);
-                let word = |off: usize| u32::from_be_bytes(core::slice::from_raw_parts(rb.add(at + off), 4).try_into().unwrap());
-                let name = core::slice::from_raw_parts(rb.add(at + 1), 32).iter().take_while(|b| **b != 0).map(|b| *b as char).collect::<String>();
+                let word = |off: usize| {
+                    u32::from_be_bytes(
+                        core::slice::from_raw_parts(rb.add(at + off), 4)
+                            .try_into()
+                            .unwrap(),
+                    )
+                };
+                let name = core::slice::from_raw_parts(rb.add(at + 1), 32)
+                    .iter()
+                    .take_while(|b| **b != 0)
+                    .map(|b| *b as char)
+                    .collect::<String>();
                 assert_eq!(name, m.nx, "{}: the module's name", dev.name);
-                assert_eq!(word(33), be(&file, 0x34), "{}: {}: the version of the header", dev.name, m.leaf);
-                assert_eq!(word(37), be(&file, 0x30) & 0x7fff_ffff, "{}: {}: the runtime version the file needs", dev.name, m.leaf);
+                assert_eq!(
+                    word(33),
+                    be(&file, 0x34),
+                    "{}: {}: the version of the header",
+                    dev.name,
+                    m.leaf
+                );
+                assert_eq!(
+                    word(37),
+                    be(&file, 0x30) & 0x7fff_ffff,
+                    "{}: {}: the runtime version the file needs",
+                    dev.name,
+                    m.leaf
+                );
                 versions.push(word(33));
                 // the fixed part ends at dsp_len (61 bytes); then `u8 n_sections` and `u32 hash, u8 n, n words` for each (the lfo shapes and the local-ping user have no machine)
                 let mut p = at + 62;
@@ -2354,7 +3633,11 @@ fn entry_of(f: &[u8], tag: u16) -> Option<(usize, usize)> {
 /// Replace the file `leaf` of the card by `bytes` (sealed), in the store and in the capture of selection index `k`.
 pub(super) unsafe fn swap_module(l: &mut Boot, k: usize, leaf: &str, mut bytes: Vec<u8>) {
     seal(&mut bytes);
-    let at = l.m.files.iter().position(|(n, _)| *n == std::format!("modules/{leaf}.dkm").as_bytes()).unwrap();
+    let at =
+        l.m.files
+            .iter()
+            .position(|(n, _)| *n == std::format!("modules/{leaf}.dkm").as_bytes())
+            .unwrap();
     l.m.files[at].1 = bytes.clone();
     l.capture(k, &bytes);
 }
@@ -2362,7 +3645,11 @@ pub(super) unsafe fn swap_module(l: &mut Boot, k: usize, leaf: &str, mut bytes: 
 /// The `since` of every import that has a service (`[[import]]` of `sdk/sdk.toml`), packed major << 16 | minor << 8 | patch, and the runtime version that introduced the
 /// header table (`[runtime] table`, the least a packed module needs), and the two versions that a service-local API and a resident query raise it to.
 fn sdk_versions() -> (std::collections::BTreeMap<String, u32>, u32, [u32; 2]) {
-    let text = String::from_utf8(read(&repo().join("sdk/sdk.toml"), "git checkout sdk/sdk.toml")).unwrap();
+    let text = String::from_utf8(read(
+        &repo().join("sdk/sdk.toml"),
+        "git checkout sdk/sdk.toml",
+    ))
+    .unwrap();
     let sdk: toml::Table = text.parse().unwrap();
     let pack = |s: &str| {
         let v: Vec<u32> = s.split('.').map(|n| n.parse().unwrap()).collect();
@@ -2373,23 +3660,47 @@ fn sdk_versions() -> (std::collections::BTreeMap<String, u32>, u32, [u32; 2]) {
         .unwrap()
         .iter()
         .filter(|i| i.get("service").is_some())
-        .map(|i| (i["name"].as_str().unwrap().to_string(), pack(i["since"].as_str().unwrap())))
+        .map(|i| {
+            (
+                i["name"].as_str().unwrap().to_string(),
+                pack(i["since"].as_str().unwrap()),
+            )
+        })
         .collect();
     let rt = |k: &str| pack(sdk["runtime"][k].as_str().unwrap());
-    (since, rt("table"), [rt("service_registration"), rt("resident_query")])
+    (
+        since,
+        rt("table"),
+        [rt("service_registration"), rt("resident_query")],
+    )
 }
 
 /// What is wrong with the runtime-need word (header word 0x30, without the trace flag) of the packed module `f`, if anything: it is the newest `since` of the service
 /// imports it links (at least the version of the header table; a module with a service-local API has the registration version, which is above both), and it names the
 /// runtime's own major and minor with a patch the runtime has.
-fn runtime_word_problem(f: &[u8], since: &std::collections::BTreeMap<String, u32>, table: u32, floors: [u32; 2]) -> Option<String> {
+fn runtime_word_problem(
+    f: &[u8],
+    since: &std::collections::BTreeMap<String, u32>,
+    table: u32,
+    floors: [u32; 2],
+) -> Option<String> {
     let word = be(f, dkneeds::H_RUNTIME) & !crate::state::FLAG_TRACE;
-    let want = import_names(f).iter().filter_map(|n| since.get(n)).copied().max().unwrap_or(0).max(table);
+    let want = import_names(f)
+        .iter()
+        .filter_map(|n| since.get(n))
+        .copied()
+        .max()
+        .unwrap_or(0)
+        .max(table);
     let v = dkrt_sdk::RUNTIME_VERSION;
     if word != want && !(word > want && floors.contains(&word)) {
-        Some(std::format!("the word is {word:#x}, the newest since of its imports is {want:#x}"))
+        Some(std::format!(
+            "the word is {word:#x}, the newest since of its imports is {want:#x}"
+        ))
     } else if word >> 8 != v >> 8 || word & 255 > v & 255 {
-        Some(std::format!("the word {word:#x} is not a need the runtime {v:#x} meets"))
+        Some(std::format!(
+            "the word {word:#x} is not a need the runtime {v:#x} meets"
+        ))
     } else {
         None
     }
@@ -2401,9 +3712,24 @@ fn runtime_word_problem(f: &[u8], since: &std::collections::BTreeMap<String, u32
 fn a_packed_module_needs_the_newest_since_of_its_imports_and_the_runtime_major_and_minor() {
     let (since, table, floors) = sdk_versions();
     for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
-        for m in [&SINE, &FX_GAIN, &LFO_SHAPE, &SVC_USER, &LOCAL_PING_USER, &SHORTCUT_DEMO, &PROJECT_USER, &TRACK_SELECT] {
+        for m in [
+            &SINE,
+            &FX_GAIN,
+            &LFO_SHAPE,
+            &SVC_USER,
+            &LOCAL_PING_USER,
+            &SHORTCUT_DEMO,
+            &PROJECT_USER,
+            &TRACK_SELECT,
+        ] {
             let file = packed(*dev, m.leaf, "dkm", m.nx);
-            assert_eq!(runtime_word_problem(&file, &since, table, floors), None, "{} {}", dev.name, m.leaf);
+            assert_eq!(
+                runtime_word_problem(&file, &since, table, floors),
+                None,
+                "{} {}",
+                dev.name,
+                m.leaf
+            );
         }
         // the check fails when the seam drifts: a newer minor, a module that needs more than its imports, one that needs less than the newest of them
         let mut file = packed(*dev, SINE.leaf, "dkm", SINE.nx);
@@ -2411,7 +3737,11 @@ fn a_packed_module_needs_the_newest_since_of_its_imports_and_the_runtime_major_a
         assert!(dkrt_sdk::RUNTIME_VERSION & 255 != 255);
         for drifted in [word + 0x100, word + 0x7f, word - 0x100] {
             put(&mut file, dkneeds::H_RUNTIME, drifted);
-            assert!(runtime_word_problem(&file, &since, table, floors).is_some(), "{} {drifted:#x}", dev.name);
+            assert!(
+                runtime_word_problem(&file, &since, table, floors).is_some(),
+                "{} {drifted:#x}",
+                dev.name
+            );
         }
         put(&mut file, dkneeds::H_RUNTIME, word);
         let mut older = since.clone();
@@ -2420,7 +3750,11 @@ fn a_packed_module_needs_the_newest_since_of_its_imports_and_the_runtime_major_a
                 *v = table + 1;
             }
         }
-        assert!(runtime_word_problem(&file, &older, table, floors).is_some(), "{}: a newer `since` than the word", dev.name);
+        assert!(
+            runtime_word_problem(&file, &older, table, floors).is_some(),
+            "{}: a newer `since` than the word",
+            dev.name
+        );
     }
 }
 
@@ -2435,8 +3769,17 @@ pub(super) fn without_dsp(dev: Dev, m: &Fixture) -> Vec<u8> {
 /// services holds none of the files this boot loaded.
 unsafe fn nothing_left(l: &Boot, what: &str) {
     assert!(l.m.live.is_empty(), "{what}: arena blocks are live");
-    assert_eq!((st().modules[0].used, st().loads), (0, 0), "{what}: a module record is used");
-    assert!(!["fx", "machines", "lfo"].iter().any(|n| crate::package::provider_rows::has(n)), "{what}: service rows are left");
+    assert_eq!(
+        (st().modules[0].used, st().loads),
+        (0, 0),
+        "{what}: a module record is used"
+    );
+    assert!(
+        !["fx", "machines", "lfo"]
+            .iter()
+            .any(|n| crate::package::provider_rows::has(n)),
+        "{what}: service rows are left"
+    );
 }
 
 /// E_DECL_ID through the real path: the packed module goes through the loader and the real effects service (its builder and its commit check); `init` declares the effect
@@ -2449,7 +3792,19 @@ fn an_effect_index_that_the_keys_table_lacks_is_refused_with_e_decl_id_and_leave
         let image = Image::read(*dev, "emulator");
         unsafe {
             let (mut l, plan) = planned(*dev, &image, &[], &[&FX_GAIN], &SERVICES);
-            assert_eq!(dkneeds::keys::Keys::parse(&table_of(&packed(*dev, FX_GAIN.leaf, "dkm", FX_GAIN.nx))).unwrap().keys_of(dkneeds::KIND_EFFECT).count(), 1, "the fixture has one effect id");
+            assert_eq!(
+                dkneeds::keys::Keys::parse(&table_of(&packed(
+                    *dev,
+                    FX_GAIN.leaf,
+                    "dkm",
+                    FX_GAIN.nx
+                )))
+                .unwrap()
+                .keys_of(dkneeds::KIND_EFFECT)
+                .count(),
+                1,
+                "the fixture has one effect id"
+            );
             let mut f = without_dsp(*dev, &FX_GAIN);
             // the module has a `fini` (the host runs no code: the entry is the `init` offset)
             let init = be(&f, dkneeds::H_INIT);
@@ -2462,7 +3817,13 @@ fn an_effect_index_that_the_keys_table_lacks_is_refused_with_e_decl_id_and_leave
             assert_eq!(run.code(0), E_DECL_ID, "{}: {:?}", dev.name, run.refusal(0));
             nothing_left(&l, dev.name);
             // `init` returned OK and the commit refused: a content module's `fini` does not run (only a provider file's does)
-            assert!(!l.m.hooks.iter().any(|(fini, rec)| *fini && *rec < MAX_MODULES), "{}: no fini of a content module", dev.name);
+            assert!(
+                !l.m.hooks
+                    .iter()
+                    .any(|(fini, rec)| *fini && *rec < MAX_MODULES),
+                "{}: no fini of a content module",
+                dev.name
+            );
         }
         let _ = clean_state();
     }
@@ -2476,7 +3837,14 @@ fn a_machine_index_that_the_keys_table_lacks_is_refused_with_e_decl_id_and_leave
         let image = Image::read(*dev, "emulator");
         unsafe {
             let (mut l, plan) = planned(*dev, &image, &[], &[&SINE], &SERVICES);
-            assert_eq!(Keys::parse(&table_of(&packed(*dev, SINE.leaf, "dkm", SINE.nx))).unwrap().keys_of(dkneeds::KIND_MACHINE).count(), 1, "the fixture has one machine key");
+            assert_eq!(
+                Keys::parse(&table_of(&packed(*dev, SINE.leaf, "dkm", SINE.nx)))
+                    .unwrap()
+                    .keys_of(dkneeds::KIND_MACHINE)
+                    .count(),
+                1,
+                "the fixture has one machine key"
+            );
             swap_module(&mut l, 0, SINE.leaf, without_dsp(*dev, &SINE));
             // the machines service reads the image's registry table through the core
             let rows_words = image.words("rows_info");
@@ -2506,8 +3874,15 @@ fn a_machine_declared_beyond_its_uses_is_refused_with_e_decl_uses_and_leaves_not
             let (mut l, plan) = planned(*dev, &image, &[], &[&SINE], &SERVICES);
             let mut f = without_dsp(*dev, &SINE);
             let (at, n) = entry_of(&f, 2).expect("the fixture has uses");
-            let item = (0..n).map(|k| at + 8 * k).find(|a| be(&f, *a as u32) == dkrt_sdk::records::RES_MACHINE_ROWS).expect("the fixture uses machine rows");
-            assert!(be(&f, item as u32 + 4) >= 1, "{}: the fixture declares a machine row", dev.name);
+            let item = (0..n)
+                .map(|k| at + 8 * k)
+                .find(|a| be(&f, *a as u32) == dkrt_sdk::records::RES_MACHINE_ROWS)
+                .expect("the fixture uses machine rows");
+            assert!(
+                be(&f, item as u32 + 4) >= 1,
+                "{}: the fixture declares a machine row",
+                dev.name
+            );
             put(&mut f, item as u32 + 4, 0);
             swap_module(&mut l, 0, SINE.leaf, f);
             // the image lists the first words of the table; the machines service reads the profile words after them, which are zero here instead of what follows the vector in memory
@@ -2519,7 +3894,14 @@ fn a_machine_declared_beyond_its_uses_is_refused_with_e_decl_uses_and_leaves_not
             let _dsp = dsp_env(*dev, &l, &plan);
             let run = boot_run(&mut l, &plan, &[&SINE], false);
             assert!(
-                matches!(run.refusal(0), Some(LifecycleError::Failed { entering: State::Started, status: E_DECL_USES, .. })),
+                matches!(
+                    run.refusal(0),
+                    Some(LifecycleError::Failed {
+                        entering: State::Started,
+                        status: E_DECL_USES,
+                        ..
+                    })
+                ),
                 "{}: {:?}",
                 dev.name,
                 run.refusal(0)
@@ -2540,12 +3922,21 @@ fn an_init_that_returns_non_zero_is_refused_with_e_init_and_leaves_nothing() {
         unsafe {
             let (mut l, plan) = planned(*dev, &image, &[], &[&LFO_SHAPE], &SERVICES);
             let mut f = packed(*dev, LFO_SHAPE.leaf, "dkm", LFO_SHAPE.nx);
-            assert_eq!(be(&f, dkneeds::H_DSP_SIZE), 0, "lfo-shape has no DSP section");
+            assert_eq!(
+                be(&f, dkneeds::H_DSP_SIZE),
+                0,
+                "lfo-shape has no DSP section"
+            );
             let at = (be(&f, dkneeds::H_IMAGE_OFF) + be(&f, dkneeds::H_INIT)) as usize;
             f[at..at + 4].copy_from_slice(&[0x70, 0xf7, 0x4e, 0x75]);
             swap_module(&mut l, 0, LFO_SHAPE.leaf, f);
             let run = boot_run(&mut l, &plan, &[&LFO_SHAPE], false);
-            assert_eq!(run.verdict(0), Verdict::Accepted, "{}: the plan accepts the module", dev.name);
+            assert_eq!(
+                run.verdict(0),
+                Verdict::Accepted,
+                "{}: the plan accepts the module",
+                dev.name
+            );
             assert_eq!(run.code(0), E_INIT, "{}: {:?}", dev.name, run.refusal(0));
             nothing_left(&l, dev.name);
         }
@@ -2554,7 +3945,11 @@ fn an_init_that_returns_non_zero_is_refused_with_e_init_and_leaves_nothing() {
 }
 
 /// The result, state and detail words of `DKRT_BOOT` for a boot of the packed `lfo-shape` with `edit` applied to its file, over the services of the card.
-unsafe fn boot_record_of_edited_lfo(dev: Dev, image: &Image, edit: impl Fn(&mut Vec<u8>)) -> (i32, u8, [u32; 2]) {
+unsafe fn boot_record_of_edited_lfo(
+    dev: Dev,
+    image: &Image,
+    edit: impl Fn(&mut Vec<u8>),
+) -> (i32, u8, [u32; 2]) {
     let (mut l, _plan) = planned(dev, image, &[], &[&LFO_SHAPE], &SERVICES);
     let mut f = packed(dev, LFO_SHAPE.leaf, "dkm", LFO_SHAPE.nx);
     edit(&mut f);
@@ -2581,17 +3976,30 @@ fn a_boot_leaves_the_kind_and_the_full_resource_in_the_detail_words_of_a_refusal
                 assert_eq!(be(f, at as u32), dkneeds::KIND_LFO_SHAPE);
                 put(f, at as u32, UNOWNED_KIND);
             });
-            assert_eq!(b, (E_PLAN_KIND, STATE_REFUSED, [UNOWNED_KIND, 0]), "{}", dev.name);
+            assert_eq!(
+                b,
+                (E_PLAN_KIND, STATE_REFUSED, [UNOWNED_KIND, 0]),
+                "{}",
+                dev.name
+            );
         }
         let _ = clean_state();
         unsafe {
             // the USES entry (tag 2) asks for more record bytes than the arena has
             let b = boot_record_of_edited_lfo(*dev, &image, |f| {
                 let (at, n) = entry_of(f, 2).expect("the fixture has uses");
-                let item = (0..n).map(|k| at + 8 * k).find(|a| be(f, *a as u32) == dkrt_sdk::records::RES_RECORD_BYTES).expect("the fixture uses record bytes");
+                let item = (0..n)
+                    .map(|k| at + 8 * k)
+                    .find(|a| be(f, *a as u32) == dkrt_sdk::records::RES_RECORD_BYTES)
+                    .expect("the fixture uses record bytes");
                 put(f, item as u32 + 4, 0x0100_0000);
             });
-            assert_eq!(b, (E_PLAN_FIT, STATE_REFUSED, [CAPK_ARENA as u32, 0]), "{}", dev.name);
+            assert_eq!(
+                b,
+                (E_PLAN_FIT, STATE_REFUSED, [CAPK_ARENA as u32, 0]),
+                "{}",
+                dev.name
+            );
         }
         let _ = clean_state();
     }
@@ -2607,7 +4015,11 @@ fn a_boot_records_a_file_with_a_wrong_hash_as_failed_with_e_sha() {
         unsafe {
             // a byte of the image changed after the file was sealed: the loader's hash check fails, the good module before it loads
             let (mut l, _plan) = planned(*dev, &image, &[], &[&LFO_SHAPE, &LFO_SHAPE_B], &SERVICES);
-            let at = l.m.files.iter().position(|(n, _)| *n == b"modules/lfo-shape-b.dkm".to_vec()).unwrap();
+            let at =
+                l.m.files
+                    .iter()
+                    .position(|(n, _)| *n == b"modules/lfo-shape-b.dkm".to_vec())
+                    .unwrap();
             let image_off = be(&l.m.files[at].1, dkneeds::H_IMAGE_OFF) as usize;
             l.m.files[at].1[image_off + 2] ^= 1;
             let rec = boot_record(&[LFO_SHAPE.leaf, LFO_SHAPE_B.leaf]);
@@ -2615,7 +4027,12 @@ fn a_boot_records_a_file_with_a_wrong_hash_as_failed_with_e_sha() {
             rt.boot_with(&rec, &capacity(&l.p));
             let b = crate::boot::info();
             assert_eq!(b.results[..2], [OK, E_SHA], "{}", dev.name);
-            assert_eq!((b.states[0], b.states[1]), (STATE_ACTIVE, STATE_FAILED), "{}", dev.name);
+            assert_eq!(
+                (b.states[0], b.states[1]),
+                (STATE_ACTIVE, STATE_FAILED),
+                "{}",
+                dev.name
+            );
             assert_eq!(b.loaded, 1, "{}: only the good module", dev.name);
         }
         let _ = clean_state();
@@ -2633,10 +4050,22 @@ fn a_service_refused_for_a_need_that_failed_names_the_hash_of_that_need() {
         unsafe {
             let (mut l, _plan) = planned(*dev, &image, &[], &[&SVC_USER], &SERVICES);
             // the hook of the test service and its item in the port file's SITES entry: one byte of the check value
-            let hook = Keys::parse(&table_of(&service_file(*dev, SVC_TEST.leaf, SVC_TEST.nx))).unwrap().words(tag::HOOKS, 0).unwrap().0;
-            let port = l.m.files.iter().position(|(n, _)| n.starts_with(b"ports/")).unwrap();
-            let (sites, n) = entry_of(&l.m.files[port].1, dkneeds::keys::tag::SITES as u16).expect("the port file has sites");
-            let item = (0..n).map(|k| sites + dkneeds::keys::SITE_BYTES * k).find(|a| be(&l.m.files[port].1, *a as u32) == hook).expect("the port file lists the hook");
+            let hook = Keys::parse(&table_of(&service_file(*dev, SVC_TEST.leaf, SVC_TEST.nx)))
+                .unwrap()
+                .words(tag::HOOKS, 0)
+                .unwrap()
+                .0;
+            let port =
+                l.m.files
+                    .iter()
+                    .position(|(n, _)| n.starts_with(b"ports/"))
+                    .unwrap();
+            let (sites, n) = entry_of(&l.m.files[port].1, dkneeds::keys::tag::SITES as u16)
+                .expect("the port file has sites");
+            let item = (0..n)
+                .map(|k| sites + dkneeds::keys::SITE_BYTES * k)
+                .find(|a| be(&l.m.files[port].1, *a as u32) == hook)
+                .expect("the port file lists the hook");
             l.m.files[port].1[item + 12] ^= 1;
             seal(&mut l.m.files[port].1);
 
@@ -2646,19 +4075,42 @@ fn a_service_refused_for_a_need_that_failed_names_the_hash_of_that_need() {
             rt.boot_with(&rec, &capacity(&l.p));
 
             // the provider lines of the log: (first characters of the file name, result, service hash, base), in order
-            let mut lines: Vec<(u32, u32, i32, u32, u32)> = (*core::ptr::addr_of!(crate::dlog::DKRT_LOG))
-                .iter()
-                .filter(|e| e.seq != 0 && e.kind == logk::MOD_LOAD && e.a[0] == PROVIDER_IDX)
-                .map(|e| (e.seq, e.a[2], e.a[1] as i32, e.a[3], e.a[4]))
-                .collect();
+            let mut lines: Vec<(u32, u32, i32, u32, u32)> =
+                (*core::ptr::addr_of!(crate::dlog::DKRT_LOG))
+                    .iter()
+                    .filter(|e| e.seq != 0 && e.kind == logk::MOD_LOAD && e.a[0] == PROVIDER_IDX)
+                    .map(|e| (e.seq, e.a[2], e.a[1] as i32, e.a[3], e.a[4]))
+                    .collect();
             lines.sort();
             let name = |s: &[u8; 4]| u32::from_be_bytes(*s);
-            let of = |chars: &[u8; 4]| lines.iter().filter(|x| x.1 == name(chars)).map(|x| (x.2, x.3, x.4)).collect::<Vec<_>>();
+            let of = |chars: &[u8; 4]| {
+                lines
+                    .iter()
+                    .filter(|x| x.1 == name(chars))
+                    .map(|x| (x.2, x.3, x.4))
+                    .collect::<Vec<_>>()
+            };
             let port_hash = name_hash("port");
-            assert_eq!(of(b"svc-"), [(E_MISSING, port_hash, 0)], "{}: the service names the port file, not itself ({:#x}); lines {lines:x?}", dev.name, name_hash("svc-test"));
-            assert_eq!(of(&port_name(dev))[0].0, E_HOOK_STOCK, "{}: the port file is refused for its check value", dev.name);
+            assert_eq!(
+                of(b"svc-"),
+                [(E_MISSING, port_hash, 0)],
+                "{}: the service names the port file, not itself ({:#x}); lines {lines:x?}",
+                dev.name,
+                name_hash("svc-test")
+            );
+            assert_eq!(
+                of(&port_name(dev))[0].0,
+                E_HOOK_STOCK,
+                "{}: the port file is refused for its check value",
+                dev.name
+            );
             assert_ne!(port_hash, name_hash("svc-test"));
-            assert_eq!(*crate::boot::info().results.first().unwrap(), E_MISSING, "{}: the user is refused too", dev.name);
+            assert_eq!(
+                *crate::boot::info().results.first().unwrap(),
+                E_MISSING,
+                "{}: the user is refused too",
+                dev.name
+            );
         }
         let _ = clean_state();
     }

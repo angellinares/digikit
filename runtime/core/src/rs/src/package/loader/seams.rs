@@ -1,9 +1,9 @@
 //! What the loader needs from outside, as two traits (docs/plans/runtime-and-services.md section 13.2, R12-3a). The real types call the store, the arena, the
 //! module entry and the registry; the fakes of the host tests log the calls. Each trait has one real implementation, so there is no `dyn`.
 
-use dkrt_abi::module::Ctx;
-use dkrt_abi::dev_addr::DevAddr;
 use crate::package::provider_rows::RowSource;
+use dkrt_abi::dev_addr::DevAddr;
+use dkrt_abi::module::Ctx;
 use dkrt_abi::service::ModuleCommitCtx;
 
 /// A staged file: `size` bytes at `ptr`, valid until the next `stage`.
@@ -37,7 +37,12 @@ pub trait Images {
     /// The module whose absence leaves the import `name` without an address (`import_needs`).
     unsafe fn import_needs(&mut self, name: *const u8) -> Option<&'static str>;
     /// The files of the store whose path starts with `prefix` (NUL-terminated), in path order, at most `max` into `out`: the count, or a negative code (`E_BUSY`).
-    unsafe fn list(&mut self, prefix: *const u8, out: *mut dkrt_sdk::DkrtStoreEntry, max: u32) -> i32;
+    unsafe fn list(
+        &mut self,
+        prefix: *const u8,
+        out: *mut dkrt_sdk::DkrtStoreEntry,
+        max: u32,
+    ) -> i32;
     /// Call `init` of module record `rec` (the address `init` in module memory) with its context; its result.
     /// The address range of the package image loaded at `base` (`size` bytes): the extent a provider row and its part tables must lie in. The device's is the image itself; a host
     /// test's rows are statics of the test binary, so its fakes answer the whole address space.
@@ -83,9 +88,17 @@ impl Images for RealImages {
         if r != dkrt_sdk::OK {
             return Err(r);
         }
-        Ok(Staged { ptr: crate::package::resident::store::stage() as *const u8, size: found.size })
+        Ok(Staged {
+            ptr: crate::package::resident::store::stage() as *const u8,
+            size: found.size,
+        })
     }
-    unsafe fn list(&mut self, prefix: *const u8, out: *mut dkrt_sdk::DkrtStoreEntry, max: u32) -> i32 {
+    unsafe fn list(
+        &mut self,
+        prefix: *const u8,
+        out: *mut dkrt_sdk::DkrtStoreEntry,
+        max: u32,
+    ) -> i32 {
         crate::package::resident::store::list(prefix, out, max)
     }
     unsafe fn alloc(&mut self, n: u32) -> Option<Block> {
@@ -93,7 +106,10 @@ impl Images for RealImages {
         if a.is_null() {
             None
         } else {
-            Some(Block { ptr: a.ptr(), addr: a })
+            Some(Block {
+                ptr: a.ptr(),
+                addr: a,
+            })
         }
     }
     unsafe fn free(&mut self, addr: DevAddr) {

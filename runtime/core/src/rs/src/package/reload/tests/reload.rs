@@ -10,11 +10,28 @@ fn a_reload_checks_drains_unloads_loads_and_ends_with_the_services_told_once() {
     let order: Vec<&str> = s.log.clone();
     let first = |name: &str| order.iter().position(|l| *l == name).unwrap();
     // nothing changes before the refusals and the check; the phase is on from there to the end; the services hear the end once, after the load
-    assert!(first("find") < first("phase on") && first("phase on") < first("refusal") && first("refusal") < first("check"));
-    assert!(first("check") < first("quiesce") && first("quiesce") < first("unload") && first("unload") < first("begin load") && first("begin load") < first("load"));
-    assert!(first("load") < first("on_loaded") && first("on_loaded") < first("finish ok") && first("finish ok") < first("phase off"));
+    assert!(
+        first("find") < first("phase on")
+            && first("phase on") < first("refusal")
+            && first("refusal") < first("check")
+    );
+    assert!(
+        first("check") < first("quiesce")
+            && first("quiesce") < first("unload")
+            && first("unload") < first("begin load")
+            && first("begin load") < first("load")
+    );
+    assert!(
+        first("load") < first("on_loaded")
+            && first("on_loaded") < first("finish ok")
+            && first("finish ok") < first("phase off")
+    );
     assert_eq!(order.iter().filter(|l| **l == "finish ok").count(), 1);
-    assert_eq!(order.iter().filter(|l| **l == "quiesce").count(), 4, "a busy drain is asked again on the next pass");
+    assert_eq!(
+        order.iter().filter(|l| **l == "quiesce").count(),
+        4,
+        "a busy drain is asked again on the next pass"
+    );
     assert!(!s.phase_on);
 }
 
@@ -41,7 +58,10 @@ fn a_dsp_part_that_does_not_end_is_cancelled_and_the_module_is_not_loaded() {
     s.load = LOADING;
     s.dsp = (u32::MAX, OK);
     assert_eq!(run(&mut s), (2, E_DSP_XFER, step::DONE));
-    assert!(s.log.contains(&"cancel dsp"), "the transfer is taken down before the job ends");
+    assert!(
+        s.log.contains(&"cancel dsp"),
+        "the transfer is taken down before the job ends"
+    );
     assert_not_loaded(&s, "a DSP part that timed out");
     // a load that ended while the job looked away is read, not cancelled twice
     let mut s = Script::new();
@@ -62,7 +82,10 @@ fn a_dsp_part_that_does_not_end_is_cancelled_and_the_module_is_not_loaded() {
         for _ in 0..Job::wait_passes() + 5 {
             j.poll(&mut s);
         }
-        assert_eq!(j.phase, 1, "cancel found nothing: the job keeps asking for the result");
+        assert_eq!(
+            j.phase, 1,
+            "cancel found nothing: the job keeps asking for the result"
+        );
         s.dsp = (0, OK);
         j.poll(&mut s);
     }
@@ -71,14 +94,25 @@ fn a_dsp_part_that_does_not_end_is_cancelled_and_the_module_is_not_loaded() {
 
 #[test]
 fn a_refusal_or_a_failed_check_ends_the_job_before_anything_changes() {
-    for (refusal, check, want) in [(Some(E_RELOAD_PLAYING), OK, E_RELOAD_PLAYING), (Some(dkrt_sdk::proto::E_STATE), OK, dkrt_sdk::proto::E_STATE), (None, E_RELOAD_KEYS, E_RELOAD_KEYS)] {
+    for (refusal, check, want) in [
+        (Some(E_RELOAD_PLAYING), OK, E_RELOAD_PLAYING),
+        (Some(dkrt_sdk::proto::E_STATE), OK, dkrt_sdk::proto::E_STATE),
+        (None, E_RELOAD_KEYS, E_RELOAD_KEYS),
+    ] {
         let mut s = Script::new();
         s.refusal = refusal;
         s.check = check;
         assert_eq!(run(&mut s), (2, want, step::DONE));
         assert!(!s.torn_seen);
         assert!(!s.phase_on, "{want}: the phase is off again");
-        for changed in ["quiesce", "unload", "load", "finish ok", "finish failed", "finish torn"] {
+        for changed in [
+            "quiesce",
+            "unload",
+            "load",
+            "finish ok",
+            "finish failed",
+            "finish torn",
+        ] {
             assert!(!s.log.contains(&changed), "{want}: {changed} ran");
         }
     }
@@ -116,7 +150,8 @@ fn a_drain_that_does_not_end_aborts_cleanly_and_leaves_the_old_module_live() {
 }
 
 #[test]
-fn a_teardown_that_does_not_end_gives_the_old_module_back_because_unload_answers_busy_only_before_fini() {
+fn a_teardown_that_does_not_end_gives_the_old_module_back_because_unload_answers_busy_only_before_fini(
+) {
     let mut s = Script::new();
     s.unload_busy = u32::MAX;
     assert_eq!(run(&mut s), (2, E_BUSY, step::DONE));
@@ -133,7 +168,9 @@ fn a_teardown_that_cannot_end_after_a_processor_retirement_was_sent_keeps_the_re
     s.unload_busy = u32::MAX;
     s.retains = true;
     assert_eq!(run(&mut s), (2, E_RELOAD_RETAINED, step::DONE));
-    assert!(s.log.contains(&"retain unload") && !s.log.contains(&"abort") && !s.log.contains(&"load"));
+    assert!(
+        s.log.contains(&"retain unload") && !s.log.contains(&"abort") && !s.log.contains(&"load")
+    );
 }
 
 /// The drain lasts many passes: a menu built for the module meanwhile (its settings page opened) ends the job before the teardown, for an unload and a reload, and the old module stays.
@@ -144,7 +181,11 @@ fn a_menu_built_during_the_drain_gives_the_old_module_back() {
         s.quiesce_busy = 3;
         s.menu_after = 2; // not at the first pass of the unload step, then yes
         s.unload_busy = 5;
-        assert_eq!(run_op(&mut s, op), (2, E_RELOAD_MENUS, step::DONE), "op {op}");
+        assert_eq!(
+            run_op(&mut s, op),
+            (2, E_RELOAD_MENUS, step::DONE),
+            "op {op}"
+        );
         assert!(s.log.contains(&"abort") && !s.log.contains(&"load"));
         assert!(!s.torn_seen);
         assert!(!s.phase_on);
@@ -159,7 +200,10 @@ fn a_retained_dsp_refuses_at_the_queue_and_in_a_running_job_at_once() {
     s.retained = true;
     let mut j = Job::new();
     unsafe {
-        assert_eq!(j.queue(&mut s, LIVE_RELOAD, b"mods/a.dkm\0".as_ptr()), E_RELOAD_RETAINED);
+        assert_eq!(
+            j.queue(&mut s, LIVE_RELOAD, b"mods/a.dkm\0".as_ptr()),
+            E_RELOAD_RETAINED
+        );
         assert_eq!(j.phase, 0);
     }
     // in a job that was queued before the DSP was retained: the check refuses
@@ -235,7 +279,9 @@ fn a_load_that_fails_ends_with_its_code_and_the_module_is_not_loaded() {
 fn a_reload_does_not_free_its_index_and_the_state_names_the_operation() {
     let mut s = Script::new();
     assert_eq!(run(&mut s), (2, OK, step::DONE));
-    assert!(!s.log.contains(&"unloaded") && !s.log.contains(&"retire") && !s.log.contains(&"alloc"));
+    assert!(
+        !s.log.contains(&"unloaded") && !s.log.contains(&"retire") && !s.log.contains(&"alloc")
+    );
     for (op, torn) in [(LIVE_LOAD, false), (LIVE_UNLOAD, true), (LIVE_RELOAD, true)] {
         let mut s = Script::new();
         if op == LIVE_LOAD {
@@ -255,7 +301,11 @@ fn a_reload_does_not_free_its_index_and_the_state_names_the_operation() {
 
 #[test]
 fn the_checks_of_a_reload_run_with_its_phase_on_and_those_of_a_load_and_an_unload_without() {
-    for (op, phase) in [(LIVE_RELOAD, true), (LIVE_LOAD, false), (LIVE_UNLOAD, false)] {
+    for (op, phase) in [
+        (LIVE_RELOAD, true),
+        (LIVE_LOAD, false),
+        (LIVE_UNLOAD, false),
+    ] {
         let mut s = Script::new();
         assert_eq!(run_op(&mut s, op), (2, OK, step::DONE));
         assert_eq!(s.log.contains(&"phase on"), phase, "op {op}");
@@ -276,7 +326,10 @@ fn a_job_has_a_serial_and_the_end_of_the_last_finished_job_outlives_the_next_job
         assert_eq!(j.queue(&mut s, LIVE_RELOAD, b"mods/a.dkm\0".as_ptr()), OK);
         assert_eq!(j.serial, 1);
         // a refused queueing is no job
-        assert_eq!(j.queue(&mut s, LIVE_RELOAD, b"mods/a.dkm\0".as_ptr()), E_BUSY);
+        assert_eq!(
+            j.queue(&mut s, LIVE_RELOAD, b"mods/a.dkm\0".as_ptr()),
+            E_BUSY
+        );
         assert_eq!(j.serial, 1);
         s.load = E_RELOAD_PLAYING;
         finish(&mut j, &mut s);

@@ -9,15 +9,17 @@ pub mod address_map;
 pub(crate) mod test_arena;
 
 use crate::card;
+use crate::card::block_write_with;
 use crate::fake_storage::FakeStorage;
 use crate::package::files::path_too_big;
-use crate::card::block_write_with;
 use crate::storage::layout::TEST_LAYOUT;
 use crate::transport::{reply_with, tx_room_with, TX_RING};
 use core::cell::{Cell, RefCell};
 use core::ffi::c_void;
 use dkrt_abi::dev_addr::DevAddr;
-use dkrt_abi::platform::{blocks_since, locked, DeviceProfile, Platform, SamplePool, StagedWriter, Tasking};
+use dkrt_abi::platform::{
+    blocks_since, locked, DeviceProfile, Platform, SamplePool, StagedWriter, Tasking,
+};
 use dkrt_abi::profiles;
 use dkrt_abi::storage::{DirEntry, Stat, Storage, ROOT_SAMPLES};
 use dkrt_sdk::store::Layout;
@@ -67,8 +69,8 @@ pub struct FakePlatform {
     pub info_entries: RefCell<Vec<(u32, Vec<u32>)>>,
     /// Name hashes of `info_entries` that are `[[info]]` data tables; every other entry is a `[[slot]]` word (`Platform::info_slot`).
     pub info_data: RefCell<Vec<u32>>,
-/// The DSP slots of the image's info table (`Platform::info_dsp_slot`): name hash and slot index.
-pub info_dsp: RefCell<Vec<(u32, u32)>>,
+    /// The DSP slots of the image's info table (`Platform::info_dsp_slot`): name hash and slot index.
+    pub info_dsp: RefCell<Vec<(u32, u32)>>,
     pub pool: Cell<bool>,
     pub staged: Cell<bool>,
     pub worker: Cell<u32>,
@@ -136,7 +138,7 @@ impl FakePlatform {
             code: RefCell::new(BTreeMap::new()),
             info_entries: RefCell::new(Vec::new()),
             info_data: RefCell::new(Vec::new()),
-info_dsp: RefCell::new(Vec::new()),
+            info_dsp: RefCell::new(Vec::new()),
             calls: RefCell::new(Vec::new()),
             race_at_mask: RefCell::new(None),
             storage,
@@ -155,7 +157,11 @@ info_dsp: RefCell::new(Vec::new()),
         }
     }
     pub fn sector(&self, s: u32) -> [u8; 512] {
-        self.card.borrow().get(&s).copied().unwrap_or([self.fill.get(); 512])
+        self.card
+            .borrow()
+            .get(&s)
+            .copied()
+            .unwrap_or([self.fill.get(); 512])
     }
     pub fn put(&self, s: u32, data: [u8; 512]) {
         self.card.borrow_mut().insert(s, data);
@@ -197,7 +203,9 @@ impl Platform for FakePlatform {
         self.sr.set(sr);
     }
     fn flush(&self, start: u32, len: u32) {
-        self.calls.borrow_mut().push(Call::Flush { addr: start, len });
+        self.calls
+            .borrow_mut()
+            .push(Call::Flush { addr: start, len });
     }
     unsafe fn read_code(&self, addr: u32, out: &mut [u8]) {
         self.code_reads.set(self.code_reads.get() + 1);
@@ -207,11 +215,18 @@ impl Platform for FakePlatform {
         }
     }
     unsafe fn write_code(&self, addr: u32, bytes: &[u8]) {
-        self.calls.borrow_mut().push(Call::Write { addr, len: bytes.len() as u32 });
+        self.calls.borrow_mut().push(Call::Write {
+            addr,
+            len: bytes.len() as u32,
+        });
         self.put_code(addr, bytes);
     }
     unsafe fn info(&self, name_hash: u32) -> *const u32 {
-        self.info_entries.borrow().iter().find(|(h, _)| *h == name_hash).map_or(core::ptr::null(), |(_, w)| w.as_ptr())
+        self.info_entries
+            .borrow()
+            .iter()
+            .find(|(h, _)| *h == name_hash)
+            .map_or(core::ptr::null(), |(_, w)| w.as_ptr())
     }
     unsafe fn info_slot(&self, name_hash: u32) -> DevAddr {
         if self.info_data.borrow().contains(&name_hash) {
@@ -220,11 +235,18 @@ impl Platform for FakePlatform {
         let entries = self.info_entries.borrow();
         match entries.iter().find(|(h, _)| *h == name_hash) {
             None => DevAddr::NULL,
-            Some((_, words)) => DevAddr::new(self.addresses.place(words.as_ptr() as *mut u8, words.len() * 4)),
+            Some((_, words)) => DevAddr::new(
+                self.addresses
+                    .place(words.as_ptr() as *mut u8, words.len() * 4),
+            ),
         }
     }
     unsafe fn info_dsp_slot(&self, name_hash: u32) -> Option<u32> {
-        self.info_dsp.borrow().iter().find(|(h, _)| *h == name_hash).map(|(_, i)| *i)
+        self.info_dsp
+            .borrow()
+            .iter()
+            .find(|(h, _)| *h == name_hash)
+            .map(|(_, i)| *i)
     }
     unsafe fn write_word(&self, addr: u32, value: u32) {
         self.calls.borrow_mut().push(Call::Word { addr, value });
@@ -239,18 +261,26 @@ impl Platform for FakePlatform {
     unsafe fn block_read(&self, sector: u32, bytes: u32, buf: *mut u8) -> i32 {
         self.reads.borrow_mut().push((sector, bytes));
         let n = bytes / 512;
-        if sector + n > self.card_sectors.get() || (0..n).any(|i| self.bad_read.borrow().contains(&(sector + i))) {
+        if sector + n > self.card_sectors.get()
+            || (0..n).any(|i| self.bad_read.borrow().contains(&(sector + i)))
+        {
             return -1;
         }
         for i in 0..n {
-            core::ptr::copy_nonoverlapping(self.sector(sector + i).as_ptr(), buf.add(i as usize * 512), 512);
+            core::ptr::copy_nonoverlapping(
+                self.sector(sector + i).as_ptr(),
+                buf.add(i as usize * 512),
+                512,
+            );
         }
         0
     }
     unsafe fn block_write_raw(&self, sector: u32, bytes: u32, buf: *const u8) -> i32 {
         self.writes.borrow_mut().push((sector, bytes));
         let n = bytes / 512;
-        if sector + n > self.card_sectors.get() || (0..n).any(|i| self.bad_write.borrow().contains(&(sector + i))) {
+        if sector + n > self.card_sectors.get()
+            || (0..n).any(|i| self.bad_write.borrow().contains(&(sector + i)))
+        {
             return -1;
         }
         for i in 0..n {
@@ -303,7 +333,14 @@ impl Tasking for FakePlatform {
         self.sems.borrow_mut().push((sem as u32, "post"));
     }
     unsafe fn sleep_us(&self, _us: u32) {}
-    unsafe fn task_create(&self, tcb: u32, _entry: u32, _priority: u32, _stack: u32, _bytes: u32) -> bool {
+    unsafe fn task_create(
+        &self,
+        tcb: u32,
+        _entry: u32,
+        _priority: u32,
+        _stack: u32,
+        _bytes: u32,
+    ) -> bool {
         if self.refuse_task.get() {
             return false;
         }
@@ -327,7 +364,13 @@ impl SamplePool for FakePlatform {
     unsafe fn worker(&self) -> u32 {
         self.worker.get()
     }
-    unsafe fn worker_queue(&self, worker: u32, _name: *const u8, _job: *mut c_void, _done: *mut c_void) {
+    unsafe fn worker_queue(
+        &self,
+        worker: u32,
+        _name: *const u8,
+        _job: *mut c_void,
+        _done: *mut c_void,
+    ) {
         self.queued.borrow_mut().push(worker);
     }
 }
@@ -345,7 +388,12 @@ impl Storage for FakePlatform {
     unsafe fn stat(&self, root: u32, path: &[u8]) -> Result<Stat, i32> {
         self.storage.stat(root, path)
     }
-    unsafe fn stat_head(&self, root: u32, path: &[u8], out: &mut [u8; 64]) -> Result<(Stat, usize), i32> {
+    unsafe fn stat_head(
+        &self,
+        root: u32,
+        path: &[u8],
+        out: &mut [u8; 64],
+    ) -> Result<(Stat, usize), i32> {
         self.storage.stat_head(root, path, out)
     }
     unsafe fn read_all(&self, root: u32, path: &[u8], dst: *mut u8, cap: u32) -> Result<u32, i32> {
@@ -357,15 +405,30 @@ impl Storage for FakePlatform {
     unsafe fn list_open(&self, root: u32, dir: &[u8], state: *mut u8) -> Result<(), i32> {
         self.storage.list_open(root, dir, state)
     }
-    unsafe fn list_next(&self, state: *mut u8, out: &mut DirEntry) -> Result<dkrt_abi::storage::ListStep, i32> {
+    unsafe fn list_next(
+        &self,
+        state: *mut u8,
+        out: &mut DirEntry,
+    ) -> Result<dkrt_abi::storage::ListStep, i32> {
         self.storage.list_next(state, out)
     }
 }
 
 /// An invented device: samples in the store, a path limit no device file has.
-const INVENTED: DeviceProfile = DeviceProfile { id: 9, name: 0x78797a00, samples_in_store: true, sample_path_max: 100, dsp_headroom: 50_000, dsp_voices: 8, ..profiles::DT2 };
+const INVENTED: DeviceProfile = DeviceProfile {
+    id: 9,
+    name: 0x78797a00,
+    samples_in_store: true,
+    sample_path_max: 100,
+    dsp_headroom: 50_000,
+    dsp_voices: 8,
+    ..profiles::DT2
+};
 
-const L: Layout = Layout { first: 1000, sectors: 4096 };
+const L: Layout = Layout {
+    first: 1000,
+    sectors: 4096,
+};
 
 pub(crate) fn card_reset() {
     *card::info() = card::CardInfo {
@@ -386,7 +449,12 @@ pub(crate) fn card_reset() {
 static mut BUF: [u8; 1024] = [0; 1024];
 
 unsafe fn write(p: &FakePlatform, sector: u32, sectors: u32) -> i32 {
-    block_write_with(p, sector, sectors * 512, core::ptr::addr_of!(BUF) as *const u8)
+    block_write_with(
+        p,
+        sector,
+        sectors * 512,
+        core::ptr::addr_of!(BUF) as *const u8,
+    )
 }
 
 /// The fake gives the entries of its info table by name hash, and null for a hash it has none for (the same answer as an image without the entry).
@@ -407,15 +475,29 @@ fn the_fake_platform_serves_info_entries_by_name_hash() {
 fn every_profile_is_complete_and_distinct() {
     let mut ids = std::vec::Vec::new();
     for p in profiles::ALL {
-        assert!(p.id != 0 && !ids.contains(&p.id), "{p:?}: ids are distinct and not 0");
+        assert!(
+            p.id != 0 && !ids.contains(&p.id),
+            "{p:?}: ids are distinct and not 0"
+        );
         ids.push(p.id);
         let name = p.name.to_be_bytes();
-        assert!(name[0] != 0 && name[3] == 0, "{p:?}: a name is 1 to 3 characters and a NUL");
+        assert!(
+            name[0] != 0 && name[3] == 0,
+            "{p:?}: a name is 1 to 3 characters and a NUL"
+        );
         assert!((1..=254).contains(&p.sample_path_max));
     }
     // the platform asks the profile, with provided methods
     let f = FakePlatform::new(profiles::DN2);
-    assert_eq!((f.device_id(), f.device_name(), f.samples_in_store(), f.sample_path_max()), (2, 0x646e3200, true, 151));
+    assert_eq!(
+        (
+            f.device_id(),
+            f.device_name(),
+            f.samples_in_store(),
+            f.sample_path_max()
+        ),
+        (2, 0x646e3200, true, 151)
+    );
 }
 
 #[test]
@@ -426,7 +508,11 @@ fn card_writes_outside_the_store_are_refused_and_never_reach_the_card() {
     unsafe {
         assert_eq!(write(&f, L.first - 1, 1), E_RANGE);
         assert_eq!(write(&f, L.first + L.sectors, 1), E_RANGE);
-        assert_eq!(block_write_with(&f, L.first, 100, core::ptr::addr_of!(BUF) as *const u8), E_RANGE, "not a multiple of 512");
+        assert_eq!(
+            block_write_with(&f, L.first, 100, core::ptr::addr_of!(BUF) as *const u8),
+            E_RANGE,
+            "not a multiple of 512"
+        );
     }
     assert!(f.writes.borrow().is_empty());
     assert_eq!(card::info().refused_range, 3);
@@ -443,7 +529,14 @@ fn a_blank_card_is_claimed_before_the_first_data_write_and_ours_afterwards() {
     assert_eq!(card::state(), CARD_OURS);
     let w = f.writes.borrow().clone();
     // the claim writes both header copies first, then the data
-    assert_eq!(w, [(L.first + L.header_b(), 512), (L.first, 512), (L.first + 10, 512)]);
+    assert_eq!(
+        w,
+        [
+            (L.first + L.header_b(), 512),
+            (L.first, 512),
+            (L.first + 10, 512)
+        ]
+    );
     assert_eq!(card::info().claims, 1);
     unsafe {
         assert_eq!(write(&f, L.first + 11, 1), OK);
@@ -492,18 +585,33 @@ fn the_card_check_decides_from_the_capacity_the_driver_reports() {
         assert_eq!(write(&f, L.first + 10, 1), E_CARD_RO);
     }
     assert_eq!(card::state(), CARD_UNKNOWN);
-    assert!(f.reads.borrow().is_empty() && f.writes.borrow().is_empty(), "no card access");
+    assert!(
+        f.reads.borrow().is_empty() && f.writes.borrow().is_empty(),
+        "no card access"
+    );
     assert_eq!(card::info().checked, 0, "asked again later");
-    assert_eq!(card::info().refused, 1, "the refusal is counted (and logged) with its own reason");
+    assert_eq!(
+        card::info().refused,
+        1,
+        "the refusal is counted (and logged) with its own reason"
+    );
     unsafe {
         assert_eq!(write(&f, L.first + 11, 1), E_CARD_RO);
     }
-    assert_eq!(card::info().refused, 2, "every refusal is counted, the event is logged once per period");
+    assert_eq!(
+        card::info().refused,
+        2,
+        "every refusal is counted, the event is logged once per period"
+    );
     f.card_sectors.set(end + 10);
     unsafe {
         assert_eq!(write(&f, L.first + 10, 1), OK);
     }
-    assert_eq!(card::state(), CARD_OURS, "the second write claimed the blank area");
+    assert_eq!(
+        card::state(),
+        CARD_OURS,
+        "the second write claimed the blank area"
+    );
     assert_eq!(card::info().sectors, end + 10, "the capacity is recorded");
     // a capacity of 0 is no capacity either: undecided, no access, asked again (not CARD_TOO_SMALL for good)
     card_reset();
@@ -555,7 +663,10 @@ fn an_unreadable_card_is_read_only() {
 
 /// A store header sector of the layout `L` (valid, empty store).
 fn header_sector(seq: u32) -> [u8; 512] {
-    let h = dkrt_sdk::store::Hdr { seq, ..dkrt_sdk::store::Hdr::empty(&L) };
+    let h = dkrt_sdk::store::Hdr {
+        seq,
+        ..dkrt_sdk::store::Hdr::empty(&L)
+    };
     let mut b = [0u8; 512];
     unsafe { dkrt_sdk::store::encode_header(&h, b.as_mut_ptr()) };
     b
@@ -600,7 +711,8 @@ fn every_write_outside_the_store_is_refused_for_range_and_counted_whatever_its_s
         (L.first - 1, 1024),
     ];
     for (sector, bytes) in bad {
-        let r = unsafe { block_write_with(&f, sector, bytes, core::ptr::addr_of!(BUF) as *const u8) };
+        let r =
+            unsafe { block_write_with(&f, sector, bytes, core::ptr::addr_of!(BUF) as *const u8) };
         assert_eq!(r, E_RANGE, "{sector} {bytes}");
     }
     assert_eq!((card::info().refused, card::info().refused_range), (8, 8));
@@ -619,8 +731,16 @@ fn a_valid_selection_record_makes_the_area_ours_without_scanning_it() {
     f.put(L.sel_a(), selection_sector(1));
     check(&f);
     assert_eq!(card::state(), CARD_OURS);
-    assert_eq!(card::info().first_nonblank, u32::MAX, "the range was not read");
-    assert_eq!(f.reads.borrow().len(), 4, "the four probes, nothing else (the capacity comes from the driver, not from a read)");
+    assert_eq!(
+        card::info().first_nonblank,
+        u32::MAX,
+        "the range was not read"
+    );
+    assert_eq!(
+        f.reads.borrow().len(),
+        4,
+        "the four probes, nothing else (the capacity comes from the driver, not from a read)"
+    );
     unsafe {
         assert_eq!(write(&f, L.first + 10, 1), OK);
     }
@@ -638,10 +758,16 @@ fn a_foreign_card_names_its_first_nonblank_sector_and_hash_and_refuses_selection
     check(&f);
     let c = card::info();
     assert_eq!((card::state(), c.first_nonblank), (CARD_FOREIGN, STRAY));
-    assert_eq!(c.hash, unsafe { dkrt_sdk::store::crc32_of(pattern.as_ptr(), 512) });
+    assert_eq!(c.hash, unsafe {
+        dkrt_sdk::store::crc32_of(pattern.as_ptr(), 512)
+    });
     unsafe {
         assert_eq!(write(&f, L.sel_a(), 1), E_CARD_RO, "a selection record");
-        assert_eq!(write(&f, L.first + 5, 1), E_CARD_RO, "a probe write in the area");
+        assert_eq!(
+            write(&f, L.first + 5, 1),
+            E_CARD_RO,
+            "a probe write in the area"
+        );
         assert_eq!(write(&f, L.first - 1, 1), E_RANGE, "outside the area");
     }
     assert_eq!((card::info().refused, card::info().writes), (3, 0));
@@ -652,11 +778,46 @@ fn a_foreign_card_names_its_first_nonblank_sector_and_hash_and_refuses_selection
 fn the_card_state_after_a_torn_claim_or_selection_write() {
     // (header A, header B, selection copy A) as a cut inside one sector write leaves them; None is a sector never written
     let (a, b) = (header_sector(1), header_sector(1));
-    let cases: [(&str, Option<[u8; 512]>, Option<[u8; 512]>, Option<[u8; 512]>, u32, u32); 4] = [
-        ("header B torn, A blank", None, Some(torn(b)), None, CARD_BLANK, u32::MAX),
-        ("header A torn, B whole", Some(torn(a)), Some(b), None, CARD_OURS, u32::MAX),
-        ("header A torn, B blank", Some(torn(a)), None, None, CARD_FOREIGN, 0),
-        ("selection copy A torn, the rest blank", None, None, Some(torn(selection_sector(1))), CARD_BLANK, u32::MAX),
+    let cases: [(
+        &str,
+        Option<[u8; 512]>,
+        Option<[u8; 512]>,
+        Option<[u8; 512]>,
+        u32,
+        u32,
+    ); 4] = [
+        (
+            "header B torn, A blank",
+            None,
+            Some(torn(b)),
+            None,
+            CARD_BLANK,
+            u32::MAX,
+        ),
+        (
+            "header A torn, B whole",
+            Some(torn(a)),
+            Some(b),
+            None,
+            CARD_OURS,
+            u32::MAX,
+        ),
+        (
+            "header A torn, B blank",
+            Some(torn(a)),
+            None,
+            None,
+            CARD_FOREIGN,
+            0,
+        ),
+        (
+            "selection copy A torn, the rest blank",
+            None,
+            None,
+            Some(torn(selection_sector(1))),
+            CARD_BLANK,
+            u32::MAX,
+        ),
     ];
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     for (what, ha, hb, sa, state, first_nonblank) in cases {
@@ -672,8 +833,15 @@ fn the_card_state_after_a_torn_claim_or_selection_write() {
             f.put(L.sel_a(), x);
         }
         check(&f);
-        assert_eq!((card::state(), card::info().first_nonblank), (state, first_nonblank), "{what}");
-        assert!(f.writes.borrow().is_empty(), "{what}: the check writes nothing");
+        assert_eq!(
+            (card::state(), card::info().first_nonblank),
+            (state, first_nonblank),
+            "{what}"
+        );
+        assert!(
+            f.writes.borrow().is_empty(),
+            "{what}: the check writes nothing"
+        );
     }
 }
 
@@ -685,15 +853,29 @@ fn a_claim_cut_after_its_first_write_leaves_a_card_the_next_boot_calls_ours() {
     // the claim writes header B first, then A, then the data: the cut comes at header A
     f.bad_write.borrow_mut().push(L.first);
     unsafe {
-        assert_eq!(write(&f, L.first + 10, 1), E_CARD_RO, "the claim failed, so the data write is refused");
+        assert_eq!(
+            write(&f, L.first + 10, 1),
+            E_CARD_RO,
+            "the claim failed, so the data write is refused"
+        );
     }
-    assert!(f.writes.borrow().contains(&(L.first + L.header_b(), 512)), "header B was written");
-    assert!(!f.card.borrow().contains_key(&(L.first + 10)), "the data did not reach the card");
+    assert!(
+        f.writes.borrow().contains(&(L.first + L.header_b(), 512)),
+        "header B was written"
+    );
+    assert!(
+        !f.card.borrow().contains_key(&(L.first + 10)),
+        "the data did not reach the card"
+    );
     // the next boot: a new check of the same card
     f.bad_write.borrow_mut().clear();
     card_reset();
     check(&f);
-    assert_eq!(card::state(), CARD_OURS, "header B alone marks the card as ours");
+    assert_eq!(
+        card::state(),
+        CARD_OURS,
+        "header B alone marks the card as ours"
+    );
     unsafe {
         assert_eq!(write(&f, L.first + 10, 1), OK);
     }
@@ -707,7 +889,11 @@ fn the_block_clock_wraps_and_reports_none_without_a_counter() {
     let start = f.blocks();
     f.tick(16);
     assert_eq!(f.blocks(), Some(10));
-    assert_eq!(blocks_since(&f, start), Some(16), "the difference survives the wrap");
+    assert_eq!(
+        blocks_since(&f, start),
+        Some(16),
+        "the difference survives the wrap"
+    );
     f.clock.set(None);
     assert_eq!(blocks_since(&f, start), None, "no counter now");
     assert_eq!(blocks_since(&f, None), None, "no counter at the start");
@@ -721,11 +907,18 @@ fn a_peer_dsp_device_reads_its_block_clock_like_a_sharc_device() {
         let f = FakePlatform::new(profile);
         assert_eq!(crate::health::block_clock(&f), Some(0));
         f.tick(1500);
-        assert_eq!(crate::health::block_clock(&f), Some(1500), "one second of blocks");
+        assert_eq!(
+            crate::health::block_clock(&f),
+            Some(1500),
+            "one second of blocks"
+        );
         f.clock.set(None);
         assert_eq!(crate::health::block_clock(&f), None);
     }
-    assert!(profiles::ALL.iter().any(|p| !p.has_dsp), "a device whose DSP is the peer CPU is among them");
+    assert!(
+        profiles::ALL.iter().any(|p| !p.has_dsp),
+        "a device whose DSP is the peer CPU is among them"
+    );
 }
 
 #[test]
@@ -766,9 +959,15 @@ fn a_reply_goes_to_the_usb_port_as_one_sysex_message_and_is_dropped_without_room
         assert!(!tx_room_with(&f, 20), "a full ring has no room");
         assert_eq!(reply_with(&f, 1, 6, 0, 0), 1);
         assert_eq!(f.midi.borrow().len(), 1, "nothing was sent");
-        assert_eq!(crate::transport::DKRT_UPLOAD_DROPPED, dropped.wrapping_add(1));
+        assert_eq!(
+            crate::transport::DKRT_UPLOAD_DROPPED,
+            dropped.wrapping_add(1)
+        );
         f.tx_in_flight.set(None);
-        assert!(!tx_room_with(&f, 20), "no counter: no reply rather than a hang");
+        assert!(
+            !tx_room_with(&f, 20),
+            "no counter: no reply rather than a hang"
+        );
         f.tx_in_flight.set(Some(0));
         assert!(tx_room_with(&f, 20));
     }
@@ -778,7 +977,10 @@ fn a_reply_goes_to_the_usb_port_as_one_sysex_message_and_is_dropped_without_room
 fn an_os_upgrade_stops_the_resets_the_runtime_would_make() {
     let f = FakePlatform::new(profiles::DT2);
     assert!(crate::fault::panic_resets(&f, 0));
-    assert!(!crate::fault::panic_resets(&f, 1), "no reset loop in safe mode");
+    assert!(
+        !crate::fault::panic_resets(&f, 1),
+        "no reset loop in safe mode"
+    );
     assert!(crate::watch::hang_may_reset(&f));
     f.os_upgrade.set(true);
     assert!(!crate::fault::panic_resets(&f, 0));
@@ -796,7 +998,12 @@ fn the_optional_providers_are_absent_until_the_image_has_them() {
     assert!(StagedWriter::present(&f));
     unsafe {
         f.worker.set(0x1234);
-        f.worker_queue(f.worker(), b"DkJob\0".as_ptr(), core::ptr::null_mut(), core::ptr::null_mut());
+        f.worker_queue(
+            f.worker(),
+            b"DkJob\0".as_ptr(),
+            core::ptr::null_mut(),
+            core::ptr::null_mut(),
+        );
     }
     assert_eq!(*f.queued.borrow(), [0x1234]);
 }
@@ -804,7 +1011,10 @@ fn the_optional_providers_are_absent_until_the_image_has_them() {
 #[test]
 fn the_exception_hook_is_installed_once_and_asked_for_again_harmlessly() {
     let f = FakePlatform::new(profiles::DT2);
-    assert!(f.install_exception_hook(), "the first call changes the word");
+    assert!(
+        f.install_exception_hook(),
+        "the first call changes the word"
+    );
     assert!(!f.install_exception_hook(), "the next passes find it ours");
 }
 
@@ -822,9 +1032,14 @@ fn the_kernel_calls_go_to_the_platform() {
 #[test]
 fn the_info_tables_are_bytes_the_fake_hands_out() {
     let f = FakePlatform::new(profiles::DT2);
-    f.info.borrow_mut().insert("rows_info", std::vec![0x44, 0x4b, 0x52, 0x47]);
+    f.info
+        .borrow_mut()
+        .insert("rows_info", std::vec![0x44, 0x4b, 0x52, 0x47]);
     assert_eq!(f.info.borrow().get("rows_info").map(|v| v.len()), Some(4));
-    assert!(f.info.borrow().get("dyndsp_info").is_none(), "a table that is not in the image is absent");
+    assert!(
+        f.info.borrow().get("dyndsp_info").is_none(),
+        "a table that is not in the image is absent"
+    );
 }
 
 #[test]
@@ -840,7 +1055,10 @@ fn sample_paths_are_limited_by_the_profile_not_by_the_device() {
         assert!(path_too_big(&f, files_samples(), max + 1), "{p:?}");
     }
     // the numbers the device files give today
-    assert_eq!((profiles::DN2.sample_path_max, profiles::DT2.sample_path_max), (151, 254));
+    assert_eq!(
+        (profiles::DN2.sample_path_max, profiles::DT2.sample_path_max),
+        (151, 254)
+    );
 }
 
 fn files_store() -> u32 {
@@ -857,7 +1075,11 @@ fn the_samples_root_follows_the_capability_and_the_staged_writer() {
     let store = |p: DeviceProfile| FakePlatform::new(p);
     // a device with its samples in the store: the `samples/` folder, no adapter needed (DN2 and an invented device alike)
     for p in [profiles::DN2, INVENTED] {
-        assert_eq!(root_route(&store(p), ROOT_SAMPLES), Ok((b"samples/".as_slice(), false)), "{p:?}");
+        assert_eq!(
+            root_route(&store(p), ROOT_SAMPLES),
+            Ok((b"samples/".as_slice(), false)),
+            "{p:?}"
+        );
     }
     // a device with the firmware's folder filesystem (DT2): the staged writer serves it, or the root does not exist
     let f = store(profiles::DT2);
@@ -886,11 +1108,23 @@ fn every_contract_row_names_a_host_test() {
         let id = get("id").expect("a check has an id");
         rows += 1;
         match get("host") {
-            Some(name) => assert!(this.contains(&std::format!("fn {name}(")), "{id}: no host test {name}"),
-            None => assert!(get("host_pending").is_some(), "{id}: a host test or a reason"),
+            Some(name) => assert!(
+                this.contains(&std::format!("fn {name}(")),
+                "{id}: no host test {name}"
+            ),
+            None => assert!(
+                get("host_pending").is_some(),
+                "{id}: a host test or a reason"
+            ),
         }
-        assert!(get("device").is_some() || get("device_pending").is_some(), "{id}: a device check or a reason");
+        assert!(
+            get("device").is_some() || get("device_pending").is_some(),
+            "{id}: a device check or a reason"
+        );
         assert!(get("what").is_some(), "{id}: says what it checks");
     }
-    assert!(rows >= 10, "the checks of the design and the exception hook");
+    assert!(
+        rows >= 10,
+        "the checks of the design and the exception hook"
+    );
 }

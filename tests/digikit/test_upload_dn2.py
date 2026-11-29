@@ -3,7 +3,7 @@
 import pytest
 from scen_cases import cases, run
 
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.port]
 
 
 @pytest.mark.parametrize(("scen", "image"), cases(("upload",), "dn2"))

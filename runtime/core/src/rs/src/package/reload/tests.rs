@@ -1,7 +1,7 @@
 //! Host tests of the live job over a scripted system (`Script`); the cases are in `tests/` by operation.
 use super::*;
-use dkrt_sdk::*;
 use crate::fake_platform::FakePlatform;
+use dkrt_sdk::*;
 
 // ---- the job over a scripted system ------------------------------------------------------------------------------------------
 
@@ -54,7 +54,36 @@ struct Script {
 
 impl Script {
     fn new() -> Script {
-        Script { found: Some((2, 5)), alloc: Ok(5), refusal: None, refusal_busy: 0, check: OK, quiesce_busy: 0, unload_busy: 0, can_abort: true, load: OK, check_busy: 0, load_busy: 0, dsp: (0, OK), cancels: true, service: false, torn_seen: false, retained: false, progressing: false, progress: 0, log: Vec::new(), phase_on: false, now: Some(0), stalled: false, menu_after: u32::MAX, service_busy: 0, service_result: OK, ops_made: 0, op_now: 0, retains: false }
+        Script {
+            found: Some((2, 5)),
+            alloc: Ok(5),
+            refusal: None,
+            refusal_busy: 0,
+            check: OK,
+            quiesce_busy: 0,
+            unload_busy: 0,
+            can_abort: true,
+            load: OK,
+            check_busy: 0,
+            load_busy: 0,
+            dsp: (0, OK),
+            cancels: true,
+            service: false,
+            torn_seen: false,
+            retained: false,
+            progressing: false,
+            progress: 0,
+            log: Vec::new(),
+            phase_on: false,
+            now: Some(0),
+            stalled: false,
+            menu_after: u32::MAX,
+            service_busy: 0,
+            service_result: OK,
+            ops_made: 0,
+            op_now: 0,
+            retains: false,
+        }
     }
 }
 
@@ -84,9 +113,17 @@ impl Ops for Script {
         self.alloc
     }
     unsafe fn refusal(&mut self, rec: Option<usize>) -> Option<i32> {
-        self.log.push(if rec.is_some() { "refusal" } else { "refusal load" });
+        self.log.push(if rec.is_some() {
+            "refusal"
+        } else {
+            "refusal load"
+        });
         if self.refusal_busy > 0 {
-            self.refusal_busy = if self.refusal_busy == u32::MAX { u32::MAX } else { self.refusal_busy - 1 };
+            self.refusal_busy = if self.refusal_busy == u32::MAX {
+                u32::MAX
+            } else {
+                self.refusal_busy - 1
+            };
             return Some(E_BUSY);
         }
         self.refusal
@@ -94,14 +131,19 @@ impl Ops for Script {
     unsafe fn check(&mut self, _: u32, _: usize, _: usize, _: *const u8) -> i32 {
         self.log.push("check");
         if self.check_busy > 0 {
-            self.check_busy = if self.check_busy == u32::MAX { u32::MAX } else { self.check_busy - 1 };
+            self.check_busy = if self.check_busy == u32::MAX {
+                u32::MAX
+            } else {
+                self.check_busy - 1
+            };
             return E_BUSY;
         }
         self.check
     }
     fn phase(&mut self, owner: u8) {
         self.phase_on = owner != 0;
-        self.log.push(if owner != 0 { "phase on" } else { "phase off" });
+        self.log
+            .push(if owner != 0 { "phase on" } else { "phase off" });
     }
     unsafe fn quiesce(&mut self, _: usize) -> i32 {
         self.log.push("quiesce");
@@ -143,7 +185,11 @@ impl Ops for Script {
     unsafe fn reload_service(&mut self, _: usize, _: *const u8) -> i32 {
         self.log.push("reload service");
         if self.service_busy > 0 {
-            self.service_busy = if self.service_busy == u32::MAX { u32::MAX } else { self.service_busy - 1 };
+            self.service_busy = if self.service_busy == u32::MAX {
+                u32::MAX
+            } else {
+                self.service_busy - 1
+            };
             return E_BUSY;
         }
         self.service_result
@@ -154,7 +200,11 @@ impl Ops for Script {
     unsafe fn load(&mut self, op: u32, _: usize, k: usize, _: *const u8) -> i32 {
         self.log.push("load");
         if self.load_busy > 0 {
-            self.load_busy = if self.load_busy == u32::MAX { u32::MAX } else { self.load_busy - 1 };
+            self.load_busy = if self.load_busy == u32::MAX {
+                u32::MAX
+            } else {
+                self.load_busy - 1
+            };
             return E_BUSY;
         }
         // the loader chose a record for a load that got as far as a record
@@ -182,7 +232,13 @@ impl Ops for Script {
         self.log.push("on_loaded");
     }
     unsafe fn finish(&mut self, ok: bool, changed: bool) {
-        self.log.push(if ok { "finish ok" } else if changed { "finish torn" } else { "finish failed" });
+        self.log.push(if ok {
+            "finish ok"
+        } else if changed {
+            "finish torn"
+        } else {
+            "finish failed"
+        });
     }
     fn blocks(&mut self) -> Option<u32> {
         self.now
@@ -225,29 +281,53 @@ fn run_op(s: &mut Script, op: u32) -> (u8, i32, u8) {
     (j.phase, j.result, j.step)
 }
 
-
 /// The end state of a reload that failed after the old module was torn down, in the log of the job: the services were told (`finish torn`, which frees the placeholders,
 /// writes the gap rows and rebuilds the list), the phase is off, and the job says the module is not loaded (`torn`).
 fn assert_not_loaded(s: &Script, what: &str) {
-    assert!(s.torn_seen, "{what}: the job does not say the module is gone");
-    assert_eq!(s.log.iter().filter(|l| **l == "finish torn").count(), 1, "{what}");
-    assert!(!s.log.contains(&"finish ok") && !s.log.contains(&"on_loaded"), "{what}");
+    assert!(
+        s.torn_seen,
+        "{what}: the job does not say the module is gone"
+    );
+    assert_eq!(
+        s.log.iter().filter(|l| **l == "finish torn").count(),
+        1,
+        "{what}"
+    );
+    assert!(
+        !s.log.contains(&"finish ok") && !s.log.contains(&"on_loaded"),
+        "{what}"
+    );
     assert_eq!(s.log.last(), Some(&"phase off"), "{what}");
     assert!(!s.phase_on, "{what}");
 }
 
-
 fn first(s: &Script, name: &str) -> usize {
-    s.log.iter().position(|l| *l == name).unwrap_or_else(|| panic!("{name} did not run: {:?}", s.log))
+    s.log
+        .iter()
+        .position(|l| *l == name)
+        .unwrap_or_else(|| panic!("{name} did not run: {:?}", s.log))
 }
 
 fn nothing_changed(s: &Script, what: &str) {
-    for changed in ["begin load", "load", "quiesce", "unload", "unloaded", "retire", "finish ok", "finish failed", "finish torn"] {
-        assert!(!s.log.contains(&changed), "{what}: {changed} ran: {:?}", s.log);
+    for changed in [
+        "begin load",
+        "load",
+        "quiesce",
+        "unload",
+        "unloaded",
+        "retire",
+        "finish ok",
+        "finish failed",
+        "finish torn",
+    ] {
+        assert!(
+            !s.log.contains(&changed),
+            "{what}: {changed} ran: {:?}",
+            s.log
+        );
     }
     assert!(!s.phase_on && !s.torn_seen, "{what}");
 }
-
 
 fn code(p: &FakePlatform, f: Facts) -> Option<i32> {
     unsafe { refusal(p, &f) }
@@ -261,7 +341,6 @@ fn all() -> Facts {
         menus: true,
     }
 }
-
 
 mod commands;
 mod load;

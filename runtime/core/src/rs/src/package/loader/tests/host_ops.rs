@@ -2,9 +2,9 @@
 //! only the runtime's own tables, the real one is called; the DSP is not modelled (`without_dsp` modules), and no card transfer is in flight.
 
 use super::assembly_tests::{live_cap, live_cap_with, Boot, Card, DeviceRegistry};
+use crate::boot::account_load;
 use crate::fake_platform::FakePlatform;
 use crate::package::lifecycle::Rt;
-use crate::boot::account_load;
 use crate::package::reload::{refusal_for, Ops, RealOps};
 use dkrt_sdk::*;
 
@@ -15,7 +15,9 @@ pub(super) struct HostOps<'a> {
 
 impl Ops for HostOps<'_> {
     unsafe fn find(&mut self, path: *const u8) -> Option<(usize, usize)> {
-        self.l.rec_of_path(path).or_else(|| crate::package::loader::provider_of_path(path).map(|rec| (rec, usize::MAX)))
+        self.l
+            .rec_of_path(path)
+            .or_else(|| crate::package::loader::provider_of_path(path).map(|rec| (rec, usize::MAX)))
     }
     unsafe fn is_service(&mut self, path: *const u8) -> bool {
         RealOps.is_service(path)
@@ -26,7 +28,9 @@ impl Ops for HostOps<'_> {
     unsafe fn refusal(&mut self, rec: Option<usize>) -> Option<i32> {
         let rt = &mut *self.rt;
         match rec {
-            Some(r) if r >= dkrt_abi::MAX_MODULES => refusal_for(&self.l.p, None, false, |_| None).or_else(|| rt.closure_refusal(r)),
+            Some(r) if r >= dkrt_abi::MAX_MODULES => {
+                refusal_for(&self.l.p, None, false, |_| None).or_else(|| rt.closure_refusal(r))
+            }
             _ => refusal_for(&self.l.p, rec, false, |r| rt.refusal(r)),
         }
     }
@@ -37,7 +41,11 @@ impl Ops for HostOps<'_> {
             self.rt.reload_reset();
             self.l.provider_check(rec, path)
         } else {
-            self.l.reload_check(rec, path, &live_cap_with(self.l, crate::package::loader::own_use(rec)))
+            self.l.reload_check(
+                rec,
+                path,
+                &live_cap_with(self.l, crate::package::loader::own_use(rec)),
+            )
         }
     }
     fn phase(&mut self, owner: u8) {
@@ -81,7 +89,11 @@ impl Ops for HostOps<'_> {
     }
     unsafe fn load(&mut self, op: u32, rec: usize, k: usize, path: *const u8) -> i32 {
         let caps = live_cap(self.l);
-        let r = if op == LIVE_LOAD { self.rt.live_load_with(k, path, &caps) } else { self.rt.reload_load_with(rec, path, &caps) };
+        let r = if op == LIVE_LOAD {
+            self.rt.live_load_with(k, path, &caps)
+        } else {
+            self.rt.reload_load_with(rec, path, &caps)
+        };
         account_load(k, path, r, self.l.missing(), &self.l.last_name);
         r
     }

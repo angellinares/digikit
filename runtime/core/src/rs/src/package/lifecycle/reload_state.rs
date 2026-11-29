@@ -45,7 +45,11 @@ impl ReloadState {
     }
 
     /// The closure is up again and an old copy's memory is not back: the job asks again.
-    pub(crate) unsafe fn wait_retained(&mut self, carry: &mut CarriedState, arena: &mut impl Blocks) {
+    pub(crate) unsafe fn wait_retained(
+        &mut self,
+        carry: &mut CarriedState,
+        arena: &mut impl Blocks,
+    ) {
         *self = ReloadState::Retained;
         self.settle(carry, arena);
     }
@@ -57,7 +61,13 @@ impl ReloadState {
     }
 
     /// The manager ended a call with a failure. `pending`: a restore still waits. `down`: whether a member is down (`None` for a call that did not look, which keeps what is known).
-    pub(crate) unsafe fn failed(&mut self, pending: bool, down: Option<bool>, carry: &mut CarriedState, arena: &mut impl Blocks) {
+    pub(crate) unsafe fn failed(
+        &mut self,
+        pending: bool,
+        down: Option<bool>,
+        carry: &mut CarriedState,
+        arena: &mut impl Blocks,
+    ) {
         let torn = match down {
             Some(d) => pending || d,
             None => self.is_torn(),
@@ -71,7 +81,11 @@ impl ReloadState {
     }
 
     /// The job stopped asking (it gave up or a member is down): the reload no longer owns a pending take-down.
-    pub(crate) unsafe fn stop_waiting(&mut self, carry: &mut CarriedState, arena: &mut impl Blocks) {
+    pub(crate) unsafe fn stop_waiting(
+        &mut self,
+        carry: &mut CarriedState,
+        arena: &mut impl Blocks,
+    ) {
         *self = match *self {
             ReloadState::Restoring => ReloadState::Down,
             ReloadState::Retained => ReloadState::Idle,
