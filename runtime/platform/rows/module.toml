@@ -300,7 +300,7 @@ width = 4
 devices = ["dn2"]
 
 # The slot is the knob position 0 .. 7; the table index (18 .. 23, 25, 26) is `[modules.frame]` of the peer-CPU device's file
-# (finding 165), the same as `rows_info` words 61 .. 63 and recipe code 0x109.
+# (finding 173), the same as `rows_info` words 61 .. 63 and recipe code 0x109.
 # The peer-backed SYN preview uses only the audited slot, owner, range and
 # draw readers below. Other descriptor users, including stock edit paths, stay stock.
 [[section]]

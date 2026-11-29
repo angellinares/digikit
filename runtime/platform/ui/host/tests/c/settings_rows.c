@@ -1,4 +1,4 @@
-/* Host test of the SETTINGS rows registry of core/ui (src/settings_rows.h, the same source ui.c links). */
+/* Host test of the SETTINGS rows registry of core/ui (src/settings_rows.h, the same source core/ui links). */
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>

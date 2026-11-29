@@ -5,6 +5,7 @@ import { globSync, readFileSync } from 'node:fs';
 import { join, matchesGlob } from 'node:path';
 import { parse } from 'smol-toml';
 import { deviceShorts, filesOf } from './device-files.mjs';
+import { withoutProvenance } from './object-hash.mjs';
 import { canonical, declaredUsers, portEntryUsers } from './port-entries.mjs';
 
 const readIfThere = (path) => {
@@ -63,6 +64,24 @@ export const gateContext = (root, base, io = {}) => {
       const declared = declaredUsers(declarationTexts());
       return portEntryUsers({ head, base: show(file), declared });
     },
+    // A committed built object (`*.dko.json`) whose diff against `base` is only provenance (object-hash.mjs): it selects nothing.
+    provenanceOnly: (file) => {
+      if (!file.endsWith('.dko.json') || !base) return false;
+      const head = read(file);
+      const before = show(file);
+      if (head === undefined || before === undefined) return false;
+      try {
+        return withoutProvenance(head) === withoutProvenance(before);
+      } catch {
+        return false;
+      }
+    },
     deviceOf: (file) => globs.find(({ globs: g }) => g.some((glob) => matchesGlob(file, glob)))?.short,
   };
+};
+
+/** The changed files that select tests, and the provenance-only ones that select none (`ctx.provenanceOnly`). */
+export const selectableChanges = (changed, ctx) => {
+  const provenanceOnly = changed.filter((file) => ctx.provenanceOnly(file));
+  return { files: changed.filter((file) => !provenanceOnly.includes(file)), provenanceOnly };
 };

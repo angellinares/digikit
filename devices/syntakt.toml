@@ -226,7 +226,7 @@ tune = 0x9e
 play = 0xd5
 
 # The eight SYN knobs of a digital track are table indices 18 .. 23, 25, 26: index 24 is the gate and 17 the machine type
-# (docs/findings/165-syntakt-peer-frame-layout.md). The MAIN-to-peer frame holds index i of voice v at halfword
+# (docs/findings/173-syntakt-peer-frame-layout.md). The MAIN-to-peer frame holds index i of voice v at halfword
 # 10 v + (i - 17), so knob position j is at base + 10 v + j + (j / 6).
 [modules.frame]
 base = 1
@@ -241,14 +241,14 @@ mirror_base = 18
 # every voice type (`voice_types` times `pool_entries` entries). The PCM space (`heap_bytes`) is the SampleStore heap that all voice types share
 # (docs: sdk/README.md "SampleStore v1"); the two 750,000-frame PCM16 banks of the old sample commands (15.6 seconds each at 48 kHz) are the same memory, so `heap_bytes` covers them.
 # `pool_entries` is the number of sample pool entries of each voice type, as a SHARC module has 16.
-# `voice_budget` is the DSP cost (instructions per block, as `core.dsp_cost`) that one install may take, `cost * voices`; PROVISIONAL: set low from finding 163 (the stock
+# `voice_budget` is the DSP cost (instructions per block, as `core.dsp_cost`) that one install may take, `cost * voices`; PROVISIONAL: set low from finding 171 (the stock
 # frame handler leaves between 0 and about 36,000 of 126,600 instructions per frame, depending on the CPI) and raised only after the voice counters have been read on hardware.
 # The voice arena holds `voice_types` slots of `voice_stride` bytes: the packed voice (a 48-byte header and at most `voice_code_bytes` of
-# code) and the states of its voices. `stats_base` is the voice counter block in the link window (finding 164: 0x1000..0x10ff is free;
+# code) and the states of its voices. `stats_base` is the voice counter block in the link window (finding 172: 0x1000..0x10ff is free;
 # `main_stats` is the same bytes on MAIN). `stock_frame` is where the peer holds its copy of the MAIN-to-peer frame (layout: `PeerFrame` in
-# ports/fw/peer.toml, finding 165). `timer` is the peer's DTIM0 counter DTCN (finding 136: the stock peer runs DTIM0); that it free-runs
+# ports/fw/peer.toml, finding 173). `timer` is the peer's DTIM0 counter DTCN (finding 136: the stock peer runs DTIM0); that it free-runs
 # and counts at the core clock is [O] until a hardware run reads it. MAIN sends the frame halfword `knob_invert_word` as
-# `knob_invert_top - value` for every machine type except those in `knob_invert_skip` (finding 165: word 5; types 0x25 and 0x2c). The knob
+# `knob_invert_top - value` for every machine type except those in `knob_invert_skip` (finding 173: word 5; types 0x25 and 0x2c). The knob
 # halfword of parameter n is the one of knob position `param_slots[n]` ([modules.frame]); `tune_slot` is the knob position of TUNE, whose word is folded
 # into the pitch (`tune_center` is its value at rest) and is no parameter, as on the DT2 (`[adapter.machine] tune_slot`).
 [adapter.peer_audio]
@@ -269,7 +269,7 @@ main_mailbox = 0x10000600
 stats_base = 0x1000
 main_stats = 0x10001000
 stock_frame = 0x80008000
-# MAIN's copy of the MAIN-to-peer frame (finding 165).
+# MAIN's copy of the MAIN-to-peer frame (finding 173).
 main_frame = 0x80002000
 timer = 0xfc07000c
 bank_frames = 750000

@@ -20,7 +20,7 @@ dkrt_svc_rt::service!(__CAMEL__, "__NAME__", &KINDS___UPPER__, parts = [Records]
 //     "__NAME__",
 //     &KINDS___UPPER__,
 //     parts = [Records],
-//     hooks = [("cf.x.hook.y", hooks::x_hook_y, dt2)],
-//     fills = [("x_slot", hooks::x_fill, dn2)],
+//     hooks = [("cf.x.hook.y", hooks::x_hook_y, optional)],
+//     fills = [("x_slot", hooks::x_fill, sample_pool = "ddr")],
 //     exports = gen_exports::exports()
 // );

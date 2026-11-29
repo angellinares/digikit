@@ -63,14 +63,30 @@ pub const FLAG_TRACE: u32 = 1 << 31;
 /// the newest `since` of the imports it links; 0: it links none). 0.x semver: another major or minor than the runtime's refuses, and so does
 /// a higher patch (a patch only adds). The trace flag is not part of the version.
 pub fn runtime_accepts(needs: u32) -> bool {
+    accepts_on(RUNTIME_VERSION, needs)
+}
+
+/// [`runtime_accepts`] for a runtime of version `runtime`.
+fn accepts_on(runtime: u32, needs: u32) -> bool {
     let needs = needs & !FLAG_TRACE;
-    needs == 0 || (needs >> 8 == RUNTIME_VERSION >> 8 && needs & 255 <= RUNTIME_VERSION & 255)
+    needs == 0 || (needs >> 8 == runtime >> 8 && needs & 255 <= runtime & 255)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use core::mem::{offset_of, size_of};
+
+    /// A file packed for this runtime's MINOR (every file carries at least the table floor, `x.y.0`) is refused by the runtime of the MINOR before it, with a version
+    /// refusal and no reading of its words: the wire change of a MINOR (0.14.0: the `HOOKS` entry word) never reaches an older loader.
+    #[test]
+    fn a_file_of_this_minor_is_refused_by_the_runtime_of_the_previous_minor() {
+        let file = RUNTIME_VERSION & !255;
+        assert!(runtime_accepts(file));
+        assert!(!accepts_on(RUNTIME_VERSION - 0x100, file));
+        assert!(!accepts_on(RUNTIME_VERSION - 0x100 | 255, file));
+        assert!(accepts_on(RUNTIME_VERSION, file | FLAG_TRACE));
+    }
 
     /// The package's view is the resident state with the arena words opaque: every field at the same offset, the whole the same size.
     #[test]

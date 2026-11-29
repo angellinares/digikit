@@ -397,19 +397,25 @@ impl Manifest {
                     "{id}: [[hook]] needs a `name` and an `entry`, both not empty"
                 ));
             }
+            if h.optional && (!h.devices.is_empty() || h.when.is_some()) {
+                return Err(err!(
+                    "{id}: [[hook]] {:?} is `optional` (it installs where the port has its site) and takes no `devices` or `when`",
+                    h.name
+                ));
+            }
+            let devices =
+                entry_devices(&format!("{id}: [[hook]] {:?}", h.name), &h.devices, &h.when)?;
             // one name may be declared once for each of disjoint devices (an entry without `devices` is for every device)
             if hooks.iter().any(|(n, _, d)| {
                 *n == h.name
-                    && (d.is_empty()
-                        || h.devices.is_empty()
-                        || d.iter().any(|x| h.devices.contains(x)))
+                    && (d.is_empty() || devices.is_empty() || d.iter().any(|x| devices.contains(x)))
             }) {
                 return Err(err!(
                     "{id}: [[hook]] {:?} is declared twice for a common device (one name has one entry for each device, `devices` apart)",
                     h.name
                 ));
             }
-            for d in &h.devices {
+            for d in &devices {
                 if crate::devdata::by_short(d).is_none() {
                     return Err(err!(
                         "{id}: [[hook]] {:?}: device {d:?} is not one of {}",
@@ -418,18 +424,21 @@ impl Manifest {
                     ));
                 }
             }
-            hooks.push((h.name.clone(), h.entry.clone(), h.devices.clone()));
+            hooks.push((h.name.clone(), h.entry.clone(), devices));
         }
         let mut patches: Vec<(String, Vec<String>)> = vec![];
         for h in &self.patches {
             if h.name.is_empty() {
                 return Err(err!("{id}: [[patch]] needs a `name`, not empty"));
             }
+            let devices = entry_devices(
+                &format!("{id}: [[patch]] {:?}", h.name),
+                &h.devices,
+                &h.when,
+            )?;
             if patches.iter().any(|(n, d)| {
                 *n == h.name
-                    && (d.is_empty()
-                        || h.devices.is_empty()
-                        || d.iter().any(|x| h.devices.contains(x)))
+                    && (d.is_empty() || devices.is_empty() || d.iter().any(|x| devices.contains(x)))
             }) {
                 return Err(err!(
                     "{id}: [[patch]] {:?} is declared twice for a common device",
@@ -442,7 +451,7 @@ impl Manifest {
                     h.name
                 ));
             }
-            for d in &h.devices {
+            for d in &devices {
                 if crate::devdata::by_short(d).is_none() {
                     return Err(err!(
                         "{id}: [[patch]] {:?}: device {d:?} is not one of {}",
@@ -451,7 +460,7 @@ impl Manifest {
                     ));
                 }
             }
-            patches.push((h.name.clone(), h.devices.clone()));
+            patches.push((h.name.clone(), devices));
         }
         // per device, the file's patches stay within what the loader keeps from `init` to the install
         for dev in std::iter::once(None)
@@ -479,7 +488,9 @@ impl Manifest {
             if fills.iter().any(|(n, _, _)| *n == f.slot) {
                 return Err(err!("{id}: [[fill]] {:?} is declared twice", f.slot));
             }
-            for d in &f.devices {
+            let devices =
+                entry_devices(&format!("{id}: [[fill]] {:?}", f.slot), &f.devices, &f.when)?;
+            for d in &devices {
                 if crate::devdata::by_short(d).is_none() {
                     return Err(err!(
                         "{id}: [[fill]] {:?}: device {d:?} is not one of {}",
@@ -489,9 +500,7 @@ impl Manifest {
                 }
             }
             match f.space.as_deref() {
-                None | Some("cf") => {
-                    fills.push((f.slot.clone(), f.entry.clone(), f.devices.clone()))
-                }
+                None | Some("cf") => fills.push((f.slot.clone(), f.entry.clone(), devices)),
                 Some("dsp") => {
                     let names = crate::sdkgen::dsp_slot_names();
                     if !names.contains(&f.slot) {
@@ -504,7 +513,7 @@ impl Manifest {
                     dsp_fills.push(crate::dkm::DspFill {
                         slot: f.slot.clone(),
                         entry: f.entry.clone(),
-                        devices: f.devices.clone(),
+                        devices,
                         offset: None,
                     });
                 }
@@ -528,6 +537,12 @@ impl Manifest {
             callback_order: self.module.callback_order,
             exports,
             hooks,
+            optional_hooks: self
+                .hooks
+                .iter()
+                .filter(|h| h.optional)
+                .map(|h| h.name.clone())
+                .collect(),
             patches,
             fills,
             dsp_fills,
@@ -582,6 +597,29 @@ pub(crate) fn validate_local_import(id: &str, name: &str) -> Result<()> {
     Ok(())
 }
 
+/// The devices an entry of a service manifest is for: its `devices`, or the devices its capability filter `when` names (`devdata::devices_with`); not both. Empty: every device.
+pub fn entry_devices(
+    what: &str,
+    devices: &[String],
+    when: &Option<BTreeMap<String, String>>,
+) -> Result<Vec<String>> {
+    let Some(w) = when else {
+        return Ok(devices.to_vec());
+    };
+    if !devices.is_empty() {
+        return Err(err!(
+            "{what}: `devices` and `when` are two filters: give one"
+        ));
+    }
+    let mut it = w.iter();
+    match (it.next(), it.next()) {
+        (Some((k, v)), None) => crate::devdata::devices_with(k, v).map_err(|e| err!("{what}: {e}")),
+        _ => Err(err!(
+            "{what}: `when` takes one `capability = \"word\"` pair"
+        )),
+    }
+}
+
 /// An entry of `[[fill]]` of a service: the pointer slot of an image adapter and the global function of the object whose address the installer writes in it.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
@@ -595,6 +633,9 @@ pub struct ServiceFill {
     /// The devices the fill is for (`dt2`, `dn2`); empty: every device. Needed when the slot is limited to some devices (`devices` of its `[[slot]]`).
     #[serde(default)]
     pub devices: Vec<String>,
+    /// A capability filter, `when = { sample_pool = "ddr" }`: the fill is for the devices whose `[capabilities]` key has the word. Not with `devices`.
+    #[serde(default)]
+    pub when: Option<BTreeMap<String, String>>,
 }
 
 /// An entry of `[[hook]]` of a service: the hook of the port files (`ports/`) and the global function of the object that handles it.
@@ -607,6 +648,13 @@ pub struct ServiceHook {
     /// (`hooks_dt2`, `hooks_dn2`, `hooks`), and `patchkit service-check` compares the two per device.
     #[serde(default)]
     pub devices: Vec<String>,
+    /// A capability filter as for a fill. Not with `devices`.
+    #[serde(default)]
+    pub when: Option<BTreeMap<String, String>>,
+    /// The hook is for a firmware that has it: it installs on a device exactly when that device's port declares the hook and its site. Without it a port that lacks
+    /// the site is an error (`patchkit service-check`). Not with `devices` or `when`.
+    #[serde(default)]
+    pub optional: bool,
 }
 
 /// An entry of `[[patch]]` of a service: the patch site of the port files (`ports/`); the bytes are the service's own, given in `init`.
@@ -617,6 +665,9 @@ pub struct ServicePatch {
     /// The devices the patch is for (short names of `devices/*.toml`); empty: every device that declares it. `service!` lists the patches of each device the same way.
     #[serde(default)]
     pub devices: Vec<String>,
+    /// A capability filter as for a fill. Not with `devices`.
+    #[serde(default)]
+    pub when: Option<BTreeMap<String, String>>,
 }
 
 /// An entry of `[[record]]`: the kind by its lower-case name (`dkneeds::KIND_NAMES`) and the local id of one record of it (the key derives from the module id and this id).

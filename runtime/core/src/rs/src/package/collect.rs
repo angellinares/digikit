@@ -229,6 +229,11 @@ fn declared_offsets(c: &Collect, keys: &KeysCopy, base: u32) -> Declare {
             i += 1;
             continue;
         }
+        // a fill is declared plain too: a slot that the table lists for another device only is not this device's
+        if it.tag == Declare::SLOT && keys.lists_slot_for_other_device(it.a) && !table_has_slot(keys, it.a) {
+            i += 1;
+            continue;
+        }
         d.items[kept] = it;
         kept += 1;
         i += 1;
@@ -253,6 +258,11 @@ fn declared_offsets(c: &Collect, keys: &KeysCopy, base: u32) -> Declare {
         i += 1;
     }
     d
+}
+
+/// Whether the table's items for this device hold the slot `hash`.
+fn table_has_slot(keys: &KeysCopy, hash: u32) -> bool {
+    (0..keys.decl.n).any(|k| keys.decl.items[k].tag == Declare::SLOT && keys.decl.items[k].a == hash)
 }
 
 /// Whether the table's items for this device hold the hook (`hash`, `entry`).

@@ -963,7 +963,7 @@ summary = "t."
         // the six parameters the least capable device takes go through `resolve`: slot and mirror of each
         let framed = crate::devdata::all()
             .iter()
-            .find(|d| d.capabilities.dsp == "peer")
+            .find(|d| d.identity.capabilities.dsp == "peer")
             .map(|d| d.short.clone())
             .expect("a device whose DSP backend is the peer CPU");
         let r = resolve(&manifest(6, &[]), &ms).unwrap();

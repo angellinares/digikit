@@ -42,12 +42,6 @@ impl Patch {
     }
 }
 
-/// The `[digikit] id` of a device in the form `service!` takes for the device filter of a hook (`dt2`, `dn2`; no filter: 0, every device).
-#[doc(hidden)]
-pub const DEVICE_DT2: u32 = dkrt_abi::profiles::DT2.id;
-#[doc(hidden)]
-pub const DEVICE_DN2: u32 = dkrt_abi::profiles::DN2.id;
-
 /// The declarations of a service file (`service!`): each record kind in `kinds`, the row with the instance `Provider::start_in` made, then the hooks, fills, patches and exports. `instance` is null before `start` (the host test of the assembly replays the
 /// declarations without one; the runtime refuses such a row at the commit).
 ///
@@ -60,9 +54,8 @@ pub unsafe fn declare_provider(
     row: &'static ProviderRow,
     instance: *mut u8,
     handler: *const u8,
-    device: fn() -> u32,
-    hooks: &[(u32, *const u8, u32)],
-    fills: &[(u32, *const u8, u32)],
+    hooks: &[(u32, *const u8)],
+    fills: &[(u32, *const u8)],
     exports: &[(u32, *const u8)],
 ) -> i32 {
     for &(kind, len) in kinds {
@@ -75,36 +68,23 @@ pub unsafe fn declare_provider(
     if r != 0 {
         return r;
     }
-    declare_entries(ctx, device, hooks, fills, exports)
+    declare_entries(ctx, hooks, fills, exports)
 }
 
 #[inline(always)]
 unsafe fn declare_entries(
     ctx: *mut u8,
-    device: fn() -> u32,
-    hooks: &[(u32, *const u8, u32)],
-    fills: &[(u32, *const u8, u32)],
+    hooks: &[(u32, *const u8)],
+    fills: &[(u32, *const u8)],
     exports: &[(u32, *const u8)],
 ) -> i32 {
-    // the device is asked for only when an entry has a filter to compare with
-    let device = if hooks.is_empty() && fills.is_empty() {
-        0
-    } else {
-        device()
-    };
-    for &(site, entry, only) in hooks {
-        if only != 0 && only != device {
-            continue;
-        }
+    for &(site, entry) in hooks {
         let r = dk_service_declare_hook(ctx, site, entry);
         if r != 0 {
             return r;
         }
     }
-    for &(slot, entry, only) in fills {
-        if only != 0 && only != device {
-            continue;
-        }
+    for &(slot, entry) in fills {
         let r = dk_service_declare_slot(ctx, slot, 0, entry);
         if r != 0 {
             return r;
@@ -119,30 +99,14 @@ unsafe fn declare_entries(
     0
 }
 
-/// One patch of the service (`service!` `patches`): declared unless its entry is for another device. The macro calls it once for each entry, so a service without patches carries no
-/// code for them.
+/// One patch of the service (`service!` `patches`). The macro calls it once for each entry, so a service without patches carries no code for them.
 ///
 /// # Safety
 /// `ctx` is the module context `init` was called with.
 #[doc(hidden)]
 #[inline(never)]
-pub unsafe fn declare_patch(
-    ctx: *mut u8,
-    device: fn() -> u32,
-    site: u32,
-    patch: Patch,
-    only: u32,
-) -> i32 {
-    if only != 0 && only != device() {
-        return 0;
-    }
+pub unsafe fn declare_patch(ctx: *mut u8, site: u32, patch: Patch) -> i32 {
     dk_service_declare_patch(ctx, site, patch.value, patch.len)
-}
-
-/// The `[digikit] id` of the running device (`dkc_device_id`): what `service!` passes to `declare`.
-#[doc(hidden)]
-pub fn running_device() -> u32 {
-    ImportCore.device_id()
 }
 
 static mut INIT_CTX: *mut u8 = core::ptr::null_mut();

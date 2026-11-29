@@ -78,7 +78,7 @@ Sections are numbered as in finding 70. Extract:
   frame it renders 8 voices x 32 samples with the kernels at 0x4324, 0x112c,
   0x2320, 0x168e and 0x19d6. The eDMA channel 47 (TCD 0xFC0455E0) writes
   window 0x1b0..0x5af (1 KB), which MAIN reads. MAIN writes window
-  0x0..0x1af (eDMA ch 47, 0x1b0 bytes); see [finding 164](164-syntakt-peer-link-window.md). There is no SSI or SAI.
+  0x0..0x1af (eDMA ch 47, 0x1b0 bytes); see [finding 172](172-syntakt-peer-link-window.md). There is no SSI or SAI.
   **[O]** The frame rate source, the MAIN-side per-frame writer and the
   command ids.
 - **[D]** EMAC density: A-line words are 3.1% of section 7 and 1.2% of DT2
@@ -148,7 +148,7 @@ Result (cold boot, `panel_drive --after 100M`, step `peer`):
   after trig 1 (code 1) and PLAY (code 37) it holds a smooth 32-bit ramp from the first sample (0x030cf208, 0x031439c5, ...) and 244 to 376
   non-zero bytes of each 1 KB sample. The screen shows track 1 "ADRIANA" at 135 BPM.
 - Cost: the peer's frame handler runs 86,500 instructions on an idle frame and 87,300 (maximum 88,900) with a note. The peer's
-  core clock is very likely 264 MHz (see [finding 163](163-syntakt-peer-headroom.md)), which gives 176,000 cycles per frame. The
+  core clock is very likely 264 MHz (see [finding 171](171-syntakt-peer-headroom.md)), which gives 176,000 cycles per frame. The
   instruction budget depends on the peer's CPI, which is not measured **[O]**. On the host the peer core ran about 86 M
   instructions a second (interpreter, EMAC): 0.65 of real time for the peer alone, before MAIN's own load.
 - **[O]** The real frame rate and its source (the ch 54 period), the peer clock against MAIN's, the peer state in snapshots (not saved: a
@@ -174,7 +174,7 @@ MAIN mixes the 8 voices of the peer itself; the emulator reads MAIN's output, so
   handler, before the next tick) `capture_peer_audio` reads the second half named by the channel's TCD, so the PCM is what the DMA would send,
   32 stereo samples per frame, 48 kHz. `Emulator::take_pcm` hands it to `digi_coupled::cf_audio::CfAudio`, which uses the DSP session's own
   output path (`pcm_play::PcmPlayer`, then the `live-audio` ring) and the same `audio_status` report. The one playback setting of the audio options (`AudioOptions::playback`, on in the desktop, off with `--no-audio`, daemons and tests) turns playback on, as it does for the SHARC player; `panel_drive` steps `pcmreset` and `wav:PATH` write a float WAV.
-- **[C]** The capture skipped edges and the peer dropped frames until [166](166-syntakt-peer-audio-continuity.md); the capture is now one block per delivered frame.
+- **[C]** The capture skipped edges and the peer dropped frames until [174](174-syntakt-peer-audio-continuity.md); the capture is now one block per delivered frame.
 - Analog tracks have no output here: the analog voices are the board's, not MAIN's mix of the peer.
 - Proof (`syntakt-digital.wav`, 3.9 s, headless): trig 1 and PLAY give peak 0.185 and RMS 0.049; the same run without keys gives exact
   zero (2.9 s). The note is a kick: the spectrum of the loudest window peaks at 70 Hz and the envelope repeats every 1.75 s (16 steps at

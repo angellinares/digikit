@@ -1,6 +1,6 @@
 # Syntakt 1.42: who uses the peer link window
 
-Marks: **[V]** verified against image bytes by a second agent, **[D]** measured or read once, **[O]** open. Context: [finding 136](136-syntakt-peer-cpu.md) (the peer CPU), [finding 163](163-syntakt-peer-headroom.md) (its headroom).
+Marks: **[V]** verified against image bytes by a second agent, **[D]** measured or read once, **[O]** open. Context: [finding 136](136-syntakt-peer-cpu.md) (the peer CPU), [finding 171](171-syntakt-peer-headroom.md) (its headroom).
 
 ## The window
 

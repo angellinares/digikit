@@ -1,6 +1,6 @@
 # Syntakt 1.42: peer audio continuity and TUNE
 
-Marks: **[D]** measured or read once, **[O]** open, **[C]** corrects an earlier claim. Nothing here is **[V]**: a second agent has not checked it against image bytes. Measured on the Syntakt OS 1.42 emulator with the sine fixture `test/sine`, in the `st` half of `runtime/core/tests/machines/voice-path.device.test.ts`. Fixes: commits `bdd5a2483`, `cfa991dfc`, `9ecf72cfb` on `syntakt/peer-dsp`. Context: [136](136-syntakt-peer-cpu.md) (capture), [163](163-syntakt-peer-headroom.md), [165](165-syntakt-peer-frame-layout.md).
+Marks: **[D]** measured or read once, **[O]** open, **[C]** corrects an earlier claim. Nothing here is **[V]**: a second agent has not checked it against image bytes. Measured on the Syntakt OS 1.42 emulator with the sine fixture `test/sine`, in the `st` half of `runtime/core/tests/machines/voice-path.device.test.ts`. Fixes: commits `bdd5a2483`, `cfa991dfc`, `9ecf72cfb` on `syntakt/peer-dsp`. Context: [136](136-syntakt-peer-cpu.md) (capture), [163](171-syntakt-peer-headroom.md), [165](173-syntakt-peer-frame-layout.md).
 
 ## Symptom
 
@@ -58,4 +58,4 @@ With continuous audio the sine read 268.93 Hz, +47.7 cents.
 
 ## Open **[O]**
 
-`run_until_pc` (`packages/emulator/boot/src/runtime.rs`, about line 1935) runs MAIN without the peer. It serves host-invoked guest calls only. The peer's real clock on hardware ([163](163-syntakt-peer-headroom.md)) still decides the device budget.
+`run_until_pc` (`packages/emulator/boot/src/runtime.rs`, about line 1935) runs MAIN without the peer. It serves host-invoked guest calls only. The peer's real clock on hardware ([163](171-syntakt-peer-headroom.md)) still decides the device budget.

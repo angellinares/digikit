@@ -15,7 +15,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { budget, startAtOnce, workCores } from './resources.mjs';
 import { closureFiles, testImportInputs } from './ts-imports.mjs';
-import { gateContext } from './gate-context.mjs';
+import { gateContext, selectableChanges } from './gate-context.mjs';
 import { areaSelection, portAreaSelection } from './runtime-areas.mjs';
 import { applyConfinement, confinedToSelection, isDocumentationFile } from './selection-files.mjs';
 import { DEVICES, leavesOf, ownedConformance, ownershipSelection } from './device-owners.mjs';
@@ -261,13 +261,16 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   let selection;
   if (base) {
     // Ownership gate (device-owners.mjs): what owns a changed file selects the tests; the named projects join as a union.
-    const { files: changed, ignoredUntracked } = changedFiles(root, base, { untracked: !gate });
+    const { files: changedAll, ignoredUntracked } = changedFiles(root, base, { untracked: !gate });
     if (ignoredUntracked)
       console.log(
         `test:subset: ${ignoredUntracked} untracked file(s) ignored by the gate; a change to untracked inputs needs named targets`,
       );
     const importInputs = testImportInputs(root);
     const ctx = gateContext(root, base);
+    // A built object whose diff is only provenance selects nothing (gate-context.mjs `provenanceOnly`).
+    const { files: changed, provenanceOnly } = selectableChanges(changedAll, ctx);
+    for (const file of provenanceOnly) console.log(`${file}: provenance only, selects none`);
     // Runtime source files are decided by their area (runtime-areas.json); the rest by ownership.
     const area = areaSelection(projects, changed);
     if (area.unclassified.length) {

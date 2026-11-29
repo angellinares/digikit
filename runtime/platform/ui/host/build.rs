@@ -8,6 +8,8 @@ fn main() {
         root.join("../../../../sdk/include"),
         root.join("../../../core/include"),
         root.join("../include"),
+        // tests/c/menu_detach.c includes core/ui's menu files, which include the firmware bindings
+        root.join("../../../../ports/bindings/include"),
     ];
     let menu_dir = root.join("../../../apps/digikit-menu/src");
     let src_dir = root.join("tests/c");
@@ -46,6 +48,7 @@ fn main() {
         "settings_rows.c",
         "dialog_slot.c",
         "view_pool.c",
+        "menu_owners.c",
         "key_defer.c",
         "key_map.c",
         "canvas_map.c",

@@ -95,7 +95,8 @@ unsafe fn table_of<'a>(file: *const u8, off: u32, len: u32) -> Result<Keys<'a>, 
 }
 
 /// The hook sites a service takes, into `out`; their count. Each `HOOKS` item (hook name hash, entry) takes the `SITES` item of the loaded port file for that hook: its address,
-/// displaced length and check value. A hook the firmware lacks (the item has the `absent` flag) is skipped. A hook the port file does not list (or no port file loaded) is
+/// displaced length and check value. A hook the firmware lacks (the item has the `absent` flag) is skipped when the hook is `optional` (`HOOK_OPTIONAL` in its entry word) and is
+/// `E_IMPORT` otherwise: the packer refuses such a file from the committed ports, so only a firmware of another port reaches this. A hook the port file does not list (or no port file loaded) is
 /// `E_IMPORT`, the hash kept for the log; a site the runtime cannot use is `E_RANGE`; more sites than the installer holds is `E_PLAN_FIT`.
 #[inline(never)]
 unsafe fn hook_items<P: PackagePlatform, M: Images, R: Registry>(l: &mut Loader<P, M, R>, keys: &Keys, out: &mut [HookItem; SITES_MAX]) -> Result<usize, i32> {
@@ -117,6 +118,7 @@ unsafe fn hook_items<P: PackagePlatform, M: Images, R: Registry>(l: &mut Loader<
             }
             j += 1;
         }
+        let optional = dkneeds::keys::hook_is_optional(entry);
         let entry = entry & dkneeds::keys::HOOK_ENTRY_MASK;
         let site = match l.port_keys() {
             Some((port, ..)) => port.find_site(hash),
@@ -127,7 +129,12 @@ unsafe fn hook_items<P: PackagePlatform, M: Images, R: Registry>(l: &mut Loader<
             return Err(E_IMPORT);
         };
         if s.flags & FLAG_ABSENT != 0 {
-            continue;
+            if optional {
+                continue;
+            }
+            // a required hook whose site this firmware lacks: refused before anything loads
+            l.import_hash = hash;
+            return Err(E_IMPORT);
         }
         // a patch site takes bytes, not a `jmp.l`
         if !super::port::site_ok(&s) || s.kind == dkneeds::keys::SITE_PATCH {
@@ -259,41 +266,47 @@ unsafe fn service_check<P: PackagePlatform, M: Images, R: Registry>(l: &mut Load
 
 /// What `init` of a service file declares is compared with the file's header table. The table's `HOOKS` items carry a device mask in the top byte of the entry and list
 /// the hooks of every device; this device's declarations hold the bare entry and only the hooks the firmware has. The copy of the table that is compared is made to
-/// match: an item for another device is dropped with its mask cleared, and so is each hook that the port file lists as absent (a hook that it does not list stays, and the later `E_IMPORT` names it). A `SLOTS` item
+/// match: an item for another device is dropped with its mask cleared, and so is each `optional` hook (`HOOK_OPTIONAL`) that the port file lists as absent. A hook that is not
+/// optional stays whatever the port says, and `hook_items` refuses it when the port lacks its site. A `SLOTS` item
 /// carries a device mask too (bits 16 to 23 of its flags): an item for another device is dropped, and the mask of the others is cleared (`init` declares flags without it).
+/// More items set aside than the copy holds is `E_PLAN_FIT`.
 #[inline(never)]
-pub(super) unsafe fn filter_hooks<P: PackagePlatform, M: Images, R: Registry>(l: &Loader<P, M, R>, keys: &mut crate::package::collect::KeysCopy) {
+pub(super) unsafe fn filter_hooks<P: PackagePlatform, M: Images, R: Registry>(l: &Loader<P, M, R>, keys: &mut crate::package::collect::KeysCopy) -> Result<(), i32> {
     let port = l.port_keys();
     // the hooks of another device are kept aside: a service declares all its hooks, and the commit drops the declarations that the table lists for another device only
-    keys.set_aside_foreign_hooks(l.p.device_id());
-    let d = &mut keys.decl;
+    keys.set_aside_foreign_hooks(l.p.device_id())?;
     let (mut from, mut to) = (0, 0);
-    while from < d.n {
-        let mut it = d.items[from];
+    while from < keys.decl.n {
+        let mut it = keys.decl.items[from];
         if it.tag == tag::EXPORTS {
             it.b &= !dkneeds::keys::EXPORT_FLAGS;
         }
         from += 1;
         if it.tag == tag::SLOTS {
             if !dkneeds::keys::slot_for_device(it.b, l.p.device_id()) {
+                keys.set_aside_slot(it.a)?;
                 continue;
             }
             it.b &= !dkneeds::keys::SLOT_DEVICES_MASK;
         }
         if it.tag == tag::HOOKS {
+            let optional = dkneeds::keys::hook_is_optional(it.b);
             it.b &= dkneeds::keys::HOOK_ENTRY_MASK;
             let gone = match &port {
                 Some((p, ..)) => matches!(p.find_site(it.a), Some(s) if s.flags & FLAG_ABSENT != 0),
                 None => false,
             };
-            if gone {
+            if gone && optional {
+                // the firmware lacks a hook that only some firmwares have: the table copy drops the item, and so does the commit a declaration of it
+                keys.set_aside_hook(it.a, it.b)?;
                 continue;
             }
         }
-        d.items[to] = it;
+        keys.decl.items[to] = it;
         to += 1;
     }
-    d.n = to;
+    keys.decl.n = to;
+    Ok(())
 }
 
 /// The provider index of record `rec`.

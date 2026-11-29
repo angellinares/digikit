@@ -665,7 +665,7 @@ fn a_peer_voice_is_keyed_to_one_machine_like_a_renderer() {
     let two = register(&[KIND_MACHINE, KIND_MACHINE]);
     assert!(peer_voice::Voice::parse(&payload, &two).is_err());
     // an entry outside the code, an odd code length, a declared length that is not the section's, an ABI of another version
-    for (at, value) in [(19, 4u8), (47, 2), (47, 6), (7, 2)] {
+    for (at, value) in [(19, 4u8), (47, 2), (47, 6), (7, 3)] {
         let saved = payload[at];
         payload[at] = value;
         assert!(peer_voice::Voice::parse(&payload, &table).is_err());

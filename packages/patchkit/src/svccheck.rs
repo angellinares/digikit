@@ -10,8 +10,9 @@
 //! - **The service file.** `dks/` holds `module.toml` (id `core/services/NAME`, `role = "service"`, `service = "NAME"`), `Cargo.toml`, `src/lib.rs` (the
 //!   `service!(...)` call and nothing else) and, when needed, `src/hooks.rs` (every hook as assembler; required when the module has `[[hook]]` entries) and
 //!   `src/fw.rs` (firmware calls). It is required when the service has a `[[service]]` row (the service is a file), and checked whenever it exists.
-//!   The `[[hook]]` entries of `dks/module.toml` equal the hooks of the `service!` call, per device (an entry with `devices`, and a call entry `(name, entry, dt2)`); so do the `[[patch]]`
-//!   entries and its `patches` list (`(name, length, function)` with the same optional device).
+//!   The `[[hook]]` entries of `dks/module.toml` equal the hooks of the `service!` call, per device (an entry with `devices` or a capability filter `when = { sample_pool = "ddr" }`, and a call entry `(name, entry, sample_pool = "ddr")`); so do the `[[patch]]`
+//!   entries and its `patches` list (`(name, length, function)` with the same optional filter). A hook that is not `optional` has a site on every committed port of the devices it is for
+//!   (`hook_site_problems`); an `optional` hook (`(name, entry, optional)` in the call) installs exactly where the port declares its site.
 //!   The exports of the file are the `provided = true` imports of the service in `sdk.toml`: `service!` takes `exports = gen_exports::exports()` (the file `patchkit gen`
 //!   writes) for SDK services. A service outside the SDK declares its export names in `dks/module.toml` and in the literal `exports` list.
 //!   Either can add a resident query with the reserved export name in the manifest and a typed `query` entry in `service!`.
@@ -245,9 +246,15 @@ fn local_exports_in_rust(src: &str) -> Result<Vec<String>> {
     Ok(vec![])
 }
 
-/// The entries of the list `key` (`hooks` or `fills`) of the `service!` call in `dks/src/lib.rs`: (first string, device filter: `None` for every
-/// device, or `dt2` / `dn2`).
-fn service_list(lib: &str, key: &str) -> Option<Vec<(String, Option<String>)>> {
+/// The filter of one entry of a `service!` list: `optional` (a hook that installs where the port declares its site) or a capability, `sample_pool = "ddr"`; `None` for no filter.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Filter {
+    Optional,
+    Capability(String, String),
+}
+
+/// The entries of the list `key` (`hooks`, `fills` or `patches`) of the `service!` call in `dks/src/lib.rs`: (first string, filter).
+fn service_list(lib: &str, key: &str) -> Option<Vec<(String, Option<Filter>)>> {
     let at = lib.find("service!(")?;
     let body = &lib[at..];
     let open = Regex::new(&format!(r"\b{key}\s*=\s*\["))
@@ -272,13 +279,21 @@ fn service_list(lib: &str, key: &str) -> Option<Vec<(String, Option<String>)>> {
     }
     // a patch entry has its length (1, 2 or 4) between the name and the function: `("name", 4, S::f)`
     let entry = Regex::new(
-        r#"\(\s*"([^"]+)"\s*,\s*(?:[124]\s*,\s*)?[A-Za-z_]\w*(?:\s*::\s*\w+)*\s*(?:,\s*([A-Za-z0-9_]+)\s*)?\)"#,
+        r#"\(\s*"([^"]+)"\s*,\s*(?:[124]\s*,\s*)?[A-Za-z_]\w*(?:\s*::\s*\w+)*\s*(?:,\s*([A-Za-z0-9_]+)\s*(?:=\s*"([^"]*)"\s*)?)?\)"#,
     )
     .unwrap();
     Some(
         entry
             .captures_iter(&body[open + 1..end])
-            .map(|c| (c[1].to_string(), c.get(2).map(|d| d.as_str().to_string())))
+            .map(|c| {
+                let filter = c.get(2).map(|k| match c.get(3) {
+                    Some(w) => Filter::Capability(k.as_str().to_string(), w.as_str().to_string()),
+                    None if k.as_str() == "optional" => Filter::Optional,
+                    // a bare word that is no filter keeps its name, which the capability resolution refuses
+                    None => Filter::Capability(k.as_str().to_string(), String::new()),
+                });
+                (c[1].to_string(), filter)
+            })
             .collect(),
     )
 }
@@ -418,6 +433,8 @@ fn check_dks(
     let mut patches: Vec<(String, Vec<String>)> = vec![];
     let mut local_exports = vec![];
     let mut has_query = false;
+    let mut optional_hooks: BTreeSet<String> = BTreeSet::new();
+    let problems = std::cell::RefCell::new(Vec::<String>::new());
     if let Some(m) = &manifest {
         let list = |table: &str, key: &str| -> Vec<(String, Vec<String>)> {
             m.get(table)
@@ -431,15 +448,11 @@ fn check_dks(
                         .and_then(|n| n.as_str())
                         .unwrap_or("")
                         .to_string();
-                    let d = t
-                        .get("devices")
-                        .and_then(|d| d.as_array())
-                        .map(|a| {
-                            a.iter()
-                                .filter_map(|x| x.as_str().map(str::to_string))
-                                .collect()
-                        })
-                        .unwrap_or_default();
+                    let d = manifest_devices(
+                        &format!("[[{table}]] `{n}`"),
+                        t,
+                        &mut problems.borrow_mut(),
+                    );
                     (n, d)
                 })
                 .collect()
@@ -592,15 +605,10 @@ fn check_dks(
                 .and_then(|n| n.as_str())
                 .unwrap_or("")
                 .to_string();
-            let d = t
-                .get("devices")
-                .and_then(|d| d.as_array())
-                .map(|a| {
-                    a.iter()
-                        .filter_map(|x| x.as_str().map(str::to_string))
-                        .collect()
-                })
-                .unwrap_or_default();
+            let d = manifest_devices(&format!("[[hook]] `{n}`"), t, &mut problems.borrow_mut());
+            if t.get("optional").and_then(|o| o.as_bool()) == Some(true) {
+                optional_hooks.insert(n.clone());
+            }
             hooks.push((n, d));
         }
     } else if dks.join("module.toml").is_file() {
@@ -681,11 +689,28 @@ fn check_dks(
             }
             None => {}
         }
-        let called = |key: &str| -> Vec<(String, Vec<String>)> {
+        let mut called_optional: BTreeSet<String> = BTreeSet::new();
+        let mut called = |key: &str| -> Vec<(String, Vec<String>)> {
             service_list(lib, key)
                 .unwrap_or_default()
                 .into_iter()
-                .map(|(n, d)| (n, d.into_iter().collect()))
+                .map(|(n, f)| {
+                    let devices = match f {
+                        None => vec![],
+                        Some(Filter::Optional) => {
+                            called_optional.insert(n.clone());
+                            vec![]
+                        }
+                        Some(Filter::Capability(k, w)) => crate::devdata::devices_with(&k, &w)
+                            .unwrap_or_else(|e| {
+                                problems
+                                    .borrow_mut()
+                                    .push(format!("dks/src/lib.rs: service! entry `{n}`: {e}"));
+                                vec![]
+                            }),
+                    };
+                    (n, devices)
+                })
                 .collect()
         };
         // (what the manifest calls it, the `service!` key, the manifest entries)
@@ -700,7 +725,16 @@ fn check_dks(
                 matches!(key, "hooks" | "patches") && c.iter().any(|(x, d)| x == n && d.is_empty())
             };
             let anywhere: BTreeSet<String> = entries.iter().map(|(n, _)| n.clone()).collect();
-            for (first, dev) in ["dt2", "dn2"].into_iter().enumerate() {
+            // the devices the lists name (a list that names none is compared on one runtime device: plain entries read the same on every device)
+            let mut named: BTreeSet<String> = entries
+                .iter()
+                .chain(c.iter())
+                .flat_map(|(_, d)| d.iter().cloned())
+                .collect();
+            if named.is_empty() {
+                named.extend(runtime_devices().into_iter().take(1));
+            }
+            for (first, dev) in named.iter().map(String::as_str).enumerate() {
                 let (m, c) = (hook_set(entries, dev), hook_set(&c, dev));
                 for n in c.difference(&m) {
                     if plain(n) {
@@ -718,8 +752,44 @@ fn check_dks(
                 }
             }
         }
+        if called_optional != optional_hooks {
+            out.push(format!(
+                "dks/src/lib.rs and dks/module.toml disagree on the `optional` hooks (service!: {called_optional:?}, module.toml: {optional_hooks:?})"
+            ));
+        }
     }
+    out.extend(problems.take());
     out
+}
+
+/// The short names of the devices the runtime runs on.
+fn runtime_devices() -> Vec<String> {
+    crate::devdata::all()
+        .iter()
+        .filter(|d| d.digikit_id.is_some())
+        .map(|d| d.short.clone())
+        .collect()
+}
+
+/// The devices of a `[[hook]]`, `[[fill]]` or `[[patch]]` table of a `dks/module.toml`: its `devices`, or those of its capability filter `when`; a refusal goes to `problems`.
+fn manifest_devices(what: &str, t: &toml::Table, problems: &mut Vec<String>) -> Vec<String> {
+    let when: Option<std::collections::BTreeMap<String, String>> =
+        t.get("when").and_then(|w| w.as_table()).map(|w| {
+            w.iter()
+                .map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").to_string()))
+                .collect()
+        });
+    match crate::module::entry_devices(
+        &format!("dks/module.toml: {what}"),
+        &strings(t.get("devices")),
+        &when,
+    ) {
+        Ok(d) => d,
+        Err(e) => {
+            problems.push(e.to_string());
+            vec![]
+        }
+    }
 }
 
 /// The `devices` of every `[[slot]]` of the `module.toml` files under `at` (an image adapter's pointer slots), by slot name; an empty list is every device.
@@ -838,7 +908,7 @@ fn fill_problems(dir: &Path, root: &Path) -> Vec<String> {
         if have.is_empty() {
             continue;
         }
-        let want = strings(t.get("devices"));
+        let want = manifest_devices(&format!("[[fill]] `{name}`"), t, &mut out);
         if want.is_empty() {
             out.push(format!(
                 "dks/module.toml: [[fill]] `{name}` has no `devices`, but the image adapter has the slot only on {}",
@@ -853,6 +923,62 @@ fn fill_problems(dir: &Path, root: &Path) -> Vec<String> {
         }
     }
     out
+}
+
+/// The shared rule (`port::hooks_missing_on_ports`) for the `[[hook]]` entries of `dks/module.toml` against the committed ports under `root/ports`. No ports folder is a problem when
+/// a hook needs the check (a service that is not in the repository is checked with a `ports/` folder of its own, as `patchkit pack` requires).
+fn hook_site_problems(dir: &Path, root: &Path) -> Vec<String> {
+    let Some(m) = std::fs::read_to_string(dir.join("dks/module.toml"))
+        .ok()
+        .and_then(|t| t.parse::<toml::Table>().ok())
+    else {
+        return vec![];
+    };
+    // a refused filter is reported by `check_dks`
+    let mut ignored = vec![];
+    let hooks: Vec<(String, Vec<String>, bool)> = m
+        .get("hook")
+        .and_then(|h| h.as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(|h| h.as_table())
+        .map(|t| {
+            let name = t
+                .get("name")
+                .and_then(|n| n.as_str())
+                .unwrap_or("")
+                .to_string();
+            let optional = t.get("optional").and_then(|o| o.as_bool()) == Some(true);
+            (
+                name.clone(),
+                manifest_devices(&name, t, &mut ignored),
+                optional,
+            )
+        })
+        .collect();
+    if hooks.iter().all(|h| h.2) {
+        return vec![];
+    }
+    // a hook with no `devices` is for the devices of the module's `[targets]`
+    let target_ids: Vec<String> = m
+        .get("targets")
+        .and_then(|t| t.as_table())
+        .into_iter()
+        .flat_map(|t| t.keys().cloned())
+        .collect();
+    let module_devices = crate::port::target_devices(target_ids.iter().map(String::as_str));
+    let reg = match crate::port::Registry::from_dir(&root.join("ports")) {
+        Ok(r) => r,
+        Err(e) => {
+            return vec![format!(
+                "dks/module.toml: [[hook]] sites cannot be checked without the committed ports ({e}): `patchkit pack` refuses a service whose hooks it cannot check"
+            )];
+        }
+    };
+    crate::port::hooks_missing_on_ports(&hooks, &module_devices, &target_ids, &reg)
+        .into_iter()
+        .map(|l| format!("dks/module.toml: {l}"))
+        .collect()
 }
 
 /// The row anchors of `ports/fw` that name the service `name` in `users` and another service too. A row anchor is a `[[data]]` entry found by the words of its row
@@ -1033,6 +1159,9 @@ pub fn check_with_root(dir: &Path, sdk: &Path, root: &Path) -> Result<Vec<String
     for p in fill_problems(dir, root) {
         problem(p);
     }
+    for p in hook_site_problems(dir, root) {
+        problem(p);
+    }
     for p in row_anchor_problems(&name, &root.join("ports/fw")) {
         problem(p);
     }
@@ -1106,30 +1235,35 @@ pub fn run(args: &[String]) -> Result<()> {
 mod tests {
     use super::*;
 
-    /// The `patches` list of `service!` has the length of each patch between its name and its function; `service-check` reads the names and the device filter as for a hook.
+    /// The `patches` list of `service!` has the length of each patch between its name and its function; `service-check` reads the names and the filter as for a hook.
     #[test]
-    fn the_patches_of_a_service_call_are_listed_with_their_device_filter() {
-        let shorts: Vec<String> = crate::devdata::all()
-            .iter()
-            .filter(|d| d.digikit_id.is_some())
-            .map(|d| d.short.clone())
-            .collect();
-        let (a, b) = (shorts[0].as_str(), shorts[1].as_str());
-        let lib = format!(
-            "dkrt_svc_rt::service!(S, \"s\", &[], parts = [], hooks = [(\"cf.a.hook.h\", hooks::h, {a})], fills = [],\n\
-             patches = [(\"cf.a.hook.p\", 4, S::table), (\"cf.a.hook.q\", 2, S::count, {b})],\n exports = [])"
-        );
-        let named = |key: &str| service_list(&lib, key).unwrap();
+    fn the_entries_of_a_service_call_are_listed_with_their_filter() {
+        let lib = "dkrt_svc_rt::service!(S, \"s\", &[], parts = [], hooks = [(\"cf.a.hook.h\", hooks::h, optional), (\"cf.a.hook.g\", hooks::g)], fills = [(\"slot\", hooks::f, card = \"slots\")],\n\
+             patches = [(\"cf.a.hook.p\", 4, S::table), (\"cf.a.hook.q\", 2, S::count, sample_pool = \"ddr\")],\n exports = [])";
+        let named = |key: &str| service_list(lib, key).unwrap();
         assert_eq!(
             named("patches"),
             [
                 ("cf.a.hook.p".to_string(), None),
-                ("cf.a.hook.q".to_string(), Some(b.to_string()))
+                (
+                    "cf.a.hook.q".to_string(),
+                    Some(Filter::Capability("sample_pool".into(), "ddr".into()))
+                )
             ]
         );
         assert_eq!(
             named("hooks"),
-            [("cf.a.hook.h".to_string(), Some(a.to_string()))]
+            [
+                ("cf.a.hook.h".to_string(), Some(Filter::Optional)),
+                ("cf.a.hook.g".to_string(), None)
+            ]
+        );
+        assert_eq!(
+            named("fills"),
+            [(
+                "slot".to_string(),
+                Some(Filter::Capability("card".into(), "slots".into()))
+            )]
         );
         assert!(
             service_list(
@@ -1138,5 +1272,128 @@ mod tests {
             )
             .is_none()
         );
+    }
+
+    fn committed_ports() -> crate::port::Registry {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ports");
+        crate::port::Registry::from_dir(&root).unwrap()
+    }
+
+    /// A hook that a committed port of a device it is for does not declare is an error unless the hook is `optional`; limited to the devices that declare it, it is none.
+    #[test]
+    fn a_required_hook_with_no_site_on_a_port_is_refused_and_an_optional_one_is_not() {
+        let reg = committed_ports();
+        let runtime = runtime_devices();
+        // a hook that some ports of the runtime devices declare and others do not (the lfo service's third wave name)
+        let name = "cf.lfo.hook.wave_name3".to_string();
+        let lacking: Vec<&crate::port::Port> = reg
+            .ports
+            .iter()
+            .filter(|p| runtime.contains(&p.port.device) && p.hook(&name).is_none())
+            .collect();
+        let having: Vec<&crate::port::Port> = reg
+            .ports
+            .iter()
+            .filter(|p| p.hook(&name).is_some())
+            .collect();
+        assert!(!lacking.is_empty() && !having.is_empty());
+        let found = crate::port::hooks_missing_on_ports(
+            &[(name.clone(), vec![], false)],
+            &runtime,
+            &[],
+            &reg,
+        );
+        assert_eq!(found.len(), lacking.len(), "{found:?}");
+        for p in &lacking {
+            assert!(found.iter().any(|f| f.contains(&p.id())), "{found:?}");
+        }
+        // optional: installs exactly where the port declares the site, so no port is an error
+        assert!(
+            crate::port::hooks_missing_on_ports(
+                &[(name.clone(), vec![], true)],
+                &runtime,
+                &[],
+                &reg
+            )
+            .is_empty()
+        );
+        // limited to the devices of the ports that declare it
+        let devices: Vec<String> = having.iter().map(|p| p.port.device.clone()).collect();
+        assert!(
+            crate::port::hooks_missing_on_ports(&[(name, devices, false)], &runtime, &[], &reg)
+                .is_empty()
+        );
+    }
+
+    /// `service-check` and the packer share `port::hooks_missing_on_ports`: the same hook gives the same line, and a service folder checked without a `ports/` folder is a problem
+    /// when a hook needs the check (and none when every hook is optional).
+    #[test]
+    fn the_site_check_of_service_check_is_the_packers_and_a_missing_ports_folder_is_a_problem() {
+        let tmp = std::env::temp_dir().join(format!("sc-hooks-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let dir = tmp.join("svc");
+        std::fs::create_dir_all(dir.join("dks")).unwrap();
+        let module = |optional: bool| {
+            std::fs::write(
+                dir.join("dks/module.toml"),
+                format!(
+                    "[[hook]]\nname = \"cf.lfo.hook.wave_name3\"\nentry = \"f\"\noptional = {optional}\n"
+                ),
+            )
+            .unwrap();
+        };
+        // no ports folder under the root
+        module(false);
+        let none = hook_site_problems(&dir, &tmp);
+        assert!(
+            none.len() == 1 && none[0].contains("without the committed ports"),
+            "{none:?}"
+        );
+        module(true);
+        assert!(
+            hook_site_problems(&dir, &tmp).is_empty(),
+            "optional: nothing to check"
+        );
+        // with the committed ports: the lines are the packer's
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        module(false);
+        let found = hook_site_problems(&dir, &root);
+        let shared = crate::port::hooks_missing_on_ports(
+            &[("cf.lfo.hook.wave_name3".into(), vec![], false)],
+            &crate::port::target_devices([]),
+            &[],
+            &committed_ports(),
+        );
+        assert!(!shared.is_empty());
+        assert_eq!(
+            found,
+            shared
+                .iter()
+                .map(|l| format!("dks/module.toml: {l}"))
+                .collect::<Vec<_>>()
+        );
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    /// A refused capability filter in a `module.toml` entry is reported: an unknown key, an unknown word, and a filter beside `devices`.
+    #[test]
+    fn a_refused_filter_of_a_manifest_entry_is_reported() {
+        let one = |text: &str| {
+            let t: toml::Table = text.parse().unwrap();
+            let mut problems = vec![];
+            let d = manifest_devices("[[hook]] `h`", &t, &mut problems);
+            (d, problems)
+        };
+        let (d, p) = one("when = { sample_pool = \"ddr\" }");
+        assert!(p.is_empty() && !d.is_empty(), "{p:?}");
+        let (d, p) = one("when = { colour = \"red\" }");
+        assert!(
+            d.is_empty() && p[0].contains("not a [capabilities] key"),
+            "{p:?}"
+        );
+        let (_, p) = one("when = { sample_pool = \"swap\" }");
+        assert!(p[0].contains("is not one of"), "{p:?}");
+        let (_, p) = one("devices = [\"x\"]\nwhen = { sample_pool = \"ddr\" }");
+        assert!(p[0].contains("two filters"), "{p:?}");
     }
 }

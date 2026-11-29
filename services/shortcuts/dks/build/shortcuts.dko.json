@@ -662,28 +662,28 @@
   },
   {
    "addend": 0,
-   "offset": 78,
+   "offset": 74,
    "section": ".text._RNvCsimPFcmWylEo_22dkrt_svc_shortcuts_dks14dk_svc_declare",
    "symbol": ".sec..text._RNvCsimPFcmWylEo_22dkrt_svc_shortcuts_dks11dk_svc_init",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 88,
+   "offset": 84,
    "section": ".text._RNvCsimPFcmWylEo_22dkrt_svc_shortcuts_dks14dk_svc_declare",
    "symbol": ".sec..rodata._RNvCsimPFcmWylEo_22dkrt_svc_shortcuts_dks10DK_SVC_ROW",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 98,
+   "offset": 94,
    "section": ".text._RNvCsimPFcmWylEo_22dkrt_svc_shortcuts_dks14dk_svc_declare",
    "symbol": ".sec..rodata.global.16",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 108,
+   "offset": 104,
    "section": ".text._RNvCsimPFcmWylEo_22dkrt_svc_shortcuts_dks14dk_svc_declare",
    "symbol": "_RNvNtCs9OOXqtcoFf3_11dkrt_svc_rt7declare16declare_provider",
    "type": "cf.32"
@@ -1166,21 +1166,14 @@
   },
   {
    "addend": 0,
-   "offset": 46,
-   "section": ".text._RNvCsimPFcmWylEo_22dkrt_svc_shortcuts_dks11dk_svc_init",
-   "symbol": "_RNvNtCs9OOXqtcoFf3_11dkrt_svc_rt7declare14running_device",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 56,
+   "offset": 50,
    "section": ".text._RNvCsimPFcmWylEo_22dkrt_svc_shortcuts_dks11dk_svc_init",
    "symbol": ".sec..text._RNvCsimPFcmWylEo_22dkrt_svc_shortcuts_dks14dk_svc_declare",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 70,
+   "offset": 64,
    "section": ".text._RNvCsimPFcmWylEo_22dkrt_svc_shortcuts_dks11dk_svc_init",
    "symbol": ".sec..text._RNvCsimPFcmWylEo_22dkrt_svc_shortcuts_dks11dk_svc_stop",
    "type": "cf.32"
@@ -1838,13 +1831,6 @@
   },
   {
    "addend": 0,
-   "offset": 2,
-   "section": ".text._RNvNtCs9OOXqtcoFf3_11dkrt_svc_rt7declare14running_device",
-   "symbol": "dkc_device_id",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
    "offset": 32,
    "section": ".text._RNvNtCs9OOXqtcoFf3_11dkrt_svc_rt7declare16declare_provider",
    "symbol": "dk_service_declare_kind",
@@ -1859,21 +1845,21 @@
   },
   {
    "addend": 0,
-   "offset": 140,
+   "offset": 120,
    "section": ".text._RNvNtCs9OOXqtcoFf3_11dkrt_svc_rt7declare16declare_provider",
    "symbol": "dk_service_declare_hook",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 184,
+   "offset": 172,
    "section": ".text._RNvNtCs9OOXqtcoFf3_11dkrt_svc_rt7declare16declare_provider",
    "symbol": "dk_service_declare_slot",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 208,
+   "offset": 226,
    "section": ".text._RNvNtCs9OOXqtcoFf3_11dkrt_svc_rt7declare16declare_provider",
    "symbol": "dk_service_declare_export",
    "type": "cf.32"
@@ -1942,17 +1928,17 @@
    "type": "cf.32"
   },
   {
-   "addend": 442,
+   "addend": 414,
    "offset": 16,
    "section": ".text._RNvMNtCsasIlYZE7vxe_8dkrt_abi8platformNtB2_13DeviceProfile5by_id",
-   "symbol": ".sec..rodata.global.16",
+   "symbol": ".sec..rodata.global.17",
    "type": "cf.32"
   },
   {
-   "addend": 28,
+   "addend": 0,
    "offset": 22,
    "section": ".text._RNvMNtCsasIlYZE7vxe_8dkrt_abi8platformNtB2_13DeviceProfile5by_id",
-   "symbol": ".sec..rodata.global.16",
+   "symbol": ".sec..rodata.global.17",
    "type": "cf.32"
   },
   {
@@ -2526,10 +2512,10 @@
   },
   {
    "align": 2,
-   "hex": "4e56fff44879000000004eb9000000002d40fff42ebc0000000f4879000000004eb9000000002d40fff8203c000000002d40fffc48780001486efff842a74878000242a7487800022f2e000c4879000000002f2efff4487900000000487800014879000000002f2e00084eb9000000004fef003c4e5e4e75",
+   "hex": "4e56fff44879000000004eb9000000002d40fff42ebc0000000f4879000000004eb9000000002d40fff8203c000000002d40fffc48780001486efff842a74878000242a7487800024879000000002f2efff4487900000000487800014879000000002f2e00084eb9000000004fef00384e5e4e75",
    "kind": "text",
    "name": ".text._RNvCsimPFcmWylEo_22dkrt_svc_shortcuts_dks14dk_svc_declare",
-   "size": 120
+   "size": 116
   },
   {
    "align": 2,
@@ -2638,10 +2624,10 @@
   },
   {
    "align": 2,
-   "hex": "518f2f0e2f2f00104eb90000000041ef000a4eb900000000588f4a6f0006670c2c6f0008200e2c5f508f4e754879000000002f2f00144eb9000000002c40508f4a8067e04eb90000000060d8",
+   "hex": "518f2f0e2f2f00104eb90000000041ef000a4eb900000000588f4a6f0006670c2c6f0008200e2c5f508f4e752f2f00104eb9000000002c40588f4a8067e64eb90000000060de",
    "kind": "text",
    "name": ".text._RNvCsimPFcmWylEo_22dkrt_svc_shortcuts_dks11dk_svc_init",
-   "size": 76
+   "size": 70
   },
   {
    "align": 2,
@@ -2659,10 +2645,10 @@
   },
   {
    "align": 16,
-   "hex": "0000000900000044000000000000000400000002000000000000000000010000001300000002646e32000000009700016a7c00000010400000000800000047fe000000001000fc0cc000000a2c2b00000010000000080000000500000010000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031000000000000000000000000000000010304010101010001000000130000000164743200000000fe0002f6c400000010400000000800000047fe000000001000fc0cc000000a2c2b00000010000000080000000700000010000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031000000000000000000000000000000010304000101010001000000270000000373740000000000970000000000000000400000000800000047bf000000001000fc0cc0000000000000000000000000000000000000000000000000000000000000000c000d0000110000000000000000000000000000000000000000000000000000000000000000003000000000000000000000000000000001030401000101",
+   "hex": "00000009000000440000000000000004000000020000000000000000",
    "kind": "data",
    "name": ".rodata.global.16",
-   "size": 442
+   "size": 28
   },
   {
    "align": 16,
@@ -2701,7 +2687,7 @@
   },
   {
    "align": 2,
-   "hex": "e561fde9",
+   "hex": "e35e5639",
    "kind": "data",
    "name": ".rodata.dk_svc_abi",
    "size": 4
@@ -3030,17 +3016,10 @@
   },
   {
    "align": 2,
-   "hex": "4eb9000000004e75",
-   "kind": "text",
-   "name": ".text._RNvNtCs9OOXqtcoFf3_11dkrt_svc_rt7declare14running_device",
-   "size": 8
-  },
-  {
-   "align": 2,
-   "hex": "4fefffe848d7047c282f001c242f00202c2f0030202f0024e7882a02da8045f900000000602020424a82671e2f062f2800042f102f044e92260050824fef00104a80660000acb48566dc2f2f002c2f2f002c2f044eb90000000026004fef000c4a806600008c4aaf003c6728206f00344e902a00246f0038222f003c700c4c001800240ad481b48a67162c3c00000000600000ba4aaf004466d22a2f004460d4246f0040202f0044720c4c010800240ad480b48a67082c3c00000000605c202f004ce788242f0048d480246f00482a3c00000000b5c267182f2a00042f122f0420454e90508a4fef000c4a8067e6260020034cd7047c4fef00184e752f28000442a72f102f0420464e904fef00104a80661845ea000cb48a67a4204a222a00084a8167d8ba8166ea60d2260060c22f2800042f102f0420464e904fef000c4a80661a45ea000cb48a6700ff56204a222a00084a8167d8ba8166e860d226006090",
+   "hex": "4fefffe848d7047c282f001c242f00202c2f0030202f0024e7882a02da8045f900000000602020424a82671e2f062f2800042f102f044e92260050824fef00104a80660000beb48566dc2f2f002c2f2f002c2f044eb90000000026004fef000c4a806600009e202f0038e788242f0034d480246f00342a3c00000000b5c2671a2f2a00042f122f0420454e90508a4fef000c4a8067e626006068202f0040e788242f003cd480246f003c2a3c00000000b5c2671c2f2a000442a72f122f0420454e90508a4fef00104a8067e426006032202f0048e788242f0044d480246f00442a3c00000000b5c267182f2a00042f122f0420454e90508a4fef000c4a8067e6260020034cd7047c4fef00184e75",
    "kind": "text",
    "name": ".text._RNvNtCs9OOXqtcoFf3_11dkrt_svc_rt7declare16declare_provider",
-   "size": 352
+   "size": 270
   },
   {
    "align": 2,
@@ -3181,6 +3160,13 @@
    "kind": "text",
    "name": ".text._RNvNtNtCsasIlYZE7vxe_8dkrt_abi8provider3row9name_hash",
    "size": 48
+  },
+  {
+   "align": 2,
+   "hex": "00010000001300000002646e32000000009700016a7c00000010400000000800000047fe000000001000fc0cc000000a2c2b00000010000000080000000500000010000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031000000000000000000000000000000010304010101010001000000130000000164743200000000fe0002f6c400000010400000000800000047fe000000001000fc0cc000000a2c2b00000010000000080000000700000010000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f3031000000000000000000000000000000010304000101010001000000270000000373740000000000970000000000000000400000000800000047bf000000001000fc0cc0000000000000000000000000000000000000000000000000000000000000000c000d0000110000000000000000000000000000000000000000000000000000000000000000003000000000000000000000000000000001030401000101",
+   "kind": "data",
+   "name": ".rodata.global.17",
+   "size": 414
   },
   {
    "align": 2,
@@ -3407,7 +3393,7 @@
    "size": 24
   }
  ],
- "source_sha256": "a87b56f17199757699310734b02b5f86409c1e93046cc0f3ef2145ce2491a6b4",
+ "source_sha256": "986d1a9b82880a1f7cb17215832a3ae4eb1f350ce6a31e9807e90efedeee9aa6",
  "symbols": [
   {
    "global": false,
@@ -3479,6 +3465,12 @@
    "global": false,
    "name": ".sec..rodata.global.16",
    "section": ".rodata.global.16",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..rodata.global.17",
+   "section": ".rodata.global.17",
    "value": 0
   },
   {
@@ -4275,12 +4267,6 @@
   },
   {
    "global": false,
-   "name": "_RNvNtCs9OOXqtcoFf3_11dkrt_svc_rt7declare14running_device",
-   "section": ".text._RNvNtCs9OOXqtcoFf3_11dkrt_svc_rt7declare14running_device",
-   "value": 0
-  },
-  {
-   "global": false,
    "name": "_RNvNtCs9OOXqtcoFf3_11dkrt_svc_rt7declare16declare_provider",
    "section": ".text._RNvNtCs9OOXqtcoFf3_11dkrt_svc_rt7declare16declare_provider",
    "value": 0
@@ -4486,8 +4472,8 @@
  ],
  "toolchain": {
   "exports": "DK_SVC_OWNER dk_module dk_shortcut_add dk_shortcuts_key dk_svc_abi",
-  "instructions_redecoded": "4356",
-  "isa_check": "39bbd1f48f3256d73675b4ad10a6743f06f61dc7165f94240b4c865daf5dd2a2",
+  "instructions_redecoded": "4321",
+  "isa_check": "26d2cc57ad997dd38fd80e0449a5e9050e8b4c5459d3899d09c29139ffedfad6",
   "libgccjit_gcc": "37ea7cd851f04ee6a313c5067c9fde9328f876aa",
   "rustc": "rustc 1.101.0-nightly (6f5da406b 2026-10-10)",
   "rustc_codegen_gcc": "a7d8a5227b520187e3d93c1f7fc01dd1ba8659cf",

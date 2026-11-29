@@ -369,8 +369,12 @@
     },
     "platform-ui": {
       "globs": [
-        "runtime/platform/ui/{build,include,src}/**",
-        "runtime/platform/ui/module.toml"
+        "runtime/platform/ui/{build,include}/**",
+        "runtime/platform/ui/module.toml",
+        "runtime/platform/ui/src/{shim.s,view-capture.s,keys/**}",
+        "runtime/platform/ui/src/ui.c",
+        "runtime/platform/ui/src/{std_fn,fw_block,owner_unload,poll,tick_timers}.{c,h}",
+        "runtime/platform/ui/src/{fw_view,fw_operands,label,tick}.h"
       ],
       "tests": [
         "core/digikit-menu:*",
@@ -380,7 +384,53 @@
         "sdk-ui-zero-tests:*",
         "native-page-proof-tests:*"
       ],
-      "note": "content-module tests are not mapped here (layer rule); the mechanism is covered by the fixture tests and smoke [O: the shot link test is a dsp-link mechanism test living in a content module; move it to a fixture]"
+      "note": "the shared part of core/ui (manifest, hooks, generated objects, the std::function and heap block helpers, the owner handle and unload dispatcher, the poll and the timers; src/ui.c is a kept deleted path: deleted in ui/split-by-concept, drop it when the selector classifies deleted files by their base path): every consumer of the adapter; a concept's own files are in the platform-ui-* areas"
+    },
+    "platform-ui-menus": {
+      "globs": [
+        "runtime/platform/ui/src/{menu,menu_rows,menu_list,menu_unload,menu_owners}.{c,h}"
+      ],
+      "tests": [
+        "core/runtime-tests:reload-menus.device.test.ts",
+        "sdk-ui-zero-tests:*",
+        "sdk-settings-page-tests:*",
+        "core/digikit-menu:*",
+        "core/digikit-menu-zero-tests:*"
+      ],
+      "note": "menu objects: reload-menus (a module's menu detached and rebuilt on reload), ui-demo (every row kind, text page, list, panel, empty list), the module settings page and the DIGIKIT menu pages"
+    },
+    "platform-ui-dialogs": {
+      "globs": [
+        "runtime/platform/ui/src/{dialog_windows,dialog_slot}.{c,h}"
+      ],
+      "tests": [
+        "sdk-ui-zero-tests:*",
+        "sdk-settings-page-tests:*"
+      ],
+      "note": "confirm, choice and toast windows: ui-demo asks each; the settings page test picks an enum in the stock choice popup"
+    },
+    "platform-ui-settings-list": {
+      "globs": [
+        "runtime/platform/ui/src/{settings_list,settings_rows}.{c,h}"
+      ],
+      "tests": [
+        "sdk-ui-views-tests:*",
+        "sdk-ui-zero-tests:*",
+        "sdk-settings-page-tests:*",
+        "core/digikit-menu:*",
+        "core/digikit-menu-zero-tests:*"
+      ],
+      "note": "module rows in the stock SETTINGS list and its rebuild: ui-views (rows, unload, rebuild), ui-demo and the settings page (the row), the DIGIKIT menu hook with and without a package"
+    },
+    "platform-ui-views": {
+      "globs": [
+        "runtime/platform/ui/src/{module_views,view_pool,canvas_fw,canvas_map,key_map,key_defer,defer_queue,name_view,text_input}.{c,h}",
+        "runtime/platform/ui/src/{panel_keys.c,screen_event.h}"
+      ],
+      "tests": [
+        "sdk-ui-views-tests:*"
+      ],
+      "note": "module views, their canvas and keys, and the text input (the stock NameView): ui-views opens a full-screen view and an overlay, takes YES to the name view and unloads with a view open. The native page runs in the machines service, not in core/ui, so its test stays with the shared area only"
     },
     "platform-lfo-table": {
       "globs": [

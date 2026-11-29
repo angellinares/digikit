@@ -394,7 +394,7 @@ pub struct Options {
     pub payloads: Vec<crate::module::PayloadBody>,
 }
 
-/// The low 24 bits of a `HOOKS` entry of a service file: the handler's image offset. The top byte is the device mask of the hook.
+/// The low 23 bits of a `HOOKS` entry of a service file: the handler's image offset. Bit 23 is `HOOK_OPTIONAL`, the top byte the device mask of the hook.
 pub const HOOK_ENTRY_MASK: u32 = dkneeds::keys::HOOK_ENTRY_MASK;
 
 /// The device mask of a hook: bit `id - 1` for each device with runtime id `id` (`[digikit] id`, the mask of a `SLOTS` item without its shift); no device is mask 0, which means
@@ -447,6 +447,9 @@ pub struct Provided {
     /// device). The runtime installs a jump to the entry at the hook's site from the port file; the devices are the device mask in the top byte of the `HOOKS` entry
     /// ([`hook_device_mask`]).
     pub hooks: Vec<(String, String, Vec<String>)>,
+    /// The names of `hooks` that are `optional` (`[[hook]] optional = true`): the `HOOKS` item has `dkneeds::keys::HOOK_OPTIONAL` in its entry word, and the loader drops the hook
+    /// where the port lists its site as absent. Every other hook with no site on the port of a device it is for is refused when packing (`port::hooks_missing_on_ports`).
+    pub optional_hooks: Vec<String>,
     /// The patches the service takes (`[[patch]]`): (patch name of the port, devices it is for; empty: every device). Each is a `HOOKS` item with the entry
     /// `HOOK_ENTRY_PATCH` and the device mask in its top byte; the bytes come from the service's `init` (`dk_service_declare_patch`), not from the file.
     pub patches: Vec<(String, Vec<String>)>,
@@ -877,14 +880,20 @@ fn pack_inner(
                 if hk.iter().any(overlaps) {
                     return Err(err!("the service hooks {hook} twice"));
                 }
-                if at > HOOK_ENTRY_MASK {
+                // an offset of `HOOK_ENTRY_MASK` is the patch entry
+                if at >= HOOK_ENTRY_MASK {
                     return Err(err!(
-                        "the service hooks {hook} with {entry} at image offset {at:#x}, over the 24 bits of a HOOKS entry"
+                        "the service hooks {hook} with {entry} at image offset {at:#x}, over the 23 bits of a HOOKS entry"
                     ));
                 }
+                let optional = if s.optional_hooks.contains(hook) {
+                    dkneeds::keys::HOOK_OPTIONAL
+                } else {
+                    0
+                };
                 hk.push(dkneeds::keys::Pair {
                     a,
-                    b: at | mask << dkneeds::keys::HOOK_DEVICES_SHIFT,
+                    b: at | optional | mask << dkneeds::keys::HOOK_DEVICES_SHIFT,
                 });
             }
             for (patch, devices) in &s.patches {
@@ -1519,6 +1528,7 @@ pub(crate) mod tests {
                 callback_order: None,
                 exports: vec![],
                 hooks: vec![],
+                optional_hooks: vec![],
                 patches: vec![],
                 fills: vec![],
                 dsp_fills: vec![],
@@ -1610,6 +1620,7 @@ pub(crate) mod tests {
                 callback_order: None,
                 exports: vec![],
                 hooks: vec![],
+                optional_hooks: vec![],
                 patches: vec![],
                 fills: vec![("frametype".into(), "tick_fn".into(), vec![])],
                 dsp_fills: vec![],
@@ -1629,6 +1640,7 @@ pub(crate) mod tests {
                 callback_order: None,
                 exports: vec![],
                 hooks: vec![],
+                optional_hooks: vec![],
                 patches: vec![],
                 fills: vec![("frametype".into(), "no_such_function".into(), vec![])],
                 dsp_fills: vec![],
@@ -1650,6 +1662,7 @@ pub(crate) mod tests {
                         callback_order: None,
                         exports: vec![],
                         hooks: vec![],
+                        optional_hooks: vec![],
                         patches: vec![],
                         fills: vec![
                             ("frametype".into(), "tick_fn".into(), vec!["dn2".into()]),
@@ -2152,6 +2165,7 @@ pub(crate) mod tests {
             callback_order: None,
             exports: vec![],
             hooks: vec![],
+            optional_hooks: vec![],
             patches: vec![],
             fills: vec![],
             dsp_fills: vec![],
@@ -2284,6 +2298,32 @@ pub(crate) mod tests {
             ..provided()
         };
         assert!(e(unknown).contains("zz9"));
+    }
+
+    /// An `optional` hook packs with the optional bit in its `HOOKS` entry, a required one without; the offset is the same either way.
+    #[test]
+    fn an_optional_hook_packs_with_the_optional_bit_and_a_required_one_without() {
+        let o = object();
+        let p = Provided {
+            hooks: vec![
+                ("hook.a".into(), "tick_fn".into(), vec![]),
+                ("hook.b".into(), "init_fn".into(), vec![]),
+            ],
+            optional_hooks: vec!["hook.b".into()],
+            ..provided()
+        };
+        let packed = pack(&o, &service_of(p)).unwrap();
+        let register = crate::dkm::Dkm::parse(&packed).unwrap().register;
+        let keys = dkneeds::keys::Keys::parse(&register).unwrap();
+        let word = |name: &str| {
+            keys.hooks()
+                .find(|h| h.a == dkneeds::keys::name_hash(name))
+                .unwrap()
+                .b
+        };
+        assert!(!dkneeds::keys::hook_is_optional(word("hook.a")));
+        assert!(dkneeds::keys::hook_is_optional(word("hook.b")));
+        assert!((word("hook.b") & HOOK_ENTRY_MASK) < packed.len() as u32);
     }
 
     #[test]
