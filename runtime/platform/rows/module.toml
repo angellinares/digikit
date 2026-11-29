@@ -301,7 +301,7 @@ devices = ["dn2"]
 
 # The slot is the knob position 0 .. 7; the table index (18 .. 23, 25, 26) is `[modules.frame]` of the peer-CPU device's file
 # (finding 173), the same as `rows_info` words 61 .. 63 and recipe code 0x109.
-# The copy is the whole table: 505 stock rows of 52 bytes (flash, 0x4022d83c, other data follows it, so it cannot grow) and `rows_b1` run-time rows (8 types of 8 parameters), in the expansion
+# The copy is the whole table: 505 stock rows of 52 bytes (flash, 0x4022d83c, other data follows it, so it cannot grow) and `rows_b1` run-time rows (the device reservation), in the expansion
 # region, which core/expansion's reset-path loader fills before the stock boot code (FUN_400a5ec4) and the first reader run. Every reader of the table is repointed and every clamp bound raised (the ops
 # at the value-class hooks of this device, from the sites of ports/fw/param.toml); the nine references that fix a later stock row stay on the flash table.
 [[section]]
