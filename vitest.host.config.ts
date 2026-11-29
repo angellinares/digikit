@@ -43,7 +43,6 @@ export default defineConfig({
         // Module tests reach workspace packages by path.
         resolve: {
           alias: {
-            '@digi/dkbs/player': fileURLToPath(new URL('packages/dkbs/src/player.ts', import.meta.url)),
             '@digi/dkbs': fileURLToPath(new URL('packages/dkbs/src/index.ts', import.meta.url)),
             '@digi/dkglyph': fileURLToPath(new URL('packages/dkglyph/src/index.ts', import.meta.url)),
             '@digi/sharc-rig-kit/suite': fileURLToPath(new URL('packages/sharc-rig-kit/src/suite.ts', import.meta.url)),

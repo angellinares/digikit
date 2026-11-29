@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 // The Transfer page rendered over the fake Transfer app (no Tauri): what the page shows and where the output of a job goes.
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'solid-js/web';
 import AppProvider from '@digi/workbench-core/ui/transfer/AppProvider.tsx';
 import TransferPage from '@digi/workbench-core/ui/transfer/TransferPage.tsx';
@@ -9,6 +9,12 @@ import { createFakeTransferApp } from '@digi/workbench-core/transfer/fake-app.ts
 import { installModules } from '@digi/workbench-core/transfer/transfer-core.ts';
 import type { TransferEnv } from '@digi/workbench-core/transfer/env.ts';
 import type { JobLogLine } from '@digi/workbench-core/jobs/jobs.ts';
+
+// the module file preview (a boot-screen player) is not part of what this page test checks
+vi.mock('@digi/workbench-core/ui/components/ModuleFilePreview.tsx', () => ({
+  default: () => null,
+  previewError: () => '',
+}));
 
 const settle = async () => {
   for (let i = 0; i < 8; i++) await new Promise((r) => setTimeout(r, 0));
