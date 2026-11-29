@@ -21,10 +21,6 @@ needs_selache = pytest.mark.skipif(
 
 
 @needs_selache
-@pytest.mark.parametrize(
-    "mod",
-    ["core/dsp-link", "core/dyndsp", "test/sine"],
-)
 def test_runtime_watch_env_preserves_dma_holes_and_sequential_mode(
     tmp_path, monkeypatch
 ):
