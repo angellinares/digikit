@@ -280,23 +280,43 @@ fn runtime_buffers_is_a_known_word_and_reaches_the_device_object() {
             .filter(|f| f.0.starts_with("build/gen/device-"))
             .map(|f| {
                 let l = f.1.lines().find(|l| l.contains("RUNTIME_BUFFERS")).unwrap();
-                l.split_whitespace().nth(2).unwrap().trim_end_matches(',').to_string()
+                l.split_whitespace()
+                    .nth(2)
+                    .unwrap()
+                    .trim_end_matches(',')
+                    .to_string()
             })
             .collect();
         out.sort();
         out
     };
-    assert_eq!(words(&first, &second), ["0x0", "0x0"], "the committed files keep the runtime's bss");
+    assert_eq!(
+        words(&first, &second),
+        ["0x0", "0x0"],
+        "the committed files keep the runtime's bss"
+    );
     let heap = second.replace("runtime_buffers = \"static\"", "runtime_buffers = \"heap\"");
     assert_ne!(heap, second);
-    assert_eq!(words(&first, &heap), ["0x0", "0x1"], "one device on the heap, the other not");
+    assert_eq!(
+        words(&first, &heap),
+        ["0x0", "0x1"],
+        "one device on the heap, the other not"
+    );
 
     for (what, bad) in [
-        ("an unknown word", second.replace("runtime_buffers = \"static\"", "runtime_buffers = \"ddr\"")),
-        ("a runtime target without [memory]", second.replace("[memory]\nruntime_buffers = \"static\"", "")),
+        (
+            "an unknown word",
+            second.replace("runtime_buffers = \"static\"", "runtime_buffers = \"ddr\""),
+        ),
+        (
+            "a runtime target without [memory]",
+            second.replace("[memory]\nruntime_buffers = \"static\"", ""),
+        ),
     ] {
         assert_ne!(bad, second, "{what}: the test text did not change");
-        let e = Facts::from_texts([first.as_str(), bad.as_str()]).unwrap_err().0;
+        let e = Facts::from_texts([first.as_str(), bad.as_str()])
+            .unwrap_err()
+            .0;
         assert!(e.contains("runtime_buffers"), "{what}: {e}");
     }
 }

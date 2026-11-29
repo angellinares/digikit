@@ -2561,7 +2561,11 @@ fn rust_profiles(module: &str, lib: &Library, facts: &Facts) -> Result<String> {
         } else {
             "None".to_string()
         };
-        let buffers = if k.runtime_heap { "RuntimeBuffers::Heap" } else { "RuntimeBuffers::Static" };
+        let buffers = if k.runtime_heap {
+            "RuntimeBuffers::Heap"
+        } else {
+            "RuntimeBuffers::Static"
+        };
         let _ = writeln!(
             s,
             "\n/// `{dev}`: the device files' facts: [digikit] id, name, sample_path_max, keep_*, safe_key, [board], [capabilities], [card.store] and the DSP headroom and voices.\npub const {up}: DeviceProfile = DeviceProfile {{\n    id: {},\n    name: {},\n    samples_in_store: {},\n    runtime_buffers: {buffers},\n    sample_path_max: {},\n    dsp_headroom: {},\n    dsp_voices: {},\n    has_dsp: {},\n    has_store: {},\n    has_sdhc: {},\n    safe_key: {safe_key},\n    ddr_base: {},\n    ddr_bytes: {},\n    keep_base: {},\n    keep_bytes: {},\n    esdhc_base: {},\n    dsp_block_cycles: {},\n    stock_machine_types: {},\n    dyn_type_first: {},\n    dyn_types: {},\n    tracks: {},\n    key_codes: {key_codes},\n    key_flags: KeyFlagBits {{\n        press: {},\n        func: {},\n        repeat: {},\n        release: {},\n    }},\n}};",
