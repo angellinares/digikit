@@ -20,7 +20,6 @@ import type { Device } from '@digi/test-support';
 // boundary. A file that compares pixels or PCM with the stock image (`base: true`) captures them first in this helper's base test.
 
 export const routeKey = (name: string) => `fx/route/${name}`;
-export const sendKey = `fx/send/${FX}`;
 const sineCard = { selection: ['modules/m0.dkm'] };
 const masterCard = { selection: ['modules/m0.dkm', 'modules/m1.dkm'] };
 const sendCard = { ...masterCard, settings: [[routeKey(FX), '01']] as [string, string][] };

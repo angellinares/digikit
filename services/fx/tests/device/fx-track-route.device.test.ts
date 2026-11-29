@@ -20,7 +20,7 @@ import {
 import { record } from '@digi/regression/runtime/artifacts.ts';
 import { lockCheck } from '@digi/regression/runtime/project-kit.ts';
 import { overlayWrites } from '@digi/regression/runtime/write-safety.ts';
-import { sendKey, trackRouteSuite } from './fx-track-route-support.ts';
+import { trackRouteSuite } from './fx-track-route-support.ts';
 
 // Track FX send page (setup: fx-track-route-support.ts). One session per device runs the stock, send, kit and lock cases in this order
 // after one base capture: the cases share the three cards (sine, master, send), so a boot and a plan are paid once, not per file.
