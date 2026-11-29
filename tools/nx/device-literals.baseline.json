@@ -761,7 +761,7 @@
   "tests/patchkit/smoke/test_pk_harness_units.py": 24,
   "tests/patchkit/smoke/test_smoke.py": 7,
   "tests/patchkit/smoke/tours/smoke.toml": 5,
-  "tests/patchkit/test_devreload.py": 19,
+  "tests/patchkit/test_devreload.py": 6,
   "tests/patchkit/test_dsp_kernels.py": 2,
   "tests/patchkit/test_dsp_sample_binding_close.py": 1,
   "tests/patchkit/test_dsp_sample_kernels.py": 7,
