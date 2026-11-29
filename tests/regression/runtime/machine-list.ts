@@ -294,7 +294,13 @@ export async function turnSmpToFirstSample(rt: Rt & { dk: DkSession }, events: R
     await landOnPage(rt, viewWatch(rt.dk, generation), 'SYN', base);
   });
   const turns = scheduledTurns(rt.session, rt.clock);
+  const read = () => peerKnobWord(rt, device, track, 1);
+  const trace = [await read()];
   await turns.burst('ENC B', 1, -1);
-  // The frame word is the stock knob value (0 .. 127 << 8) and the peer maps it onto the pool: a word below one entry step is entry 0.
-  await turns.turnTo('ENC B', () => peerKnobWord(rt, device, track, 1), 0, { tolerance: 0x7f, maxBursts: 24 });
+  // The frame word is the stock knob value (0 .. 127 << 8) and the peer maps it onto the pool: a word below one entry step is entry 0. A burst of ten messages 20 ms apart moves it by thousands.
+  for (let bursts = 0; trace.at(-1)! > 0x7f && bursts < 12; bursts++) {
+    await turns.burst('ENC B', 10, -4, 20);
+    trace.push(await pollEmulated(rt.session, read, (n) => n !== trace.at(-1), { emulatedMs: 1000, message: `the SMP word of track ${track} follows ENC B; trace ${trace.map((n) => n.toString(16))}` }).catch(() => read()));
+  }
+  if (trace.at(-1)! > 0x7f) throw new Error(`the SMP word of track ${track} did not reach entry 0: ${trace.map((n) => n.toString(16))}`);
 }
