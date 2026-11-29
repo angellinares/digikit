@@ -111,18 +111,11 @@ describeOn('st', 'SHOT with a digikit store sample on the Syntakt', () => {
     /** Choose SHOT on `track` (1 based) through the firmware's own machine commit; the call returns once the firmware has the type (SETUP_DONE, read back). */
     async function chooseShot(track: number) {
       await setup.setMachine(track - 1, shotType);
-      // MAIN slews the working copy of the frame from the previous machine's SMP word toward SHOT's default and adds modulation, so the frame word need not equal
-      // the stored word: the first note waits until the frame word selects the sample the default selects (SHOT reads the index as word >> 8).
+      // The firmware's default fill wrote SHOT's defaults into the track's sound object (the setter's own result). The audio-side block and the frame follow it
+      // at the next trig, so the first note below is the proof that they did, and nothing waits on them here.
       const position = profile.modules!.knobs!.param_slots![0]!;
-      const frameWord = () => peerKnobWord(handle.runtime, device, track, position);
-      await pollEmulated(
-        handle.runtime.session,
-        async () => ({ frame: await frameWord(), stored: await storedKnobWord(handle.runtime, device, track, position) }),
-        (w) => w.frame >> 8 === shotDefaultSmp >> 8,
-        { emulatedMs: 5000, message: `the SMP frame word of track ${track} selects the default sample (index ${shotDefaultSmp >> 8})` },
-      ).catch(async (e) => {
-        throw new Error(`${e.message}; frame word 0x${(await frameWord()).toString(16)}, stored word 0x${(await storedKnobWord(handle.runtime, device, track, position)).toString(16)}`);
-      });
+      const smp = await storedKnobWord(handle.runtime, device, track, position);
+      expect(smp >> 8, `the sound object of track ${track} holds SHOT's default SMP word (0x${smp.toString(16)})`).toBe(shotDefaultSmp >> 8);
     }
 
     /** One note of SHOT on `track` at the pitch of its TUNE word: a periodic signal, audible, with an onset, and no audio block missing. */
@@ -181,6 +174,7 @@ describeOn('st', 'SHOT with a digikit store sample on the Syntakt', () => {
       const rt = handle.runtime;
       const { session, ui } = rt;
       const before = await tuneWord(SHOT_TRACK);
+      const storedBefore = await storedKnobWord(rt, device, SHOT_TRACK, 0);
       await ui.tap(`TRIG ${SHOT_TRACK}`, { until: { drained: true } });
       await withViewObserver(rt.dk, events, async (base, generation) => {
         await landOnPage(rt, viewWatch(rt.dk, generation), 'SYN', base);
@@ -190,23 +184,14 @@ describeOn('st', 'SHOT with a digikit store sample on the Syntakt', () => {
       const turns = scheduledTurns(session, rt.clock);
       await turns.burst('ENC A', 1);
       await turns.burst('ENC A', 10, 4, 20);
-      await pollEmulated(session, () => storedKnobWord(rt, device, SHOT_TRACK, 0), (n) => n !== before, {
+      await pollEmulated(session, () => storedKnobWord(rt, device, SHOT_TRACK, 0), (n) => n !== storedBefore, {
         emulatedMs: 3000, message: 'the stored TUNE word of track 3 follows ENC A',
       });
-      // The frame word glides to the stored one and may carry modulation: the note waits until the frame word has left its old value and holds still (two reads 100 ms of emulated time apart).
-      let last = -1;
-      const after = await pollEmulated(
-        session,
-        async () => {
-          const now = await tuneWord(SHOT_TRACK);
-          const held = now === last && now !== before;
-          last = now;
-          return held ? now : undefined;
-        },
-        (w) => w !== undefined,
-        { emulatedMs: 5000, intervalMs: 100, message: 'the TUNE frame word of track 3 holds a value other than before' },
-      ) as number;
+      // The audio-side block reloads from the sound object at the trig and the frame word glides to it: the note plays first and the frame word is read where the note
+      // held it (TUNE of the voice, as the pitch folds it).
       const note = await playNote('shot-tuned', SHOT_TRACK);
+      const after = await tuneWord(SHOT_TRACK);
+      expect(after, `the TUNE frame word of track 3 left its old value 0x${before.toString(16)}`).not.toBe(before);
       const text = `${JSON.stringify(note)} TUNE 0x${before.toString(16)} -> 0x${after.toString(16)} expects ${expectedHz(after).toFixed(2)} Hz`;
       expect(Math.abs(cents(note.hz, expectedHz(after))), `pitch within 5 cents; ${text}`).toBeLessThan(5);
       await session.expectNoFault('TUNE of track 3');

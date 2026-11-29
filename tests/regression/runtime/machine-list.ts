@@ -9,7 +9,8 @@ import {
   type MachineListState,
 } from '@digi/test-support';
 import type { Until } from './ui.ts';
-import { deviceProfile } from './device-data.ts';
+import { deviceProfile, portAnchorAddress } from './device-data.ts';
+import { FIRMWARE } from './devices.ts';
 import { word } from './guest-access.ts';
 import { stableFrameHash, type Rt } from './panel-waits.ts';
 
@@ -202,12 +203,28 @@ export async function peerKnobWord(rt: Rt, device: Device, track: number, positi
 }
 
 /**
- * A knob halfword as the track stores it: the block MAIN builds the frame from, which the firmware's setter (`cf.param.fn.set_stored`) writes
- * (`0x800021b0 + 0x1c + 2 * index + 0x8e * track0`, index = `mirror_base + position + gap * floor(position / group)`; [modules.frame]).
+ * A knob halfword as the track's sound object stores it: `sound + 0x14 + 2 * index` (index = `mirror_base + position + gap * floor(position / group)`,
+ * [modules.frame]), written by the firmware's setter and by the default fill of a machine change. The audio-side block and the frame follow it only at a trig and
+ * by gliding, so this is the value to compare a default or an edit against. The sound object of track t is `*(kit + 0x6c + 0x3c0 * t0 + 0x10)` (finding 150, 175);
+ * the kit is the active-kit getter's offset from the Project, whose pointer the singleton getter reads: both addresses are decoded from the port's anchors
+ * (`move.l`/`tst.l` operand of the singleton, `addi.l` operand of the getter), so no firmware address is a literal here.
  */
 export async function storedKnobWord(rt: Rt, device: Device, track: number, position: number): Promise<number> {
   const frame = deviceProfile(device).modules!.frame!;
+  const firmware = FIRMWARE[device];
   const index = frame.mirror_base + position + frame.gap * Math.floor(position / frame.group);
-  const at = 0x800021b0 + 0x1c + 2 * index + 0x8e * (track - 1);
+  const singleton = portAnchorAddress(device, firmware, 'cf.project.fn.singleton');
+  const getter = portAnchorAddress(device, firmware, 'cf.project.fn.active_kit');
+  // `tst.l (abs).l` after the prologue (4e56 .... 2f0a 2f02), and `addi.l #imm,D0` after `move.l 4(SP),D0`; the halfword operands are read from aligned words
+  const split = async (at: number, op: number) => {
+    const [a, b] = [await word(rt.session, at), await word(rt.session, at + 4)];
+    if (a >>> 16 !== op) throw new Error(`unexpected opcode 0x${(a >>> 16).toString(16)} at 0x${at.toString(16)}`);
+    return (((a & 0xffff) << 16) | (b >>> 16)) >>> 0;
+  };
+  const holderAddr = await split(singleton + 8, 0x4ab9);
+  const kitOff = await split(getter + 4, 0x0680);
+  const kit = (await word(rt.session, holderAddr)) + kitOff;
+  const sound = await word(rt.session, kit + 0x6c + 0x3c0 * (track - 1) + 0x10);
+  const at = sound + 0x14 + 2 * index;
   return ((await word(rt.session, (at & ~3) >>> 0)) >>> (at & 2 ? 0 : 16)) & 0xffff;
 }
