@@ -1,6 +1,7 @@
 import { createEffect, createSignal, onCleanup } from 'solid-js';
 import type { DkModule } from '@digi/dk-session';
 import type { DescribedSchema, ModuleChannel, ModulePageDefinition } from '@digi/module-ui';
+import type { ImportedPage } from '@digi/workbench-core/module-ui/imported-page-loader.ts';
 import type { ModuleChannelFactory } from '@digi/workbench-core/module-ui/module-channel-factory.ts';
 import type { ModulePage } from '@digi/workbench-core/module-ui/module-page.ts';
 import type { ModulePageRegistry } from '@digi/workbench-core/module-ui/module-page-registry.ts';
@@ -33,7 +34,10 @@ export function runtimeModulePages(
     schema: DescribedSchema,
     definition: ModulePageDefinition | undefined,
     channel: (current: () => boolean) => ModuleChannel,
+    imported?: ImportedPage,
   ) => ModulePage,
+  /** The page of an imported package for a module id, when no built-in page is registered (`TransferLibrary.importedPage`); it throws when the page is refused. */
+  importedPage?: (id: string) => Promise<ImportedPage | undefined>,
 ) {
   type Entry = { slot: number; instance: number; page?: ModulePage };
   let previousTarget = app.target.target();
@@ -69,7 +73,9 @@ export function runtimeModulePages(
         if (!current()) return;
         const definition = await registry.find(name);
         if (!current()) return;
-        entry.page = pageFor(name, schema, definition, channelFor);
+        const imported = definition ? undefined : await importedPage?.(name);
+        if (!current()) return;
+        entry.page = pageFor(name, schema, definition, channelFor, imported);
         publish();
       })().catch((error: unknown) => {
         // The module keeps its entry and shows why its page could not be built; a new instance retries.

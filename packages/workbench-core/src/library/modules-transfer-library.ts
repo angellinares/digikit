@@ -3,6 +3,11 @@
 // is listed under its own path with the `.dkm` it compiled to as its bytes, so the pane, the compatibility checks and the install work as for any
 // built file and install transfers only the `.dkm`; the services and port files come from the repository's library as before.
 import type { BlobStore } from '../blob-store.ts';
+import {
+  createImportedPageLoader,
+  type ImportedPage,
+  type ImportedPageDeps,
+} from '../module-ui/imported-page-loader.ts';
 import { PORT_EXT, SERVICE_EXT } from '../modules/dktransfer.ts';
 import type { Needs } from '../modules/fit.ts';
 import type { Group } from '../modules/module-path.ts';
@@ -24,7 +29,13 @@ export interface ModulesTransferDeps {
   /** Where the build cache lives. */
   blobs: BlobStore;
   /** The `.dkmod` reader, the needs reader and the compiler; no compiler where the toolchain is not available. Asked once, at the first use. */
-  load: () => Promise<{ dkmod: DkmodReader; needsOf?: (file: Uint8Array) => Needs | null; compiler?: ModuleCompiler }>;
+  load: () => Promise<{
+    dkmod: DkmodReader & { page?(bytes: Uint8Array): Uint8Array };
+    needsOf?: (file: Uint8Array) => Needs | null;
+    compiler?: ModuleCompiler;
+  }>;
+  /** What loads the page of an imported package (the app's blob URLs, `import()` and hash); absent where the app runs no imported pages. */
+  pages?: Pick<ImportedPageDeps, 'sha256' | 'blobs' | 'importModule'>;
   /** The versions of the runtime and the SDK that a build for the device is made against (they key the build cache). */
   versions: (device: string) => Promise<{ runtimeVersion: string; sdkVersion: string }>;
   /** The device ids a package is compiled for when it is imported. */
@@ -63,7 +74,13 @@ export function modulesTransferLibrary(deps: ModulesTransferDeps): TransferLibra
       say(before);
     }
   };
-  let ready: Promise<{ library: Library; compiler: ModuleCompiler | undefined }> | undefined;
+  let ready:
+    | Promise<{
+        library: Library;
+        compiler: ModuleCompiler | undefined;
+        dkmod: DkmodReader & { page?(bytes: Uint8Array): Uint8Array };
+      }>
+    | undefined;
 
   const start = () => {
     ready ??= (async () => {
@@ -91,7 +108,7 @@ export function modulesTransferLibrary(deps: ModulesTransferDeps): TransferLibra
         ...(compiler ? { compiler } : {}),
         ...(needsOf ? { needsOf } : {}),
       });
-      return { library, compiler };
+      return { library, compiler, dkmod };
     })().catch((e) => {
       ready = undefined; // tried again at the next use
       throw e;
@@ -114,7 +131,41 @@ export function modulesTransferLibrary(deps: ModulesTransferDeps): TransferLibra
     return list;
   }
 
+  /** The loaded pages by module id and package hash: a page is checked and imported once. */
+  const pages = new Map<string, Promise<ImportedPage>>();
+
   return {
+    ...(deps.pages
+      ? {
+          async importedPage(id: string) {
+            const { dkmod } = await start();
+            if (!dkmod.page) return undefined;
+            const read = deps.imported.read;
+            const loader = createImportedPageLoader({ ...deps.pages!, dkmod: { read: dkmod.read, page: dkmod.page } });
+            for (const file of await deps.imported.scan(deps.devices[0] ?? '')) {
+              if (!file.path.endsWith('.dkmod')) continue;
+              const bytes = await read(deps.devices[0] ?? '', file.path);
+              let info;
+              try {
+                info = dkmod.read(bytes);
+              } catch {
+                continue;
+              }
+              if (info.id !== id || !info.page_sha256) continue;
+              const key = `${id}:${info.page_sha256}`;
+              let page = pages.get(key);
+              if (!page) {
+                page = loader.load(bytes);
+                pages.set(key, page);
+                // a refused page is read again the next time (the file may have been replaced)
+                page.catch(() => pages.delete(key));
+              }
+              return page;
+            }
+            return undefined;
+          },
+        }
+      : {}),
     async scan(device) {
       const list = await entries(device, true);
       for (const e of list) if (e.source === deps.imported.id) importedEntries.set(e.path, e);
@@ -174,6 +225,10 @@ export function modulesTransferLibrary(deps: ModulesTransferDeps): TransferLibra
             say(`Adding ${f.name}…`);
             const added = await library.importFile(f.data, f.name);
             lines.push(`Added ${f.name} (${added.id} ${added.version}) to the list`);
+            if (added.pageAuthor !== undefined)
+              lines.push(
+                `${f.name} includes a Workbench page from ${added.pageAuthor}. It runs with Workbench's access.`,
+              );
             if (added.kind === 'dkmod')
               // compile for every device now: a package that does not build is told at import, and the builds are cached for the list
               for (const device of deps.devices) {

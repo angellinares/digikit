@@ -11,6 +11,7 @@ import type { WasmSource } from '../wasm-source';
 import type { SystemPackage } from '../runtime/activate-system-package';
 import type { Group } from '../modules/module-path';
 import type { Target } from './target';
+import type { ImportedPage } from '../module-ui/imported-page-loader.ts';
 import type { BarInfo } from './transfer-core';
 import type { PageCtx } from '../../ui/transfer/TransferParts';
 
@@ -46,6 +47,11 @@ export interface TransferLibrary {
    * for the Log.
    */
   removeFiles?(paths: string[]): Promise<string[]>;
+  /**
+   * The Workbench page of an imported package with this module id, checked against its hash and loaded (`createImportedPageLoader`); undefined when no
+   * imported package of that id carries a page. Absent where the app runs no imported pages (the site). Throws a readable error for a page that is refused.
+   */
+  importedPage?(id: string): Promise<ImportedPage | undefined>;
   /**
    * What the library is doing that takes a while (reading or building its modules, compiling an added package), as a short line for the page, and
    * undefined when it is idle. Calls the listener at once with the current line; returns the unsubscribe.

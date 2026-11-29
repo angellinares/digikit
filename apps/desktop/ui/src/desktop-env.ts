@@ -8,6 +8,7 @@ import type { Target } from '@digi/workbench-core/transfer/target.ts';
 import { bumpCardRefresh } from './card-state';
 import { readSystemPackage } from './system-package';
 import { hostWasmSource } from './desktop-wasm';
+import { windowPageEnv } from './page-modules';
 import { TauriBulkLink } from '@digi/workbench-core/host/bulk-link.ts';
 import { EmuUsbTransport, emulatorMode } from '@digi/workbench-core/host/emu-transport.ts';
 import type { LogWriter } from './log-state';
@@ -96,8 +97,13 @@ export function createDesktopEnv(
     async load() {
       const needs = await DkNeeds.create(await wasm.bytes('patchkit.wasm'));
       const compiler = await wasmModuleCompilerIfAvailable({ workers: modules.workers, wasm });
-      return { dkmod: { read: (bytes) => needs.dkmod(bytes) }, needsOf: (bytes) => needs.of(bytes), compiler };
+      return {
+        dkmod: { read: (bytes) => needs.dkmod(bytes), page: (bytes) => needs.dkmodPage(bytes) },
+        needsOf: (bytes) => needs.of(bytes),
+        compiler,
+      };
     },
+    pages: windowPageEnv,
     async versions() {
       // the runtime and SDK headers of a build are the ones in the inputs bundle
       inputsId ??= toolchainInputsId(wasm);

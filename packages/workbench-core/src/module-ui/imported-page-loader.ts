@@ -6,8 +6,6 @@ import type { DkmodInfo, DkmodReader } from '../library/dkmod-reader.ts';
 
 /** Everything that touches the environment, so a test gives fakes. */
 export interface ImportedPageDeps {
-  /** The bytes of the imported `.dkmod` file. */
-  read(source: string, path: string): Promise<Uint8Array>;
   /** The package's checks and manifest, and its page bundle (`DkNeeds.dkmod` and `DkNeeds.dkmodPage`). */
   dkmod: DkmodReader & { page(bytes: Uint8Array): Uint8Array };
   sha256(bytes: Uint8Array): Promise<string>;
@@ -15,12 +13,6 @@ export interface ImportedPageDeps {
   blobs: { create(bytes: Uint8Array, type: string): string; revoke(url: string): void };
   /** `import(url)` of the browser; a module-level import cannot take a runtime URL through the bundler. */
   importModule(url: string): Promise<unknown>;
-}
-
-/** The imported entry whose page is wanted: where its `.dkmod` is. */
-export interface ImportedPageRef {
-  source: string;
-  path: string;
 }
 
 /** A page of an imported module. `Page` of the definition is the bundle's own Solid component: the shell calls `mount`. */
@@ -31,16 +23,15 @@ export interface ImportedPage {
 }
 
 export interface ImportedPageLoader {
-  /** Loads the page of an imported package; throws a readable error for a page that does not match its hash, is of another contract version or fails to load. */
-  load(ref: ImportedPageRef): Promise<ImportedPage>;
+  /** Loads the page of an imported package (the bytes of its `.dkmod`); throws a readable error for a page that does not match its hash, is of another contract version or fails to load. */
+  load(dkmod: Uint8Array): Promise<ImportedPage>;
 }
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export function createImportedPageLoader(deps: ImportedPageDeps): ImportedPageLoader {
   return {
-    async load(ref) {
-      const bytes = await deps.read(ref.source, ref.path);
+    async load(bytes) {
       let info: DkmodInfo;
       let bundle: Uint8Array;
       try {
@@ -48,7 +39,7 @@ export function createImportedPageLoader(deps: ImportedPageDeps): ImportedPageLo
         if (!info.page_sha256) throw new Error('the package carries no page');
         bundle = deps.dkmod.page(bytes);
       } catch (e) {
-        throw new Error(`The page of ${ref.path} could not be read: ${errorText(e)}`);
+        throw new Error(`The page of the package could not be read: ${errorText(e)}`);
       }
       const hash = await deps.sha256(bundle);
       if (hash !== info.page_sha256)

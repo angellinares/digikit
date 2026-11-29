@@ -23,7 +23,6 @@ function setup(over: { info?: DkmodInfo; bundleHash?: string; module?: unknown; 
   const mount = vi.fn(() => vi.fn());
   const module = over.module ?? { default: { id: 'acme/knob', api: 1, Page: () => null, mount } };
   const deps: ImportedPageDeps = {
-    read: async () => enc.encode('dkmod bytes'),
     dkmod: { read: () => over.info ?? info(), page: () => PAGE },
     sha256: async () => over.bundleHash ?? PAGE_SHA,
     blobs: {
@@ -45,7 +44,7 @@ function setup(over: { info?: DkmodInfo; bundleHash?: string; module?: unknown; 
   return { loader: createImportedPageLoader(deps), urls, mount };
 }
 
-const ref = { source: 'imported', path: 'imported/knob.dkmod' };
+const ref = enc.encode('dkmod bytes');
 
 describe('imported page loader', () => {
   it('loads a page whose bytes match the package, names its author and mounts through the bundle', async () => {
@@ -77,7 +76,9 @@ describe('imported page loader', () => {
   });
 
   it('refuses a page of another module id', async () => {
-    const { loader } = setup({ module: { default: { id: 'evil/x', api: 1, Page: () => null, mount: () => () => {} } } });
+    const { loader } = setup({
+      module: { default: { id: 'evil/x', api: 1, Page: () => null, mount: () => () => {} } },
+    });
     await expect(loader.load(ref)).rejects.toThrow(/names another module \(evil\/x\)/);
   });
 

@@ -54,6 +54,11 @@ export const pkg = (id: string, ports: string[] = [`${A}-1.17`, `${B}-1.12`], ex
   };
   return new TextEncoder().encode(JSON.stringify(info));
 };
+/** A package that carries a Workbench page (its sha256 is the one the fake page reader of a test returns). */
+export const pagedPkg = (id: string, author = 'em'): Uint8Array =>
+  new TextEncoder().encode(
+    JSON.stringify({ ...JSON.parse(new TextDecoder().decode(pkg(id))), author, page_sha256: 'page-hash' }),
+  );
 export const reader: DkmodReader = {
   read(bytes) {
     try {

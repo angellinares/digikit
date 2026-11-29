@@ -12,13 +12,20 @@ import type { ModuleChannelFactory } from '@digi/workbench-core/module-ui/module
 import type { ModulePage } from '@digi/workbench-core/module-ui/module-page.ts';
 import { createModulePageRegistry } from '@digi/workbench-core/module-ui/module-page-registry.ts';
 import { schema as sample } from '../../../../tests/fixtures/modules/settings-a/workbench/gen/settings';
+import type { ImportedPage } from '@digi/workbench-core/module-ui/imported-page-loader.ts';
 import { runtimeModulePages, type ModulePagesHost } from '../src/runtime-module-pages';
 
 const Page = () => null;
 const record = (name: string, uiInstance?: number) =>
   ({ name, index: 1, ...(uiInstance ? { uiInstance } : {}) }) as DkModule;
 
-function harness(options: { definition?: ModulePageDefinition; gate?: Promise<void> } = {}) {
+function harness(
+  options: {
+    definition?: ModulePageDefinition;
+    gate?: Promise<void>;
+    imported?: (id: string) => Promise<ImportedPage | undefined>;
+  } = {},
+) {
   const [target, setTarget] = createSignal<{ kind: 'midi'; port: string }>({ kind: 'midi', port: 'A' });
   const [modules, setModules] = createSignal<DkModule[]>([]);
   const host = {
@@ -34,16 +41,33 @@ function harness(options: { definition?: ModulePageDefinition; gate?: Promise<vo
   const registry = createModulePageRegistry({
     '/test/workbench/index.tsx': async () => ({ default: options.definition }),
   });
-  const built: { id: string; definition: ModulePageDefinition | undefined; channel: ModuleChannel }[] = [];
+  const built: {
+    id: string;
+    definition: ModulePageDefinition | undefined;
+    channel: ModuleChannel;
+    imported: ImportedPage | undefined;
+  }[] = [];
   let lookup!: (module: DkModule) => ModulePage | undefined;
   const dispose = createRoot((dispose) => {
-    lookup = runtimeModulePages(host, channels, registry, (id, schema: DescribedSchema, definition, channel) => {
-      built.push({ id, definition, channel: channel(() => true) });
-      return {
-        descriptor: { id, name: schema.name, schema, hasPage: definition !== undefined, hasFiles: false },
-        open: () => ({}),
-      };
-    });
+    lookup = runtimeModulePages(
+      host,
+      channels,
+      registry,
+      (id, schema: DescribedSchema, definition, channel, imported) => {
+        built.push({ id, definition, channel: channel(() => true), imported });
+        return {
+          descriptor: {
+            id,
+            name: schema.name,
+            schema,
+            hasPage: definition !== undefined || imported !== undefined,
+            hasFiles: false,
+          },
+          open: () => ({}),
+        };
+      },
+      options.imported,
+    );
     return dispose;
   });
   return { setTarget, setModules, lookup, built, requests, dispose };
@@ -139,5 +163,39 @@ describe('the pages of the modules loaded on the selected target', () => {
     expect(shown.descriptor.name).toBe(sample.module);
     dispose();
     h.dispose();
+  });
+
+  it('uses the page of an imported package for a module the built-in registry has no page for, and the built-in page first', async () => {
+    const imported: ImportedPage = { definition: page, author: 'acme' };
+    const ask = vi.fn(async () => imported);
+    const h = harness({ imported: ask });
+    h.setModules([record(sample.module, 4)]);
+    await vi.waitFor(() => expect(h.built).toHaveLength(1));
+    expect(ask).toHaveBeenCalledWith(sample.module);
+    expect(h.built[0]).toMatchObject({ definition: undefined, imported });
+    h.dispose();
+    const first = harness({ definition: page, imported: ask });
+    ask.mockClear();
+    first.setModules([record(sample.module, 4)]);
+    await vi.waitFor(() => expect(first.built).toHaveLength(1));
+    expect(ask).not.toHaveBeenCalled();
+    expect(first.built[0]!.imported).toBeUndefined();
+    first.dispose();
+  });
+  it('shows a refused imported page as an error page naming the reason, and the generic form when there is none', async () => {
+    const refused = harness({
+      imported: async () => {
+        throw new Error('its sha256 differs');
+      },
+    });
+    refused.setModules([record(sample.module, 5)]);
+    await vi.waitFor(() => expect(refused.lookup(record(sample.module, 5))).toBeDefined());
+    expect(refused.lookup(record(sample.module, 5))!.open(() => true).error).toContain('its sha256 differs');
+    refused.dispose();
+    const none = harness({ imported: async () => undefined });
+    none.setModules([record(sample.module, 6)]);
+    await vi.waitFor(() => expect(none.built).toHaveLength(1));
+    expect(none.built[0]).toMatchObject({ definition: undefined, imported: undefined });
+    none.dispose();
   });
 });

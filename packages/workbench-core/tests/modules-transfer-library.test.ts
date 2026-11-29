@@ -9,7 +9,7 @@ import { importedSource } from '../src/library/imported-source.ts';
 import type { LibraryEntry } from '../src/library/library-entry.ts';
 import { modulesTransferLibrary, type ModulesTransferDeps } from '../src/library/modules-transfer-library.ts';
 import type { TransferLibrary } from '../src/transfer/env.ts';
-import { A, B, compiler as fakeCompiler, dkm, pkg, reader } from './library-fixtures.ts';
+import { A, B, compiler as fakeCompiler, dkm, pagedPkg, pkg, reader } from './library-fixtures.ts';
 
 /** The imported folder in memory, with the calls made to it. */
 function folder(files: Record<string, Uint8Array> = {}) {
@@ -46,6 +46,8 @@ function setup(
     compiler?: FakeCompiler | null;
     /** The repository's ids read without a scan (the desktop gives them). */
     baseIds?: string[];
+    /** The page environment (the desktop gives it); the loaded page is a stub whose mount is `mounted`. */
+    pages?: boolean;
   } = {},
 ) {
   const imported = folder(over.imported);
@@ -64,8 +66,22 @@ function setup(
     blobs: memoryBlobStore(),
     async load() {
       loads++;
-      return { dkmod: reader, ...(comp ? { compiler: comp } : {}) };
+      return {
+        dkmod: { ...reader, page: () => new TextEncoder().encode('page') },
+        ...(comp ? { compiler: comp } : {}),
+      };
     },
+    ...(over.pages
+      ? {
+          pages: {
+            sha256: async () => 'page-hash',
+            blobs: { create: () => 'blob:x', revoke: () => {} },
+            importModule: async () => ({
+              default: { id: 'em/paged', api: 1, Page: () => null, mount: () => () => {} },
+            }),
+          },
+        }
+      : {}),
     versions: async () => ({ runtimeVersion: 'r1', sdkVersion: 's1' }),
     devices: [A, B],
     buildFailed: (device: string, entry: LibraryEntry, text: string) => failures.push([device, entry.id, text]),
@@ -264,4 +280,29 @@ test('Remove ignores a repository path and a path that is not in the library', a
   const lines = await library.removeFiles!([`${A}/builtin.dkm`, 'imported/ghost.dkm']);
   assert.deepEqual(lines, []);
   assert.deepEqual([...imported.files.keys()], ['mine.dkmod']);
+});
+
+test("a package that carries a page tells the user at import that it runs with Workbench's access", async () => {
+  const { library } = setup({ pages: true });
+  const lines = await library.addFiles!([
+    { name: 'paged.dkmod', data: pagedPkg('em/paged', 'acme') },
+    { name: 'plain.dkmod', data: pkg('em/plain') },
+  ]);
+  assert.deepEqual(
+    lines.filter((l) => l.includes('Workbench page')),
+    ["paged.dkmod includes a Workbench page from acme. It runs with Workbench's access."],
+  );
+});
+
+test('the page of an imported module is loaded for its id; a module without a page, an unknown id and an app without page support have none', async () => {
+  const withPages = setup({
+    pages: true,
+    imported: { 'paged.dkmod': pagedPkg('em/paged', 'acme'), 'plain.dkmod': pkg('em/plain') },
+  });
+  const page = await withPages.library.importedPage!('em/paged');
+  assert.equal(page?.author, 'acme');
+  assert.equal(page?.definition.id, 'em/paged');
+  assert.equal(await withPages.library.importedPage!('em/plain'), undefined);
+  assert.equal(await withPages.library.importedPage!('em/none'), undefined);
+  assert.equal(setup({ imported: { 'paged.dkmod': pagedPkg('em/paged') } }).library.importedPage, undefined);
 });

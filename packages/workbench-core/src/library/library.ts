@@ -28,6 +28,8 @@ export interface ImportedFile {
   id: string;
   version: string;
   name: string;
+  /** A package that carries a Workbench page: its author, whom the notice names. */
+  pageAuthor?: string;
 }
 
 /** An imported file whose module id is already in the library (`LibraryDeps.refuseKnown`). */
@@ -210,7 +212,13 @@ export function createLibrary({ sources, blobs, compiler, dkmod, needsOf, refuse
         } catch (e) {
           throw new Error(`${name} is not a valid .dkmod: ${e instanceof Error ? e.message : String(e)}`);
         }
-        imported = { kind: 'dkmod', id: info.id, version: info.version, name };
+        imported = {
+          kind: 'dkmod',
+          id: info.id,
+          version: info.version,
+          name,
+          ...(info.page_sha256 ? { pageAuthor: info.author } : {}),
+        };
       } else {
         const h = headerInfo(bytes);
         if (!h) throw new Error(`${name} is not a .dkm module file.`);
