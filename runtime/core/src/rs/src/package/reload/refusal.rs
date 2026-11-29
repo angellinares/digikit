@@ -9,7 +9,7 @@ use dkrt_sdk::*;
 pub struct Facts {
     /// This boot is in safe mode.
     pub safe_mode: bool,
-    /// The runtime's memory is damaged (`MemoryState::Damaged`: a guard of its arena or package block broke); only a restart clears it. Asked of the platform: the package has no view of the resident core's memory.
+    /// The runtime's memory is damaged (`MemoryState::Damaged`: a guard of its arena or package block broke); only a restart clears it. Read from the health report the resident core fills (`HEALTH_MEMORY_DAMAGED`): the package has no view of the core's memory.
     pub memory_damaged: bool,
     /// An upload is open, or a store write is in flight (`E_STATE`): the files of the store are not settled.
     pub upload_open: bool,
@@ -22,9 +22,9 @@ pub struct Facts {
 
 impl Facts {
     /// The facts of the system for a job on module record `rec` (`None`: a load, which has no module yet), with the card transfer flag the caller read.
-    pub(crate) unsafe fn of<P: PackagePlatform>(p: &P, rec: Option<usize>, card_busy: bool) -> Facts {
+    pub(crate) unsafe fn of(rec: Option<usize>, card_busy: bool) -> Facts {
         Facts {
-            memory_damaged: p.memory_damaged(),
+            memory_damaged: crate::package::resident::health::memory_damaged(),
             safe_mode: crate::package::resident::boot::info().safe != 0,
             upload_open: crate::package::resident::store_writer::is_open() || crate::package::resident::store_writer::is_locked(),
             card_busy,
@@ -35,7 +35,7 @@ impl Facts {
 
 /// The refusal of a job on module record `rec` (`None` for a load): the generic ones (`refusal` over `Facts::of`), then for a module those of its services (`service`).
 pub(crate) unsafe fn refusal_for<P: PackagePlatform>(p: &P, rec: Option<usize>, card_busy: bool, service: impl FnOnce(usize) -> Option<i32>) -> Option<i32> {
-    match (refusal(p, &Facts::of(p, rec, card_busy)), rec) {
+    match (refusal(p, &Facts::of(rec, card_busy)), rec) {
         (None, Some(r)) => service(r),
         (generic, _) => generic,
     }

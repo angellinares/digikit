@@ -61,9 +61,6 @@ unsafe extern "C" fn play_state(out: *mut u32) -> i32 {
         None => -1,
     }
 }
-extern "C" fn memory_damaged() -> bool {
-    PackagePlatform::memory_damaged(&PLATFORM)
-}
 extern "C" fn device_id() -> u32 {
     PackagePlatform::device_id(&PLATFORM)
 }
@@ -135,7 +132,6 @@ pub(super) static FNS: Group<PlatformFns> = Group::new(PlatformFns {
     write_code,
     write_word,
     play_state,
-    memory_damaged,
     device_id,
     sample_path_max,
     has_dsp: crate::platform::has_dsp,

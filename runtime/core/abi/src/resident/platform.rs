@@ -23,8 +23,6 @@ pub struct PlatformFns {
     pub write_word: unsafe extern "C" fn(addr: u32, value: u32),
     /// 0 and the transport state in `*out`, or negative when the platform cannot read it.
     pub play_state: unsafe extern "C" fn(out: *mut u32) -> i32,
-    /// Is the runtime's own memory damaged (a guard of its arena or package block broke)? Only a restart clears it.
-    pub memory_damaged: extern "C" fn() -> bool,
     pub device_id: extern "C" fn() -> u32,
     pub sample_path_max: extern "C" fn() -> u32,
     pub has_dsp: extern "C" fn() -> bool,

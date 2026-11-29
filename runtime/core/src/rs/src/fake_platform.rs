@@ -56,8 +56,6 @@ pub struct FakePlatform {
     pub os_upgrade: Cell<bool>,
     /// The transport state `play_state` returns (`None`: the platform cannot read it). Starts stopped.
     pub play: Cell<Option<u32>>,
-    /// What `memory_damaged` answers. Starts false.
-    pub memory_damaged: Cell<bool>,
     pub reset: Cell<bool>,
     /// The panel key `key_down` reports as held (any key number): the safe-mode key of a boot test.
     pub key_held: Cell<bool>,
@@ -124,7 +122,6 @@ impl FakePlatform {
             tx_in_flight: Cell::new(Some(0)),
             os_upgrade: Cell::new(false),
             play: Cell::new(Some(0)),
-            memory_damaged: Cell::new(false),
             reset: Cell::new(false),
             key_held: Cell::new(false),
             exc_hook: Cell::new(false),
@@ -280,9 +277,6 @@ impl Platform for FakePlatform {
     }
     unsafe fn play_state(&self) -> Option<u32> {
         self.play.get()
-    }
-    fn memory_damaged(&self) -> bool {
-        self.memory_damaged.get()
     }
     unsafe fn key_down(&self, _key: u32) -> bool {
         self.key_held.get()
