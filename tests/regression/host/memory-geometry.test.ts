@@ -12,7 +12,9 @@ const DL_AREA = 0x4020_0008;
 /** A session over a fake guest memory of words, and a plan that carries only the symbols the helpers read. */
 function guest(words: Record<number, number>) {
   const client = { memPeek: async (at: number) => words[at] ?? null };
-  const plan = { symbols: { 'core/runtime@0.1.0:DKRT_MEM': CELL, 'core/dsp-link@0.1.0:_dl_area': DL_AREA } } as unknown as RuntimePlan;
+  const plan = {
+    symbols: { 'core/runtime@0.1.0:DKRT_MEM': CELL, 'core/dsp-link@0.1.0:_dl_area': DL_AREA },
+  } as unknown as RuntimePlan;
   return { session: { client } as unknown as Session, plan };
 }
 
@@ -70,7 +72,8 @@ describe('the heap range of the firmware allocator', () => {
     const LITERAL = 0x4011_e972;
     const DESC = 0x402b_45ac;
     const read = async (at: number) =>
-      ({ [LITERAL]: DESC, [DESC + 4]: 0x44f3_9c40, [DESC + 0x14]: 0x20_0000 })[at] ?? Promise.reject(new Error(`unmapped ${at.toString(16)}`));
+      ({ [LITERAL]: DESC, [DESC + 4]: 0x44f3_9c40, [DESC + 0x14]: 0x20_0000 })[at] ??
+      Promise.reject(new Error(`unmapped ${at.toString(16)}`));
     expect(await readHeapRange(read, LITERAL)).toEqual([0x44f3_9c40, 0x44f3_9c40 + 0x200_0000]);
   });
 });
