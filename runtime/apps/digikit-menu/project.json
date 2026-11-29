@@ -10,6 +10,24 @@
         "firmwareOnly": "the real MODULES page applies a change without a boot, and a playing transport refuses it",
         "modules": [],
         "plusdrive": true
+      },
+      {
+        "files": [
+          "tests/memory-page.device.test.ts"
+        ],
+        "dsp": "sharc",
+        "firmwareOnly": "the MEMORY page of the real menu shows the CAPACITY figures the runtime holds and the machine a boot loaded",
+        "modules": [
+          "test/sine",
+          "core/services/machines"
+        ],
+        "incidental": [
+          {
+            "module": "core/services/machines",
+            "reason": "loaded as the machine host test/sine needs; the machines service is not exercised here"
+          }
+        ],
+        "plusdrive": true
       }
     ]
   }
