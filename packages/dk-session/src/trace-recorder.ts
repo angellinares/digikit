@@ -1,4 +1,4 @@
-// SPIKE (semantic trace): a recorder of what a device test does and sees, at the level of meaning and not of bytes.
+// Semantic trace recorder (dormant test tooling, docs/TESTING.md "Semantic traces"): a recorder of what a device test does and sees, at the level of meaning and not of bytes.
 // DIGI_TRACE=path turns it on (ndjson, one record per line):
 //   input  a panel input of the test (tap/button/turn)
 //   req    one host command of the dk protocol with its reply (status, body); LOG pages are not requests, they feed `event`
@@ -34,7 +34,9 @@ export function traceBind(opts: { now?: () => Promise<number>; test?: () => stri
 }
 
 function write(rec: Record<string, unknown>): void {
-  fs ??= (globalThis as unknown as { process: { getBuiltinModule(n: string): typeof import('node:fs') } }).process.getBuiltinModule('node:fs');
+  fs ??= (
+    globalThis as unknown as { process: { getBuiltinModule(n: string): typeof import('node:fs') } }
+  ).process.getBuiltinModule('node:fs');
   fs.appendFileSync(path!, JSON.stringify(rec) + '\n');
 }
 
@@ -81,7 +83,11 @@ const decodeEvents = (body: Uint8Array): { seq: number; t: number; kind: number;
 };
 
 /** One answered host command. */
-export function traceRequest(cmd: number, body: Uint8Array, reply: { status: number; body: Uint8Array }): Promise<void> {
+export function traceRequest(
+  cmd: number,
+  body: Uint8Array,
+  reply: { status: number; body: Uint8Array },
+): Promise<void> {
   if (!traceEnabled) return Promise.resolve();
   if (cmd === LOG && reply.status === 0 && reply.body.length >= 9) {
     const fresh = decodeEvents(reply.body).filter((e) => {
@@ -91,14 +97,29 @@ export function traceRequest(cmd: number, body: Uint8Array, reply: { status: num
       return true;
     });
     return fresh.reduce(
-      (p, e) => p.then(() => trace('event', { ev: LOG_KINDS[e.kind]?.[0] ?? String(e.kind), k: e.kind, seq: e.seq, t: e.t, flags: e.flags, args: e.args })),
+      (p, e) =>
+        p.then(() =>
+          trace('event', {
+            ev: LOG_KINDS[e.kind]?.[0] ?? String(e.kind),
+            k: e.kind,
+            seq: e.seq,
+            t: e.t,
+            flags: e.flags,
+            args: e.args,
+          }),
+        ),
       Promise.resolve(),
     );
   }
   const big = body.length > 65536 || reply.body.length > 65536;
   return trace(
     'req',
-    { cmd, status: reply.status, body: big ? `len${body.length}` : hex(body), reply: big ? `len${reply.body.length}` : hex(reply.body) },
+    {
+      cmd,
+      status: reply.status,
+      body: big ? `len${body.length}` : hex(body),
+      reply: big ? `len${reply.body.length}` : hex(reply.body),
+    },
     true,
   );
 }

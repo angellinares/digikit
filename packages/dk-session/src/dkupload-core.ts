@@ -29,7 +29,7 @@ import { BOOT_WAIT_MS, DEFAULT_HANG_MS, WALL_POLL_MS, poll, stuckGuard, wallCloc
 import { PROBE_EMULATED_MS } from './emu-clock.ts';
 import { parseHeapMonitorState } from './heap-monitor.ts';
 import { parseViewObserverState, type ViewObserverState } from './view-observer.ts';
-import { trace, traceRequest } from './trace.ts';
+import { trace, traceEnabled, traceRequest } from './trace-recorder.ts';
 import {
   parameterAddress,
   parseParameterObserver,
@@ -1211,7 +1211,7 @@ export class DkSession {
     }
     try {
       const r = await this.exchangeLoop(cmd, body, retries, retryBusy, timeoutMs, both);
-      await traceRequest(cmd, body, r);
+      if (traceEnabled) await traceRequest(cmd, body, r);
       this.onLink?.(true);
       return r;
     } catch (e) {
@@ -1889,7 +1889,7 @@ export class DkSession {
   async viewObserver(quick: Quick = false): Promise<ViewObserverState | null> {
     try {
       const state = parseViewObserverState(await this.ok(SERVICE_CMD.LOGCFG, 'view observer', Uint8Array.of(4), quick));
-      await trace('view', { ...state });
+      if (traceEnabled) await trace('view', { ...state });
       return state;
     } catch (error) {
       if (error instanceof DkError && error.status === 'E_PROTO') return null;

@@ -1,5 +1,5 @@
 import type { Device, SessionOptions } from '@digi/test-support';
-import { describe, test } from 'vitest';
+import { afterEach, describe, test } from 'vitest';
 import { expectRuntimeBoot } from '../runtime-boot.ts';
 import { withPatchedSession } from '../patched-session.ts';
 import type { TestRuntime } from '../test-runtime.ts';
@@ -7,7 +7,7 @@ import { timePhase, timingContext } from '../timing.ts';
 import { FIRMWARE, FULL_TIER, selectDevices, skipEmptyHalf } from './devices.ts';
 import { traceSection } from '@digi/dk-session';
 import { liveOptions } from './live-options.ts';
-import { replayPath, replayRuntime } from './trace-replay.ts';
+import { replayAfterEach, replayPath, replayRuntime } from './trace-replay.ts';
 
 /** One test per device, each on its own fresh runtime daemon that has passed `expectRuntimeBoot`. */
 export function runtimeTests(
@@ -32,7 +32,10 @@ export function runtimeTests(
     describe.skipIf((opts.full === true && !FULL_TIER) || opts.skip !== undefined)(
       `${device.toUpperCase()} ${FIRMWARE[device]}`,
       () => {
-        const handle = replayPath ? undefined : withPatchedSession({ ...liveOptions(device, opts), dsp: opts.dsp }, name);
+        if (replayPath) afterEach(replayAfterEach);
+        const handle = replayPath
+          ? undefined
+          : withPatchedSession({ ...liveOptions(device, opts), dsp: opts.dsp }, name);
         test(name, async () => {
           if (!handle) return body(replayRuntime(device));
           await expectRuntimeBoot(handle.runtime);
@@ -59,20 +62,25 @@ export function runtimeSuite(
     describe.skipIf((opts.full === true && !FULL_TIER) || opts.skip !== undefined)(
       `${device.toUpperCase()} ${FIRMWARE[device]}`,
       () => {
-        const handle = replayPath ? undefined : withPatchedSession({ ...liveOptions(device, opts), dsp: opts.dsp }, name);
+        if (replayPath) afterEach(replayAfterEach);
+        const handle = replayPath
+          ? undefined
+          : withPatchedSession({ ...liveOptions(device, opts), dsp: opts.dsp }, name);
         let ready: Promise<TestRuntime> | undefined;
         // `expectRuntimeBoot` (an `expect.poll`) cannot run in `beforeAll`: the first test that asks for the runtime boots it
         const runtime = () =>
-          !handle ? Promise.resolve(replayRuntime(device)) : (ready ??= (async () => {
-            await expectRuntimeBoot(handle.runtime);
-            traceSection('setup');
-            try {
-              await opts.setup?.(handle.runtime);
-            } finally {
-              traceSection(undefined);
-            }
-            return handle.runtime;
-          })());
+          !handle
+            ? Promise.resolve(replayRuntime(device))
+            : (ready ??= (async () => {
+                await expectRuntimeBoot(handle.runtime);
+                traceSection('setup');
+                try {
+                  await opts.setup?.(handle.runtime);
+                } finally {
+                  traceSection(undefined);
+                }
+                return handle.runtime;
+              })());
         define(runtime, device);
       },
     );

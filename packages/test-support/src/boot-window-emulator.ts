@@ -1,4 +1,4 @@
-import { trace } from '@digi/dk-session';
+import { trace, traceEnabled } from '@digi/dk-session';
 import {
   settleBootWindow,
   type BootWindowFacts,
@@ -20,7 +20,7 @@ export function emulatorRead(session: Pick<Session, 'client'>): ReadMemory {
       const word = await session.client.memPeek(first + at);
       if (word === null) throw new Error(`guest address 0x${(first + at).toString(16)} is not mapped`);
       view.setUint32(at, word);
-      await trace('read', { addr: first + at, word });
+      if (traceEnabled) await trace('read', { addr: first + at, word });
     }
     return out.subarray(addr - first, addr - first + length);
   };
