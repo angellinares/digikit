@@ -31,6 +31,10 @@ unsafe fn firmware_new(size: u32) -> u32 {
 }
 
 impl MemorySource for FirmwareHeap {
+    fn on_firmware_heap(&self) -> bool {
+        true
+    }
+
     unsafe fn claim(&mut self, _block: Block, bytes: u32) -> Option<Span> {
         if bytes == 0 {
             return None;

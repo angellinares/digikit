@@ -7,6 +7,7 @@
 // is shown: the bars are what the device holds now.
 
 import { ARENA_HDR } from '@digi/dk-session/gen_proto';
+import { HEALTH_FLAG } from '@digi/dk-session/gen_host_dir';
 import type { Caps, Needs } from '@digi/workbench-core/modules/fit.ts';
 
 // ARENA_HDR (the arena's block header): the `largest` of the ARENA is a payload, while `free` adds up block sizes. DSP_AREA's `largest` is a raw gap.
@@ -35,6 +36,8 @@ export interface Bar {
   resource: string;
   /** The name the user sees. */
   label: string;
+  /** What the bar counts, as a hover text; empty when its name says it. */
+  hint: string;
   /** Bytes (shown in KiB) or a count. */
   bytes: boolean;
   limit: number;
@@ -54,6 +57,7 @@ export interface Bar {
 interface Spec {
   resource: string;
   label: string;
+  hint?: string;
   bytes: boolean;
   /** What a loaded module takes of the resource. */
   take: (n: Needs) => number;
@@ -62,15 +66,23 @@ interface Spec {
 /**
  * The resources the device limits, in the order of the panel. A resource whose limit is 0 or that CAPACITY lacks has no bar (the Digitakt II has
  * no page rows). The arena figure is the module's own block: the block of its relocated DSP image is freed once the transfer to the DSP ends.
- * The rows are those of the DIGIKIT menu's MEMORY page (DSP, CPU, MODS, MACH, VOICE, PARAM, PAGE) with longer names. The selection paths, the effect
- * slots and the staging buffer are not shown there either (nothing a user can act on).
+ * The rows are those of the DIGIKIT menu's MEMORY page (DSP, CPU, MODS, MACH, VOICE, PARAM, PAGE, RAM) with longer names. The selection paths, the effect
+ * slots and the staging buffer are not shown there either (nothing a user can act on). The firmware heap has a bar only on a device whose runtime
+ * memory comes from it (CAPACITY has HEAP with a limit above 0); no module takes a part of it by name, so its bar is `used` as one "other" part.
  */
 export const SPECS: Spec[] = [
   { resource: 'DSP_AREA', label: 'DSP memory', bytes: true, take: (n) => n.DSP_AREA ?? 0 },
-  { resource: 'ARENA', label: 'CPU memory', bytes: true, take: (n) => n.ARENA ?? 0 },
+  { resource: 'ARENA', label: 'Runtime memory', bytes: true, take: (n) => n.ARENA ?? 0 },
+  { resource: 'HEAP', label: 'Firmware heap', bytes: true, take: () => 0 },
   { resource: 'MACHINE_ROWS', label: 'Machines', bytes: false, take: (n) => n.MACHINE_ROWS ?? 0 },
   { resource: 'VOICE_ROWS', label: 'Voices', bytes: false, take: (n) => n.VOICE_ROWS ?? 0 },
-  { resource: 'PARAM_ROWS', label: 'Parameters', bytes: false, take: (n) => n.PARAM_ROWS ?? 0 },
+  {
+    resource: 'PARAM_ROWS',
+    label: 'Parameter rows',
+    hint: 'The total across all machines, not per machine.',
+    bytes: false,
+    take: (n) => n.PARAM_ROWS ?? 0,
+  },
   { resource: 'PAGE_ROWS', label: 'Pages', bytes: false, take: (n) => n.PAGE_ROWS ?? 0 },
   { resource: 'MODULES', label: 'Loaded modules', bytes: false, take: () => 1 },
 ];
@@ -110,6 +122,7 @@ export function buildBars(caps: Caps, loaded: string[], library: KnownModule[]):
     bars.push({
       resource: spec.resource,
       label: spec.label,
+      hint: spec.hint ?? '',
       bytes: spec.bytes,
       limit: c.limit,
       used,
@@ -121,6 +134,20 @@ export function buildBars(caps: Caps, loaded: string[], library: KnownModule[]):
     });
   }
   return bars;
+}
+
+/**
+ * What to tell the user about the device's memory from the health flags of its newest HEALTH log entry (`DkrtHealth.flags`; null when the ring has none), or null when
+ * all is well. The bits are `HEALTH_FLAG` (abi.toml).
+ */
+export function memoryWarning(healthFlags: number | null): string | null {
+  if (healthFlags === null) return null;
+  const lines: string[] = [];
+  if (healthFlags & HEALTH_FLAG.MEMORY_DAMAGED)
+    lines.push("The runtime's memory is damaged: no module is loaded, reloaded or unloaded until the device restarts.");
+  if (healthFlags & HEALTH_FLAG.HEAP_BAD)
+    lines.push('The firmware heap looks corrupt (its free lists are damaged), so its figures are not reliable.');
+  return lines.length ? lines.join(' ') : null;
 }
 
 /** `259 KiB`: one decimal below 10 KiB, whole KiB above. */

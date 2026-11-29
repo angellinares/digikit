@@ -75,6 +75,7 @@ impl<S: MemorySource> RuntimeMemory<S> {
             return Err(MemoryRefusal::AlreadyClaimed);
         }
         let span = Self::fit(&mut self.source, Block::Arena, GuardedBlock::span(ARENA_BYTES as u32))?;
+        crate::boot::info().memory_on_heap = self.source.on_firmware_heap() as u32;
         let arena = GuardedBlock::within(span.base, ARENA_BYTES as u32);
         arena.seal();
         self.arena = arena;
@@ -184,7 +185,10 @@ impl<S: MemorySource> RuntimeMemory<S> {
     pub(super) fn release(&mut self, source: S) {
         *self = RuntimeMemory::new(source);
         // SAFETY: a host test, which holds the boot info as the claims do
-        unsafe { crate::boot::info().package_block_bytes = 0 };
+        unsafe {
+            crate::boot::info().package_block_bytes = 0;
+            crate::boot::info().memory_on_heap = 0;
+        }
     }
 }
 

@@ -310,6 +310,7 @@ export const CAPACITY_KINDS = {
   DSP_COST: 15,
   DSP_VOICES: 16,
   PACKAGE: 17,
+  HEAP: 18,
 } as const;
 
 /** What a person calls a capacity kind a fit looks at, by kind number. */
@@ -327,6 +328,7 @@ export const CAPACITY_LABELS: Record<number, string> = {
   15: 'DSP load',
   16: 'DSP voices',
   17: 'system package',
+  18: 'firmware heap',
 };
 
 /** The `kind` of a LOG event. */

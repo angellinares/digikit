@@ -129,6 +129,19 @@ fn a_package_reading_the_package_block_length_is_refused_by_a_2_6_resident() {
     assert!(open(&copy(), 6).is_ok());
 }
 
+/// The memory source flag and the heap sample words came with 2.7 too (`DkrtBootInfo.memory_on_heap`, `heap_total`, `heap_free`, `heap_largest`, the HEAP row's inputs): the
+/// boot group of the 2.7 resident is the layout that holds them, so a package reading them is refused by a 2.6 resident and a 2.6 package still runs on a 2.7 one.
+#[test]
+fn a_package_reading_the_heap_row_words_is_refused_by_a_2_6_resident() {
+    assert!(RESIDENT_MINOR >= 7);
+    assert_eq!(core::mem::offset_of!(dkrt_sdk::DkrtBootInfo, memory_on_heap), 264);
+    assert_eq!(core::mem::size_of::<dkrt_sdk::DkrtBootInfo>(), 264 + 4 * 4);
+    let mut resident_2_6 = copy();
+    resident_2_6.header.minor = 6;
+    assert_eq!(open(&resident_2_6, 7).err().map(|r| r.reason), Some(Reason::Minor));
+    assert!(open(&copy(), 6).is_ok());
+}
+
 /// A group one byte short of the package's layout is refused with its name and both sizes, for every group (the first and the last of the table included), and nothing
 /// is copied.
 #[test]

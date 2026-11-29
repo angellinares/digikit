@@ -34,6 +34,12 @@ macro_rules! resident {
     )*};
 }
 
+/// `dkrt_heap_refresh` for the menu: the health facade's verb.
+#[no_mangle]
+pub unsafe extern "C" fn dkrt_heap_refresh() {
+    crate::package::resident::health::refresh_heap_sample()
+}
+
 own! {
     dkrt_scan = scan::dkrt_scan: fn(out: *mut DkrtScan, max: u32) -> i32;
     dkrt_scan_reads = scan::dkrt_scan_reads: fn() -> u32;

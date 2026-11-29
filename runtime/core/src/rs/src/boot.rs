@@ -51,6 +51,10 @@ pub static mut DKRT_BOOT: DkrtBootInfo = DkrtBootInfo {
     reloads: 0,
     memory_damaged: 0,
     package_block_bytes: 0,
+    memory_on_heap: 0,
+    heap_total: 0,
+    heap_free: 0,
+    heap_largest: 0,
 };
 
 /// The file name of each module of this boot's selection (the part of its path after the last `/`, up to `NAME_LEN - 1` bytes, NUL padded): the LOADS
@@ -290,6 +294,8 @@ pub(crate) unsafe fn run<E: BootEnv>(env: &E) {
     env.load(&r);
     // module code has run: the guards of the arena and the package block
     crate::memory::audit();
+    // the firmware heap's first sample: the capacity report shows it, and a corrupt heap is latched from here on
+    crate::health::sample_heap_at_boot();
     // core/introblank: no module took the intro, so the black intro has nothing to wait for
     crate::intro::end_blank();
 }
@@ -501,6 +507,10 @@ pub unsafe fn boot_info(out: *mut DkrtBootInfo) {
         reloads: b.reloads,
         memory_damaged: b.memory_damaged,
         package_block_bytes: b.package_block_bytes,
+        memory_on_heap: b.memory_on_heap,
+        heap_total: b.heap_total,
+        heap_free: b.heap_free,
+        heap_largest: b.heap_largest,
     };
 }
 

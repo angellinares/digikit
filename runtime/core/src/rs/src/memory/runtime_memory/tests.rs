@@ -54,6 +54,28 @@ fn the_arena_is_claimed_at_the_boot_alone_from_its_span_with_guards() {
     });
 }
 
+/// The arena's claim publishes which kind of source the memory has (`DkrtBootInfo.memory_on_heap`), the one word the capacity report's HEAP row reads.
+#[test]
+fn the_arena_claim_publishes_whether_the_source_is_the_firmware_heap() {
+    let _lock = lock();
+    let ram = ram();
+    let on_heap = || unsafe { crate::boot::info().memory_on_heap };
+    ram.with(|| unsafe {
+        let mut heap = RuntimeMemory::new(spans(&ram, 1008).as_heap());
+        heap.claim_arena().expect("the arena block");
+        assert_eq!(on_heap(), 1, "a heap source");
+        heap.release(spans(&ram, 1008));
+        assert_eq!(on_heap(), 0);
+        let mut fixed = RuntimeMemory::new(spans(&ram, 1008));
+        fixed.claim_arena().expect("the arena block");
+        assert_eq!(on_heap(), 0, "a static source");
+        // a heap that refuses the claim publishes nothing: the memory is not on the heap
+        let mut refused = RuntimeMemory::new(FakeSource::giving(None).as_heap());
+        assert!(refused.claim_arena().is_err());
+        assert_eq!(on_heap(), 0, "a refused claim");
+    });
+}
+
 #[test]
 fn the_package_block_is_sized_from_the_need_rounded_to_16_and_lies_between_its_own_guards() {
     let _lock = lock();

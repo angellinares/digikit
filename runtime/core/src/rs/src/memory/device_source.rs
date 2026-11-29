@@ -17,6 +17,10 @@ impl DeviceSource {
 }
 
 impl MemorySource for DeviceSource {
+    fn on_firmware_heap(&self) -> bool {
+        matches!(self, DeviceSource::Heap(_))
+    }
+
     unsafe fn claim(&mut self, block: Block, bytes: u32) -> Option<Span> {
         // if chain, no `match` (see `MemoryRefusal`)
         if let DeviceSource::Static(reserve) = self {

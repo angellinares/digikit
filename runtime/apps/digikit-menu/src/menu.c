@@ -767,13 +767,16 @@ static void fill_about(dk_ui_menu *m, void *ctx)
 
 /* CPU is the module arena alone: the system package has its own block (CAPK_PACKAGE) and is not in it, so the row reads 0% with no modules.
    The resources the page shows, in order: the CAPACITY kind, the row label and 1 when the row shows a percent (bytes), 0 for used/limit.
+   RAM is the firmware heap (CAPK_HEAP): the runtime reports it only on a device whose runtime memory comes from it, and the page shows no row for a limit of 0.
+   The health page reads no heap figures: this row is their one place.
    Left out: the staging buffer, the selection, the effect slots and the map entries (they say nothing a user can act on). */
-static const uint8_t mem_kind[7] = {
-    DKRT_CAPK_DSP_AREA,   DKRT_CAPK_ARENA,      DKRT_CAPK_MODULES,  DKRT_CAPK_MACHINE_ROWS,
-    DKRT_CAPK_VOICE_ROWS, DKRT_CAPK_PARAM_ROWS, DKRT_CAPK_PAGE_ROWS};
-static const char *const mem_label[7] = {"DSP   ", "CPU   ", "MODS  ", "MACH  ",
-                                         "VOICE ", "PARAM ", "PAGE  "};
-static const uint8_t mem_pct[7] = {1, 1, 0, 0, 0, 0, 0};
+#define MEM_ROWS 8
+static const uint8_t mem_kind[MEM_ROWS] = {
+    DKRT_CAPK_DSP_AREA,   DKRT_CAPK_ARENA,      DKRT_CAPK_MODULES,   DKRT_CAPK_MACHINE_ROWS,
+    DKRT_CAPK_VOICE_ROWS, DKRT_CAPK_PARAM_ROWS, DKRT_CAPK_PAGE_ROWS, DKRT_CAPK_HEAP};
+static const char *const mem_label[MEM_ROWS] = {"DSP   ", "CPU   ", "MODS  ", "MACH  ",
+                                                "VOICE ", "PARAM ", "PAGE  ", "RAM   "};
+static const uint8_t mem_pct[MEM_ROWS] = {1, 1, 0, 0, 0, 0, 0, 1};
 
 /* One MEMORY row: the label, a ten-character bar (| used, . free: both are 2 pixels wide, so the bar keeps its width; # is 6 pixels
    and a full bar runs off the row), then a percent or used/limit. */
@@ -805,8 +808,9 @@ static void fill_mem(dk_ui_menu *m, void *ctx)
     (void)ctx;
     DK_MEM_N = 0;
     DkrtCap caps[DKRT_CAP_MAX];
+    dkrt_heap_refresh(); /* a current heap sample for the RAM row (at most twice a second) */
     uint32_t n = dkrt_capacity(caps, DKRT_CAP_MAX);
-    for (int r = 0; r < 7; r++)
+    for (int r = 0; r < MEM_ROWS; r++)
         for (uint32_t k = 0; k < n; k++)
             /* a resource the device does not have (limit 0) has no row */
             if (caps[k].kind == mem_kind[r] && caps[k].limit != 0)
@@ -905,23 +909,20 @@ static void fill_health(dk_ui_menu *m, void *ctx)
             t_s(&t, "--");
         hrow(m, &t);
     }
-    t_init(&t);
-    t_s(&t, "RAM FREE ");
-    if (h->flags & DKRT_HEALTH_HEAP) {
+    /* the firmware heap's figures are the MEMORY page's RAM row (one source); here only what is wrong with it or with the runtime's memory:
+       BAD (the heap's free lists look corrupt), DMG (a guard of the runtime's blocks broke: no module job runs until a restart) and CUT (the
+       heap walk stopped at its bound, so the RAM row's free figure is a lower bound) */
+    if (h->flags & (DKRT_HEALTH_HEAP_BAD | DKRT_HEALTH_MEMORY_DAMAGED | DKRT_HEALTH_HEAP_CUT)) {
+        t_init(&t);
+        t_s(&t, "MEM");
+        if (h->flags & DKRT_HEALTH_HEAP_BAD)
+            t_s(&t, " BAD");
+        if (h->flags & DKRT_HEALTH_MEMORY_DAMAGED)
+            t_s(&t, " DMG");
         if (h->flags & DKRT_HEALTH_HEAP_CUT)
-            t_c(&t, '>');
-        size_text(&t, h->heap_free);
-    } else {
-        t_s(&t, "--");
+            t_s(&t, " CUT");
+        hrow(m, &t);
     }
-    hrow(m, &t);
-    t_init(&t);
-    t_s(&t, "LARGEST ");
-    if (h->flags & DKRT_HEALTH_HEAP)
-        size_text(&t, h->heap_largest);
-    else
-        t_s(&t, "--");
-    hrow(m, &t);
     t_init(&t);
     t_s(&t, "CPU FREE ");
     size_text(&t, h->arena_free);

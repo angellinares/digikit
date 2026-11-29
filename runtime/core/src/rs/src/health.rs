@@ -8,6 +8,9 @@ use crate::{arena, store};
 use crate::hooks;
 use dkrt_sdk::*;
 
+mod heap_sample;
+use heap_sample::heap_sample;
+
 extern "C" {
     // Symbols of core/health; each resolves to 0 when the module is not in the image (`[object] optional`).
     fn health_read();
@@ -78,6 +81,70 @@ fn health_fn(f: unsafe extern "C" fn()) -> usize {
     core::hint::black_box(f as usize)
 }
 
+/// The block counter that times the walks: the firmware's (1500 per second), a settable clock in host tests, `None` where there is none.
+fn clock() -> Option<u32> {
+    #[cfg(test)]
+    if let Some(now) = fake_links::clock() {
+        return now;
+    }
+    crate::platform::fw_blocks()
+}
+
+/// One heap walk, recorded in the sample (figures and corrupt latch) without the rest of a health report: the boot's and the display's. `false` when the image has no
+/// core/health or the walk gave no figures. Task context.
+unsafe fn sample_heap() -> bool {
+    let mut r: HealthRaw = core::mem::zeroed();
+    if !read_raw(&mut r) || !walk_raw(&mut r) || r.flags & RAW_HEAP == 0 {
+        return false;
+    }
+    heap_sample().record(r.heap_total, r.heap_free, r.heap_largest, r.flags & RAW_BAD != 0, clock());
+    true
+}
+
+/// The one heap walk of the boot, after the modules have loaded: the sample and the corrupt latch are valid from the start, whether or not a debug log sink makes the watch
+/// walk. Task context.
+pub(crate) unsafe fn sample_heap_at_boot() {
+    sample_heap();
+}
+
+/// Import `dkrt_heap_refresh`: walk the firmware heap again for a display (the CAPACITY command, the menu's MEMORY page) unless a walk, whoever made it, is less than half a
+/// second old (the contract of `dkrt_health`). The capacity report itself never walks: it shows the latest sample. UI or mailbox task.
+#[no_mangle]
+pub unsafe extern "C" fn dkrt_heap_refresh() {
+    init_once();
+    if heap_sample().due(clock()) {
+        sample_heap();
+    }
+}
+
+/// core/health's measurement into `r`: `false` when the image has no core/health or it answers without its magic.
+unsafe fn read_raw(r: &mut HealthRaw) -> bool {
+    #[cfg(test)]
+    if let Some(done) = fake_links::read(r) {
+        return done;
+    }
+    if health_fn(health_read) == 0 {
+        return false;
+    }
+    let read: unsafe extern "C" fn(*mut HealthRaw) = core::mem::transmute(health_fn(health_read));
+    read(r);
+    r.magic == RAW_MAGIC
+}
+
+/// core/health's heap walk into `r` (bounded, under the firmware's mutex): `false` when the image has no walk.
+unsafe fn walk_raw(r: &mut HealthRaw) -> bool {
+    #[cfg(test)]
+    if let Some(done) = fake_links::walk(r) {
+        return done;
+    }
+    if health_fn(health_heap) == 0 {
+        return false;
+    }
+    let heap: unsafe extern "C" fn(*mut HealthRaw) = core::mem::transmute(health_fn(health_heap));
+    heap(r);
+    true
+}
+
 /// Is `core/health` in the image?
 pub fn health_present() -> bool {
     health_fn(health_read) != 0
@@ -124,13 +191,8 @@ pub unsafe fn dkrt_health_light(o: &mut DkrtHealth, walk_heap: bool) {
     let p = crate::platform::profile();
     o.dsp_period = p.dsp_block_cycles;
     o.store_total = if p.has_store { store::layout().limit() / 2 } else { 0 };
-    if health_fn(health_read) == 0 {
-        return;
-    }
     let mut r: HealthRaw = core::mem::zeroed();
-    let read: unsafe extern "C" fn(*mut HealthRaw) = core::mem::transmute(health_fn(health_read));
-    read(&mut r);
-    if r.magic != RAW_MAGIC {
+    if !read_raw(&mut r) {
         return;
     }
     let mut fl = o.flags | HEALTH_MODULE;
@@ -153,23 +215,21 @@ pub unsafe fn dkrt_health_light(o: &mut DkrtHealth, walk_heap: bool) {
         o.dsp_max_x10 = (r.dsp_max.min(period * 4) * 1000) / period;
         fl |= HEALTH_DSP;
     }
-    if walk_heap && health_fn(health_heap) != 0 {
-        let heap: unsafe extern "C" fn(*mut HealthRaw) = core::mem::transmute(health_fn(health_heap));
-        heap(&mut r);
-        if r.flags & RAW_HEAP != 0 {
-            o.heap_total = r.heap_total;
-            o.heap_free = r.heap_free;
-            o.heap_largest = r.heap_largest;
-            o.heap_allocs = r.heap_allocs;
-            o.heap_free_blocks = r.heap_free_blocks;
-            fl |= HEALTH_HEAP;
-            if r.flags & RAW_CUT != 0 {
-                fl |= HEALTH_HEAP_CUT;
-            }
-            if r.flags & RAW_BAD != 0 {
-                fl |= HEALTH_HEAP_BAD;
-            }
+    if walk_heap && walk_raw(&mut r) && r.flags & RAW_HEAP != 0 {
+        o.heap_total = r.heap_total;
+        o.heap_free = r.heap_free;
+        o.heap_largest = r.heap_largest;
+        o.heap_allocs = r.heap_allocs;
+        o.heap_free_blocks = r.heap_free_blocks;
+        fl |= HEALTH_HEAP;
+        if r.flags & RAW_CUT != 0 {
+            fl |= HEALTH_HEAP_CUT;
         }
+        heap_sample().record(r.heap_total, r.heap_free, r.heap_largest, r.flags & RAW_BAD != 0, clock());
+    }
+    // a heap found bad stays bad for the boot: a light report (no walk) carries the flag too
+    if heap_sample().bad() {
+        fl |= HEALTH_HEAP_BAD;
     }
     o.flags = fl;
 }
@@ -204,5 +264,7 @@ pub(crate) unsafe extern "C" fn debug_heap(out: *mut u32) -> i32 {
     0
 }
 
+#[cfg(test)]
+mod fake_links;
 #[cfg(test)]
 mod tests;
