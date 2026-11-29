@@ -31,8 +31,8 @@ export function sessionOps(s: DkSession, compile: CompileLibrary, deps?: Install
     async build(ids, progress) {
       const reasons: Record<string, string> = {};
       const got = await compile(ids, (e) => {
-        if (e.event === 'build') progress(`Building ${e.id}`);
-        else if (e.event === 'compile-failed') reasons[e.id] = e.log;
+        if (e.event === 'build') progress(`Building ${String(e.id)}`);
+        else if (e.event === 'compile-failed') reasons[String(e.id)] = String(e.log);
       });
       library = got.library;
       for (const id of got.failed) reasons[id] ??= 'see the Log';

@@ -158,7 +158,7 @@ test('a source folder is listed from its manifest alone, and compiled from the p
     manifest('em/draw'),
     manifest('em/other-device', [`${B}-1.12`]),
     { ...manifest('em/patched'), runtime: false },
-    manifest('svc-x', [], [], 'service'),
+    manifest('digikit/debug', [], [], 'service'),
   ]);
   const lib = createLibrary({ sources: [repo.source], blobs: memoryBlobStore(), compiler: fake, dkmod: reader });
   const entries = await lib.list(target());
@@ -167,12 +167,16 @@ test('a source folder is listed from its manifest alone, and compiled from the p
     [
       ['folder', 'em/draw', 'ok'],
       ['folder', 'em/other-device', 'refused'],
+      ['folder', 'digikit/debug', 'ok'],
     ],
-    'run-time modules only; services and patched-in modules are no listing; its scan is not read',
+    'run-time modules only (a tool module of type service is a .dkm and listed); patched-in modules are no listing; its scan is not read',
   );
   assert.deepEqual(repo.calls, ['manifests'], 'no packing, no scan, no read');
   assert.deepEqual(fake.calls, []);
-  const module = await lib.compile(entries[0]!, target());
+  const module = await lib.compile(
+    entries.find((e) => e.id === 'em/draw')!,
+    target(),
+  );
   assert.equal(module.id, 'em/draw');
   assert.deepEqual(repo.calls, ['manifests', 'package em/draw']);
   assert.deepEqual(fake.calls, [A]);

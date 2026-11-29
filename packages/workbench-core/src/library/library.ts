@@ -182,7 +182,7 @@ export function createLibrary({
         if (source.manifests) {
           // module folders: from the manifests; the files of the source are its services and port files, which are no modules
           for (const m of await source.manifests()) {
-            if (!m.runtime || m.type === 'service') continue;
+            if (!m.runtime) continue;
             pending.push(sourceEntry({ kind: 'folder', hash: '', source: source.id, path: `${m.id}.dkm` }, m, target));
           }
           continue;
