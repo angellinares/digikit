@@ -21,7 +21,7 @@
 |  92 number of blocks, then 4 words for each block: owner number, first code, rows, template code of a free row   105 reserved parameter rows (the sum of the blocks)
 | 106 .. 109 the capacity words the admission reads before an owner loads (`[[info]] cap_<kind>` of module.toml point at them; the kind
 |     names are the admission's, the values are the `[rows] caps` keys of `[limits]`)
-| 110 .. 112 the row strides of the machine tables a service fills for a run-time type: names (long, short), permission, page map (0: the device has no such copy)
+| 110 .. 112 the row strides of the machine tables a service fills for a run-time type: names (long, short, the words after them), permission, page map (0: the device has no such copy)
 | 113 .. 115 the boot-built RAM tables, the reverse maps (type, slot) -> parameter code of FUN_400a6464, FUN_400a6796 and FUN_400a6816 (one row of word 116 longs for each type)   116 their longs per type
 |     117 .. 119 the key of the first long of each (the long of key k is at table + 4 (10 type + k - first key))   (0 on a device that has no such tables)
 

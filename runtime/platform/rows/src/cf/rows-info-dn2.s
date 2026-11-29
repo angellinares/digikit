@@ -3,8 +3,8 @@
     .equ _rw_pertype, 0
     .equ _rw_slotmap, 0
     .equ _rw_pagemap, 0
-    .equ _rw_name_stride, 0
-    .equ _rw_permit_stride, 0
+    .equ _rw_name_stride, 12            | {long, short, a third word}
+    .equ _rw_permit_stride, 4
     .equ _rw_pagemap_stride, 0
     .equ _rw_ram_a, 0
     .equ _rw_ram_b, 0

@@ -37,6 +37,7 @@ pub mod registry;
 pub mod rows;
 pub mod selection_view;
 pub mod slots;
+mod type_tables;
 pub mod unload;
 pub mod validate;
 

@@ -75,10 +75,7 @@ pub unsafe fn write_param_row(
         0,
         0,
     ];
-    // The standard tables have a fixed row width. The peer has a shorter row.
-    #[cfg(not(feature = "short-param-rows"))]
-    let words = 15;
-    #[cfg(feature = "short-param-rows")]
+    // a device whose row is shorter than the recipe (13 words on a peer-CPU device) takes only the words its row has
     let words = ((size / 4) as usize).min(rows_info::PARAM_RECIPE_WORDS);
     let mut i = 0;
     while i < words {
@@ -292,7 +289,6 @@ mod tests {
         }
     }
 
-    #[cfg(feature = "short-param-rows")]
     #[test]
     fn a_short_parameter_row_stops_before_its_neighbor() {
         use dkrt_test_support::FakeCore;
