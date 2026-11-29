@@ -116,7 +116,7 @@ for (const device of selected) {
       const assigned = await events.until(
         'MACHINE_TYPE_ASSIGNED',
         (e) => ((e.args[0]! >>> 0) & 0xffffff) === hash,
-        { withinMs: 1000 },
+        { withinMs: 20_000 },
       );
       return assigned.args[1]!;
     }

@@ -124,6 +124,13 @@ for (const device of selected) {
       const { session, ui } = rt;
       await expectRuntimeBoot(rt);
       events = await rt.listen({ fromBoot: true });
+      // The machines service assigns the type while the modules commit, before the first POOL_LOAD: events.until drops what it skips, so this wait comes first.
+      const assigned = await events.until(
+        'MACHINE_TYPE_ASSIGNED',
+        (e) => ((e.args[0]! >>> 0) & 0xffffff) === machineHash(shot, 'shot'),
+        { withinMs: 20_000 },
+      );
+      const shotType = assigned.args[1]!;
       // The peer audio path starts with the first transport run.
       await ui.tap('TRIG 1', tap);
       await ui.tap('PLAY', tap);
@@ -140,12 +147,6 @@ for (const device of selected) {
       expect(stock.peakDb, 'stock track 1 sounds').toBeGreaterThan(-55);
 
       // Choose SHOT on track 3 in the machine list: the cursor walks to its type, the confirm bar comes up, YES commits and the list closes.
-      const assigned = await events.until(
-        'MACHINE_TYPE_ASSIGNED',
-        (e) => e.args[0] === machineHash(shot, 'shot') || ((e.args[0]! >>> 0) & 0xffffff) === machineHash(shot, 'shot'),
-        { withinMs: 1000 },
-      );
-      const shotType = assigned.args[1]!;
       await withViewObserver(rt.dk, events, async (_initial, generation) => {
         const list = await openMachineList(rt, viewWatch(rt.dk, generation), SHOT_TRACK - 1);
         await list.moveToType(shotType);

@@ -78,7 +78,8 @@ export interface MachineList {
 }
 
 /**
- * Select `track` (0 based), open the machine list and wait for the view change into the list's class, then read the list view. The observer must be armed
+ * Select `track` (0 based), open the machine list and wait for the view change into the list's class, then read the list view. The firmware opens it through an
+ * intermediate view (two VIEW_CHANGED events: main screen to a popup shell, then to the list), so the wait is on the list's class alone, not on the old view. The observer must be armed
  * (`withViewObserver`), and the top view must not be the list yet.
  */
 export async function openMachineList(
@@ -92,7 +93,7 @@ export async function openMachineList(
   await rt.ui.tap(trackKey(track), { until: { drained: true } });
   await rt.ui.tap(facts.openKey, {
     held: facts.openHeld,
-    until: viewChanged(watch, (c) => c.classId === facts.vptr && c.oldView === before.object),
+    until: viewChanged(watch, (c) => c.classId === facts.vptr && c.view !== before.object),
   });
   const { object: view } = await watch.current();
   const state = () => readMachineListState(read, facts, view);
