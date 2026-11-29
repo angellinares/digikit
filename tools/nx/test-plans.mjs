@@ -87,7 +87,9 @@ const syntheticBase = (checkout, base, sha) => {
   if (remove.length) run(['rm', '-q', '-f', '--pathspec-from-file=-', '--pathspec-file-nul'], `${remove.join('\0')}\0`);
   run(['-c', 'user.name=plans', '-c', 'user.email=plans@localhost', 'commit', '-q', '--no-verify', '--allow-empty', '-m', 'synthetic base']);
   const x = sh('git', ['rev-parse', 'HEAD'], checkout).stdout.trim();
-  run(['checkout', '-q', '--detach', head]); // the checkout is HEAD again; X is only the base
+  // Nx diffs base...head (merge base), so the head must descend from X: commit Y has HEAD's tree on top of X.
+  const y = sh('git', ['commit-tree', `${head}^{tree}`, '-p', x, '-m', 'head tree'], checkout).stdout.trim();
+  run(['checkout', '-q', '--detach', y]);
   return { x, skipped };
 };
 
