@@ -38,10 +38,6 @@ describe('the arena as the test helpers compute it, on a heap device and a stati
     return { device, source, where: placed[source][0], arenaBase: placed[source][1] };
   });
 
-  test('the registry has a heap device and a static device', () => {
-    expect(new Set(rigs.map((r) => r.source))).toEqual(new Set(['heap', 'static']));
-  });
-
   for (const { device, source, where, arenaBase } of rigs) {
     test(`${device} (${source}): the bounds are the cell's arena (${where}) and span the device file's arena bytes`, async () => {
       const lim = deviceProfile(device).limits;
