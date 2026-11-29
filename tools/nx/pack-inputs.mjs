@@ -118,6 +118,13 @@ export const packSourceInputs = (workspaceRoot, byId, manifests, { privateOnly =
   for (const module of byId.values()) {
     if (!manifests.includes(module.file)) continue;
     buildDirs.add(dirname(module.file));
+    // A module with Workbench queries (`workbench/*.proto`): patchkit compiles them with sdk/proto/dk/options.proto
+    // (packages/patchkit/src/build/wire/queries.rs `Queries::read`) when it builds and packs the module.
+    const protos = globSync('workbench/*.proto', { cwd: join(workspaceRoot, dirname(module.file)) });
+    if (protos.length) {
+      paths.add(`{workspaceRoot}/${dirname(module.file)}/workbench/*.proto`);
+      if (!privateOnly) paths.add('{workspaceRoot}/sdk/proto/**/*');
+    }
     for (const object of module.objects)
       for (const source of object.sources ?? []) {
         if (isAbsolute(source) || /[?*[]/.test(source)) throw new Error(`Ambiguous pack source path: ${source}`);

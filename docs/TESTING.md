@@ -624,6 +624,7 @@ project one line `NAME: covered/total lines P%` and the ten largest uncovered so
   command skips TypeScript without it); sources are the project's own `**/*.ts(x)` outside tests.
 - Python: the tracked `test_*.py` files outside `tests/regression`, one pytest process with `-m "not integration"` (`test`) or
   `-m integration`, `--cov=tools --cov=modules` through `uv run --with coverage --with pytest-cov` (no change to pyproject or uv.lock).
+  The `port` marker (conftest.py) names the Python tests of non-Python code (C host harnesses, DSP and firmware checks, device and emulator scenarios): they are to be ported to Rust or TypeScript and then deleted, and `-m port` lists them. It selects nothing; selection stays diff-based.
 
 Not covered: the C host harness (`dkui-host` and the C unit tests; a follow-up with `gcov` or `llvm-cov` on the C build), the `e2e`
 level, Rust crates that link the generated SHARC core, and code that runs only in a daemon or on the device. Coverage of an

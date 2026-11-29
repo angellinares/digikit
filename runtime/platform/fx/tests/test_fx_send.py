@@ -13,7 +13,7 @@ from support.paths import REPO_ROOT
 from tools.firmware import config
 from tools.patchkit import patchkit as front_end
 
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.port]
 
 ROOT = REPO_ROOT
 

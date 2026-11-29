@@ -17,6 +17,8 @@ from support.paths import REPO_ROOT
 from tools import python_env
 from tools.patchkit import pk_toolchains
 
+pytestmark = pytest.mark.port
+
 MODULE = Path(__file__).resolve().parents[1]
 
 

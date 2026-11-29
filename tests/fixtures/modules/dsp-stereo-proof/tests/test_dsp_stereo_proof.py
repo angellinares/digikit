@@ -11,7 +11,7 @@ from tools.patchkit import patchkit
 from tools.sharc_dev.sharc_disasm import decode_loaded_at
 from tools.sharc_dev.sharcldr import LoadedMemory
 
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.port]
 
 IMAGE = REPO_ROOT / "out/sections/dn2-1.12/section_7_BLOB.bin"
 

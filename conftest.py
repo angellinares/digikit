@@ -20,6 +20,11 @@ def pytest_configure(config):
         "integration: needs firmware, out/ data, a dist/ artifact, a toolchain, "
         "a daemon or the generated SHARC core; the level `test` runs `-m 'not integration'`",
     )
+    config.addinivalue_line(
+        "markers",
+        "port: a Python test of non-Python code (C, ColdFire, SHARC, a device or an emulator scenario), "
+        "to be ported to Rust or TypeScript and then deleted",
+    )
 
 
 @pytest.hookimpl(wrapper=True)

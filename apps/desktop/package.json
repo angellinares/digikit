@@ -32,5 +32,17 @@
     "@digi/module-ui": "workspace:*",
     "@digi/workbench-core": "workspace:*"
   },
-  "type": "module"
+  "type": "module",
+  "nx": {
+    "targets": {
+      "build": {
+        "inputs": [
+          "production",
+          "!{projectRoot}/project.json",
+          "^production",
+          "jsToolchain"
+        ]
+      }
+    }
+  }
 }
