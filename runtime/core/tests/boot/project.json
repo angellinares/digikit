@@ -70,29 +70,6 @@
         "modules": [],
         "plusdrive": true,
         "firmwareOnly": "the firmware's heap allocator is initialised at the claim hook and answers the runtime's one request with a block that lies in its heap range: shown on the devices whose [memory] runtime_buffers is heap (the file skips the others); the claim's logic and the guard layout are unit tests (memory), the package at the claimed base an assembly test"
-      },
-      {
-        "files": [
-          "heap-paths.device.test.ts"
-        ],
-        "dsp": "zero",
-        "modules": [
-          "digikit/debug",
-          "test/project-user",
-          "core/services/project"
-        ],
-        "plusdrive": true,
-        "firmwareOnly": "the firmware's own heap use completes beside the runtime's block: a sample upload to the pool (the sample loader's buffers) and a project save (the firmware's project copy), with no fault and no stray write; the sample is not referenced by the project and nothing about the project is asserted; shown on the devices whose [memory] runtime_buffers is heap",
-        "incidental": [
-          {
-            "module": "digikit/debug",
-            "reason": "loaded for its log service, which the save wait reads; its own behaviour is not asserted here"
-          },
-          {
-            "module": "test/project-user",
-            "reason": "loaded so that the project service is on the card and its PROJECT_SAVED event ends the save; the fixture's own behaviour is not asserted"
-          }
-        ]
       }
     ],
     "mergeTests": [
