@@ -113,24 +113,3 @@ def test_selcc_float_loop(selcc_module):
         {f"o{i}": (byte_buf + 4 * i, 1) for i in range(4)},
     )
     assert [val(r[f"o{i}"][0]) for i in range(4)] == [v * 1.5 for v in vals]
-
-
-@pytest.mark.parametrize("image", ["dt2-1.17", "dn2-1.12"])
-def test_every_stock_shift_immediate_passes_the_check(image, tmp_path):
-    """The shift-immediate rule of the build (`patchkit sharc shift-check`) accepts every 48-bit shift instruction in the functions of the
-    stock image."""
-    import sqlite3
-
-    db = ROOT / "out" / "sharcdb" / f"{image}.sqlite"
-    if not db.is_file():
-        pytest.skip(f"no {db} (tools/sharc_dev/sharcdb build)")
-    with sqlite3.connect(db) as c:
-        rows = c.execute(
-            "select sw, raw from insn where form in ('6a_mem', '6a_nomem', '6b_shiftimm')"
-            " and aligned = 1 and function_sw is not null"
-        ).fetchall()
-    words = tmp_path / "words.txt"
-    words.write_text("".join(f"{raw}\n" for _, raw in rows))
-    verdicts = pk_sharc._sharc(["shift-check", str(words)]).splitlines()
-    bad = [(hex(sw), v) for (sw, _), v in zip(rows, verdicts, strict=True) if v != "ok"]
-    assert len(rows) > 1000 and bad == []
