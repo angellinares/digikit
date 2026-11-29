@@ -148,3 +148,71 @@ Method **[D, one run each]**: stock firmware (no digikit objects), `digi-emud`, 
 | `runtime/core/module.toml:26`, `runtime/core/include/dkrt.h:35,39` | ARENA, STAGE | bss sizes reserved by patchkit; `DKRT_ARENA_BYTES`, `DKRT_STAGE_BYTES` contract constants | link-time reservation; sizes stay the ABI |
 
 No assembly file references the four names (`src/cf/*.s` has none). Reading: for option B the runtime Rust needs three changes (`state.rs:51` result, `arena::init`, `resident/arena.rs:22`), the fake needs a claim, and the proof tools plus five test files need the stored base (one `DKRT_MEM` cell) instead of the symbol. STAGE and UPLOAD_BUF stay link-time, as proposed. **[D]**
+
+## 7. Syntakt 1.42
+
+Same questions as sections 1 and 6 on the Syntakt MAIN (`out/sections/st-1.42/section_3_MAIN_OS.bin`, base `0x40000400`), plus [138](138-syntakt-runtime-facts.md) (RAM map) and the `st-1.42` database. Marks: **[D]** read or measured once here, **[O]** open; nothing is **[V]**. **Verdict: the plan is safe on Syntakt for a 1 MiB block, with less slack than on DT2/DN2: the heap is 16 MiB, not 32 MiB, and the 16 MiB block does not exist.**
+
+### Allocator **[D]**
+
+| Fact | Syntakt 1.42 | Evidence |
+| --- | --- | --- |
+| Alloc | `FUN_401036d0` (thunks `0x4010394c`, 3,893 sites, and `0x40103952`; 27 direct sites) | `callers`; edges |
+| Free | `FUN_401038d6` (thunk `0x40103958`, 2,803 sites; 35 direct) | `callers` |
+| Design | the same buddy: 16 B blocks, bitmap of allocation starts, free lists linked through the first words of a free block, a mutex taken around list and bitmap work, lazy init by the descriptor's first word | decompilation, same shape as DT2 `0x4011e954` |
+| Descriptor | `0x402d5324`: `{init 0, base 0x444e48c0, bitmap 0x44465004, heads 0x454e48c0, max order 0x14, blocks 0x100000, +0x18 live count}`; mutex `0x44485004` (bitmap end) | words in the image at `0x402d5324..0x402d533c` (init is 0 in the file, 1 at run time) |
+| Geometry | **16 MiB** (2^20 blocks) at `0x444e48c0..0x454e48c0`, bitmap 128 KiB; DT2 is 32 MiB (order 21) **[C]** for any "same size" assumption | same bytes |
+| Failure | request above 16 MiB or no block: index -1, `FUN_40103524` maps it to **NULL**; the live count is still incremented on that path (a counter quirk, no effect) | `FUN_40103524` returns 0 for index below 0 |
+| alloc(0) | `halt_unimplemented` (illegal): never pass 0; sizes below 16 round up to 16 | decompilation |
+| free | **free(NULL) is a no-op** (DT2 `free` has no such test in section 1); a pointer below base, above `base + 0xfffff0` or not 16-aligned executes illegal | decompilation |
+| Init | lazy, but the heap is **already initialised at the hook** (init word 1, 2,941 live blocks, measured below) | run |
+
+Writers of the descriptor: `refscan` and `xref` over the code find only the two functions above (init stores, live count `+1`/`-1`); the list and bitmap words sit in the bss and are reached through the descriptor pointers only. The literals of base, bitmap and heads appear once each, in the descriptor itself; the mutex literal only in the allocator and its list helpers. No heap walk or consistency check exists (no function reads the descriptor but these two). The reset path clears `0x4033a000..0x45566490` (138), which holds the heap and bitmap: a soft reset (`0x400058f4`) drops every block and re-runs the lazy init, and the runtime boot claims again, so nothing needs a free. **[D]**
+
+### Neighbours **[D]**
+
+Heap `0x444e48c0..0x454e48c0` and its heads array (at the heap end) lie below the bss end `0x45566490`. The DMA slots start at `0x45570000`, the eMMC bounce buffers at `0x4582f080`, the sample upload buffer at `0x4584f2c0`, the peer image buffer at `0x4784f2c1..0x478af2cb`, `cf.expansion` is `0x478c0000..0x47bf0000` and the 4 MiB ring `0x47c00000..0x48000000` (138). No overlap with any of them;. **[D]**
+
+### Largest allocation sites **[D]**
+
+Sites whose size is a constant pushed before the call (2,718 of 3,936 resolve; the 1,218 others are small or computed **[O]**). Buddy block is the size rounded up to a power of two (16 B units).
+
+| Bytes | Block | Owner (function) | NULL check |
+| --- | --- | --- | --- |
+| 4,089,364 | 4 MiB | `projectStorage_v1` `make_shared` (`0x4019a7a2`) | yes |
+| 4,089,348 (`0x3e6604`) | 4 MiB | the `Project` object: `FUN_401125c2`, `FUN_40080646`, `KitActiveSettingsChangedInfo` (`0x40089700`) | yes in `FUN_401125c2`; no test seen in the other two (**heuristic: no `tst`/`beq` after the call**) |
+| 3,823,112 to 3,823,124 | 4 MiB | `ProjectCopy` (`0x400c1e54`, `0x400c1f0a`, `0x400c1ffa`), `projectStorage_v13` | no for ProjectCopy sites, yes for v13 (heuristic) |
+| 3,630,612 to 3,822,612 | 4 MiB | `projectStorage_v2..v12` | yes |
+| 1,310,720 | 2 MiB | `_Sp_counted_ptr<unsigned char*>` in `FUN_40112b0e` | no (heuristic) |
+| 533,540 | 1 MiB | `ObAsyncCommInterface` (`0x401700d6`) | no (heuristic) |
+| 524,288 | 512 KiB | `FUN_4019c160`, `FUN_40082334` (boot sample upload buffer) | no (heuristic) |
+| 351,492 | 512 KiB | `Project*` (`0x4016e9c8`, `0x40083a16`), `SoundPool::vfunc_24` | no (heuristic) |
+| 262,200 | 512 KiB | `FUN_4012cf78`, `FUN_4012d0a8`, `FUN_4012d566` | one of three |
+| 141,756 | 256 KiB | `PatternAndKitCopy` | yes |
+| 136,076 | 256 KiB | `FUN_40107a24`, `FUN_40016184` | mixed |
+| 87,452 | 128 KiB | `MmcFs` (two sites) | no (heuristic) |
+| 78,820 | 128 KiB | `ParameterUpdateCache` | no (heuristic) |
+| 65,628 / 65,536 | 128 KiB / 64 KiB | `ObPluginCommunication`, the LZ4 stream coders | no (heuristic) |
+| 32,912 | 64 KiB | LZ4 decompressor | no (heuristic) |
+
+Of 38 sites at or above 64 KiB, 18 test D0 and 20 do not by this pattern; the failure of every large request here is NULL, so the firmware's own large allocations are not safe against an exhausted heap, and an exhausted heap would crash it, not degrade. The project-sized requests top out at 4 MiB (project-sized: 3.6 to 4.1 MB), against 14.5 MB on DT2 (no request above 4 MiB exists on Syntakt). **[D]**
+
+### Measured heap **[D, one run]**
+
+Same method as section 6 (stock firmware, ColdFire only with `--no-dsp`, cold boot, `bra .` poked over the first word of `cf.rtos.site.main_os_task` at `0x4000abd6`, free lists walked with `mem.cf.peek`, original word restored, then the free lists sampled every 2 M instructions to 28 s of wall time, 19,059 samples; throwaway script). The runs used: 2 of 2 (the first failed before stepping: the poke address was not word aligned, no instruction ran).
+
+| Point | Live | Free | Free blocks |
+| --- | --- | --- | --- |
+| At the hook (290 M instructions) | 2,941 | 16,387,984 (15.6 MiB of 16) | 8 MiB, 4 MiB, 2 MiB, 1 MiB, 512 KiB, 128 KiB, 2 KiB, 1 KiB, 256 B, 128 B, 32 B x15, 16 B x3 |
+| Minimum over all samples | 15,376 | 13,938,976 (13.3 MiB) | 8 MiB, 4 MiB, 1 MiB, 256 KiB, 32 KiB, 8 KiB, 4 KiB, small |
+| Last sample (idle, main screen) | 15,375 | 13,939,104 | 8 MiB, 4 MiB, 1 MiB, 256 KiB, 32 KiB, 8 KiB, 4 KiB, 256 B, small |
+
+- The largest free block was 8 MiB in every sample; the 16 MiB block never exists, because 0.37 MiB are live before the hook already (the lowest bytes of the single 16 MiB span are in use). **[D]**
+- At rest the firmware pins about 2.8 MiB (17%) in 15,375 blocks.
+- **1 MiB claim at the hook, simulated on the lists:** a 1 MiB block is free (exactly one), so the claim takes it and leaves 8 MiB, 4 MiB and 2 MiB whole; free would be 14.8 MiB. The 4 MiB block that the largest project-sized requests need is still formable, and so is the 8 MiB block. **16 MiB is not formable, before or after the claim**, and the firmware never asks for it (largest constant size 4,089,364). On the idle state later in boot the 1 MiB block is still there (it was not split) and the same holds. **[D] on the sampled states.** The 832 KiB block rounds to 1 MiB.
+- **Project load [O]:** there is no Syntakt ready snapshot and the panel scripts of `panel_script.py` are DT2/DN2 flows, so no project load was run. Static bound: a project edit holds one `Project` (4 MiB block) and a `ProjectCopy` or `projectStorage_vN` conversion (another 4 MiB block) at the same time, so peak free needed is about 8 MiB for the two plus transients; after a claim 12.8 MiB are free at rest with an 8 MiB and a 4 MiB block and no second 4 MiB block, so two simultaneous 4 MiB requests would be satisfied only by splitting the 8 MiB block (formable) but a third would fail (arithmetic bound, not a measured peak). **[O]**
+- The patched image runs the same code after the reset-path loader; the heap state at the hook with the digikit objects in place is not measured **[O]**.
+
+### Verdict for Syntakt
+
+The plan (one never-freed, guarded 1 MiB block for the module ARENA and system package, NULL falls back to core-only) is safe in the allocator's terms: alloc returns NULL on failure, no other writer touches the descriptor, the heap is initialised at the hook and a 1 MiB block is free there. The differences from DT2/DN2: the heap is half the size (16 MiB, the claim is 6% of it, not 3%); no 16 MiB block exists to preserve; the largest stock request is 4 MiB, which stays formable. Do the claim at the very start of `boot::run` (the free 1 MiB block is exact there). A load peak with a full card and a project edit stays **[O]** until a Syntakt ready snapshot exists, and a cheaper claim (512 KiB arena only, 320 KiB package) could be split into two 512 KiB blocks if the margin proves too thin.
