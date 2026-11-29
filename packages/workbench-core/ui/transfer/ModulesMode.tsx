@@ -405,7 +405,7 @@ export default function ModulesMode(props: {
               }
               onClick={() => input?.click()}
             >
-              {addToList() ? 'Add .dkm or .dkmod…' : 'Add .dkm…'}
+              {addToList() ? 'Import .dkm / .dkmod…' : 'Import .dkm…'}
             </button>
             <span class="drop">or drop files</span>
             <Show when={lastView()?.modules.some((r) => r.test)}>

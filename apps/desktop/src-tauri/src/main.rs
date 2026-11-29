@@ -768,6 +768,7 @@ fn main() {
             library::lib_scan,
             library::lib_build,
             library::lib_read,
+            library::lib_module_ids,
             library::lib_maps,
             library::sample_wasm,
             toolchain::toolchain_file,

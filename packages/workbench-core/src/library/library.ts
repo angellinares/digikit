@@ -133,7 +133,11 @@ export function createLibrary({ sources, blobs, compiler, dkmod, needsOf, refuse
   /** The module ids of the files in the library (built files by their header, packages by their manifest). */
   async function knownIds(devices: string[]): Promise<Set<string>> {
     const ids = new Set<string>();
-    for (const source of sources)
+    for (const source of sources) {
+      if (source.knownIds) {
+        for (const id of await source.knownIds()) ids.add(id);
+        continue;
+      }
       for (const device of devices)
         for (const f of await source.scan(device)) {
           if (f.path.endsWith(SERVICE_EXT) || f.path.endsWith(PORT_EXT)) continue;
@@ -149,6 +153,7 @@ export function createLibrary({ sources, blobs, compiler, dkmod, needsOf, refuse
             if (h) ids.add(h.name);
           }
         }
+    }
     return ids;
   }
 

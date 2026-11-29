@@ -17,6 +17,8 @@ import { transferLibrarySource } from './transfer-source.ts';
 export interface ModulesTransferDeps {
   /** The app's library of built files, services and port files; resolves to undefined in an edition that lists no repository modules. Asked once. */
   base: () => Promise<TransferLibrary | undefined>;
+  /** The module ids of the repository's manifests, read without building the library (the developer edition packs it on every scan); absent: the duplicate check scans the base. */
+  baseIds?: () => Promise<string[]>;
   /** The files the user imported. */
   imported: LibrarySource;
   /** Where the build cache lives. */
@@ -70,6 +72,7 @@ export function modulesTransferLibrary(deps: ModulesTransferDeps): TransferLibra
         const repo = transferLibrarySource('repo', base);
         sources.push({
           ...repo,
+          ...(deps.baseIds ? { knownIds: deps.baseIds } : {}),
           scan: async (device) => {
             const files = await noting(deps.baseNote?.(device) ?? 'Reading the library…', () => repo.scan(device));
             repoScans.set(device, files);

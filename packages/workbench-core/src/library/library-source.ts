@@ -11,6 +11,8 @@ export interface LibrarySource {
   readonly id: string;
   /** The files for a device: its built `.dkm` (and `.dks`, `.dkport`) files and every `.dkmod` (a package is not built for one device). */
   scan(device: string): Promise<SourceFile[]>;
+  /** The module ids the source holds, read without building or compiling anything; absent when only `scan` and `read` can tell (they are cheap there). */
+  knownIds?(): Promise<string[]>;
   /** The bytes of one file of `scan`. */
   read(device: string, path: string): Promise<Uint8Array>;
   /** Keeps a file the user imports and gives its path; absent when the source takes no imports. */

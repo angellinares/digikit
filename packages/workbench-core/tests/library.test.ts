@@ -214,3 +214,32 @@ test('with refuseKnown an import whose module id is in the library is refused an
     ['y.dkmod'],
   );
 });
+
+test('the duplicate check of an import builds and scans nothing of a source that names its ids', async () => {
+  const added = memory('added');
+  let scans = 0;
+  const repo = {
+    id: 'repo',
+    scan: async () => {
+      scans++;
+      throw new Error('a scan of the repository packs every module');
+    },
+    read: async () => {
+      throw new Error('no read');
+    },
+    knownIds: async () => ['em/x'],
+  };
+  const lib = createLibrary({
+    sources: [repo, added],
+    blobs: memoryBlobStore(),
+    dkmod: reader,
+    refuseKnown: { devices: [A, B] },
+  });
+  await assert.rejects(lib.importFile(pkg('em/x'), 'x.dkmod'), /em\/x is already in the library/);
+  await lib.importFile(pkg('em/y'), 'y.dkmod');
+  assert.equal(scans, 0);
+  assert.deepEqual(
+    (await added.scan(A)).map((f) => f.path),
+    ['y.dkmod'],
+  );
+});

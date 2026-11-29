@@ -90,6 +90,7 @@ export function createDesktopEnv(
   let inputsId: Promise<string> | undefined;
   const library = modulesTransferLibrary({
     base: async () => ((await host.edition()).listsRepoModules ? repo : undefined),
+    baseIds: () => host.library.moduleIds(),
     imported: importedSource(host.imported),
     blobs: modules.blobs,
     async load() {

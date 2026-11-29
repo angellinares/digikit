@@ -96,6 +96,8 @@ export interface LibraryHost {
   build(device: string): Promise<LibBuildReport>;
   scan(device: string): Promise<{ path: string; size: number }[]>;
   read(device: string, path: string): Promise<ArrayBuffer>;
+  /** The module ids of the repository's manifests (`module.toml` under the repository's `modules/`); reads no build, packs nothing. */
+  moduleIds(): Promise<string[]>;
   /** The address maps of the device: the ship maps of the images `firmware.prepare` made, and the maps of its built modules (`build` writes them; a module built before has none). */
   readMaps(device: string): Promise<LibMaps>;
 }

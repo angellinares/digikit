@@ -195,6 +195,57 @@ pub fn read_maps(root: &Path, device: &str) -> Result<LibMaps, String> {
     })
 }
 
+/// The module ids of the manifests (`module.toml`, `[module] id`) under `<root>/modules`: no build, no pack. A manifest that does not parse is skipped.
+/// The `id = "..."` of a manifest's `[module]` table.
+fn manifest_id(text: &str) -> Option<String> {
+    let mut in_module = false;
+    for line in text.lines().map(str::trim) {
+        if line.starts_with('[') {
+            in_module = line == "[module]";
+        } else if in_module {
+            let value = line
+                .strip_prefix("id")
+                .and_then(|r| r.trim_start().strip_prefix('='));
+            if let Some(v) = value {
+                return Some(v.trim().trim_matches('"').to_owned());
+            }
+        }
+    }
+    None
+}
+
+pub fn module_ids(root: &Path) -> Vec<String> {
+    fn walk(dir: &Path, out: &mut Vec<String>) {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
+        for e in entries.flatten() {
+            let path = e.path();
+            if path.is_dir() {
+                walk(&path, out);
+            } else if e.file_name() == "module.toml" {
+                let id = std::fs::read_to_string(&path)
+                    .ok()
+                    .and_then(|t| manifest_id(&t));
+                out.extend(id);
+            }
+        }
+    }
+    let mut out = vec![];
+    walk(&root.join("modules"), &mut out);
+    out.sort();
+    out.dedup();
+    out
+}
+
+/// The module ids of the repository's manifests, for the duplicate check of an import (reads no build).
+#[tauri::command]
+pub async fn lib_module_ids() -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || Ok(module_ids(&root()?)))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 fn root() -> Result<PathBuf, String> {
     digi_control::runtime_patch::find_root(None)
 }
@@ -490,6 +541,18 @@ mod tests {
         std::fs::write(dir.join("test/sine.dkm"), b"SINE!!").unwrap();
         std::fs::write(dir.join("notes.txt"), b"not a module").unwrap();
         root
+    }
+
+    #[test]
+    fn module_ids_come_from_the_manifests_under_modules() {
+        let root = library("ids");
+        let m = root.join("modules/machine/acme/synth");
+        std::fs::create_dir_all(&m).unwrap();
+        std::fs::write(m.join("module.toml"), "[module]\nid = \"acme/synth\"\n").unwrap();
+        let bad = root.join("modules/fx/acme/bad");
+        std::fs::create_dir_all(&bad).unwrap();
+        std::fs::write(bad.join("module.toml"), "not toml [").unwrap();
+        assert_eq!(module_ids(&root), vec!["acme/synth".to_string()]);
     }
 
     #[test]
