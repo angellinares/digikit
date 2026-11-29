@@ -16,7 +16,10 @@ pub(super) struct HostBootEnv {
 
 impl HostBootEnv {
     /// The boot over loader `l` and the lifecycle `rt` made over it; both outlive the env.
-    pub(super) fn new(l: &mut Boot, rt: &mut Rt<FakePlatform, Card, DeviceRegistry>) -> HostBootEnv {
+    pub(super) fn new(
+        l: &mut Boot,
+        rt: &mut Rt<FakePlatform, Card, DeviceRegistry>,
+    ) -> HostBootEnv {
         HostBootEnv { l, rt }
     }
 }
@@ -61,7 +64,11 @@ impl BootEnv for HostBootEnv {
         l.reset_plan();
         for k in 0..rec.count as usize {
             let n = dkrt_abi::mem::cstr_len(rec.paths[k].as_ptr(), 64);
-            let file = l.m.files.iter().find(|(name, _)| name[..] == rec.paths[k][..n]).map(|(_, bytes)| bytes.clone());
+            let file =
+                l.m.files
+                    .iter()
+                    .find(|(name, _)| name[..] == rec.paths[k][..n])
+                    .map(|(_, bytes)| bytes.clone());
             if let Some(file) = file {
                 l.capture(k, &file);
             }

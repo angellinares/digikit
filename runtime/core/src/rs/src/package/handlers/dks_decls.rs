@@ -30,7 +30,12 @@ pub fn fx_stop() {
 /// # Safety
 /// `ctx` is any pointer (the core only compares it).
 pub unsafe fn fx_add_fx(ctx: *mut u8, index: u32) {
-    dkrt_svc_fx_dks::builder::dk_module_ctx_add_fx(ctx, index, b"Test\0".as_ptr(), b"TST\0".as_ptr());
+    dkrt_svc_fx_dks::builder::dk_module_ctx_add_fx(
+        ctx,
+        index,
+        b"Test\0".as_ptr(),
+        b"TST\0".as_ptr(),
+    );
 }
 
 /// The row of the machines file: what its `service!` call declares.
@@ -61,7 +66,11 @@ pub fn machines_stop() {
 
 /// The row of the machines file as a loaded service file has it, over its owner (started when no one is).
 pub fn machines_source() -> crate::package::provider_rows::RowSource<'static> {
-    crate::package::provider_rows::RowSource { row: machines_file_row(), instance: machines_start(), extent: 0..usize::MAX }
+    crate::package::provider_rows::RowSource {
+        row: machines_file_row(),
+        instance: machines_start(),
+        extent: 0..usize::MAX,
+    }
 }
 
 /// The builder call `dk_module_ctx_add_machine` of the file, for the module whose context is `ctx`: the export that a module's `init` calls (the owner is started when no one is).
@@ -70,7 +79,12 @@ pub fn machines_source() -> crate::package::provider_rows::RowSource<'static> {
 /// `ctx` is any pointer (the core only compares it).
 pub unsafe fn machines_add_machine(ctx: *mut u8, index: u32) {
     machines_start();
-    dkrt_svc_machines_dks::builder::dk_module_ctx_add_machine(ctx, index, b"Test\0".as_ptr(), b"TST\0".as_ptr());
+    dkrt_svc_machines_dks::builder::dk_module_ctx_add_machine(
+        ctx,
+        index,
+        b"Test\0".as_ptr(),
+        b"TST\0".as_ptr(),
+    );
 }
 
 /// The Rust service files: (file name, declarations).

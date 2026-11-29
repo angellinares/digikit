@@ -28,7 +28,20 @@ impl Checked {
         Checked {
             f: core::ptr::null(),
             size: 0,
-            head: image::Head { needs: 0, image_off: 0, image_size: 0, bss: 0, reloc_off: 0, reloc_n: 0, import_off: 0, import_n: 0, init: 0, fini: 0, menu: 0, tick: 0 },
+            head: image::Head {
+                needs: 0,
+                image_off: 0,
+                image_size: 0,
+                bss: 0,
+                reloc_off: 0,
+                reloc_n: 0,
+                import_off: 0,
+                import_n: 0,
+                init: 0,
+                fini: 0,
+                menu: 0,
+                tick: 0,
+            },
             role: 0,
             import_addrs: [0; dkneeds::MAX_CF_IMPORTS as usize],
             reg_off: 0,
@@ -39,7 +52,6 @@ impl Checked {
         }
     }
 }
-
 
 impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     /// The selection index of module record `rec`, `u8::MAX` when it has none.
@@ -55,7 +67,11 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             if self.roles[rec] == 2 && records::module(rec).used != 0 {
                 let pr = &self.provs[j];
                 let blk = pr.block?;
-                let keys = Keys::parse(core::slice::from_raw_parts(blk.ptr as *const u8, pr.len as usize)).ok()?;
+                let keys = Keys::parse(core::slice::from_raw_parts(
+                    blk.ptr as *const u8,
+                    pr.len as usize,
+                ))
+                .ok()?;
                 return Some((keys, records::module(rec).base, pr.image_size));
             }
             j += 1;
@@ -78,7 +94,12 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     /// The checks of a file: everything that can be refused before a record or a byte of the arena is taken. The staged file stays in the staging buffer (`c.f`)
     /// until the next `stage`. `slot` says which role the file must have: a service file only for a provider record, a module file only for the others.
     /// Three parts in this order: the header and the role's check (`check_head`), the imports (`resolve_imports`), the sections (`check_body`).
-    pub(super) unsafe fn check_file(&mut self, path: *const u8, slot: Slot, c: &mut Checked) -> i32 {
+    pub(super) unsafe fn check_file(
+        &mut self,
+        path: *const u8,
+        slot: Slot,
+        c: &mut Checked,
+    ) -> i32 {
         let r = self.check_head(path, slot, c);
         if r != OK {
             return r;
@@ -91,7 +112,12 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     }
 
     /// The first part of `check_file`: stage the file, parse its header, the role and the role's own checks.
-    pub(super) unsafe fn check_head(&mut self, path: *const u8, slot: Slot, c: &mut Checked) -> i32 {
+    pub(super) unsafe fn check_head(
+        &mut self,
+        path: *const u8,
+        slot: Slot,
+        c: &mut Checked,
+    ) -> i32 {
         let staged = match self.m.stage(path) {
             Ok(s) => s,
             Err(e) => return e,
@@ -127,14 +153,26 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     /// SDK imports keep the global lookup. `needs`: when given, an import that resolves to the export of a loaded provider resolves only if that provider's record is one of
     /// `needs` (the services of the package's needs, `PackageId` is the record); the runtime's table, the service-only imports and the loaded port file are not
     /// bound by it.
-    pub(super) unsafe fn resolve_imports(&mut self, c: &mut Checked, needs: Option<&[PackageId]>) -> i32 {
+    pub(super) unsafe fn resolve_imports(
+        &mut self,
+        c: &mut Checked,
+        needs: Option<&[PackageId]>,
+    ) -> i32 {
         let (f, size, role) = (c.f, c.size, c.role);
-        let image::Head { import_off, import_n, .. } = c.head;
+        let image::Head {
+            import_off,
+            import_n,
+            ..
+        } = c.head;
         let allowed = |rec: usize| needs.map_or(true, |n| n.iter().any(|p| p.0 as usize == rec));
         // An explicit service import names its provider; legacy SDK imports keep the global lookup.
         let (reg_off, reg_size) = (rd32(f.add(H_REG_OFF)), rd32(f.add(H_REG_SIZE)));
         let import_owners = if import_n != 0 && in_file(reg_off, reg_size, size) {
-            Keys::parse(core::slice::from_raw_parts(f.add(reg_off as usize), reg_size as usize)).ok()
+            Keys::parse(core::slice::from_raw_parts(
+                f.add(reg_off as usize),
+                reg_size as usize,
+            ))
+            .ok()
         } else {
             None
         };
@@ -165,7 +203,11 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
                     match self.exports.owned(name_hash) {
                         Some((addr, rec)) => {
                             if let Some((owner, version)) = self.provs[rec - MAX_MODULES].provides {
-                                if allowed(rec) && owner == service && version >= minimum && version >> 16 == minimum >> 16 {
+                                if allowed(rec)
+                                    && owner == service
+                                    && version >= minimum
+                                    && version >> 16 == minimum >> 16
+                                {
                                     c.import_addrs[i] = addr;
                                     i += 1;
                                     continue;
@@ -195,7 +237,9 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             if a == 0 {
                 // the runtime's table has no such name: a loaded provider may export it
                 a = match self.exports.owned(name_hash) {
-                    Some((addr, rec)) if allowed(rec) => self.exports.resolve(name_hash).map_or(0, |_| addr),
+                    Some((addr, rec)) if allowed(rec) => {
+                        self.exports.resolve(name_hash).map_or(0, |_| addr)
+                    }
                     _ => 0,
                 };
             }
@@ -234,7 +278,10 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         }
         let reg = f.add(reg_off as usize);
         // the table is the keys table; the records come from the builder calls of `init` (complete)
-        c.keys = match crate::package::collect::KeysCopy::from_bytes(core::slice::from_raw_parts(reg, reg_size as usize)) {
+        c.keys = match crate::package::collect::KeysCopy::from_bytes(core::slice::from_raw_parts(
+            reg,
+            reg_size as usize,
+        )) {
             Ok(k) => k,
             Err(e) => return e,
         };
@@ -252,7 +299,12 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
                 return r;
             }
             let (v, stride) = (c.job.voices, c.job.vstride as usize);
-            let r = crate::package::collect::check_dsp_keys(&c.keys, c.job.nvoice as usize, |i| rd32(v.add(stride * i)), c.job.nfx as usize);
+            let r = crate::package::collect::check_dsp_keys(
+                &c.keys,
+                c.job.nvoice as usize,
+                |i| rd32(v.add(stride * i)),
+                c.job.nfx as usize,
+            );
             if r != OK {
                 return r;
             }

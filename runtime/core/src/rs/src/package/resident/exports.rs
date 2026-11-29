@@ -1,7 +1,10 @@
 //! The resident exports the DIGIKIT menu calls (`dkrt_abi::resident::ExportFns`): each under its own name, with the type of `abi.toml`. Used by `menu_link.rs` (the C menu's
 //! symbols) only, so the menu reaches the resident core through the table and nothing else.
 use super::table;
-use dkrt_sdk::{DkrtBootInfo, DkrtDiag, DkrtFx, DkrtHealth, DkrtModule, DkrtModuleHeader, DkrtSelection, DkrtStatus};
+use dkrt_sdk::{
+    DkrtBootInfo, DkrtDiag, DkrtFx, DkrtHealth, DkrtModule, DkrtModuleHeader, DkrtSelection,
+    DkrtStatus,
+};
 
 #[inline(always)]
 pub(crate) unsafe fn boot_info(out: *mut DkrtBootInfo) {
@@ -94,8 +97,24 @@ pub(crate) unsafe fn menu_release(code: usize, data: usize) {
 }
 
 #[inline(always)]
-pub(crate) unsafe fn service_query(provider: u32, minimum: u32, op: u32, request: *const u8, request_size: u32, reply: *mut u8, reply_size: u32) -> i32 {
-    (table().exports.service_query)(provider, minimum, op, request, request_size, reply, reply_size)
+pub(crate) unsafe fn service_query(
+    provider: u32,
+    minimum: u32,
+    op: u32,
+    request: *const u8,
+    request_size: u32,
+    reply: *mut u8,
+    reply_size: u32,
+) -> i32 {
+    (table().exports.service_query)(
+        provider,
+        minimum,
+        op,
+        request,
+        request_size,
+        reply,
+        reply_size,
+    )
 }
 
 /// `core/ui`'s `dk_ui_core_handle`: null when `core/ui` is not in the image.
@@ -106,6 +125,11 @@ pub(crate) unsafe fn ui_core_handle() -> *mut u8 {
 
 /// `core/ui`'s `dk_ui_stock_row`: nothing when `core/ui` is not in the image.
 #[inline(always)]
-pub(crate) unsafe fn ui_stock_row(stock_menu: *mut u8, text: *const u8, run: *const (), arg: *mut u8) {
+pub(crate) unsafe fn ui_stock_row(
+    stock_menu: *mut u8,
+    text: *const u8,
+    run: *const (),
+    arg: *mut u8,
+) {
     (table().exports.ui_stock_row)(stock_menu, text, run, arg)
 }

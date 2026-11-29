@@ -33,7 +33,12 @@ pub struct ModuleReload {
 }
 
 impl ModuleReload {
-    const NONE: ModuleReload = ModuleReload { opened: false, pending: false, generation: 0, tries: 0 };
+    const NONE: ModuleReload = ModuleReload {
+        opened: false,
+        pending: false,
+        generation: 0,
+        tries: 0,
+    };
 }
 
 /// The live job's state, as far as the queue reads it.
@@ -66,7 +71,11 @@ pub struct ReloadQueue {
 
 impl ReloadQueue {
     pub const fn new() -> ReloadQueue {
-        ReloadQueue { mods: [ModuleReload::NONE; dkrt_abi::MAX_MODULES], queued: None, wait: 0 }
+        ReloadQueue {
+            mods: [ModuleReload::NONE; dkrt_abi::MAX_MODULES],
+            queued: None,
+            wait: 0,
+        }
     }
 
     /// The module of record `rec` opened its settings.
@@ -152,7 +161,9 @@ impl ReloadQueue {
         if job.phase == 1 {
             return;
         }
-        let Some(rec) = self.mods.iter().position(|m| m.pending) else { return };
+        let Some(rec) = self.mods.iter().position(|m| m.pending) else {
+            return;
+        };
         if !sys.loaded(rec) {
             self.mods[rec].pending = false;
             return;
@@ -203,10 +214,16 @@ struct Real;
 impl System for Real {
     fn job(&mut self) -> JobState {
         let s = crate::package::reload::state();
-        JobState { phase: s.phase as u32, result: s.result }
+        JobState {
+            phase: s.phase as u32,
+            result: s.result,
+        }
     }
     unsafe fn queue_reload(&mut self, rec: usize) -> i32 {
-        crate::package::reload::dkrt_live(LIVE_RELOAD, crate::package::loader::records::path(rec).as_ptr())
+        crate::package::reload::dkrt_live(
+            LIVE_RELOAD,
+            crate::package::loader::records::path(rec).as_ptr(),
+        )
     }
     fn rec_of(&self, id: &[u8]) -> Option<usize> {
         (0..dkrt_abi::MAX_MODULES).find(|&rec| unsafe { crate::package::resident::state::st().modules[rec].used != 0 } && self.named(rec, id))
@@ -214,7 +231,10 @@ impl System for Real {
     fn named(&self, rec: usize, id: &[u8]) -> bool {
         unsafe {
             let m = &crate::package::resident::state::st().modules[rec];
-            core::slice::from_raw_parts(m.name.as_ptr(), dkrt_abi::mem::cstr_len(m.name.as_ptr(), 31)) == id
+            core::slice::from_raw_parts(
+                m.name.as_ptr(),
+                dkrt_abi::mem::cstr_len(m.name.as_ptr(), 31),
+            ) == id
         }
     }
     fn loaded(&self, rec: usize) -> bool {
@@ -267,7 +287,13 @@ mod tests {
     }
     impl Fake {
         fn new() -> Fake {
-            Fake { names: [None; dkrt_abi::MAX_MODULES], phase: 0, result: OK, queue_answer: OK, queued: Vec::new() }
+            Fake {
+                names: [None; dkrt_abi::MAX_MODULES],
+                phase: 0,
+                result: OK,
+                queue_answer: OK,
+                queued: Vec::new(),
+            }
         }
         fn with(mut self, rec: usize, id: &'static [u8]) -> Fake {
             self.names[rec] = Some(id);
@@ -276,7 +302,10 @@ mod tests {
     }
     impl System for Fake {
         fn job(&mut self) -> JobState {
-            JobState { phase: self.phase, result: self.result }
+            JobState {
+                phase: self.phase,
+                result: self.result,
+            }
         }
         unsafe fn queue_reload(&mut self, rec: usize) -> i32 {
             self.queued.push(rec);
@@ -356,7 +385,10 @@ mod tests {
         struct Gone;
         impl System for Gone {
             fn job(&mut self) -> JobState {
-                JobState { phase: 1, result: OK }
+                JobState {
+                    phase: 1,
+                    result: OK,
+                }
             }
             unsafe fn queue_reload(&mut self, _: usize) -> i32 {
                 OK
@@ -405,7 +437,10 @@ mod tests {
             f.phase = 2;
             q.poll(&mut f);
         }
-        assert!(q.mods[0].pending, "the new values were not loaded by that job");
+        assert!(
+            q.mods[0].pending,
+            "the new values were not loaded by that job"
+        );
         // the next job takes them
         unsafe { q.poll(&mut f) };
         assert_eq!(f.queued, [0, 0]);
@@ -569,7 +604,10 @@ mod tests {
             q.poll(&mut f);
             q.poll(&mut f);
         }
-        assert!(!q.mods[0].pending, "the end of the running job clears the wait");
+        assert!(
+            !q.mods[0].pending,
+            "the end of the running job clears the wait"
+        );
         assert_eq!(f.queued, [0], "no second reload");
     }
 }

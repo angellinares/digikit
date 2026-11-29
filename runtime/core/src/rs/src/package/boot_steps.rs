@@ -13,7 +13,8 @@ pub(crate) unsafe fn read_tables(rec: &Record) {
     while k < rec.count as usize {
         if let Ok(found) = store::find(rec.paths[k].as_ptr()) {
             if store::load_to_stage(&found) == OK {
-                let file = core::slice::from_raw_parts(store::stage() as *const u8, found.size as usize);
+                let file =
+                    core::slice::from_raw_parts(store::stage() as *const u8, found.size as usize);
                 loader::capture(k, file);
             }
         }

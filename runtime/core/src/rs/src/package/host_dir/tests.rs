@@ -19,26 +19,57 @@ fn the_package_entry_publishes_every_package_owned_id_with_the_address_of_its_st
         let map = AddressMap::new();
         let at = |p: *mut u8, len: usize| map.place(p, len);
         let want = [
-            (HOST_DSP, at(addr_of_mut!(DKRT_DSP) as *mut u8, core::mem::size_of_val(&DKRT_DSP))),
-            (HOST_PROVIDERS, at(addr_of_mut!(DKRT_PROVIDERS) as *mut u8, core::mem::size_of_val(&DKRT_PROVIDERS))),
-            (HOST_TICKS, at(addr_of_mut!(DKRT_TICKS) as *mut u8, core::mem::size_of_val(&DKRT_TICKS))),
+            (
+                HOST_DSP,
+                at(
+                    addr_of_mut!(DKRT_DSP) as *mut u8,
+                    core::mem::size_of_val(&DKRT_DSP),
+                ),
+            ),
+            (
+                HOST_PROVIDERS,
+                at(
+                    addr_of_mut!(DKRT_PROVIDERS) as *mut u8,
+                    core::mem::size_of_val(&DKRT_PROVIDERS),
+                ),
+            ),
+            (
+                HOST_TICKS,
+                at(
+                    addr_of_mut!(DKRT_TICKS) as *mut u8,
+                    core::mem::size_of_val(&DKRT_TICKS),
+                ),
+            ),
             (HOST_TABLE_BAD, at(addr_of_mut!(DKRT_TABLE_BAD), 1)),
         ];
         let _space = map.install();
         crate::host_dir::clear();
-        assert!((0..HOST_COUNT as u32).all(|id| directory().get(id).is_none()), "empty before the entry");
-        crate::package::attach(&crate::resident::TABLE).expect("the package accepts the table of this build");
+        assert!(
+            (0..HOST_COUNT as u32).all(|id| directory().get(id).is_none()),
+            "empty before the entry"
+        );
+        crate::package::attach(&crate::resident::TABLE)
+            .expect("the package accepts the table of this build");
         let dir = directory();
         for &id in HOST_PACKAGE_OWNED.iter() {
-            assert!(dir.get(id).is_some(), "package-owned id {id} is filled at attach (a new id needs a row in `address_of`)");
+            assert!(
+                dir.get(id).is_some(),
+                "package-owned id {id} is filled at attach (a new id needs a row in `address_of`)"
+            );
         }
         for (id, addr) in want {
             assert_eq!(dir.get(id), Some(addr), "id {id}");
         }
         for &id in HOST_CORE_OWNED.iter() {
-            assert!(dir.get(id).is_none(), "core-owned id {id} is not the package's to fill");
+            assert!(
+                dir.get(id).is_none(),
+                "core-owned id {id} is not the package's to fill"
+            );
         }
-        assert!(!dir.is_ready(), "the core marks the directory ready, not the package");
+        assert!(
+            !dir.is_ready(),
+            "the core marks the directory ready, not the package"
+        );
         crate::host_dir::clear();
     }
 }

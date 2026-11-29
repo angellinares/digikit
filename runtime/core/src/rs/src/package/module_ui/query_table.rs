@@ -26,7 +26,10 @@ pub(super) struct Query {
 }
 
 #[cfg(target_pointer_width = "32")]
-const _: () = assert!(size_of::<Query>() == WIRE_ENTRY_SIZE && core::mem::offset_of!(Query, method) == WIRE_METHOD_OFFSET);
+const _: () = assert!(
+    size_of::<Query>() == WIRE_ENTRY_SIZE
+        && core::mem::offset_of!(Query, method) == WIRE_METHOD_OFFSET
+);
 
 #[derive(Clone, Copy)]
 pub(super) struct QueryTable {

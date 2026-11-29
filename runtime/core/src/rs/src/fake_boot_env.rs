@@ -87,7 +87,13 @@ impl BootEnv for FakeBootEnv<'_> {
         };
         self.counter_at_start.set(held);
         let dir = *core::ptr::addr_of!(crate::host_dir::DKRT_HOST_DIR);
-        self.dir_at_start.set(Some((dir.is_ready(), dkrt_sdk::HOST_CORE_OWNED.iter().filter(|&&id| dir.get(id).is_some()).count())));
+        self.dir_at_start.set(Some((
+            dir.is_ready(),
+            dkrt_sdk::HOST_CORE_OWNED
+                .iter()
+                .filter(|&&id| dir.get(id).is_some())
+                .count(),
+        )));
         if self.start_fails.get() {
             return false;
         }

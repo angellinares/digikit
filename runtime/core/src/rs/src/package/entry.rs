@@ -7,15 +7,15 @@
 //! (`dk_settings_open`, `dk_files_open`, `dk_sample_pool_open`) and each call takes the handle. The handle is the client number the existing code
 //! (`settings.rs`, `files.rs`, `tracks.rs`) keeps, as a pointer. The imports that need no handle point at the functions of `imports.rs`.
 
-use crate::package::resident::{dlog, settings, store, store_writer};
-use dkrt_abi::REC_MAX;
-use crate::package::{files};
-use dkrt_abi::package_platform::PackagePlatform;
-use dkrt_abi::MAX_MODULES;
-use core::ptr::{addr_of, addr_of_mut, read_volatile, write_volatile};
+use crate::package::files;
 use crate::package::resident::platform::PLATFORM;
+use crate::package::resident::{dlog, settings, store, store_writer};
+use core::ptr::{addr_of, addr_of_mut, read_volatile, write_volatile};
 use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::module::{Ctx, CTX_MAGIC};
+use dkrt_abi::package_platform::PackagePlatform;
+use dkrt_abi::MAX_MODULES;
+use dkrt_abi::REC_MAX;
 use dkrt_sdk::*;
 
 const NO_CTX: Ctx = Ctx { magic: 0, rec: 0 };
@@ -182,11 +182,21 @@ pub unsafe extern "C" fn dk_settings_open(ctx: *mut u8, out: *mut *mut u8) -> i3
     give(out, settings::module_client())
 }
 
-pub unsafe extern "C" fn dk_settings_get(s: *mut u8, key: *const u8, out: *mut u8, cap: u32) -> i32 {
+pub unsafe extern "C" fn dk_settings_get(
+    s: *mut u8,
+    key: *const u8,
+    out: *mut u8,
+    cap: u32,
+) -> i32 {
     settings::module_get(client(s), key, out, cap)
 }
 
-pub unsafe extern "C" fn dk_settings_put(s: *mut u8, key: *const u8, value: *const u8, len: u32) -> i32 {
+pub unsafe extern "C" fn dk_settings_put(
+    s: *mut u8,
+    key: *const u8,
+    value: *const u8,
+    len: u32,
+) -> i32 {
     module_put(client(s), key, value, len)
 }
 
@@ -205,7 +215,10 @@ pub(super) unsafe fn module_remove(client: u32, key: *const u8) -> i32 {
 unsafe fn note_setting_change(result: i32, client: u32, key: *const u8) -> i32 {
     if result == OK && (1..=MAX_MODULES as u32).contains(&client) {
         let len = dkrt_abi::mem::cstr_len(key, dkrt_sdk::settings::KEY_MAX);
-        super::module_ui::setting_changed(client as usize - 1, core::slice::from_raw_parts(key, len));
+        super::module_ui::setting_changed(
+            client as usize - 1,
+            core::slice::from_raw_parts(key, len),
+        );
     }
     result
 }
@@ -219,11 +232,22 @@ pub unsafe extern "C" fn dk_files_open(ctx: *mut u8, out: *mut *mut u8) -> i32 {
     give(out, files::client())
 }
 
-pub unsafe extern "C" fn dk_files_list(f: *mut u8, root: u32, path: *const u8, notify: Option<api::FilesEventFn>, arg: *mut u8) -> i32 {
+pub unsafe extern "C" fn dk_files_list(
+    f: *mut u8,
+    root: u32,
+    path: *const u8,
+    notify: Option<api::FilesEventFn>,
+    arg: *mut u8,
+) -> i32 {
     files::list(client(f), root, path, notify, arg)
 }
 
-pub unsafe extern "C" fn dk_files_poll(f: *mut u8, ticket: u32, out: *mut u8, capacity: u32) -> i32 {
+pub unsafe extern "C" fn dk_files_poll(
+    f: *mut u8,
+    ticket: u32,
+    out: *mut u8,
+    capacity: u32,
+) -> i32 {
     files::poll(client(f), ticket, out, capacity)
 }
 
@@ -232,7 +256,12 @@ pub unsafe extern "C" fn dk_files_cancel(f: *mut u8, ticket: u32) -> i32 {
 }
 
 /// Read a store file into `buf` (init only, through the runtime's staging buffer). The handle names the owner and is not looked up yet.
-pub unsafe extern "C" fn dk_files_read(_f: *mut u8, path: *const u8, buf: *mut u8, cap: u32) -> i32 {
+pub unsafe extern "C" fn dk_files_read(
+    _f: *mut u8,
+    path: *const u8,
+    buf: *mut u8,
+    cap: u32,
+) -> i32 {
     let p = core::slice::from_raw_parts(path, dkrt_abi::mem::cstr_len(path, 160));
     match PLATFORM.read_all(dkrt_abi::storage::ROOT_STORE, p, buf, cap) {
         Ok(n) => n as i32,
@@ -242,11 +271,24 @@ pub unsafe extern "C" fn dk_files_read(_f: *mut u8, path: *const u8, buf: *mut u
 
 // The write calls take the same handle. The store has one write session in all, so the handle only names the owner: it is not looked up yet.
 
-pub unsafe extern "C" fn dk_files_create(_f: *mut u8, root: u32, path: *const u8, size: u32, hash4: *const u8, flags: u32) -> i32 {
+pub unsafe extern "C" fn dk_files_create(
+    _f: *mut u8,
+    root: u32,
+    path: *const u8,
+    size: u32,
+    hash4: *const u8,
+    flags: u32,
+) -> i32 {
     crate::package::resident::sdk_files::sdk_create(root, path, size, hash4, flags)
 }
 
-pub unsafe extern "C" fn dk_files_write(_f: *mut u8, h: i32, offset: u32, buf: *const u8, len: u32) -> i32 {
+pub unsafe extern "C" fn dk_files_write(
+    _f: *mut u8,
+    h: i32,
+    offset: u32,
+    buf: *const u8,
+    len: u32,
+) -> i32 {
     crate::package::resident::sdk_files::sdk_write(h, offset, buf, len)
 }
 
@@ -276,24 +318,38 @@ mod tests {
 
     #[test]
     fn a_context_is_one_live_entry_of_the_table() {
-        let _g = crate::test_lock::LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+        let _g = crate::test_lock::LOCK
+            .lock_with_package()
+            .unwrap_or_else(|e| e.into_inner());
         unsafe {
             let rec = MAX_MODULES - 1;
             // the table of contexts at a device address
             let map = crate::fake_platform::address_map::AddressMap::new();
-            map.map(0x3000_0000..0x3000_0000 + core::mem::size_of::<[Ctx; REC_MAX]>() as u32, addr_of_mut!(DKRT_CTXS) as *mut u8);
+            map.map(
+                0x3000_0000..0x3000_0000 + core::mem::size_of::<[Ctx; REC_MAX]>() as u32,
+                addr_of_mut!(DKRT_CTXS) as *mut u8,
+            );
             let _space = map.install();
             unbind(rec);
             let before = addr_of!(DKRT_CTXS[rec]) as usize as *mut u8;
-            assert!(ctx_rec(before).is_none(), "an unbound record is not a context");
+            assert!(
+                ctx_rec(before).is_none(),
+                "an unbound record is not a context"
+            );
             assert_eq!(dk_module_ctx_device(before), 0);
             let c = bind(rec);
             assert_eq!(c as usize, before as usize);
             assert_eq!(ctx_rec(before), Some(rec));
             assert!(is_entry(rec) && ctx_addr(rec) == DevAddr::of_ptr(before));
-            assert!(ctx_rec((before as usize + 1) as *mut u8).is_none(), "an unaligned pointer is no context");
+            assert!(
+                ctx_rec((before as usize + 1) as *mut u8).is_none(),
+                "an unaligned pointer is no context"
+            );
             assert!(ctx_rec(core::ptr::null_mut()).is_none());
-            assert!(ctx_rec(addr_of!(DKRT_TICKS) as usize as *mut u8).is_none(), "another table is no context");
+            assert!(
+                ctx_rec(addr_of!(DKRT_TICKS) as usize as *mut u8).is_none(),
+                "another table is no context"
+            );
             unbind(rec);
             assert!(ctx_rec(before).is_none() && ctx_addr(rec).is_null());
         }
@@ -301,15 +357,26 @@ mod tests {
 
     #[test]
     fn a_bound_context_gives_the_device_and_the_runtime_version_and_an_unbound_one_gives_zero() {
-        let _g = crate::test_lock::LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+        let _g = crate::test_lock::LOCK
+            .lock_with_package()
+            .unwrap_or_else(|e| e.into_inner());
         unsafe {
             let rec = MAX_MODULES - 1;
             unbind(rec);
             let ctx = bind(rec) as usize as *mut u8;
-            assert_eq!(dk_module_ctx_device(ctx), crate::package::resident::platform::device());
+            assert_eq!(
+                dk_module_ctx_device(ctx),
+                crate::package::resident::platform::device()
+            );
             assert_eq!(dk_module_ctx_runtime_version(ctx), RUNTIME_VERSION);
             unbind(rec);
-            assert_eq!((dk_module_ctx_device(ctx), dk_module_ctx_runtime_version(ctx)), (0, 0));
+            assert_eq!(
+                (
+                    dk_module_ctx_device(ctx),
+                    dk_module_ctx_runtime_version(ctx)
+                ),
+                (0, 0)
+            );
         }
     }
 
@@ -331,7 +398,10 @@ mod tests {
     fn open_needs_the_running_modules_own_context() {
         unsafe {
             let mut out: *mut u8 = core::ptr::null_mut();
-            assert_eq!(dk_settings_open(core::ptr::null_mut(), &mut out), E_CONTRACT);
+            assert_eq!(
+                dk_settings_open(core::ptr::null_mut(), &mut out),
+                E_CONTRACT
+            );
             assert_eq!(dk_files_open(core::ptr::null_mut(), &mut out), E_CONTRACT);
             assert!(out.is_null());
         }

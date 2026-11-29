@@ -8,9 +8,9 @@
 //! meanwhile refuses, nothing written), the writes, the flush of the covered lines and the slot words. A refusal writes nothing. The restore writes the saved bytes back, the patches in
 //! the reverse of the order they went in, then the hooks.
 
+use dkneeds::keys::CTX_TASK;
 use dkrt_abi::link::Sequence;
 use dkrt_abi::package_platform::PackagePlatform;
-use dkneeds::keys::CTX_TASK;
 use dkrt_sdk::*;
 
 /// What one installer backend installs for one record and takes down again. The ColdFire backend ([`Installer`]) writes `jmp.l` over hook sites and fills slot words in
@@ -20,7 +20,12 @@ pub trait Backend {
     /// The items of one install.
     type Items<'a>;
     /// Install `items` for record `rec`, all or nothing.
-    unsafe fn install<P: PackagePlatform>(&mut self, p: &P, rec: u8, items: &Self::Items<'_>) -> Result<(), i32>;
+    unsafe fn install<P: PackagePlatform>(
+        &mut self,
+        p: &P,
+        rec: u8,
+        items: &Self::Items<'_>,
+    ) -> Result<(), i32>;
     /// Take everything of `rec` down again (hook sites back to stock, slots cleared or released). Nothing of `rec` is left behind.
     unsafe fn restore<P: PackagePlatform>(&mut self, p: &P, rec: u8);
     /// Items installed for all records.
@@ -114,7 +119,11 @@ impl Refusal {
 
 impl Gate<'static> {
     /// The boot (and a test that has no task): no waiting.
-    pub const BOOT: Gate<'static> = Gate { live: false, parks: Some(&[]), op: Some(0) };
+    pub const BOOT: Gate<'static> = Gate {
+        live: false,
+        parks: Some(&[]),
+        op: Some(0),
+    };
 }
 
 impl<'a> Gate<'a> {
@@ -209,7 +218,13 @@ pub struct Site {
     pub stock: [u8; 64],
 }
 
-const EMPTY_SITE: Site = Site { rec: 0, addr: 0, len: 0, ctx: 0, stock: [0; 64] };
+const EMPTY_SITE: Site = Site {
+    rec: 0,
+    addr: 0,
+    len: 0,
+    ctx: 0,
+    stock: [0; 64],
+};
 
 /// One installed patch, owned by record `rec`: the log entry that gives the stock bytes back.
 #[derive(Clone, Copy)]
@@ -221,7 +236,13 @@ pub struct PatchSite {
     pub stock: [u8; 4],
 }
 
-const EMPTY_PATCH: PatchSite = PatchSite { rec: 0, addr: 0, len: 0, ctx: 0, stock: [0; 4] };
+const EMPTY_PATCH: PatchSite = PatchSite {
+    rec: 0,
+    addr: 0,
+    len: 0,
+    ctx: 0,
+    stock: [0; 4],
+};
 
 /// The slot words the ColdFire backend filled for each record, kept so that `restore` needs only the record.
 const SLOT_WORDS_MAX: usize = dkneeds::SLOTS_MAX as usize * dkrt_sdk::PROVIDER_MAX;
@@ -240,7 +261,15 @@ pub struct Installer {
 
 impl Installer {
     pub const fn new() -> Installer {
-        Installer { sites: [EMPTY_SITE; SITES_MAX], n: 0, patches: [EMPTY_PATCH; PATCHES_MAX], np: 0, slot_words: [(0, 0); SLOT_WORDS_MAX], ns: 0, disarmed: false }
+        Installer {
+            sites: [EMPTY_SITE; SITES_MAX],
+            n: 0,
+            patches: [EMPTY_PATCH; PATCHES_MAX],
+            np: 0,
+            slot_words: [(0, 0); SLOT_WORDS_MAX],
+            ns: 0,
+            disarmed: false,
+        }
     }
 
     pub fn set_armed(&mut self, armed: bool) {
@@ -260,9 +289,17 @@ impl Installer {
     /// The layout of the items, no platform call: capacity, lengths and entries, and that no site overlaps an installed one or another item of the batch. Errors: `E_RANGE` (length, a patch value wider than its length,
     /// entry), `E_PLAN_FIT` (no room in the site table or the patch log), `E_PLAN_OWNER` (an installed site or patch, or an earlier item, overlaps).
     #[inline(never)]
-    fn layout(&self, hooks: &[HookItem], patches: &[PatchItem], image_size: u32, except: Option<u8>) -> Result<(), i32> {
+    fn layout(
+        &self,
+        hooks: &[HookItem],
+        patches: &[PatchItem],
+        image_size: u32,
+        except: Option<u8>,
+    ) -> Result<(), i32> {
         let (own_sites, own_patches) = self.held_by(except);
-        if self.n - own_sites + hooks.len() > SITES_MAX || self.np - own_patches + patches.len() > PATCHES_MAX {
+        if self.n - own_sites + hooks.len() > SITES_MAX
+            || self.np - own_patches + patches.len() > PATCHES_MAX
+        {
             return Err(E_PLAN_FIT);
         }
         let mut i = 0;
@@ -345,7 +382,13 @@ impl Installer {
     /// Pass 1: check every item, write nothing: the layout, then the check value of the live bytes of each site (`E_HOOK_STOCK`: the live bytes are not the stock bytes). The service
     /// file's own check (`service_check`) runs it before `init`, so a firmware that is not stock refuses the file before anything is allocated.
     #[inline(never)]
-    pub unsafe fn check<P: PackagePlatform>(&self, p: &P, hooks: &[HookItem], patches: &[PatchItem], image_size: u32) -> Result<(), i32> {
+    pub unsafe fn check<P: PackagePlatform>(
+        &self,
+        p: &P,
+        hooks: &[HookItem],
+        patches: &[PatchItem],
+        image_size: u32,
+    ) -> Result<(), i32> {
         self.layout(hooks, patches, image_size, None)?;
         let mut i = 0;
         while i < hooks.len() {
@@ -356,7 +399,9 @@ impl Installer {
         }
         let mut i = 0;
         while i < patches.len() {
-            if super::port::site_check(p, patches[i].addr, patches[i].len as usize) != patches[i].check {
+            if super::port::site_check(p, patches[i].addr, patches[i].len as usize)
+                != patches[i].check
+            {
                 return Err(E_HOOK_STOCK);
             }
             i += 1;
@@ -367,13 +412,26 @@ impl Installer {
     /// The sites and patches installed for record `except` (zero when none).
     fn held_by(&self, except: Option<u8>) -> (usize, usize) {
         let Some(r) = except else { return (0, 0) };
-        (self.sites[..self.n].iter().filter(|s| s.rec == r).count(), self.patches[..self.np].iter().filter(|s| s.rec == r).count())
+        (
+            self.sites[..self.n].iter().filter(|s| s.rec == r).count(),
+            self.patches[..self.np]
+                .iter()
+                .filter(|s| s.rec == r)
+                .count(),
+        )
     }
 
     /// [`Installer::check`] for a file that is to replace record `rec`, which is installed now: the sites and patches of `rec` do not count as taken, and where the live bytes lie
     /// inside a site of `rec` the saved stock bytes stand in for them (the live ones are the `jmp.l` to the old code). The reload's check, before anything is taken down.
     #[inline(never)]
-    pub unsafe fn check_replacing<P: PackagePlatform>(&self, p: &P, rec: u8, hooks: &[HookItem], patches: &[PatchItem], image_size: u32) -> Result<(), i32> {
+    pub unsafe fn check_replacing<P: PackagePlatform>(
+        &self,
+        p: &P,
+        rec: u8,
+        hooks: &[HookItem],
+        patches: &[PatchItem],
+        image_size: u32,
+    ) -> Result<(), i32> {
         self.layout(hooks, patches, image_size, Some(rec))?;
         let mut i = 0;
         while i < hooks.len() {
@@ -384,7 +442,9 @@ impl Installer {
         }
         let mut i = 0;
         while i < patches.len() {
-            if self.stock_check(p, rec, patches[i].addr, patches[i].len as usize) != patches[i].check {
+            if self.stock_check(p, rec, patches[i].addr, patches[i].len as usize)
+                != patches[i].check
+            {
                 return Err(E_HOOK_STOCK);
             }
             i += 1;
@@ -393,7 +453,13 @@ impl Installer {
     }
 
     /// The check value of `len` bytes at `addr` as they were before record `rec` installed anything: the live bytes, with the saved stock bytes of `rec`'s sites and patches over them.
-    unsafe fn stock_check<P: PackagePlatform>(&self, p: &P, rec: u8, addr: u32, len: usize) -> [u8; 8] {
+    unsafe fn stock_check<P: PackagePlatform>(
+        &self,
+        p: &P,
+        rec: u8,
+        addr: u32,
+        len: usize,
+    ) -> [u8; 8] {
         let mut cur = [0u8; super::port::SITE_LEN_MAX as usize];
         p.read_code(addr, &mut cur[..len]);
         let end = addr.wrapping_add(len as u32);
@@ -401,7 +467,13 @@ impl Installer {
         while j < self.n {
             let s = &self.sites[j];
             if s.rec == rec {
-                overlay(&mut cur[..len], addr, end, s.addr, &s.stock[..s.len as usize]);
+                overlay(
+                    &mut cur[..len],
+                    addr,
+                    end,
+                    s.addr,
+                    &s.stock[..s.len as usize],
+                );
             }
             j += 1;
         }
@@ -409,7 +481,13 @@ impl Installer {
         while j < self.np {
             let s = &self.patches[j];
             if s.rec == rec {
-                overlay(&mut cur[..len], addr, end, s.addr, &s.stock[..s.len as usize]);
+                overlay(
+                    &mut cur[..len],
+                    addr,
+                    end,
+                    s.addr,
+                    &s.stock[..s.len as usize],
+                );
             }
             j += 1;
         }
@@ -430,7 +508,16 @@ impl Installer {
         image_size: u32,
         slots: &[(u32, u32)],
     ) -> Result<(), i32> {
-        self.install_gated(p, rec, hooks, patches, image_base, image_size, slots, &Gate::BOOT)
+        self.install_gated(
+            p,
+            rec,
+            hooks,
+            patches,
+            image_base,
+            image_size,
+            slots,
+            &Gate::BOOT,
+        )
     }
 
     /// [`Installer::install`] with a [`Gate`]: at run time a `task` site is written only while the tasks of the gate are parked (checked under the mask, with the compare of the
@@ -461,7 +548,13 @@ impl Installer {
             if super::port::bytes_check(&stock[..len]) != b.check {
                 return Err(E_HOOK_STOCK);
             }
-            self.sites[first + i] = Site { rec, addr: b.addr, len: b.len as u8, ctx: b.ctx, stock };
+            self.sites[first + i] = Site {
+                rec,
+                addr: b.addr,
+                len: b.len as u8,
+                ctx: b.ctx,
+                stock,
+            };
             i += 1;
         }
         let mut i = 0;
@@ -473,7 +566,13 @@ impl Installer {
             if super::port::bytes_check(&stock[..len]) != b.check {
                 return Err(E_HOOK_STOCK);
             }
-            self.patches[firstp + i] = PatchSite { rec, addr: b.addr, len: b.len as u8, ctx: b.ctx, stock };
+            self.patches[firstp + i] = PatchSite {
+                rec,
+                addr: b.addr,
+                len: b.len as u8,
+                ctx: b.ctx,
+                stock,
+            };
             i += 1;
         }
         let sr = p.irq_mask();
@@ -564,13 +663,27 @@ impl Installer {
 
     /// [`Installer::restore`] with a [`Gate`]: at run time a record with a `task` site is restored only while the tasks of the gate are parked (checked under the mask), else
     /// `E_BUSY` and nothing changed (the caller asks again on a later pass); a record with `ui` and `irq` sites only never waits.
-    pub unsafe fn restore_gated<P: PackagePlatform>(&mut self, p: &P, rec: u8, gate: &Gate<'_>) -> Result<(), Refusal> {
+    pub unsafe fn restore_gated<P: PackagePlatform>(
+        &mut self,
+        p: &P,
+        rec: u8,
+        gate: &Gate<'_>,
+    ) -> Result<(), Refusal> {
         // a record that installed nothing (a file that failed before its install) costs no platform call
-        if !self.sites[..self.n].iter().any(|s| s.rec == rec) && !self.patches[..self.np].iter().any(|s| s.rec == rec) && !self.slot_words[..self.ns].iter().any(|s| s.0 == rec) {
+        if !self.sites[..self.n].iter().any(|s| s.rec == rec)
+            && !self.patches[..self.np].iter().any(|s| s.rec == rec)
+            && !self.slot_words[..self.ns].iter().any(|s| s.0 == rec)
+        {
             return Ok(());
         }
         let sr = p.irq_mask();
-        if self.sites[..self.n].iter().any(|s| s.rec == rec && s.ctx == CTX_TASK) || self.patches[..self.np].iter().any(|s| s.rec == rec && s.ctx == CTX_TASK) {
+        if self.sites[..self.n]
+            .iter()
+            .any(|s| s.rec == rec && s.ctx == CTX_TASK)
+            || self.patches[..self.np]
+                .iter()
+                .any(|s| s.rec == rec && s.ctx == CTX_TASK)
+        {
             if let Err(e) = gate.clear(p) {
                 p.irq_restore(sr);
                 return Err(e);
@@ -626,8 +739,23 @@ impl Installer {
 
 impl Backend for Installer {
     type Items<'a> = CfItems<'a>;
-    unsafe fn install<P: PackagePlatform>(&mut self, p: &P, rec: u8, items: &CfItems<'_>) -> Result<(), i32> {
-        Installer::install_gated(self, p, rec, items.hooks, items.patches, items.image_base, items.image_size, items.slots, &items.gate)
+    unsafe fn install<P: PackagePlatform>(
+        &mut self,
+        p: &P,
+        rec: u8,
+        items: &CfItems<'_>,
+    ) -> Result<(), i32> {
+        Installer::install_gated(
+            self,
+            p,
+            rec,
+            items.hooks,
+            items.patches,
+            items.image_base,
+            items.image_size,
+            items.slots,
+            &items.gate,
+        )
     }
     /// The boot gate: the loader restores through [`Installer::restore_gated`], which has the gate of its phase.
     unsafe fn restore<P: PackagePlatform>(&mut self, p: &P, rec: u8) {
@@ -653,7 +781,13 @@ struct DspClaim {
     sent: bool,
 }
 
-const NO_CLAIM: DspClaim = DspClaim { rec: 0, used: false, n: 0, slots: [(0, 0); dkneeds::SLOTS_MAX as usize], sent: false };
+const NO_CLAIM: DspClaim = DspClaim {
+    rec: 0,
+    used: false,
+    n: 0,
+    slots: [(0, 0); dkneeds::SLOTS_MAX as usize],
+    sent: false,
+};
 
 /// The DSP items of one record: the slots it fills, (index in the slot block, the pc of its dispatch code).
 pub struct DspItems<'a> {
@@ -669,7 +803,9 @@ pub struct DspInstaller {
 
 impl DspInstaller {
     pub const fn new() -> DspInstaller {
-        DspInstaller { claims: [NO_CLAIM; dkrt_sdk::PROVIDER_MAX] }
+        DspInstaller {
+            claims: [NO_CLAIM; dkrt_sdk::PROVIDER_MAX],
+        }
     }
 
     fn of(&self, rec: u8) -> Option<&DspClaim> {
@@ -688,7 +824,11 @@ impl DspInstaller {
         let mut s = Sequence::new();
         let mut i = 0;
         while i < c.n {
-            s.push(0, area_base - DSP_SLOT_BYTES + 4 * c.slots[i].0, c.slots[i].1);
+            s.push(
+                0,
+                area_base - DSP_SLOT_BYTES + 4 * c.slots[i].0,
+                c.slots[i].1,
+            );
             i += 1;
         }
         c.sent = true;
@@ -713,7 +853,12 @@ impl DspInstaller {
 
 impl Backend for DspInstaller {
     type Items<'a> = DspItems<'a>;
-    unsafe fn install<P: PackagePlatform>(&mut self, _p: &P, rec: u8, items: &DspItems<'_>) -> Result<(), i32> {
+    unsafe fn install<P: PackagePlatform>(
+        &mut self,
+        _p: &P,
+        rec: u8,
+        items: &DspItems<'_>,
+    ) -> Result<(), i32> {
         if items.slots.is_empty() {
             return Ok(());
         }
@@ -727,7 +872,12 @@ impl Backend for DspInstaller {
                 return Err(E_RANGE);
             }
             // a slot has one owner, also within one item list
-            if self.claims.iter().any(|c| c.used && c.slots[..c.n].iter().any(|s| s.0 == idx)) || items.slots[..i].iter().any(|s| s.0 == idx) {
+            if self
+                .claims
+                .iter()
+                .any(|c| c.used && c.slots[..c.n].iter().any(|s| s.0 == idx))
+                || items.slots[..i].iter().any(|s| s.0 == idx)
+            {
                 return Err(E_PLAN_OWNER);
             }
             i += 1;
@@ -770,8 +920,8 @@ mod tests {
     use crate::fake_platform::{Call, FakePlatform};
     use dkrt_abi::profiles;
     use std::boxed::Box;
-    use std::vec::Vec;
     use std::vec;
+    use std::vec::Vec;
 
     const BASE: u32 = 0x4100_0000;
     const SIZE: u32 = 0x1000;
@@ -801,7 +951,13 @@ mod tests {
                     }
                     check.copy_from_slice(&out[..8]);
                 }
-                HookItem { addr: b.addr, len: b.len, check, entry: 0x40, ctx: CTX_TASK }
+                HookItem {
+                    addr: b.addr,
+                    len: b.len,
+                    check,
+                    entry: 0x40,
+                    ctx: CTX_TASK,
+                }
             })
             .collect()
     }
@@ -824,24 +980,65 @@ mod tests {
         let bs = [bind(0x1000_0000, 6, &sa), bind(0x1000_0100, 8, &sb)];
         let f = fake(&bs);
         let mut ins = Installer::new();
-        unsafe { ins.install(&f, 3, &items(&bs), &[], BASE, SIZE, &[(0x2000_0000, 0x4100_0080), (0x2000_0004, 0x4100_0090)]).unwrap() };
+        unsafe {
+            ins.install(
+                &f,
+                3,
+                &items(&bs),
+                &[],
+                BASE,
+                SIZE,
+                &[(0x2000_0000, 0x4100_0080), (0x2000_0004, 0x4100_0090)],
+            )
+            .unwrap()
+        };
         assert_eq!(
             *f.calls.borrow(),
             [
                 Call::Mask,
-                Call::Write { addr: 0x1000_0000, len: 6 },
-                Call::Write { addr: 0x1000_0100, len: 8 },
-                Call::Flush { addr: 0x1000_0000, len: 16 },
-                Call::Flush { addr: 0x1000_0100, len: 16 },
-                Call::Word { addr: 0x2000_0000, value: 0x4100_0080 },
-                Call::Flush { addr: 0x2000_0000, len: 16 },
-                Call::Word { addr: 0x2000_0004, value: 0x4100_0090 },
-                Call::Flush { addr: 0x2000_0000, len: 16 },
+                Call::Write {
+                    addr: 0x1000_0000,
+                    len: 6
+                },
+                Call::Write {
+                    addr: 0x1000_0100,
+                    len: 8
+                },
+                Call::Flush {
+                    addr: 0x1000_0000,
+                    len: 16
+                },
+                Call::Flush {
+                    addr: 0x1000_0100,
+                    len: 16
+                },
+                Call::Word {
+                    addr: 0x2000_0000,
+                    value: 0x4100_0080
+                },
+                Call::Flush {
+                    addr: 0x2000_0000,
+                    len: 16
+                },
+                Call::Word {
+                    addr: 0x2000_0004,
+                    value: 0x4100_0090
+                },
+                Call::Flush {
+                    addr: 0x2000_0000,
+                    len: 16
+                },
                 Call::Restore,
             ]
         );
-        assert_eq!(code(&f, 0x1000_0000, 6), [0x4e, 0xf9, 0x41, 0x00, 0x00, 0x40]);
-        assert_eq!(code(&f, 0x1000_0100, 8), [0x4e, 0xf9, 0x41, 0x00, 0x00, 0x40, 0x4e, 0x71]);
+        assert_eq!(
+            code(&f, 0x1000_0000, 6),
+            [0x4e, 0xf9, 0x41, 0x00, 0x00, 0x40]
+        );
+        assert_eq!(
+            code(&f, 0x1000_0100, 8),
+            [0x4e, 0xf9, 0x41, 0x00, 0x00, 0x40, 0x4e, 0x71]
+        );
         assert_eq!((ins.count(), f.depth.get()), (2, 0));
     }
 
@@ -850,18 +1047,34 @@ mod tests {
     #[test]
     fn a_hook_is_refused_on_other_stock_and_installed_on_its_own() {
         let stock = [0x70, 0x06, 0xb2, 0x80, 0x67, 0x00, 0x00, 0x20];
-        let bs = [Bd { addr: 0x1000_0000, len: 8, stock: &stock }];
+        let bs = [Bd {
+            addr: 0x1000_0000,
+            len: 8,
+            stock: &stock,
+        }];
         let f = fake(&bs);
         let mut other = stock;
         other[1] = 0x07;
         f.put_code(0x1000_0000, &other);
         let mut ins = Installer::new();
-        assert_eq!(unsafe { ins.install(&f, 0, &items(&bs), &[], BASE, SIZE, &[]) }, Err(E_HOOK_STOCK));
-        assert!(f.calls.borrow().is_empty(), "the check value is compared outside the mask");
+        assert_eq!(
+            unsafe { ins.install(&f, 0, &items(&bs), &[], BASE, SIZE, &[]) },
+            Err(E_HOOK_STOCK)
+        );
+        assert!(
+            f.calls.borrow().is_empty(),
+            "the check value is compared outside the mask"
+        );
         assert_eq!(code(&f, 0x1000_0000, 8), other, "nothing was written");
         f.put_code(0x1000_0000, &stock);
-        unsafe { ins.install(&f, 0, &items(&bs), &[], BASE, SIZE, &[]).unwrap() };
-        assert_eq!(code(&f, 0x1000_0000, 6), [0x4e, 0xf9, 0x41, 0x00, 0x00, 0x40]);
+        unsafe {
+            ins.install(&f, 0, &items(&bs), &[], BASE, SIZE, &[])
+                .unwrap()
+        };
+        assert_eq!(
+            code(&f, 0x1000_0000, 6),
+            [0x4e, 0xf9, 0x41, 0x00, 0x00, 0x40]
+        );
     }
 
     #[test]
@@ -871,10 +1084,20 @@ mod tests {
         let f = fake(&bs);
         f.put_code(0x1000_0100, &[0; 6]);
         let mut ins = Installer::new();
-        assert_eq!(unsafe { ins.install(&f, 0, &items(&bs), &[], BASE, SIZE, &[(0x2000_0000, 1)]) }, Err(E_HOOK_STOCK));
-        assert!(f.calls.borrow().is_empty(), "refused outside the mask, nothing written");
+        assert_eq!(
+            unsafe { ins.install(&f, 0, &items(&bs), &[], BASE, SIZE, &[(0x2000_0000, 1)]) },
+            Err(E_HOOK_STOCK)
+        );
+        assert!(
+            f.calls.borrow().is_empty(),
+            "refused outside the mask, nothing written"
+        );
         assert_eq!(ins.count(), 0);
-        assert_eq!(code(&f, 0x1000_0000, 6), sa, "the first site is still stock");
+        assert_eq!(
+            code(&f, 0x1000_0000, 6),
+            sa,
+            "the first site is still stock"
+        );
     }
 
     #[test]
@@ -893,12 +1116,18 @@ mod tests {
         let bs = [bind(0x1000_0000, 6, &sa)];
         let f = fake(&bs);
         let mut ins = Installer::new();
-        unsafe { ins.install(&f, 0, &items(&bs), &[], BASE, SIZE, &[]).unwrap() };
+        unsafe {
+            ins.install(&f, 0, &items(&bs), &[], BASE, SIZE, &[])
+                .unwrap()
+        };
         f.calls.borrow_mut().clear();
         // overlapping range, stock that matches nothing is irrelevant: the owner check comes first
         let again = [bind(0x1000_0004, 6, &sc)];
         f.put_code(0x1000_0004, &sc);
-        assert_eq!(unsafe { ins.install(&f, 1, &items(&again), &[], BASE, SIZE, &[]) }, Err(E_PLAN_OWNER));
+        assert_eq!(
+            unsafe { ins.install(&f, 1, &items(&again), &[], BASE, SIZE, &[]) },
+            Err(E_PLAN_OWNER)
+        );
         assert!(f.calls.borrow().is_empty());
         assert_eq!(ins.count(), 1);
     }
@@ -909,8 +1138,15 @@ mod tests {
         let bs = [bind(0x1000_0000, 8, &s), bind(0x1000_0006, 6, &s)];
         let f = fake(&bs);
         let mut ins = Installer::new();
-        assert_eq!(unsafe { ins.install(&f, 0, &items(&bs), &[], BASE, SIZE, &[]) }, Err(E_PLAN_OWNER));
-        assert!(!f.calls.borrow().iter().any(|c| matches!(c, Call::Write { .. })));
+        assert_eq!(
+            unsafe { ins.install(&f, 0, &items(&bs), &[], BASE, SIZE, &[]) },
+            Err(E_PLAN_OWNER)
+        );
+        assert!(!f
+            .calls
+            .borrow()
+            .iter()
+            .any(|c| matches!(c, Call::Write { .. })));
         assert_eq!(ins.count(), 0);
     }
 
@@ -920,7 +1156,11 @@ mod tests {
         let f = FakePlatform::new(profiles::DN2);
         let ins = Installer::new();
         for len in [4u32, 7, 66] {
-            assert_eq!(unsafe { ins.check(&f, &items(&[bind(0x1000_0000, len, &s)]), &[], SIZE) }, Err(E_RANGE), "len {len}");
+            assert_eq!(
+                unsafe { ins.check(&f, &items(&[bind(0x1000_0000, len, &s)]), &[], SIZE) },
+                Err(E_RANGE),
+                "len {len}"
+            );
         }
         let mut it = items(&[bind(0x1000_0000, 6, &s)]);
         it[0].entry = SIZE;
@@ -934,7 +1174,10 @@ mod tests {
         let f = fake(&bs);
         let mut ins = Installer::new();
         ins.set_armed(false);
-        assert_eq!(unsafe { ins.install(&f, 0, &items(&bs), &[], BASE, SIZE, &[(0x2000_0000, 1)]) }, Ok(()));
+        assert_eq!(
+            unsafe { ins.install(&f, 0, &items(&bs), &[], BASE, SIZE, &[(0x2000_0000, 1)]) },
+            Ok(())
+        );
         assert!(f.calls.borrow().is_empty());
         assert_eq!(ins.count(), 0);
         assert_eq!(code(&f, 0x1000_0000, 6), sa);
@@ -946,7 +1189,18 @@ mod tests {
         let bs = [bind(0x1000_0000, 6, &sa), bind(0x1000_0100, 6, &sb)];
         let f = fake(&bs);
         let mut ins = Installer::new();
-        unsafe { ins.install(&f, 4, &items(&bs), &[], BASE, SIZE, &[(0x2000_0000, 0x4100_0080)]).unwrap() };
+        unsafe {
+            ins.install(
+                &f,
+                4,
+                &items(&bs),
+                &[],
+                BASE,
+                SIZE,
+                &[(0x2000_0000, 0x4100_0080)],
+            )
+            .unwrap()
+        };
         f.calls.borrow_mut().clear();
         unsafe { ins.restore(&f, 4) };
         assert_eq!(code(&f, 0x1000_0000, 6), sa);
@@ -954,8 +1208,22 @@ mod tests {
         assert_eq!(code(&f, 0x2000_0000, 4), [0, 0, 0, 0]);
         let c = f.calls.borrow();
         assert_eq!((c[0], *c.last().unwrap()), (Call::Mask, Call::Restore));
-        let w = c.iter().position(|x| *x == Call::Word { addr: 0x2000_0000, value: 0 }).unwrap();
-        assert_eq!(c[w + 1], Call::Flush { addr: 0x2000_0000, len: 16 });
+        let w = c
+            .iter()
+            .position(|x| {
+                *x == Call::Word {
+                    addr: 0x2000_0000,
+                    value: 0,
+                }
+            })
+            .unwrap();
+        assert_eq!(
+            c[w + 1],
+            Call::Flush {
+                addr: 0x2000_0000,
+                len: 16
+            }
+        );
         assert_eq!((ins.count(), f.depth.get()), (0, 0));
     }
 
@@ -968,8 +1236,10 @@ mod tests {
         f.put_code(0x1000_0100, &sb);
         let mut ins = Installer::new();
         unsafe {
-            ins.install(&f, 1, &items(&a), &[], BASE, SIZE, &[]).unwrap();
-            ins.install(&f, 2, &items(&b), &[], BASE, SIZE, &[]).unwrap();
+            ins.install(&f, 1, &items(&a), &[], BASE, SIZE, &[])
+                .unwrap();
+            ins.install(&f, 2, &items(&b), &[], BASE, SIZE, &[])
+                .unwrap();
             ins.restore(&f, 1);
         }
         assert_eq!(ins.count(), 1);
@@ -983,23 +1253,43 @@ mod tests {
         let bs = [bind(0x1000_000c, 6, &sa), bind(0x1000_0100, 6, &sb)];
         let f = fake(&bs);
         let mut ins = Installer::new();
-        unsafe { ins.install(&f, 0, &items(&bs), &[], BASE, SIZE, &[]).unwrap() };
+        unsafe {
+            ins.install(&f, 0, &items(&bs), &[], BASE, SIZE, &[])
+                .unwrap()
+        };
         let c = f.calls.borrow();
-        assert!(c.contains(&Call::Flush { addr: 0x1000_0000, len: 32 }));
-        assert!(c.contains(&Call::Flush { addr: 0x1000_0100, len: 16 }));
+        assert!(c.contains(&Call::Flush {
+            addr: 0x1000_0000,
+            len: 32
+        }));
+        assert!(c.contains(&Call::Flush {
+            addr: 0x1000_0100,
+            len: 16
+        }));
     }
 
     #[test]
     fn more_sites_than_the_table_holds_are_refused() {
         let s = [0xaa; 6];
-        let bs: Vec<Bd> = (0..SITES_MAX as u32 + 1).map(|i| bind(0x1000_0000 + i * 16, 6, &s)).collect();
+        let bs: Vec<Bd> = (0..SITES_MAX as u32 + 1)
+            .map(|i| bind(0x1000_0000 + i * 16, 6, &s))
+            .collect();
         let f = fake(&bs);
         let mut ins = Installer::new();
-        assert_eq!(unsafe { ins.install(&f, 0, &items(&bs), &[], BASE, SIZE, &[]) }, Err(E_PLAN_FIT));
+        assert_eq!(
+            unsafe { ins.install(&f, 0, &items(&bs), &[], BASE, SIZE, &[]) },
+            Err(E_PLAN_FIT)
+        );
         assert_eq!(ins.count(), 0);
         // exactly the capacity fits, and the next provider then finds no room
-        unsafe { ins.install(&f, 0, &items(&bs[..SITES_MAX]), &[], BASE, SIZE, &[]).unwrap() };
-        assert_eq!(unsafe { ins.check(&f, &items(&bs[SITES_MAX..]), &[], SIZE) }, Err(E_PLAN_FIT));
+        unsafe {
+            ins.install(&f, 0, &items(&bs[..SITES_MAX]), &[], BASE, SIZE, &[])
+                .unwrap()
+        };
+        assert_eq!(
+            unsafe { ins.check(&f, &items(&bs[SITES_MAX..]), &[], SIZE) },
+            Err(E_PLAN_FIT)
+        );
     }
 
     #[test]
@@ -1007,22 +1297,69 @@ mod tests {
         let f = FakePlatform::new(profiles::DT2);
         let mut d = DspInstaller::new();
         let area = 0x2000_0000;
-        unsafe { d.install(&f, 7, &DspItems { slots: &[(0, 0xb80100), (1, 0xb80140)] }).unwrap() };
+        unsafe {
+            d.install(
+                &f,
+                7,
+                &DspItems {
+                    slots: &[(0, 0xb80100), (1, 0xb80140)],
+                },
+            )
+            .unwrap()
+        };
         // a slot has one owner, in another record and twice in one list; an index outside the block is out of range
-        assert_eq!(unsafe { d.install(&f, 8, &DspItems { slots: &[(1, 5)] }) }, Err(E_PLAN_OWNER));
-        assert_eq!(unsafe { d.install(&f, 8, &DspItems { slots: &[(2, 5), (2, 6)] }) }, Err(E_PLAN_OWNER));
-        assert_eq!(unsafe { d.install(&f, 8, &DspItems { slots: &[(DSP_SLOT_WORDS, 5)] }) }, Err(E_RANGE));
-        assert_eq!((d.count(), d.claimed(8)), (2, false), "a refused install claims nothing");
+        assert_eq!(
+            unsafe { d.install(&f, 8, &DspItems { slots: &[(1, 5)] }) },
+            Err(E_PLAN_OWNER)
+        );
+        assert_eq!(
+            unsafe {
+                d.install(
+                    &f,
+                    8,
+                    &DspItems {
+                        slots: &[(2, 5), (2, 6)],
+                    },
+                )
+            },
+            Err(E_PLAN_OWNER)
+        );
+        assert_eq!(
+            unsafe {
+                d.install(
+                    &f,
+                    8,
+                    &DspItems {
+                        slots: &[(DSP_SLOT_WORDS, 5)],
+                    },
+                )
+            },
+            Err(E_RANGE)
+        );
+        assert_eq!(
+            (d.count(), d.claimed(8)),
+            (2, false),
+            "a refused install claims nothing"
+        );
         // nothing was sent: nothing to clear
         assert!(d.clear_sequence(7, area).is_none());
         // one sequence of window 0 steps; the slot block lies directly below the area
         let s = d.sequence(7, area).unwrap();
         assert_eq!(s.n, 2);
-        assert_eq!((s.steps[0].win, s.steps[0].at, s.steps[0].value), (0, area - 64, 0xb80100));
-        assert_eq!((s.steps[1].win, s.steps[1].at, s.steps[1].value), (0, area - 64 + 4, 0xb80140));
+        assert_eq!(
+            (s.steps[0].win, s.steps[0].at, s.steps[0].value),
+            (0, area - 64, 0xb80100)
+        );
+        assert_eq!(
+            (s.steps[1].win, s.steps[1].at, s.steps[1].value),
+            (0, area - 64 + 4, 0xb80140)
+        );
         // sent: the clear is the same words with zeros
         let z = d.clear_sequence(7, area).unwrap();
-        assert_eq!((z.n, z.steps[0].at, z.steps[0].value, z.steps[1].value), (2, area - 64, 0, 0));
+        assert_eq!(
+            (z.n, z.steps[0].at, z.steps[0].value, z.steps[1].value),
+            (2, area - 64, 0, 0)
+        );
         unsafe { d.restore(&f, 7) };
         assert_eq!((d.count(), d.claimed(7)), (0, false));
         assert!(d.sequence(7, area).is_none());
@@ -1034,7 +1371,13 @@ mod tests {
 
     /// A patch of `len` bytes at `addr` whose stock bytes are the first `len` of `stock`; the check value is theirs.
     fn patch(addr: u32, len: u32, stock: &[u8], value: u32) -> PatchItem {
-        PatchItem { addr, len, check: crate::package::loader::port::bytes_check(&stock[..len as usize]), value, ctx: CTX_TASK }
+        PatchItem {
+            addr,
+            len,
+            check: crate::package::loader::port::bytes_check(&stock[..len as usize]),
+            value,
+            ctx: CTX_TASK,
+        }
     }
 
     fn fake_with(patches: &[(u32, &[u8])]) -> FakePlatform {
@@ -1047,23 +1390,53 @@ mod tests {
 
     #[test]
     fn a_patch_writes_its_bytes_under_one_mask_and_restore_writes_the_stock_back() {
-        let f = fake_with(&[(0x2000_0100, &[1, 2, 3, 4]), (0x2000_0200, &[9, 9]), (0x2000_0300, &[7])]);
-        let ps = [patch(0x2000_0100, 4, &[1, 2, 3, 4], 0xdead_beef), patch(0x2000_0200, 2, &[9, 9], 0x5678), patch(0x2000_0300, 1, &[7], 0xdd)];
+        let f = fake_with(&[
+            (0x2000_0100, &[1, 2, 3, 4]),
+            (0x2000_0200, &[9, 9]),
+            (0x2000_0300, &[7]),
+        ]);
+        let ps = [
+            patch(0x2000_0100, 4, &[1, 2, 3, 4], 0xdead_beef),
+            patch(0x2000_0200, 2, &[9, 9], 0x5678),
+            patch(0x2000_0300, 1, &[7], 0xdd),
+        ];
         let mut ins = Installer::new();
         unsafe { ins.install(&f, 5, &[], &ps, BASE, SIZE, &[]).unwrap() };
         assert_eq!(code(&f, 0x2000_0100, 4), [0xde, 0xad, 0xbe, 0xef]);
-        assert_eq!(code(&f, 0x2000_0200, 2), [0x56, 0x78], "a halfword takes its two bytes");
+        assert_eq!(
+            code(&f, 0x2000_0200, 2),
+            [0x56, 0x78],
+            "a halfword takes its two bytes"
+        );
         assert_eq!(code(&f, 0x2000_0300, 1), [0xdd], "a byte takes its byte");
         assert_eq!(
             *f.calls.borrow(),
             [
                 Call::Mask,
-                Call::Write { addr: 0x2000_0100, len: 4 },
-                Call::Write { addr: 0x2000_0200, len: 2 },
-                Call::Write { addr: 0x2000_0300, len: 1 },
-                Call::Flush { addr: 0x2000_0100, len: 16 },
-                Call::Flush { addr: 0x2000_0200, len: 16 },
-                Call::Flush { addr: 0x2000_0300, len: 16 },
+                Call::Write {
+                    addr: 0x2000_0100,
+                    len: 4
+                },
+                Call::Write {
+                    addr: 0x2000_0200,
+                    len: 2
+                },
+                Call::Write {
+                    addr: 0x2000_0300,
+                    len: 1
+                },
+                Call::Flush {
+                    addr: 0x2000_0100,
+                    len: 16
+                },
+                Call::Flush {
+                    addr: 0x2000_0200,
+                    len: 16
+                },
+                Call::Flush {
+                    addr: 0x2000_0300,
+                    len: 16
+                },
                 Call::Restore,
             ]
         );
@@ -1080,10 +1453,19 @@ mod tests {
         let f = fake_with(&[(0x2000_0100, &[1, 2, 3, 4])]);
         let p = patch(0x2000_0100, 4, &[1, 2, 3, 5], 0xdead_beef);
         let mut ins = Installer::new();
-        assert_eq!(unsafe { ins.install(&f, 0, &[], &[p], BASE, SIZE, &[]) }, Err(E_HOOK_STOCK));
+        assert_eq!(
+            unsafe { ins.install(&f, 0, &[], &[p], BASE, SIZE, &[]) },
+            Err(E_HOOK_STOCK)
+        );
         assert!(f.calls.borrow().is_empty());
         assert_eq!(code(&f, 0x2000_0100, 4), [1, 2, 3, 4]);
-        assert_eq!((ins.patch_count(), unsafe { ins.check(&f, &[], &[p], SIZE) }.err()), (0, Some(E_HOOK_STOCK)));
+        assert_eq!(
+            (
+                ins.patch_count(),
+                unsafe { ins.check(&f, &[], &[p], SIZE) }.err()
+            ),
+            (0, Some(E_HOOK_STOCK))
+        );
     }
 
     /// A hook and a patch of one file install together or not at all: a patch that is not stock keeps the hook out, and a hook that is not stock keeps the patch out.
@@ -1095,18 +1477,35 @@ mod tests {
         f.put_code(0x2000_0100, &[1, 2, 3, 4]);
         let mut ins = Installer::new();
         let bad_patch = patch(0x2000_0100, 4, &[0, 0, 0, 0], 0xdead_beef);
-        assert_eq!(unsafe { ins.install(&f, 0, &items(&bs), &[bad_patch], BASE, SIZE, &[]) }, Err(E_HOOK_STOCK));
+        assert_eq!(
+            unsafe { ins.install(&f, 0, &items(&bs), &[bad_patch], BASE, SIZE, &[]) },
+            Err(E_HOOK_STOCK)
+        );
         assert_eq!(code(&f, 0x1000_0000, 6), sa, "the hook was not written");
         assert_eq!((ins.count(), ins.patch_count()), (0, 0));
         let good_patch = patch(0x2000_0100, 4, &[1, 2, 3, 4], 0xdead_beef);
         f.put_code(0x1000_0000, &[0; 6]);
-        assert_eq!(unsafe { ins.install(&f, 0, &items(&bs), &[good_patch], BASE, SIZE, &[]) }, Err(E_HOOK_STOCK));
-        assert_eq!(code(&f, 0x2000_0100, 4), [1, 2, 3, 4], "the patch was not written");
+        assert_eq!(
+            unsafe { ins.install(&f, 0, &items(&bs), &[good_patch], BASE, SIZE, &[]) },
+            Err(E_HOOK_STOCK)
+        );
+        assert_eq!(
+            code(&f, 0x2000_0100, 4),
+            [1, 2, 3, 4],
+            "the patch was not written"
+        );
         assert_eq!((ins.count(), ins.patch_count()), (0, 0));
-        assert!(!f.calls.borrow().iter().any(|c| matches!(c, Call::Write { .. })));
+        assert!(!f
+            .calls
+            .borrow()
+            .iter()
+            .any(|c| matches!(c, Call::Write { .. })));
         // both stock: both go in
         f.put_code(0x1000_0000, &sa);
-        unsafe { ins.install(&f, 0, &items(&bs), &[good_patch], BASE, SIZE, &[]).unwrap() };
+        unsafe {
+            ins.install(&f, 0, &items(&bs), &[good_patch], BASE, SIZE, &[])
+                .unwrap()
+        };
         assert_eq!((ins.count(), ins.patch_count()), (1, 1));
         assert_eq!(code(&f, 0x1000_0000, 2), [0x4e, 0xf9]);
         assert_eq!(code(&f, 0x2000_0100, 4), [0xde, 0xad, 0xbe, 0xef]);
@@ -1121,10 +1520,24 @@ mod tests {
             let bs = [bind(0x1000_0000, 6, &sa)];
             let f = fake(&bs);
             f.put_code(0x2000_0100, &pa);
-            let (at, bytes) = if patch_changes { (0x2000_0102, vec![0x77]) } else { (0x1000_0003, vec![0x77]) };
+            let (at, bytes) = if patch_changes {
+                (0x2000_0102, vec![0x77])
+            } else {
+                (0x1000_0003, vec![0x77])
+            };
             *f.race_at_mask.borrow_mut() = Some(Box::new(move |f| f.put_code(at, &bytes)));
             let mut ins = Installer::new();
-            let r = unsafe { ins.install(&f, 0, &items(&bs), &[patch(0x2000_0100, 4, &pa, 0xdead_beef)], BASE, SIZE, &[(0x2000_0000, 1)]) };
+            let r = unsafe {
+                ins.install(
+                    &f,
+                    0,
+                    &items(&bs),
+                    &[patch(0x2000_0100, 4, &pa, 0xdead_beef)],
+                    BASE,
+                    SIZE,
+                    &[(0x2000_0000, 1)],
+                )
+            };
             assert_eq!(r, Err(E_HOOK_STOCK), "patch_changes {patch_changes}");
             assert_eq!(*f.calls.borrow(), [Call::Mask, Call::Restore]);
             assert_eq!((ins.count(), ins.patch_count(), f.depth.get()), (0, 0, 0));
@@ -1133,70 +1546,203 @@ mod tests {
 
     #[test]
     fn restore_writes_the_patches_back_in_the_reverse_of_the_install_order() {
-        let f = fake_with(&[(0x2000_0100, &[1, 2, 3, 4]), (0x2000_0200, &[5, 6]), (0x2000_0300, &[7])]);
-        let ps = [patch(0x2000_0100, 4, &[1, 2, 3, 4], 11), patch(0x2000_0200, 2, &[5, 6], 22), patch(0x2000_0300, 1, &[7], 33)];
+        let f = fake_with(&[
+            (0x2000_0100, &[1, 2, 3, 4]),
+            (0x2000_0200, &[5, 6]),
+            (0x2000_0300, &[7]),
+        ]);
+        let ps = [
+            patch(0x2000_0100, 4, &[1, 2, 3, 4], 11),
+            patch(0x2000_0200, 2, &[5, 6], 22),
+            patch(0x2000_0300, 1, &[7], 33),
+        ];
         let mut ins = Installer::new();
         unsafe { ins.install(&f, 1, &[], &ps, BASE, SIZE, &[]).unwrap() };
         f.calls.borrow_mut().clear();
         unsafe { ins.restore(&f, 1) };
-        let writes: Vec<u32> = f.calls.borrow().iter().filter_map(|c| if let Call::Write { addr, .. } = c { Some(*addr) } else { None }).collect();
-        assert_eq!(writes, [0x2000_0300, 0x2000_0200, 0x2000_0100], "the last patch goes back first");
+        let writes: Vec<u32> = f
+            .calls
+            .borrow()
+            .iter()
+            .filter_map(|c| {
+                if let Call::Write { addr, .. } = c {
+                    Some(*addr)
+                } else {
+                    None
+                }
+            })
+            .collect();
+        assert_eq!(
+            writes,
+            [0x2000_0300, 0x2000_0200, 0x2000_0100],
+            "the last patch goes back first"
+        );
     }
 
     #[test]
     fn restore_keeps_the_patches_of_other_records_and_their_order() {
-        let f = fake_with(&[(0x2000_0100, &[1, 2, 3, 4]), (0x2000_0200, &[5, 6]), (0x2000_0300, &[7])]);
+        let f = fake_with(&[
+            (0x2000_0100, &[1, 2, 3, 4]),
+            (0x2000_0200, &[5, 6]),
+            (0x2000_0300, &[7]),
+        ]);
         let mut ins = Installer::new();
         unsafe {
-            ins.install(&f, 1, &[], &[patch(0x2000_0100, 4, &[1, 2, 3, 4], 11)], BASE, SIZE, &[]).unwrap();
-            ins.install(&f, 2, &[], &[patch(0x2000_0200, 2, &[5, 6], 22)], BASE, SIZE, &[]).unwrap();
-            ins.install(&f, 1, &[], &[patch(0x2000_0300, 1, &[7], 33)], BASE, SIZE, &[]).unwrap();
+            ins.install(
+                &f,
+                1,
+                &[],
+                &[patch(0x2000_0100, 4, &[1, 2, 3, 4], 11)],
+                BASE,
+                SIZE,
+                &[],
+            )
+            .unwrap();
+            ins.install(
+                &f,
+                2,
+                &[],
+                &[patch(0x2000_0200, 2, &[5, 6], 22)],
+                BASE,
+                SIZE,
+                &[],
+            )
+            .unwrap();
+            ins.install(
+                &f,
+                1,
+                &[],
+                &[patch(0x2000_0300, 1, &[7], 33)],
+                BASE,
+                SIZE,
+                &[],
+            )
+            .unwrap();
             ins.restore(&f, 1);
         }
         assert_eq!(ins.patch_count(), 1);
         assert_eq!(code(&f, 0x2000_0100, 4), [1, 2, 3, 4]);
         assert_eq!(code(&f, 0x2000_0300, 1), [7]);
-        assert_eq!(code(&f, 0x2000_0200, 2), [0, 22], "record 2 keeps its patch");
+        assert_eq!(
+            code(&f, 0x2000_0200, 2),
+            [0, 22],
+            "record 2 keeps its patch"
+        );
         unsafe { ins.restore(&f, 2) };
-        assert_eq!((ins.patch_count(), code(&f, 0x2000_0200, 2)), (0, vec![5, 6]));
+        assert_eq!(
+            (ins.patch_count(), code(&f, 0x2000_0200, 2)),
+            (0, vec![5, 6])
+        );
     }
 
     #[test]
     fn a_full_patch_log_refuses_and_writes_nothing() {
         let stock = [0u8; 4];
-        let ps: Vec<PatchItem> = (0..PATCHES_MAX as u32 + 1).map(|i| patch(0x2000_0000 + i * 16, 4, &stock, i)).collect();
+        let ps: Vec<PatchItem> = (0..PATCHES_MAX as u32 + 1)
+            .map(|i| patch(0x2000_0000 + i * 16, 4, &stock, i))
+            .collect();
         let f = fake(&[]);
         let mut ins = Installer::new();
-        assert_eq!(unsafe { ins.install(&f, 0, &[], &ps, BASE, SIZE, &[]) }, Err(E_PLAN_FIT));
+        assert_eq!(
+            unsafe { ins.install(&f, 0, &[], &ps, BASE, SIZE, &[]) },
+            Err(E_PLAN_FIT)
+        );
         assert!(f.calls.borrow().is_empty());
         // exactly the capacity fits; the next record finds no room, hooks and slots of it included
-        unsafe { ins.install(&f, 0, &[], &ps[..PATCHES_MAX], BASE, SIZE, &[]).unwrap() };
+        unsafe {
+            ins.install(&f, 0, &[], &ps[..PATCHES_MAX], BASE, SIZE, &[])
+                .unwrap()
+        };
         let sa = [0xaa; 6];
         let bs = [bind(0x1000_0000, 6, &sa)];
         f.put_code(0x1000_0000, &sa);
         f.calls.borrow_mut().clear();
-        assert_eq!(unsafe { ins.install(&f, 1, &items(&bs), &ps[PATCHES_MAX..], BASE, SIZE, &[]) }, Err(E_PLAN_FIT));
+        assert_eq!(
+            unsafe { ins.install(&f, 1, &items(&bs), &ps[PATCHES_MAX..], BASE, SIZE, &[]) },
+            Err(E_PLAN_FIT)
+        );
         assert!(f.calls.borrow().is_empty());
         assert_eq!((ins.count(), ins.patch_count()), (0, PATCHES_MAX));
     }
 
     #[test]
-    fn a_patch_that_overlaps_a_hook_a_patch_or_an_installed_site_is_refused_and_a_bad_length_is_out_of_range() {
+    fn a_patch_that_overlaps_a_hook_a_patch_or_an_installed_site_is_refused_and_a_bad_length_is_out_of_range(
+    ) {
         let (sa, stock) = ([0xaa; 8], [0u8; 4]);
         let bs = [bind(0x1000_0000, 8, &sa)];
         let f = fake(&bs);
         let mut ins = Installer::new();
         // a patch inside a hook of the batch
-        assert_eq!(unsafe { ins.install(&f, 0, &items(&bs), &[patch(0x1000_0004, 4, &stock, 1)], BASE, SIZE, &[]) }, Err(E_PLAN_OWNER));
+        assert_eq!(
+            unsafe {
+                ins.install(
+                    &f,
+                    0,
+                    &items(&bs),
+                    &[patch(0x1000_0004, 4, &stock, 1)],
+                    BASE,
+                    SIZE,
+                    &[],
+                )
+            },
+            Err(E_PLAN_OWNER)
+        );
         // two patches of the batch
-        let two = [patch(0x2000_0000, 4, &stock, 1), patch(0x2000_0002, 2, &stock, 2)];
-        assert_eq!(unsafe { ins.install(&f, 0, &[], &two, BASE, SIZE, &[]) }, Err(E_PLAN_OWNER));
+        let two = [
+            patch(0x2000_0000, 4, &stock, 1),
+            patch(0x2000_0002, 2, &stock, 2),
+        ];
+        assert_eq!(
+            unsafe { ins.install(&f, 0, &[], &two, BASE, SIZE, &[]) },
+            Err(E_PLAN_OWNER)
+        );
         // a patch inside a site installed by another record, and a hook over an installed patch
-        unsafe { ins.install(&f, 1, &items(&bs), &[patch(0x2000_0000, 4, &stock, 1)], BASE, SIZE, &[]).unwrap() };
-        assert_eq!(unsafe { ins.install(&f, 2, &[], &[patch(0x1000_0006, 2, &stock, 1)], BASE, SIZE, &[]) }, Err(E_PLAN_OWNER));
-        assert_eq!(unsafe { ins.install(&f, 2, &[], &[patch(0x2000_0003, 1, &stock, 1)], BASE, SIZE, &[]) }, Err(E_PLAN_OWNER));
+        unsafe {
+            ins.install(
+                &f,
+                1,
+                &items(&bs),
+                &[patch(0x2000_0000, 4, &stock, 1)],
+                BASE,
+                SIZE,
+                &[],
+            )
+            .unwrap()
+        };
+        assert_eq!(
+            unsafe {
+                ins.install(
+                    &f,
+                    2,
+                    &[],
+                    &[patch(0x1000_0006, 2, &stock, 1)],
+                    BASE,
+                    SIZE,
+                    &[],
+                )
+            },
+            Err(E_PLAN_OWNER)
+        );
+        assert_eq!(
+            unsafe {
+                ins.install(
+                    &f,
+                    2,
+                    &[],
+                    &[patch(0x2000_0003, 1, &stock, 1)],
+                    BASE,
+                    SIZE,
+                    &[],
+                )
+            },
+            Err(E_PLAN_OWNER)
+        );
         for len in [0u32, 3, 8] {
-            assert_eq!(unsafe { ins.check(&f, &[], &[patch(0x3000_0000, len, &[0; 8], 1)], SIZE) }, Err(E_RANGE), "len {len}");
+            assert_eq!(
+                unsafe { ins.check(&f, &[], &[patch(0x3000_0000, len, &[0; 8], 1)], SIZE) },
+                Err(E_RANGE),
+                "len {len}"
+            );
         }
     }
 
@@ -1206,13 +1752,47 @@ mod tests {
         let f = fake_with(&[(0x2000_0100, &stock)]);
         let mut ins = Installer::new();
         for (len, value) in [(1u32, 0x120u32), (2, 0x1_0000), (1, 0xffff_ffff)] {
-            assert_eq!(unsafe { ins.install(&f, 0, &[], &[patch(0x2000_0100, len, &stock, value)], BASE, SIZE, &[]) }, Err(E_RANGE), "len {len} value {value:#x}");
+            assert_eq!(
+                unsafe {
+                    ins.install(
+                        &f,
+                        0,
+                        &[],
+                        &[patch(0x2000_0100, len, &stock, value)],
+                        BASE,
+                        SIZE,
+                        &[],
+                    )
+                },
+                Err(E_RANGE),
+                "len {len} value {value:#x}"
+            );
         }
-        assert!(f.calls.borrow().is_empty(), "no platform call before the refusal");
-        assert_eq!((ins.patch_count(), code(&f, 0x2000_0100, 4)), (0, stock.to_vec()));
+        assert!(
+            f.calls.borrow().is_empty(),
+            "no platform call before the refusal"
+        );
+        assert_eq!(
+            (ins.patch_count(), code(&f, 0x2000_0100, 4)),
+            (0, stock.to_vec())
+        );
         // the largest value of each length is accepted
         for (len, value) in [(1u32, 0xffu32), (2, 0xffff), (4, 0xffff_ffff)] {
-            assert_eq!(unsafe { ins.install(&f, 1, &[], &[patch(0x2000_0100, len, &stock, value)], BASE, SIZE, &[]) }, Ok(()), "len {len}");
+            assert_eq!(
+                unsafe {
+                    ins.install(
+                        &f,
+                        1,
+                        &[],
+                        &[patch(0x2000_0100, len, &stock, value)],
+                        BASE,
+                        SIZE,
+                        &[],
+                    )
+                },
+                Ok(()),
+                "len {len}"
+            );
             unsafe { ins.restore(&f, 1) };
         }
     }
@@ -1222,9 +1802,25 @@ mod tests {
         let f = fake_with(&[(0x2000_0100, &[1, 2, 3, 4])]);
         let mut ins = Installer::new();
         ins.set_armed(false);
-        assert_eq!(unsafe { ins.install(&f, 0, &[], &[patch(0x2000_0100, 4, &[1, 2, 3, 4], 9)], BASE, SIZE, &[]) }, Ok(()));
+        assert_eq!(
+            unsafe {
+                ins.install(
+                    &f,
+                    0,
+                    &[],
+                    &[patch(0x2000_0100, 4, &[1, 2, 3, 4], 9)],
+                    BASE,
+                    SIZE,
+                    &[],
+                )
+            },
+            Ok(())
+        );
         assert!(f.calls.borrow().is_empty());
-        assert_eq!((ins.patch_count(), code(&f, 0x2000_0100, 4)), (0, vec![1, 2, 3, 4]));
+        assert_eq!(
+            (ins.patch_count(), code(&f, 0x2000_0100, 4)),
+            (0, vec![1, 2, 3, 4])
+        );
     }
 
     #[test]

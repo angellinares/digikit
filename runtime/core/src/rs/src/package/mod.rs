@@ -20,9 +20,9 @@ pub(crate) mod files;
 pub(crate) mod gen_services;
 pub(crate) mod handlers;
 // The artifact's entry symbol and panic handler: only in the `package-image` build (`[system_package]` of module.toml).
+pub(crate) mod hooks;
 #[cfg(feature = "package-image")]
 mod image;
-pub(crate) mod hooks;
 pub(crate) use hooks::attach;
 pub(crate) mod host_dir;
 pub(crate) mod imports;
@@ -32,22 +32,22 @@ pub(crate) mod link;
 pub(crate) mod loader;
 pub(crate) mod menu;
 // The C menu's symbols: only the package artifact links the menu.
+#[cfg(test)]
+pub(crate) mod cleanup_tests;
+#[cfg(test)]
+pub(crate) mod fake_checked_images;
+#[cfg(test)]
+pub(crate) mod fixture_provider;
+pub(crate) mod live_cmds;
 #[cfg(feature = "package-image")]
 mod menu_link;
-pub(crate) mod live_cmds;
 pub(crate) mod module_cmds;
 mod module_ui;
+pub(crate) mod provider_rows;
 pub mod registry;
-pub(crate) mod resident;
 pub mod reload;
+pub(crate) mod resident;
 pub mod scan;
 pub(crate) mod settings_overlay;
 pub(crate) mod settings_reload;
 pub(crate) mod svc_imports;
-pub(crate) mod provider_rows;
-#[cfg(test)]
-pub(crate) mod cleanup_tests;
-#[cfg(test)]
-pub(crate) mod fixture_provider;
-#[cfg(test)]
-pub(crate) mod fake_checked_images;

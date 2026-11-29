@@ -2,8 +2,8 @@
 //! profile, and what only this fixture shows, through the part tables of its row as the runtime calls them: the counters of attach and detach per consumer, the tick, the
 //! query and the stop.
 use dkrt_abi::keys::KeysCopy;
-use dkrt_abi::provider::{Consumer, ConsumerId, Provider};
 use dkrt_abi::profiles::ALL;
+use dkrt_abi::provider::{Consumer, ConsumerId, Provider};
 use dkrt_fixture_local_ping::{LocalPing, COUNTERS_LEN, OP_COUNT, OP_COUNTERS, STATE_VERSION};
 use dkrt_sdk::{E_NOT_FOUND, E_TOO_BIG};
 use dkrt_test_support::contract::{Dsp, Fixture, Init, Module, Rows};
@@ -86,12 +86,20 @@ fn counters(d: &ProviderDriver<PingRecipe>) -> (u32, u32, u32) {
     let mut reply = [0u8; COUNTERS_LEN];
     let n = unsafe { d.handle().query(OP_COUNTERS, &[], &mut reply) };
     assert_eq!(n, COUNTERS_LEN as i32);
-    let word = |i: usize| u32::from_be_bytes([reply[i * 4], reply[i * 4 + 1], reply[i * 4 + 2], reply[i * 4 + 3]]);
+    let word = |i: usize| {
+        u32::from_be_bytes([
+            reply[i * 4],
+            reply[i * 4 + 1],
+            reply[i * 4 + 2],
+            reply[i * 4 + 3],
+        ])
+    };
     (word(0), word(1), word(2))
 }
 
 #[test]
-fn every_consumer_that_comes_up_is_counted_with_or_without_records_and_each_one_that_goes_is_counted_apart() {
+fn every_consumer_that_comes_up_is_counted_with_or_without_records_and_each_one_that_goes_is_counted_apart(
+) {
     let core = FakeCore::new();
     let d = <ProviderDriver<PingRecipe> as Driver>::start(&core);
     assert_eq!(counters(&d), (0, 0, 0), "a fresh instance counts nothing");
@@ -99,7 +107,11 @@ fn every_consumer_that_comes_up_is_counted_with_or_without_records_and_each_one_
         // owner 1 comes without records, owner 2 with a section that has none of this service's kinds
         d.attach_without_records(&core, 1);
         let section = [0u8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-        let c = dkrt_abi::service::ApplyCtx { owner: 2, reg: section.as_ptr(), base: 0x4000 };
+        let c = dkrt_abi::service::ApplyCtx {
+            owner: 2,
+            reg: section.as_ptr(),
+            base: 0x4000,
+        };
         assert_eq!(d.apply(&core, &c), dkrt_sdk::OK);
         assert_eq!(counters(&d), (2, 0, 0));
         d.with_instance(|p| assert_eq!(p.last_attached(), 2));
@@ -125,22 +137,36 @@ fn the_tick_counts_in_every_phase_and_the_query_answers_what_the_instance_holds(
     assert_eq!(counters(&d), (0, 0, 3));
     // an unknown operation and a reply buffer that is too short are refused with their own statuses
     let mut reply = [0u8; COUNTERS_LEN];
-    assert_eq!(unsafe { d.handle().query(OP_COUNT + 1, &[], &mut reply) }, E_NOT_FOUND);
-    assert_eq!(unsafe { d.handle().query(OP_COUNTERS, &[], &mut reply[..COUNTERS_LEN - 1]) }, E_TOO_BIG);
+    assert_eq!(
+        unsafe { d.handle().query(OP_COUNT + 1, &[], &mut reply) },
+        E_NOT_FOUND
+    );
+    assert_eq!(
+        unsafe {
+            d.handle()
+                .query(OP_COUNTERS, &[], &mut reply[..COUNTERS_LEN - 1])
+        },
+        E_TOO_BIG
+    );
 }
 
 #[test]
 fn the_service_may_stop_and_its_instance_is_taken_by_stop() {
     let core = FakeCore::new();
     let d = <ProviderDriver<PingRecipe> as Driver>::start(&core);
-    assert_eq!(unsafe { d.teardown_refusal(&core, 1) }, dkrt_sdk::OK, "the default `can_stop` accepts");
+    assert_eq!(
+        unsafe { d.teardown_refusal(&core, 1) },
+        dkrt_sdk::OK,
+        "the default `can_stop` accepts"
+    );
     unsafe { d.attach_without_records(&core, 1) };
     unsafe { d.remove(&core, 1) };
     d.stop(&core);
 }
 
 #[test]
-fn the_count_of_consumers_survives_through_the_state_part_and_a_start_without_bytes_counts_from_zero() {
+fn the_count_of_consumers_survives_through_the_state_part_and_a_start_without_bytes_counts_from_zero(
+) {
     let core = FakeCore::new();
     let old = <ProviderDriver<PingRecipe> as Driver>::start(&core);
     unsafe {
@@ -152,18 +178,38 @@ fn the_count_of_consumers_survives_through_the_state_part_and_a_start_without_by
     let mut bytes = [0u8; 4];
     assert_eq!(unsafe { old.handle().state_export_max(c) }, 4);
     assert_eq!(unsafe { old.handle().state_export(c, &mut bytes) }, 4);
-    assert_eq!(bytes, 2u32.to_be_bytes(), "the count is the attaches, whatever the detaches did");
+    assert_eq!(
+        bytes,
+        2u32.to_be_bytes(),
+        "the count is the attaches, whatever the detaches did"
+    );
     old.stop(&core);
 
     let new = <ProviderDriver<PingRecipe> as Driver>::start(&core);
-    assert_eq!(new.handle().state_versions(), Some((STATE_VERSION, STATE_VERSION)));
-    assert_eq!(unsafe { new.handle().state_import(c, Some((STATE_VERSION, &bytes))) }, dkrt_sdk::OK);
+    assert_eq!(
+        new.handle().state_versions(),
+        Some((STATE_VERSION, STATE_VERSION))
+    );
+    assert_eq!(
+        unsafe { new.handle().state_import(c, Some((STATE_VERSION, &bytes))) },
+        dkrt_sdk::OK
+    );
     unsafe { new.attach_without_records(&core, 1) };
     let mut reply = [0u8; 4];
     assert_eq!(unsafe { new.handle().query(OP_COUNT, &[], &mut reply) }, 4);
-    assert_eq!(u32::from_be_bytes(reply), 3, "the carried 2 and the attach of the new copy");
+    assert_eq!(
+        u32::from_be_bytes(reply),
+        3,
+        "the carried 2 and the attach of the new copy"
+    );
     // bytes of the wrong length are refused (the service's status), and import(None) starts again from zero
-    assert_eq!(unsafe { new.handle().state_import(c, Some((STATE_VERSION, &bytes[..3]))) }, dkrt_sdk::E_RANGE);
+    assert_eq!(
+        unsafe {
+            new.handle()
+                .state_import(c, Some((STATE_VERSION, &bytes[..3])))
+        },
+        dkrt_sdk::E_RANGE
+    );
     assert_eq!(unsafe { new.handle().state_import(c, None) }, dkrt_sdk::OK);
     new.with_instance(|p| assert_eq!(p.count(), 0));
 }

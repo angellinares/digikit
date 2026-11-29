@@ -54,7 +54,12 @@ pub struct Rows {
 
 impl Rows {
     pub const fn new() -> Rows {
-        Rows { n: 0, owner: [0; PROVIDER_MAX], order: [None; PROVIDER_MAX], hash: [0; PROVIDER_MAX] }
+        Rows {
+            n: 0,
+            owner: [0; PROVIDER_MAX],
+            order: [None; PROVIDER_MAX],
+            hash: [0; PROVIDER_MAX],
+        }
     }
 
     /// The loaded rows.
@@ -70,7 +75,13 @@ impl Rows {
     ///
     /// # Safety
     /// The rows of `table[..len()]` are valid, and so is `row`.
-    pub unsafe fn add(&mut self, table: &mut [ProviderHandle], rec: usize, row: RowSource<'_>, order: Option<u32>) -> i32 {
+    pub unsafe fn add(
+        &mut self,
+        table: &mut [ProviderHandle],
+        rec: usize,
+        row: RowSource<'_>,
+        order: Option<u32>,
+    ) -> i32 {
         let row = match row.resolve() {
             Ok(row) => row,
             Err(e) => return e,
@@ -83,7 +94,14 @@ impl Rows {
     ///
     /// # Safety
     /// As [`Rows::add`].
-    pub unsafe fn add_masked<P: PackagePlatform>(&mut self, p: &P, table: &mut [ProviderHandle], rec: usize, row: RowSource<'_>, order: Option<u32>) -> i32 {
+    pub unsafe fn add_masked<P: PackagePlatform>(
+        &mut self,
+        p: &P,
+        table: &mut [ProviderHandle],
+        rec: usize,
+        row: RowSource<'_>,
+        order: Option<u32>,
+    ) -> i32 {
         let row = match row.resolve() {
             Ok(row) => row,
             Err(e) => return e,
@@ -115,7 +133,13 @@ impl Rows {
         }
     }
 
-    unsafe fn insert(&mut self, table: &mut [ProviderHandle], rec: usize, row: ProviderHandle, order: Option<u32>) -> i32 {
+    unsafe fn insert(
+        &mut self,
+        table: &mut [ProviderHandle],
+        rec: usize,
+        row: ProviderHandle,
+        order: Option<u32>,
+    ) -> i32 {
         let hash = row.name();
         let refused = self.refusal(table, hash);
         if refused != OK {
@@ -160,7 +184,12 @@ impl Rows {
     }
 
     /// [`Rows::remove`] with the interrupt mask held for the shift (see [`Rows::add_masked`]).
-    pub fn remove_masked<P: PackagePlatform>(&mut self, p: &P, table: &mut [ProviderHandle], rec: usize) {
+    pub fn remove_masked<P: PackagePlatform>(
+        &mut self,
+        p: &P,
+        table: &mut [ProviderHandle],
+        rec: usize,
+    ) {
         if self.index_of(rec).is_none() {
             return;
         }
@@ -199,13 +228,23 @@ static mut LIVE: Rows = Rows::new();
 /// `Registry::add` of the runtime: the row of a service file joins the table of the services.
 pub unsafe fn add(rec: usize, row: RowSource<'_>, order: Option<u32>) -> i32 {
     let t = &mut *core::ptr::addr_of_mut!(crate::package::gen_services::ROWS);
-    (*core::ptr::addr_of_mut!(LIVE)).add_masked(&crate::package::resident::platform::PLATFORM, t, rec, row, order)
+    (*core::ptr::addr_of_mut!(LIVE)).add_masked(
+        &crate::package::resident::platform::PLATFORM,
+        t,
+        rec,
+        row,
+        order,
+    )
 }
 
 /// `Registry::remove` of the runtime.
 pub unsafe fn remove(rec: usize) {
     let t = &mut *core::ptr::addr_of_mut!(crate::package::gen_services::ROWS);
-    (*core::ptr::addr_of_mut!(LIVE)).remove_masked(&crate::package::resident::platform::PLATFORM, t, rec)
+    (*core::ptr::addr_of_mut!(LIVE)).remove_masked(
+        &crate::package::resident::platform::PLATFORM,
+        t,
+        rec,
+    )
 }
 
 /// The row the loaded service file of record `rec` declared, as a table of its own: the lifecycle calls into one service are the table's, over this one row.
@@ -226,7 +265,10 @@ pub fn rank_of(rec: usize) -> u32 {
 pub fn rows() -> &'static [ProviderHandle] {
     unsafe {
         let n = (*core::ptr::addr_of!(LIVE)).len();
-        core::slice::from_raw_parts(core::ptr::addr_of!(crate::package::gen_services::ROWS) as *const ProviderHandle, n)
+        core::slice::from_raw_parts(
+            core::ptr::addr_of!(crate::package::gen_services::ROWS) as *const ProviderHandle,
+            n,
+        )
     }
 }
 
@@ -242,7 +284,11 @@ pub fn has(name: &str) -> bool {
 pub fn test_machines() {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| unsafe {
-        add(dkrt_abi::MAX_MODULES + PROVIDER_MAX - 1, crate::package::handlers::test_seams::machines_row(), Some(200));
+        add(
+            dkrt_abi::MAX_MODULES + PROVIDER_MAX - 1,
+            crate::package::handlers::test_seams::machines_row(),
+            Some(200),
+        );
     });
 }
 
@@ -254,7 +300,10 @@ pub unsafe fn walk_rows(services: &[dkrt_abi::package::PackageId]) -> &'static [
     let mut n = 0;
     let mut at = 0;
     while at < all.len() {
-        if services.iter().any(|s| (*core::ptr::addr_of!(LIVE)).index_of(s.0 as usize) == Some(at)) {
+        if services
+            .iter()
+            .any(|s| (*core::ptr::addr_of!(LIVE)).index_of(s.0 as usize) == Some(at))
+        {
             out[n] = all[at];
             n += 1;
         }
@@ -263,7 +312,8 @@ pub unsafe fn walk_rows(services: &[dkrt_abi::package::PackageId]) -> &'static [
     &out[..n]
 }
 
-static mut WALK: [ProviderHandle; crate::package::gen_services::ROWS_LEN] = [ProviderHandle::EMPTY; crate::package::gen_services::ROWS_LEN];
+static mut WALK: [ProviderHandle; crate::package::gen_services::ROWS_LEN] =
+    [ProviderHandle::EMPTY; crate::package::gen_services::ROWS_LEN];
 
 /// The table of the services the core calls now (`handlers::services`).
 pub fn table() -> ServiceTable {

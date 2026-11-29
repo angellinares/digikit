@@ -23,11 +23,19 @@ pub struct Import {
 
 impl Import {
     const fn own(name: &[u8], addr: *const ()) -> Import {
-        Import { name: nm(name), addr, row: 0 }
+        Import {
+            name: nm(name),
+            addr,
+            row: 0,
+        }
     }
 
     const fn row(name: &[u8], offset: usize) -> Import {
-        Import { name: nm(name), addr: core::ptr::null(), row: offset as u16 + 1 }
+        Import {
+            name: nm(name),
+            addr: core::ptr::null(),
+            row: offset as u16 + 1,
+        }
     }
 
     /// The address a module gets: the function of the package or of the resident core.
@@ -35,7 +43,10 @@ impl Import {
         if self.row == 0 {
             self.addr
         } else {
-            unsafe { *((&table().imports as *const ImportRows as *const u8).add(self.row as usize - 1) as *const *const ()) }
+            unsafe {
+                *((&table().imports as *const ImportRows as *const u8).add(self.row as usize - 1)
+                    as *const *const ())
+            }
         }
     }
 }
@@ -167,7 +178,10 @@ import_table! {
     ("dk_debug_speed_flags", row dk_debug_speed_flags),
 }
 
-const _: () = assert!(names_match(&NAMES, &dkrt_sdk::api::BUILTIN_NAMES), "IMPORTS names differ from [[import]] of sdk/sdk.toml");
+const _: () = assert!(
+    names_match(&NAMES, &dkrt_sdk::api::BUILTIN_NAMES),
+    "IMPORTS names differ from [[import]] of sdk/sdk.toml"
+);
 // the imports of this file have the types sdk/sdk.toml gives them (those of the resident core are checked where its rows are built)
 const _: dkrt_sdk::api::DkDspStatsCtlFn = crate::package::dsp_stats::dk_dsp_stats_ctl;
 const _: dkrt_sdk::api::DkDspStatsReadFn = crate::package::dsp_stats::dk_dsp_stats_read;
@@ -177,7 +191,8 @@ const _: dkrt_sdk::api::DkModuleCtxDeviceFn = entry::dk_module_ctx_device;
 const _: dkrt_sdk::api::DkModuleCtxRuntimeVersionFn = entry::dk_module_ctx_runtime_version;
 const _: dkrt_sdk::api::DkSettingsOpenFn = entry::dk_settings_open;
 const _: dkrt_sdk::api::DkWorkbenchRegisterFn = super::module_ui::dk_workbench_register;
-const _: dkrt_sdk::api::DkWorkbenchRegisterQueriesFn = super::module_ui::dk_workbench_register_queries;
+const _: dkrt_sdk::api::DkWorkbenchRegisterQueriesFn =
+    super::module_ui::dk_workbench_register_queries;
 const _: dkrt_sdk::api::DkSettingsGetFn = entry::dk_settings_get;
 const _: dkrt_sdk::api::DkSettingsPutFn = entry::dk_settings_put;
 const _: dkrt_sdk::api::DkSettingsRemoveFn = entry::dk_settings_remove;
@@ -260,10 +275,12 @@ unsafe fn cstr_eq_str(a: *const u8, b: &str) -> bool {
     *a.add(b.len()) == 0
 }
 
-
-
 // ---- the imports that are plain functions ----------------------------------------------------------------------------------
 
-unsafe extern "C" fn imp_host_register(first: u32, count: u32, handler: Option<dkrt_sdk::HostCmdFn>) -> i32 {
+unsafe extern "C" fn imp_host_register(
+    first: u32,
+    count: u32,
+    handler: Option<dkrt_sdk::HostCmdFn>,
+) -> i32 {
     crate::package::module_cmds::host_register(first, count, handler)
 }

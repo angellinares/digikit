@@ -16,10 +16,10 @@ use crate::fake_storage::{answer, list as storage_list, ramp, rows};
 use crate::hash32;
 use crate::host_io::{card, card_flip, fs, pdw, CardGuard, FsGuard, PdwGuard};
 use crate::platform::{rd32, wr32, ProfileGuard};
-use crate::store::TEST_LAYOUT;
-use crate::store_cmds::{self, CLEAR_MAGIC};
 use crate::storage::route::root_route;
 use crate::storage::sdk_files as sf;
+use crate::store::TEST_LAYOUT;
+use crate::store_cmds::{self, CLEAR_MAGIC};
 use crate::store_writer::{self as sw};
 use crate::test_lock::LOCK;
 use crate::transport::{buffer, BODY_AT, DKRT_UPLOAD_LAST, RBODY};
@@ -38,7 +38,10 @@ use std::sync::MutexGuard;
 use std::vec;
 use std::vec::Vec;
 
-pub(crate) const L: Layout = Layout { first: 1000, sectors: 4096 };
+pub(crate) const L: Layout = Layout {
+    first: 1000,
+    sectors: 4096,
+};
 /// The module that owns the SDK calls of these tests (a source index, as `io` gives it).
 const OWNER: u8 = 3;
 
@@ -69,7 +72,10 @@ impl Fixture {
         TEST_LAYOUT.with(|c| c.set(Some(L)));
         crate::store::test_forget_checked();
         crate::platform::test_forget_staged_writer();
-        Fixture { _card: CardGuard::install(), _lock: lock }
+        Fixture {
+            _card: CardGuard::install(),
+            _lock: lock,
+        }
     }
 }
 
@@ -87,7 +93,10 @@ unsafe fn rest() {
     sw::unlock();
     write_volatile(addr_of_mut!(sw::DKRT_UPLOAD_CUT), 0);
     write_volatile(addr_of_mut!(sw::DKRT_UPLOAD_WRITES), 0);
-    write_volatile(addr_of_mut!(sw::DKRT_UPLOAD_TEAR), crate::safe_mode::Knob(0));
+    write_volatile(
+        addr_of_mut!(sw::DKRT_UPLOAD_TEAR),
+        crate::safe_mode::Knob(0),
+    );
     sw::TEST_NOW = 0;
 }
 
@@ -304,7 +313,9 @@ fn a_file_read_in_sectors_stops_at_the_end_of_the_file() {
     let file = found("a/x");
     let read = |from: u32, count: u32| {
         let mut buf = Aligned([0xee; 8192]);
-        let r = unsafe { crate::store::read_file_sectors(&file, from, count, buf.0.as_mut_ptr(), buf.0.len()) };
+        let r = unsafe {
+            crate::store::read_file_sectors(&file, from, count, buf.0.as_mut_ptr(), buf.0.len())
+        };
         (r, buf)
     };
     // more sectors asked than the file has (a file followed by another one): two are read, and the bytes after them are untouched
@@ -321,7 +332,11 @@ fn a_file_read_in_sectors_stops_at_the_end_of_the_file() {
     for from in [2, 3, 1000] {
         assert_eq!(read(from, 4).0, Ok(0), "from {from}");
     }
-    assert_eq!(card(|c| c.reads), reads, "no sector is read at or past the end");
+    assert_eq!(
+        card(|c| c.reads),
+        reads,
+        "no sector is read at or past the end"
+    );
     // a short count is what was asked
     assert_eq!(read(0, 1).0, Ok(512));
 }
@@ -332,7 +347,8 @@ fn the_last_file_of_the_store_reads_to_its_end_and_a_whole_sector_file_gives_its
     assert_eq!(upload("a/x", &pattern(1024, 7)), OK);
     let file = found("a/x");
     let mut buf = Aligned([0xee; 8192]);
-    let r = unsafe { crate::store::read_file_sectors(&file, 0, 16, buf.0.as_mut_ptr(), buf.0.len()) };
+    let r =
+        unsafe { crate::store::read_file_sectors(&file, 0, 16, buf.0.as_mut_ptr(), buf.0.len()) };
     assert_eq!(r, Ok(1024));
     assert!(buf.0[1024..].iter().all(|b| *b == 0xee));
 }
@@ -394,12 +410,24 @@ fn a_write_session_leaves_a_file_that_lists_reads_and_verifies_with_its_hash() {
     assert_eq!(end(), OK);
     let h = held();
     assert_eq!(h.len(), 1);
-    assert_eq!(h["cases/a"], (10_000, slot(&bytes)), "the table's hash is the hash of the bytes sent");
+    assert_eq!(
+        h["cases/a"],
+        (10_000, slot(&bytes)),
+        "the table's hash is the hash of the bytes sent"
+    );
     let (r, got) = read_cmd("cases/a", 9000, 500);
     assert_eq!((r, got.as_slice()), (OK, &bytes[9000..9500]));
     assert_eq!(verify_cmd("cases/a", None), (OK, slot(&bytes)));
-    assert_eq!(verify_cmd("cases/a", Some((512, 1024))), (OK, slot(&bytes[512..1536])), "a range of the file");
-    assert_eq!(verify_cmd("cases/a", Some((100, 512))).0, p::E_OFFSET, "an offset is a multiple of 512");
+    assert_eq!(
+        verify_cmd("cases/a", Some((512, 1024))),
+        (OK, slot(&bytes[512..1536])),
+        "a range of the file"
+    );
+    assert_eq!(
+        verify_cmd("cases/a", Some((100, 512))).0,
+        p::E_OFFSET,
+        "an offset is a multiple of 512"
+    );
     assert_eq!(verify_cmd("cases/a", Some((512, 20_000))).0, p::E_LENGTH);
     assert_eq!(verify_cmd("cases/none", None).0, p::E_NOFILE);
     assert!(!sw::is_open());
@@ -446,12 +474,20 @@ fn verify_names_the_bytes_on_the_card_not_the_table() {
     let (r, now) = verify_cmd("cases/a", None);
     assert_eq!(r, OK);
     assert_ne!(now, listed, "bad: a bit of the data sector flipped");
-    assert_eq!(held()["cases/a"].1, listed, "the table still says what was written");
+    assert_eq!(
+        held()["cases/a"].1,
+        listed,
+        "the table still says what was written"
+    );
     // the boot's read of the file checks the table's hash: E_SHA, and VERIFY names the hash of the flipped bytes
     let mut flipped = bytes.clone();
     flipped[512 + 10] ^= 0x01;
     assert_eq!(now, slot(&flipped), "VERIFY hashes the flipped bytes");
-    assert_eq!(unsafe { crate::store::load_to_stage(&found("cases/a")) }, dkrt_sdk::E_SHA, "a file that no longer matches its table hash is not loaded");
+    assert_eq!(
+        unsafe { crate::store::load_to_stage(&found("cases/a")) },
+        dkrt_sdk::E_SHA,
+        "a file that no longer matches its table hash is not loaded"
+    );
 }
 
 /// The file is read for a load when its bytes are as written.
@@ -459,7 +495,10 @@ fn verify_names_the_bytes_on_the_card_not_the_table() {
 fn a_file_read_for_a_load_matches_its_table_hash() {
     let _f = Fixture::new();
     assert_eq!(upload("cases/a", &pattern(3000, 7)), OK);
-    assert_eq!(unsafe { crate::store::load_to_stage(&found("cases/a")) }, OK);
+    assert_eq!(
+        unsafe { crate::store::load_to_stage(&found("cases/a")) },
+        OK
+    );
 }
 
 #[test]
@@ -489,9 +528,16 @@ fn an_sdk_file_lists_and_replaces_only_with_the_replace_flag() {
     let a = pattern(3000, 7);
     assert_eq!(sdk_put(STORE, "cases/a", &a, 0), OK);
     assert_eq!(held()["cases/a"], (3000, slot(&a)));
-    assert_eq!(sdk_put(STORE, "cases/a", &pattern(10, 3), 0), dkrt_sdk::E_EXISTS, "a second create of the path is refused");
+    assert_eq!(
+        sdk_put(STORE, "cases/a", &pattern(10, 3), 0),
+        dkrt_sdk::E_EXISTS,
+        "a second create of the path is refused"
+    );
     assert_eq!(held()["cases/a"], (3000, slot(&a)), "and changes nothing");
-    assert_eq!(sdk_put(STORE, "cases/a", &pattern(10, 3), sf::FILE_REPLACE), OK);
+    assert_eq!(
+        sdk_put(STORE, "cases/a", &pattern(10, 3), sf::FILE_REPLACE),
+        OK
+    );
     assert_eq!(held()["cases/a"], (10, slot(&pattern(10, 3))));
     assert!(!sw::is_open());
 }
@@ -504,7 +550,11 @@ fn deferred_files_are_pending_until_committed_and_then_listed_with_their_hashes(
     let (a, b) = (pattern(1500, 7), pattern(700, 3));
     assert_eq!(sdk_put(STORE, "p/a", &a, sf::FILE_DEFER), OK);
     assert_eq!(sdk_put(STORE, "p/b", &b, sf::FILE_DEFER), OK);
-    assert_eq!(in_step(|| unsafe { sf::sdk_pending() }), 2, "both are verified and named in no table yet");
+    assert_eq!(
+        in_step(|| unsafe { sf::sdk_pending() }),
+        2,
+        "both are verified and named in no table yet"
+    );
     assert_eq!(in_step(|| unsafe { sf::sdk_commit() }), OK);
     assert_eq!(in_step(|| unsafe { sf::sdk_pending() }), 0);
     let h = held();
@@ -546,10 +596,22 @@ fn rename_moves_an_entry_with_its_data_and_hash() {
     let h = held();
     assert_eq!(h["new/b"], (2500, slot(&a)));
     assert!(!h.contains_key("old/a"));
-    assert_eq!(verify_cmd("new/b", None), (OK, slot(&a)), "the bytes did not move");
+    assert_eq!(
+        verify_cmd("new/b", None),
+        (OK, slot(&a)),
+        "the bytes did not move"
+    );
     assert_eq!(rename("old/missing", "new/c"), p::E_NOFILE);
-    assert_eq!(rename("old/keep", "new/b"), p::E_PATH, "the target is taken");
-    assert_eq!(rename("old/keep", "old/keep/inside"), p::E_PATH, "inside itself, or inside a file");
+    assert_eq!(
+        rename("old/keep", "new/b"),
+        p::E_PATH,
+        "the target is taken"
+    );
+    assert_eq!(
+        rename("old/keep", "old/keep/inside"),
+        p::E_PATH,
+        "inside itself, or inside a file"
+    );
     assert_eq!(held().len(), 2);
 }
 
@@ -558,10 +620,17 @@ fn mkdir_makes_a_folder_entry_that_a_file_inside_replaces() {
     let _f = Fixture::new();
     assert_eq!(mkdir("d"), OK);
     assert_eq!(mkdir("d"), OK, "again is ok");
-    assert_eq!(held()["d"], (0, [0; 32]), "a folder entry has size 0 and a zero hash slot");
+    assert_eq!(
+        held()["d"],
+        (0, [0; 32]),
+        "a folder entry has size 0 and a zero hash slot"
+    );
     assert_eq!(upload("d/x", &pattern(100, 3)), OK);
     let h = held();
-    assert!(h.contains_key("d/x") && !h.contains_key("d"), "a file inside makes the folder entry unnecessary");
+    assert!(
+        h.contains_key("d/x") && !h.contains_key("d"),
+        "a file inside makes the folder entry unnecessary"
+    );
     assert_eq!(mkdir("d/x"), p::E_PATH, "a file is not a folder");
     assert_eq!(mkdir("d/x/y"), p::E_PATH, "nor is a path inside one");
     assert_eq!(mkdir("d"), OK, "a folder with files in it exists");
@@ -592,13 +661,19 @@ fn clear_empties_the_store_only_with_its_magic() {
     assert_eq!(held().len(), 2);
     assert_eq!(clear_with(CLEAR_MAGIC), OK);
     assert!(held().is_empty());
-    assert_eq!(upload("c/z", &pattern(100, 7)), OK, "a cleared store takes files");
+    assert_eq!(
+        upload("c/z", &pattern(100, 7)),
+        OK,
+        "a cleared store takes files"
+    );
 }
 
 #[test]
 fn clear_removes_every_module_file_and_keeps_the_system_package() {
     let _f = Fixture::new();
-    let pkg = std::str::from_utf8(&crate::stage1::PACKAGE_PATH[..crate::stage1::PACKAGE_PATH.len() - 1]).unwrap();
+    let pkg =
+        std::str::from_utf8(&crate::stage1::PACKAGE_PATH[..crate::stage1::PACKAGE_PATH.len() - 1])
+            .unwrap();
     assert_eq!(upload("a/x", &pattern(3000, 7)), OK);
     assert_eq!(upload(pkg, &pattern(5000, 9)), OK);
     assert_eq!(upload("z/y", &pattern(100, 7)), OK);
@@ -606,10 +681,22 @@ fn clear_removes_every_module_file_and_keeps_the_system_package() {
     let before = held()[pkg];
     assert_eq!(clear_with(CLEAR_MAGIC), OK);
     let left: Vec<String> = held().keys().cloned().collect();
-    assert_eq!(left, vec![pkg.to_string()], "only the system package is left");
+    assert_eq!(
+        left,
+        vec![pkg.to_string()],
+        "only the system package is left"
+    );
     assert_eq!(held()[pkg], before, "the package keeps its size and hash");
-    assert_eq!(verify_cmd(pkg, None), (OK, before.1), "and its bytes still hash the same");
-    assert_eq!(upload("c/z", &pattern(100, 7)), OK, "the cleared store takes files");
+    assert_eq!(
+        verify_cmd(pkg, None),
+        (OK, before.1),
+        "and its bytes still hash the same"
+    );
+    assert_eq!(
+        upload("c/z", &pattern(100, 7)),
+        OK,
+        "the cleared store takes files"
+    );
 }
 
 /// Fills a fresh store with one file `path`, the biggest that fits. The store had no table before, so no sector the old table held is left over:
@@ -629,7 +716,10 @@ fn events_since(since: u32) -> Vec<(u16, u16, [u32; 5])> {
     unsafe {
         let n = read_volatile(addr_of!(crate::dlog::DKRT_LOG_COUNT));
         let ring = &*addr_of!(crate::dlog::DKRT_LOG);
-        (since.wrapping_add(1)..=n).map(|i| ring[(i as usize - 1) % crate::dlog::RING]).map(|e| (e.kind, e.flags, e.a)).collect()
+        (since.wrapping_add(1)..=n)
+            .map(|i| ring[(i as usize - 1) % crate::dlog::RING])
+            .map(|e| (e.kind, e.flags, e.a))
+            .collect()
     }
 }
 
@@ -638,21 +728,47 @@ fn event_count() -> u32 {
 }
 
 fn dropped_events(since: u32) -> usize {
-    events_since(since).iter().filter(|e| e.0 == dkrt_sdk::logk::UPLOAD && e.2[0] == crate::storage::upload_codes::CLEAR_DROPPED_PACKAGE).count()
+    events_since(since)
+        .iter()
+        .filter(|e| {
+            e.0 == dkrt_sdk::logk::UPLOAD
+                && e.2[0] == crate::storage::upload_codes::CLEAR_DROPPED_PACKAGE
+        })
+        .count()
 }
 
 #[test]
 fn clear_of_a_full_store_drops_the_system_package_and_logs_it() {
     let _f = Fixture::new();
-    let pkg = std::str::from_utf8(&crate::stage1::PACKAGE_PATH[..crate::stage1::PACKAGE_PATH.len() - 1]).unwrap();
+    let pkg =
+        std::str::from_utf8(&crate::stage1::PACKAGE_PATH[..crate::stage1::PACKAGE_PATH.len() - 1])
+            .unwrap();
     fill_store(pkg);
     let before = event_count();
-    assert_eq!(clear_with(CLEAR_MAGIC), OK, "a full store is cleared: that is how repack gets space back");
-    assert!(held().is_empty(), "no room for the package's table: everything is gone");
-    assert_eq!(dropped_events(before), 1, "one event names the dropped package");
-    let e = events_since(before).into_iter().find(|e| e.2[0] == crate::storage::upload_codes::CLEAR_DROPPED_PACKAGE).unwrap();
+    assert_eq!(
+        clear_with(CLEAR_MAGIC),
+        OK,
+        "a full store is cleared: that is how repack gets space back"
+    );
+    assert!(
+        held().is_empty(),
+        "no room for the package's table: everything is gone"
+    );
+    assert_eq!(
+        dropped_events(before),
+        1,
+        "one event names the dropped package"
+    );
+    let e = events_since(before)
+        .into_iter()
+        .find(|e| e.2[0] == crate::storage::upload_codes::CLEAR_DROPPED_PACKAGE)
+        .unwrap();
     assert_eq!(e.1 & dkrt_sdk::logk::F_ERROR, dkrt_sdk::logk::F_ERROR);
-    assert_eq!(upload("c/z", &pattern(100, 7)), OK, "the cleared store takes files");
+    assert_eq!(
+        upload("c/z", &pattern(100, 7)),
+        OK,
+        "the cleared store takes files"
+    );
 }
 
 #[test]
@@ -675,7 +791,11 @@ fn a_file_a_reader_holds_is_not_deleted_replaced_or_cleared() {
     assert!(lease > 0);
     assert_eq!(delete("a/x"), p::E_FILE_IN_USE);
     assert_eq!(clear_with(CLEAR_MAGIC), p::E_FILE_IN_USE);
-    assert_eq!(begin("a/x", 10, slot(&pattern(10, 3))), p::E_FILE_IN_USE, "a replacement would free the extent");
+    assert_eq!(
+        begin("a/x", 10, slot(&pattern(10, 3))),
+        p::E_FILE_IN_USE,
+        "a replacement would free the extent"
+    );
     assert_eq!(held()["a/x"], (3000, slot(&a)));
     assert_eq!(sw::lease_end(lease), OK);
     assert_eq!(delete("a/x"), OK);
@@ -694,8 +814,16 @@ fn an_open_sdk_session_makes_every_table_change_busy() {
     assert_eq!(rename("a/x", "a/y"), dkrt_sdk::E_BUSY);
     assert_eq!(delete("a/x"), dkrt_sdk::E_BUSY);
     assert_eq!(clear_with(CLEAR_MAGIC), dkrt_sdk::E_BUSY);
-    assert_eq!(sdk_open(STORE, "e/w", 10, 0), dkrt_sdk::E_BUSY, "one session at a time");
-    assert_eq!(held().keys().collect::<Vec<_>>(), ["a/x"], "reads are not refused, and nothing changed");
+    assert_eq!(
+        sdk_open(STORE, "e/w", 10, 0),
+        dkrt_sdk::E_BUSY,
+        "one session at a time"
+    );
+    assert_eq!(
+        held().keys().collect::<Vec<_>>(),
+        ["a/x"],
+        "reads are not refused, and nothing changed"
+    );
     assert_eq!(in_step(|| unsafe { sf::sdk_abort(h) }), OK);
     assert_eq!(mkdir("d"), OK, "free again");
 }
@@ -705,7 +833,11 @@ fn an_open_sysex_session_keeps_the_sdk_out_and_a_new_begin_takes_its_place() {
     let _f = Fixture::new();
     assert_eq!(begin("a/x", 1000, slot(&pattern(1000, 3))), OK);
     assert_eq!(sdk_open(STORE, "b/y", 10, 0), dkrt_sdk::E_BUSY);
-    assert_eq!(begin("a/z", 600, slot(&pattern(600, 3))), OK, "a SysEx BEGIN aborts the one before");
+    assert_eq!(
+        begin("a/z", 600, slot(&pattern(600, 3))),
+        OK,
+        "a SysEx BEGIN aborts the one before"
+    );
     assert_eq!(data(0, &pattern(600, 3)), OK);
     assert_eq!(end(), OK);
     assert_eq!(held().keys().collect::<Vec<_>>(), ["a/z"]);
@@ -751,10 +883,16 @@ fn an_ours_card_without_headers_is_an_empty_store_for_the_list_and_the_figures()
         card_gate::check();
         crate::store::figures_stale();
         let mut list = [const { unsafe { core::mem::zeroed::<DkrtStoreEntry>() } }; 4];
-        assert_eq!(crate::store::list(b"modules/\0".as_ptr(), list.as_mut_ptr(), 4), 0);
+        assert_eq!(
+            crate::store::list(b"modules/\0".as_ptr(), list.as_mut_ptr(), 4),
+            0
+        );
         let (used, free) = crate::store::seen().expect("an empty store has figures");
         assert_eq!(used, 0);
-        assert_eq!(free, (L.limit() - 1 - dkrt_sdk::store::table_sectors(1)) / 2);
+        assert_eq!(
+            free,
+            (L.limit() - 1 - dkrt_sdk::store::table_sectors(1)) / 2
+        );
         let mut h: dkrt_sdk::DkrtHealth = core::mem::zeroed();
         crate::store::figures(&mut h);
         assert_ne!(h.flags & dkrt_sdk::HEALTH_STORE, 0);
@@ -765,7 +903,10 @@ fn an_ours_card_without_headers_is_an_empty_store_for_the_list_and_the_figures()
     unsafe {
         crate::store::figures_stale();
         let mut list = [const { unsafe { core::mem::zeroed::<DkrtStoreEntry>() } }; 4];
-        assert_eq!(crate::store::list(b"modules/\0".as_ptr(), list.as_mut_ptr(), 4), 1);
+        assert_eq!(
+            crate::store::list(b"modules/\0".as_ptr(), list.as_mut_ptr(), 4),
+            1
+        );
         assert!(crate::store::seen().unwrap().0 > 0);
     }
 }
@@ -821,7 +962,11 @@ fn only_a_blank_header_pair_on_a_card_that_may_hold_a_store_is_an_empty_store() 
     unsafe { card_gate::check() };
     assert_eq!(card_gate::state(), dkrt_sdk::CARD_FOREIGN);
     unsafe {
-        assert_eq!(crate::store::seen(), None, "a stale cache is not shown for a card decided foreign");
+        assert_eq!(
+            crate::store::seen(),
+            None,
+            "a stale cache is not shown for a card decided foreign"
+        );
     }
     drop(_f);
     // unreadable and too small cards
@@ -829,7 +974,10 @@ fn only_a_blank_header_pair_on_a_card_that_may_hold_a_store_is_an_empty_store() 
         let _f = Fixture::new();
         card_gate::info().state = state;
         let (l, seen, lst) = views();
-        assert!(l < 0 && seen.is_none() && lst == p::E_NOSTORE, "state {state}: {l} {seen:?} {lst}");
+        assert!(
+            l < 0 && seen.is_none() && lst == p::E_NOSTORE,
+            "state {state}: {l} {seen:?} {lst}"
+        );
     }
     // both headers torn: a header is there, no copy is usable
     {
@@ -839,7 +987,10 @@ fn only_a_blank_header_pair_on_a_card_that_may_hold_a_store_is_an_empty_store() 
             c.sectors.insert(L.first + hb, torn_header());
         });
         let (l, seen, lst) = views();
-        assert!(l < 0 && seen.is_none() && lst == p::E_NOSTORE, "torn: {l} {seen:?} {lst}");
+        assert!(
+            l < 0 && seen.is_none() && lst == p::E_NOSTORE,
+            "torn: {l} {seen:?} {lst}"
+        );
     }
     // a non-blank header sector that is not a store header (somebody's data), checked or not
     for check in [false, true] {
@@ -851,7 +1002,10 @@ fn only_a_blank_header_pair_on_a_card_that_may_hold_a_store_is_an_empty_store() 
             unsafe { card_gate::check() };
         }
         let (l, seen, lst) = views();
-        assert!(l < 0 && seen.is_none() && lst == p::E_NOSTORE, "foreign header (checked {check}): {l} {seen:?} {lst}");
+        assert!(
+            l < 0 && seen.is_none() && lst == p::E_NOSTORE,
+            "foreign header (checked {check}): {l} {seen:?} {lst}"
+        );
     }
     // a header of another version is no store, as before: an empty one
     {
@@ -863,7 +1017,10 @@ fn only_a_blank_header_pair_on_a_card_that_may_hold_a_store_is_an_empty_store() 
             c.sectors.insert(L.first, old);
         });
         let (l, seen, lst) = views();
-        assert!(l == 0 && seen.is_some() && lst == OK, "old version: {l} {seen:?} {lst}");
+        assert!(
+            l == 0 && seen.is_some() && lst == OK,
+            "old version: {l} {seen:?} {lst}"
+        );
     }
 }
 
@@ -875,12 +1032,17 @@ fn selection_copies() -> [Option<dkrt_sdk::sel::Record>; 2] {
 
 /// SELECT after the boot counter's record: both copies are written (two card writes), with the next sequence number and the counter of the record kept.
 #[test]
-fn a_selection_write_keeps_the_boot_counter_takes_the_next_sequence_number_and_writes_both_copies() {
+fn a_selection_write_keeps_the_boot_counter_takes_the_next_sequence_number_and_writes_both_copies()
+{
     let _f = Fixture::new();
     unsafe { card_gate::check() };
     let mut r = dkrt_sdk::sel::Record::empty();
     r.boot_counter = 1;
-    assert_eq!(unsafe { crate::selection::update(r, 0, false) }, OK, "the boot counter's record: copy A, seq 1");
+    assert_eq!(
+        unsafe { crate::selection::update(r, 0, false) },
+        OK,
+        "the boot counter's record: copy A, seq 1"
+    );
     assert_eq!(card(|c| c.writes), 1);
     let mut body = vec![1u8];
     body.extend(zpath("modules/a.dkm"));
@@ -915,7 +1077,15 @@ fn a_version_3_store_is_an_empty_store_that_the_first_upload_turns_into_version_
     table[160..164].copy_from_slice(&2u32.to_be_bytes()); // first sector
     table[164..168].copy_from_slice(&512u32.to_be_bytes()); // size
     let table_crc = unsafe { dkrt_sdk::store::crc32_of(table.as_ptr(), 512) };
-    let hdr = dkrt_sdk::store::Hdr { count: 1, table_sectors: 1, table_first: 1, table_crc, seq: 1, used: 3, area: L.sectors };
+    let hdr = dkrt_sdk::store::Hdr {
+        count: 1,
+        table_sectors: 1,
+        table_first: 1,
+        table_crc,
+        seq: 1,
+        used: 3,
+        area: L.sectors,
+    };
     let mut old = [0u8; 512];
     unsafe { dkrt_sdk::store::encode_header(&hdr, old.as_mut_ptr()) };
     old[4..8].copy_from_slice(&(dkrt_sdk::store::VERSION - 1).to_be_bytes());
@@ -923,7 +1093,10 @@ fn a_version_3_store_is_an_empty_store_that_the_first_upload_turns_into_version_
     old[508..].copy_from_slice(&crc.to_be_bytes());
     let mut as_v4 = old;
     unsafe { dkrt_sdk::store::encode_header(&hdr, as_v4.as_mut_ptr()) };
-    assert!(unsafe { dkrt_sdk::store::parse_header(as_v4.as_ptr()) }.is_some(), "the same fields with version 4 are a header");
+    assert!(
+        unsafe { dkrt_sdk::store::parse_header(as_v4.as_ptr()) }.is_some(),
+        "the same fields with version 4 are a header"
+    );
     put_selection_record();
     card(|c| {
         c.sectors.insert(L.first, old);
@@ -935,15 +1108,30 @@ fn a_version_3_store_is_an_empty_store_that_the_first_upload_turns_into_version_
     unsafe { card_gate::check() };
     assert_eq!(card_gate::state(), dkrt_sdk::CARD_OURS);
     let (l, seen, lst) = views();
-    assert!(l == 0 && seen.is_some() && lst == OK, "no store: {l} {seen:?} {lst}");
+    assert!(
+        l == 0 && seen.is_some() && lst == OK,
+        "no store: {l} {seen:?} {lst}"
+    );
     assert!(held().is_empty());
-    assert_eq!(card(|c| c.writes), writes, "the check and the views write nothing");
+    assert_eq!(
+        card(|c| c.writes),
+        writes,
+        "the check and the views write nothing"
+    );
     assert_eq!(upload("modules/a.dkm", &pattern(1000, 3)), OK);
     for sector in [L.first, L.first + hb] {
         let h = card(|c| c.sectors[&sector]);
-        assert_eq!(u32::from_be_bytes(h[4..8].try_into().unwrap()), dkrt_sdk::store::VERSION, "header at {sector} is version 4");
+        assert_eq!(
+            u32::from_be_bytes(h[4..8].try_into().unwrap()),
+            dkrt_sdk::store::VERSION,
+            "header at {sector} is version 4"
+        );
     }
-    assert_eq!(held().keys().collect::<Vec<_>>(), ["modules/a.dkm"], "only the new file");
+    assert_eq!(
+        held().keys().collect::<Vec<_>>(),
+        ["modules/a.dkm"],
+        "only the new file"
+    );
 }
 
 /// A claim cut inside its first write leaves header B torn and header A blank. With the runtime's selection record the card is ours, but the torn header is
@@ -961,10 +1149,21 @@ fn a_torn_header_b_with_a_blank_header_a_is_no_store_until_clear_makes_one() {
     assert_eq!(card_gate::state(), dkrt_sdk::CARD_OURS);
     let writes = card(|c| c.writes);
     let blob = pattern(3000, 31);
-    assert_eq!(begin("modules/b.dkm", blob.len(), slot(&blob)), p::E_NOSTORE);
-    assert_eq!(card(|c| c.writes), writes, "the refused upload wrote nothing");
+    assert_eq!(
+        begin("modules/b.dkm", blob.len(), slot(&blob)),
+        p::E_NOSTORE
+    );
+    assert_eq!(
+        card(|c| c.writes),
+        writes,
+        "the refused upload wrote nothing"
+    );
     assert_eq!(clear_with(CLEAR_MAGIC), OK);
-    assert_eq!(upload("modules/b.dkm", &blob), OK, "the next upload commits");
+    assert_eq!(
+        upload("modules/b.dkm", &blob),
+        OK,
+        "the next upload commits"
+    );
     assert!(held().contains_key("modules/b.dkm"));
 }
 
@@ -1000,7 +1199,9 @@ fn cut_sweep_of(tear: bool, op: CutOp) {
         card(|c| c.sectors = Clone::clone(sectors));
         crate::store::test_forget_checked();
         assert_eq!(upload("keep/c", &c), OK);
-        unsafe { crate::store::seen() }.expect("a store with figures").0
+        unsafe { crate::store::seen() }
+            .expect("a store with figures")
+            .0
     };
     let (used_before, used_after) = (used_with_next(&snapshot), used_with_next(&done));
     for k in 1..=n {
@@ -1009,7 +1210,10 @@ fn cut_sweep_of(tear: bool, op: CutOp) {
         unsafe {
             write_volatile(addr_of_mut!(sw::DKRT_UPLOAD_WRITES), 0);
             if tear {
-                write_volatile(addr_of_mut!(sw::DKRT_UPLOAD_TEAR), crate::safe_mode::Knob(k));
+                write_volatile(
+                    addr_of_mut!(sw::DKRT_UPLOAD_TEAR),
+                    crate::safe_mode::Knob(k),
+                );
             } else {
                 write_volatile(addr_of_mut!(sw::DKRT_UPLOAD_CUT), k);
             }
@@ -1017,16 +1221,38 @@ fn cut_sweep_of(tear: bool, op: CutOp) {
         let r = (op.run)();
         unsafe { rest() };
         let now = held();
-        assert!(now == before || now == after, "{} at write {k} of {n}: {now:?}", if tear { "tear" } else { "cut" });
+        assert!(
+            now == before || now == after,
+            "{} at write {k} of {n}: {now:?}",
+            if tear { "tear" } else { "cut" }
+        );
         if r == OK {
             assert_eq!(now, after, "an operation that said ok is there (write {k})");
         }
         for (path, (_, sha)) in &now {
-            assert_eq!(verify_cmd(path, None), (OK, *sha), "{path} after the cut at write {k}");
+            assert_eq!(
+                verify_cmd(path, None),
+                (OK, *sha),
+                "{path} after the cut at write {k}"
+            );
         }
-        assert_eq!(upload("keep/c", &c), OK, "the store takes a write after the cut at {k}");
-        let used = unsafe { crate::store::seen() }.expect("a store with figures").0;
-        assert_eq!(used, if now == before { used_before } else { used_after }, "the space of the files that did not make it is free after the next write (write {k})");
+        assert_eq!(
+            upload("keep/c", &c),
+            OK,
+            "the store takes a write after the cut at {k}"
+        );
+        let used = unsafe { crate::store::seen() }
+            .expect("a store with figures")
+            .0;
+        assert_eq!(
+            used,
+            if now == before {
+                used_before
+            } else {
+                used_after
+            },
+            "the space of the files that did not make it is free after the next write (write {k})"
+        );
         let h = held();
         assert!(h.contains_key("keep/a") && h.contains_key("keep/c"));
     }
@@ -1035,13 +1261,25 @@ fn cut_sweep_of(tear: bool, op: CutOp) {
 /// One SysEx upload of `keep/b`.
 fn upload_op(tear: bool) {
     let b = pattern(5000, 5);
-    cut_sweep_of(tear, CutOp { prep: &|| {}, run: &|| upload("keep/b", &b) });
+    cut_sweep_of(
+        tear,
+        CutOp {
+            prep: &|| {},
+            run: &|| upload("keep/b", &b),
+        },
+    );
 }
 
 /// One SDK write of a new file: create, write, close.
 fn sdk_write_op(tear: bool) {
     let b = pattern(5000, 5);
-    cut_sweep_of(tear, CutOp { prep: &|| {}, run: &|| sdk_put(STORE, "keep/b", &b, 0) });
+    cut_sweep_of(
+        tear,
+        CutOp {
+            prep: &|| {},
+            run: &|| sdk_put(STORE, "keep/b", &b, 0),
+        },
+    );
 }
 
 /// One SDK write that replaces a file: the old file or the new one, never neither.
@@ -1058,7 +1296,11 @@ fn sdk_replace_op(tear: bool) {
 
 /// Three deferred files and one commit: all three files are in the table or none.
 fn sdk_batch_op(tear: bool) {
-    let files = [("keep/b1", pattern(1500, 7)), ("keep/b2", pattern(700, 3)), ("keep/b3", pattern(3000, 5))];
+    let files = [
+        ("keep/b1", pattern(1500, 7)),
+        ("keep/b2", pattern(700, 3)),
+        ("keep/b3", pattern(3000, 5)),
+    ];
     cut_sweep_of(
         tear,
         CutOp {
@@ -1129,8 +1371,16 @@ fn contract_on_the_real_store(profile: DeviceProfile) {
         if root == "samples" && !profile.samples_in_store {
             continue;
         }
-        let path = if root == "samples" { std::format!("samples/{}", f["path"]) } else { f["path"].clone() };
-        assert_eq!(upload(&path, &ramp(f["size"].parse().unwrap())), OK, "{f:?}");
+        let path = if root == "samples" {
+            std::format!("samples/{}", f["path"])
+        } else {
+            f["path"].clone()
+        };
+        assert_eq!(
+            upload(&path, &ramp(f["size"].parse().unwrap())),
+            OK,
+            "{f:?}"
+        );
     }
     let mut checked = 0;
     for case in &cases {
@@ -1140,8 +1390,17 @@ fn contract_on_the_real_store(profile: DeviceProfile) {
         checked += 1;
         let got = answer(&PLATFORM, case);
         let want = &case["expect"];
-        let want = if want == "profile" { profile.sample_path_max.to_string() } else { want.clone() };
-        assert_eq!(got.split_whitespace().next(), want.split_whitespace().next(), "{} on {profile:?}", case["id"]);
+        let want = if want == "profile" {
+            profile.sample_path_max.to_string()
+        } else {
+            want.clone()
+        };
+        assert_eq!(
+            got.split_whitespace().next(),
+            want.split_whitespace().next(),
+            "{} on {profile:?}",
+            case["id"]
+        );
         if !want.starts_with("list") {
             assert_eq!(got, want, "{} on {profile:?}", case["id"]);
         }
@@ -1166,7 +1425,10 @@ fn writer_route(r: &RouteRow) -> (Backend, String) {
     let f = FakePlatform::new(r.profile);
     f.staged.set(r.staged);
     match root_route(&f, r.root) {
-        Ok((prefix, false)) => (Backend::Store, std::format!("{}{}", String::from_utf8_lossy(prefix), r.path)),
+        Ok((prefix, false)) => (
+            Backend::Store,
+            std::format!("{}{}", String::from_utf8_lossy(prefix), r.path),
+        ),
         Ok((_, true)) => (Backend::PlusDrive, r.path.to_string()),
         Err(_) => (Backend::Refused, String::new()),
     }
@@ -1196,9 +1458,21 @@ fn a_dt2_sample_write_goes_to_the_plusdrive_adapter_and_never_to_the_store() {
     assert_eq!(sdk_put(SAMPLES, "KICKS/K1", &bytes, 0), OK);
     pdw(|a| {
         assert_eq!(a.files.get(b"KICKS/K1".as_slice()), Some(&bytes));
-        assert_eq!(a.calls.iter().filter(|c| *c == "begin KICKS/K1 1000 0").count(), 1, "{:?}", a.calls);
+        assert_eq!(
+            a.calls
+                .iter()
+                .filter(|c| *c == "begin KICKS/K1 1000 0")
+                .count(),
+            1,
+            "{:?}",
+            a.calls
+        );
     });
-    assert_eq!(card(|c| c.writes), writes, "the store's card was not written");
+    assert_eq!(
+        card(|c| c.writes),
+        writes,
+        "the store's card was not written"
+    );
     assert!(held().is_empty());
     assert_eq!(sdk_delete(SAMPLES, "KICKS/K1"), OK);
     pdw(|a| assert!(a.files.is_empty()));
@@ -1206,13 +1480,20 @@ fn a_dt2_sample_write_goes_to_the_plusdrive_adapter_and_never_to_the_store() {
     let calls = pdw(|a| a.calls.len());
     assert_eq!(sdk_put(STORE, "cases/a", &bytes, 0), OK);
     assert_eq!(held()["cases/a"], (1000, slot(&bytes)));
-    assert_eq!(pdw(|a| a.calls.len()), calls, "the adapter heard nothing of it");
+    assert_eq!(
+        pdw(|a| a.calls.len()),
+        calls,
+        "the adapter heard nothing of it"
+    );
 }
 
 #[test]
 fn a_dt2_without_the_plusdrive_adapter_has_no_samples_root_to_write() {
     let _f = Fixture::new();
-    assert_eq!(sdk_put(SAMPLES, "KICKS/K1", &pattern(100, 7), 0), dkrt_sdk::E_CONTRACT);
+    assert_eq!(
+        sdk_put(SAMPLES, "KICKS/K1", &pattern(100, 7), 0),
+        dkrt_sdk::E_CONTRACT
+    );
     assert_eq!(sdk_delete(SAMPLES, "KICKS/K1"), dkrt_sdk::E_CONTRACT);
     assert!(held().is_empty());
 }
@@ -1228,7 +1509,10 @@ fn a_dn2_sample_write_goes_to_the_samples_folder_of_the_store_and_never_to_the_a
     assert_eq!(list_cmd(Some("samples/")).2.len(), 1);
     pdw(|a| assert!(a.calls.is_empty(), "{:?}", a.calls));
     let st = unsafe { PLATFORM.stat(ROOT_SAMPLES, b"KICKS/K1") }.unwrap();
-    assert_eq!((st.kind, st.size, st.hash_valid, st.hash), (EntryKind::File, 1000, true, slot(&bytes)));
+    assert_eq!(
+        (st.kind, st.size, st.hash_valid, st.hash),
+        (EntryKind::File, 1000, true, slot(&bytes))
+    );
     assert_eq!(sdk_delete(SAMPLES, "KICKS/K1"), OK);
     assert!(held().is_empty());
 }
@@ -1242,14 +1526,37 @@ fn a_dt2_sample_read_goes_to_the_firmware_file_system_and_never_to_the_store() {
     assert_eq!(upload("samples/KICKS/K1", &pattern(100, 3)), OK);
     let reads = card(|c| c.reads);
     let st = unsafe { PLATFORM.stat(ROOT_SAMPLES, b"KICKS/K1") }.unwrap();
-    assert_eq!((st.size, st.hash_kind, st.hash_valid), (300, HASH_ELEKTRON32, true));
-    assert_eq!(st.hash[..4], crate::host_io::fs_odd_hash(300).to_be_bytes(), "the firmware's odd hash, not the store's");
+    assert_eq!(
+        (st.size, st.hash_kind, st.hash_valid),
+        (300, HASH_ELEKTRON32, true)
+    );
+    assert_eq!(
+        st.hash[..4],
+        crate::host_io::fs_odd_hash(300).to_be_bytes(),
+        "the firmware's odd hash, not the store's"
+    );
     let mut all = vec![0u8; 300];
-    assert_eq!(unsafe { PLATFORM.read_all(ROOT_SAMPLES, b"KICKS/K1", all.as_mut_ptr(), 300) }, Ok(300));
+    assert_eq!(
+        unsafe { PLATFORM.read_all(ROOT_SAMPLES, b"KICKS/K1", all.as_mut_ptr(), 300) },
+        Ok(300)
+    );
     assert_eq!(all, on_fs);
-    assert_eq!(unsafe { PLATFORM.stat(ROOT_SAMPLES, b"KICKS/none") }, Err(dkrt_sdk::E_NOT_FOUND));
-    assert_eq!(card(|c| c.reads), reads, "no card read: the firmware serves the samples");
-    fs(|f| assert!(f.opens.iter().all(|p| p.starts_with(b"/KICKS/")) && f.opens.len() >= 3, "{:?}", f.opens));
+    assert_eq!(
+        unsafe { PLATFORM.stat(ROOT_SAMPLES, b"KICKS/none") },
+        Err(dkrt_sdk::E_NOT_FOUND)
+    );
+    assert_eq!(
+        card(|c| c.reads),
+        reads,
+        "no card read: the firmware serves the samples"
+    );
+    fs(|f| {
+        assert!(
+            f.opens.iter().all(|p| p.starts_with(b"/KICKS/")) && f.opens.len() >= 3,
+            "{:?}",
+            f.opens
+        )
+    });
     // the store root of the same device is the store
     let opens = fs(|f| f.opens.len());
     let st = unsafe { PLATFORM.stat(ROOT_STORE, b"samples/KICKS/K1") }.unwrap();
@@ -1267,9 +1574,15 @@ fn a_dn2_sample_read_goes_to_the_store_and_never_to_the_firmware_file_system() {
     let st = unsafe { PLATFORM.stat(ROOT_SAMPLES, b"KICKS/K1") }.unwrap();
     assert_eq!((st.size, st.hash), (100, slot(&bytes)));
     let mut all = vec![0u8; 100];
-    assert_eq!(unsafe { PLATFORM.read_all(ROOT_SAMPLES, b"KICKS/K1", all.as_mut_ptr(), 100) }, Ok(100));
+    assert_eq!(
+        unsafe { PLATFORM.read_all(ROOT_SAMPLES, b"KICKS/K1", all.as_mut_ptr(), 100) },
+        Ok(100)
+    );
     assert_eq!(all, bytes);
-    assert!(fs(|f| f.opens.is_empty()), "the firmware file system was not asked");
+    assert!(
+        fs(|f| f.opens.is_empty()),
+        "the firmware file system was not asked"
+    );
 }
 
 // ---- one lister -----------------------------------------------------------------------------------------------------------------------
@@ -1280,44 +1593,103 @@ fn a_dn2_sample_read_goes_to_the_store_and_never_to_the_firmware_file_system() {
 #[test]
 fn every_lister_gives_the_same_entries_for_the_same_folder() {
     let _f = Fixture::new();
-    let files: [(&str, usize); 6] =
-        [("modules/a.dkm", 700), ("modules/b.dkm", 1500), ("modules/note.txt", 100), ("services/s.dks", 300), ("modules/sub/c.dkm", 40), ("other/z", 20)];
+    let files: [(&str, usize); 6] = [
+        ("modules/a.dkm", 700),
+        ("modules/b.dkm", 1500),
+        ("modules/note.txt", 100),
+        ("services/s.dks", 300),
+        ("modules/sub/c.dkm", 40),
+        ("other/z", 20),
+    ];
     for (path, size) in files {
         assert_eq!(upload(path, &pattern(size, 7)), OK, "{path}");
     }
     // the folder `modules/`, by path: files directly in it
-    let want: BTreeMap<String, u32> = [("modules/a.dkm", 700), ("modules/b.dkm", 1500), ("modules/note.txt", 100)].map(|(p, s)| (p.to_string(), s)).into();
+    let want: BTreeMap<String, u32> = [
+        ("modules/a.dkm", 700),
+        ("modules/b.dkm", 1500),
+        ("modules/note.txt", 100),
+    ]
+    .map(|(p, s)| (p.to_string(), s))
+    .into();
 
     // 1: SysEx LIST with the prefix `modules/` (every entry under it, the nested file too)
     let (r, count, rows) = list_cmd(Some("modules/"));
     assert_eq!((r, count), (OK, 4));
-    let sysex: BTreeMap<String, (u32, [u8; 32])> = rows.into_iter().map(|(p, s, h)| (p, (s, h))).collect();
-    let direct = |m: &BTreeMap<String, (u32, [u8; 32])>| m.iter().filter(|(p, _)| p.matches('/').count() == 1).map(|(p, (s, _))| (p.clone(), *s)).collect::<BTreeMap<_, _>>();
+    let sysex: BTreeMap<String, (u32, [u8; 32])> =
+        rows.into_iter().map(|(p, s, h)| (p, (s, h))).collect();
+    let direct = |m: &BTreeMap<String, (u32, [u8; 32])>| {
+        m.iter()
+            .filter(|(p, _)| p.matches('/').count() == 1)
+            .map(|(p, (s, _))| (p.clone(), *s))
+            .collect::<BTreeMap<_, _>>()
+    };
     assert_eq!(direct(&sysex), want);
 
     // 2: store::list with the same prefix
     let mut out = unsafe { core::mem::zeroed::<[DkrtStoreEntry; 8]>() };
     let n = unsafe { crate::store::list(b"modules/\0".as_ptr(), out.as_mut_ptr(), 8) };
     assert_eq!(n, 4);
-    let cname = |p: &[u8; 64]| String::from_utf8(p[..p.iter().position(|b| *b == 0).unwrap()].to_vec()).unwrap();
+    let cname = |p: &[u8; 64]| {
+        String::from_utf8(p[..p.iter().position(|b| *b == 0).unwrap()].to_vec()).unwrap()
+    };
     let listed: BTreeMap<String, u32> = out[..4].iter().map(|e| (cname(&e.path), e.size)).collect();
-    assert_eq!(listed.iter().filter(|(p, _)| p.matches('/').count() == 1).map(|(p, s)| (p.clone(), *s)).collect::<BTreeMap<_, _>>(), want);
+    assert_eq!(
+        listed
+            .iter()
+            .filter(|(p, _)| p.matches('/').count() == 1)
+            .map(|(p, s)| (p.clone(), *s))
+            .collect::<BTreeMap<_, _>>(),
+        want
+    );
 
     // 3: the loader's provider search lists through the same call
     let mut out2 = unsafe { core::mem::zeroed::<[DkrtStoreEntry; 8]>() };
-    let n2 = unsafe { crate::package::loader::discover::Cards::list(&mut crate::package::loader::RealImages, b"modules/\0".as_ptr(), out2.as_mut_ptr(), 8) };
+    let n2 = unsafe {
+        crate::package::loader::discover::Cards::list(
+            &mut crate::package::loader::RealImages,
+            b"modules/\0".as_ptr(),
+            out2.as_mut_ptr(),
+            8,
+        )
+    };
     assert_eq!(n2, n);
-    assert_eq!(out2[..4].iter().map(|e| (cname(&e.path), e.size, e.first)).collect::<Vec<_>>(), out[..4].iter().map(|e| (cname(&e.path), e.size, e.first)).collect::<Vec<_>>());
+    assert_eq!(
+        out2[..4]
+            .iter()
+            .map(|e| (cname(&e.path), e.size, e.first))
+            .collect::<Vec<_>>(),
+        out[..4]
+            .iter()
+            .map(|e| (cname(&e.path), e.size, e.first))
+            .collect::<Vec<_>>()
+    );
 
     // 4: the Storage listing of the folder (its children: files, and the folder `sub`), with the hashes of the table
     let kids = storage_list(&PLATFORM, ROOT_STORE, b"modules").unwrap();
-    let files_here: BTreeMap<String, (u32, [u8; 32])> =
-        kids.iter().filter(|(_, st)| st.kind == EntryKind::File).map(|(n, st)| (std::format!("modules/{}", String::from_utf8_lossy(n)), (st.size, st.hash))).collect();
-    assert_eq!(files_here.iter().map(|(p, (s, _))| (p.clone(), *s)).collect::<BTreeMap<_, _>>(), want);
+    let files_here: BTreeMap<String, (u32, [u8; 32])> = kids
+        .iter()
+        .filter(|(_, st)| st.kind == EntryKind::File)
+        .map(|(n, st)| {
+            (
+                std::format!("modules/{}", String::from_utf8_lossy(n)),
+                (st.size, st.hash),
+            )
+        })
+        .collect();
+    assert_eq!(
+        files_here
+            .iter()
+            .map(|(p, (s, _))| (p.clone(), *s))
+            .collect::<BTreeMap<_, _>>(),
+        want
+    );
     for (path, (_, hash)) in &files_here {
         assert_eq!(*hash, sysex[path].1, "{path}: the same hash slot as LIST");
     }
-    assert!(kids.iter().any(|(n, st)| n == b"sub" && st.kind == EntryKind::Dir));
+    assert!(kids
+        .iter()
+        .any(|(n, st)| n == b"sub" && st.kind == EntryKind::Dir));
 }
 
 /// `store_find` of a name under `modules/`: the status and the path it found.
@@ -1333,13 +1705,22 @@ fn store_find_reads_the_whole_store_and_is_not_found_only_after_all_of_it() {
     let _f = Fixture::new();
     // more module files than the listing's cap, the wanted one past it
     for i in 0..(dkrt_sdk::SCAN_MAX + 8) {
-        assert_eq!(upload(&std::format!("modules/m{i:02}/f{i:02}.dkm"), &pattern(600, 3)), OK);
+        assert_eq!(
+            upload(
+                &std::format!("modules/m{i:02}/f{i:02}.dkm"),
+                &pattern(600, 3)
+            ),
+            OK
+        );
     }
     let last = dkrt_sdk::SCAN_MAX + 7;
     let (r, path) = find_module(&std::format!("f{last:02}.dkm"));
     assert_eq!(path, std::format!("modules/m{last:02}/f{last:02}.dkm"));
     assert_eq!(r as usize, path.len());
-    assert_eq!(find_module("f00.dkm").0 as usize, "modules/m00/f00.dkm".len());
+    assert_eq!(
+        find_module("f00.dkm").0 as usize,
+        "modules/m00/f00.dkm".len()
+    );
     assert_eq!(find_module("nothing.dkm").0, dkrt_sdk::E_NOT_FOUND);
 }
 

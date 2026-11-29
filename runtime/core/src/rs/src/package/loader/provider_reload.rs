@@ -12,7 +12,11 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     unsafe fn provider_slot(&self, rec: usize) -> Option<usize> {
         let j = rec.checked_sub(MAX_MODULES)?;
         // the port file is no service of a consumer's: a restart changes it
-        (j < self.found.n.min(PROVIDER_MAX) && rec < records::REC_MAX && records::module(rec).used != 0 && self.roles[rec] == 1).then_some(j)
+        (j < self.found.n.min(PROVIDER_MAX)
+            && rec < records::REC_MAX
+            && records::module(rec).used != 0
+            && self.roles[rec] == 1)
+            .then_some(j)
     }
 
     /// The checks of a reload of service record `rec` by the file at `path`, before anything is torn down: nothing changes but the staging buffer. First the rules of the file as
@@ -33,7 +37,9 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         }
         self.replacing = Some(rec as u8);
         let mut c = Checked::empty();
-        let r = boot_idx::with(PROVIDER_IDX, || self.check_file(path, Slot::Provider(rec), &mut c));
+        let r = boot_idx::with(PROVIDER_IDX, || {
+            self.check_file(path, Slot::Provider(rec), &mut c)
+        });
         self.replacing = None;
         r
     }
@@ -62,8 +68,15 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     /// imports them by name); and every live package's needs
     /// still met by the providers with the new table in place (`E_MISSING`, `E_CONTRACT`: a consumer that needs an older major than the file offers). The span of the file's
     /// header table.
-    pub(super) unsafe fn provider_rules(&self, j: usize, rec: usize, file: &[u8]) -> Result<(usize, usize), i32> {
-        if file.len() < H_NAME + dkneeds::NAME_LEN as usize || file[H_NAME..H_NAME + dkneeds::NAME_LEN as usize] != records::module(rec).name[..] {
+    pub(super) unsafe fn provider_rules(
+        &self,
+        j: usize,
+        rec: usize,
+        file: &[u8],
+    ) -> Result<(usize, usize), i32> {
+        if file.len() < H_NAME + dkneeds::NAME_LEN as usize
+            || file[H_NAME..H_NAME + dkneeds::NAME_LEN as usize] != records::module(rec).name[..]
+        {
             return Err(E_FORMAT); // another name is another service
         }
         let (off, len) = table_span(file).ok_or(E_FORMAT)?;
@@ -109,11 +122,15 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         let mut i = 0;
         while let Some((hash, entry, _)) = keys.words(dkneeds::keys::tag::HOOKS, i) {
             i += 1;
-            if !dkneeds::keys::hook_for_device(entry, self.p.device_id()) || dkneeds::keys::hook_is_patch(entry) {
+            if !dkneeds::keys::hook_for_device(entry, self.p.device_id())
+                || dkneeds::keys::hook_is_patch(entry)
+            {
                 continue;
             }
             if let Some(s) = port.find_site(hash) {
-                if s.flags & dkneeds::keys::FLAG_ABSENT == 0 && dkneeds::keys::site_context(s.flags) == dkneeds::keys::CTX_IRQ {
+                if s.flags & dkneeds::keys::FLAG_ABSENT == 0
+                    && dkneeds::keys::site_context(s.flags) == dkneeds::keys::CTX_IRQ
+                {
                     return true;
                 }
             }
@@ -131,7 +148,11 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         let mut r = 0;
         while r < MAX_MODULES {
             let at = self.sel_of(r) as usize;
-            if records::module(r).used != 0 && at < SEL_MAX && self.table_len[at] != 0 && n < GRAPH_MAX {
+            if records::module(r).used != 0
+                && at < SEL_MAX
+                && self.table_len[at] != 0
+                && n < GRAPH_MAX
+            {
                 tables[n] = (PackageId(at as u8), &self.tables[at][..self.table_len[at]]);
                 roots[nr] = PackageId(at as u8);
                 n += 1;
@@ -155,7 +176,9 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         }
         let core = crate::package::lifecycle::CoreApis::new();
         let mut g = MaybeUninit::<PackageGraph>::uninit();
-        if let Err(e) = PackageGraph::init_from_tables(g.as_mut_ptr(), &tables[..n], core.as_slice()) {
+        if let Err(e) =
+            PackageGraph::init_from_tables(g.as_mut_ptr(), &tables[..n], core.as_slice())
+        {
             return crate::package::lifecycle::code_of(&dkrt_lifecycle::LifecycleError::Graph(e));
         }
         match (*g.as_ptr()).bring_up_order(&roots[..nr], &LiveSet::new()) {
@@ -167,8 +190,15 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
 
 impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     /// The header table the search kept for service record `rec`, copied into `out`; its length (0 when there is none).
-    pub(crate) unsafe fn provider_table_into(&self, rec: usize, out: &mut [u8; TABLE_MAX]) -> usize {
-        let Some(j) = rec.checked_sub(MAX_MODULES).filter(|j| *j < self.found.n.min(PROVIDER_MAX)) else {
+    pub(crate) unsafe fn provider_table_into(
+        &self,
+        rec: usize,
+        out: &mut [u8; TABLE_MAX],
+    ) -> usize {
+        let Some(j) = rec
+            .checked_sub(MAX_MODULES)
+            .filter(|j| *j < self.found.n.min(PROVIDER_MAX))
+        else {
             return 0;
         };
         let t = self.found.table(j);
@@ -178,7 +208,10 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
 
     /// Put back the table `provider_table_into` copied: a reload that was refused before anything went down keeps the old file, so its table stays the old one.
     pub(crate) unsafe fn provider_table_restore(&mut self, rec: usize, table: &[u8]) {
-        if let Some(j) = rec.checked_sub(MAX_MODULES).filter(|j| *j < self.found.n.min(PROVIDER_MAX)) {
+        if let Some(j) = rec
+            .checked_sub(MAX_MODULES)
+            .filter(|j| *j < self.found.n.min(PROVIDER_MAX))
+        {
             self.found.tables[j][..table.len()].copy_from_slice(table);
             self.found.table_len[j] = table.len();
         }
@@ -195,10 +228,20 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     /// What the records of `members` (a closure: a service and its consumers) hold that its reload gives back before the files load again: (arena bytes of the image blocks and
     /// record blocks, DSP area bytes), as `own_use` counts them for one module.
     pub(crate) unsafe fn closure_own(&self, members: &[usize]) -> (u32, u32) {
-        let block = |n: u32| if n == 0 { 0 } else { dkneeds::arena_block(n).unwrap_or(n) };
+        let block = |n: u32| {
+            if n == 0 {
+                0
+            } else {
+                dkneeds::arena_block(n).unwrap_or(n)
+            }
+        };
         let mut own = (0u32, 0u32);
         for &rec in members {
-            let (a, d) = if !records::is_service_rec(rec) { super::live::own_use(rec) } else { (block(records::module(rec).size), dsp::ds().mod_len[rec]) };
+            let (a, d) = if !records::is_service_rec(rec) {
+                super::live::own_use(rec)
+            } else {
+                (block(records::module(rec).size), dsp::ds().mod_len[rec])
+            };
             own = (own.0 + a, own.1 + d);
         }
         own
@@ -218,7 +261,11 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         }
         let mut mods = self.live_modules(SEL_MAX);
         for &rec in members {
-            let at = if rec < MAX_MODULES { self.sel_of(rec) as usize } else { SEL_MAX };
+            let at = if rec < MAX_MODULES {
+                self.sel_of(rec) as usize
+            } else {
+                SEL_MAX
+            };
             if at < SEL_MAX {
                 mods[at] = None;
             }

@@ -2,16 +2,16 @@
 //! No device ACK/block-tail/callback quiescence claim. All shared runtime state is
 //! serialized; the module and its image buffer are blocks of the test arena (`fake_platform::test_arena`).
 use crate::boot;
-use crate::package::{dsp, entry};
-use dkrt_sdk::*;
-use crate::platform::st;
-use dkrt_abi::dev_addr::DevAddr;
-use crate::package::core_api::{CoreApi, REAL_CORE};
-use dkrt_abi::link::{Owner, Sequence};
 use crate::fake_platform::test_arena::{ScriptedArena, TestArena};
-use dkrt_abi::module::Ctx;
+use crate::package::core_api::{CoreApi, REAL_CORE};
 use crate::package::handlers::fx_fixture::{frows, reset_rows};
 use crate::package::handlers::machines_fixture::vrows;
+use crate::package::{dsp, entry};
+use crate::platform::st;
+use dkrt_abi::dev_addr::DevAddr;
+use dkrt_abi::link::{Owner, Sequence};
+use dkrt_abi::module::Ctx;
+use dkrt_sdk::*;
 use std::vec::Vec;
 
 /// The module block and the image buffer that `seed` allocated from the arena (device addresses).
@@ -28,7 +28,9 @@ struct Hold {
 }
 impl Hold {
     fn new() -> Hold {
-        Hold { _arena: TestArena::lock() }
+        Hold {
+            _arena: TestArena::lock(),
+        }
     }
 }
 impl Drop for Hold {
@@ -185,7 +187,14 @@ pub unsafe fn send_image(dst: u32, buf: *const u8, len: u32) -> i32 {
         LINK.tries += 1;
         LINK.accepted += 1;
         // only a slot word (4 bytes, the link's own buffer) is read; an area image is logged by its destination
-        IMAGE_SENDS.push((dst, if len == 4 { core::ptr::read_unaligned(buf as *const u32) } else { 0 }));
+        IMAGE_SENDS.push((
+            dst,
+            if len == 4 {
+                core::ptr::read_unaligned(buf as *const u32)
+            } else {
+                0
+            },
+        ));
         return 0;
     }
     panic!("retained loader must not send another image")
@@ -203,17 +212,24 @@ pub(crate) struct LinkScript {
 
 impl LinkScript {
     pub(crate) unsafe fn new(ack: bool) -> LinkScript {
-        let script = LinkScript { _arena: ScriptedArena::up() };
+        let script = LinkScript {
+            _arena: ScriptedArena::up(),
+        };
         script.set(ack);
         script
     }
 
     /// Start the script over: the link is idle again and answers as `ack` says, the log of sends is empty.
     pub(crate) unsafe fn set(&self, ack: bool) {
-        *crate::package::link::lk() = crate::package::link::Link::new(crate::package::link::DspTransport);
+        *crate::package::link::lk() =
+            crate::package::link::Link::new(crate::package::link::DspTransport);
         crate::package::link::lk().spin = 20_000;
         LINK = Link {
-            completion: if ack { Completion::Ack } else { Completion::ErrorAt(1) },
+            completion: if ack {
+                Completion::Ack
+            } else {
+                Completion::ErrorAt(1)
+            },
             original_failure: false,
             tries: 0,
             accepted: 0,
@@ -274,7 +290,8 @@ unsafe fn pass() {
 
 /// No transfer is on the wire and the loader has none in flight.
 unsafe fn idle_link() {
-    *crate::package::link::lk() = crate::package::link::Link::new(crate::package::link::DspTransport);
+    *crate::package::link::lk() =
+        crate::package::link::Link::new(crate::package::link::DspTransport);
     crate::package::link::lk().spin = 20_000;
     dsp::ds().ticket = 0;
 }
@@ -282,7 +299,10 @@ unsafe fn idle_link() {
 unsafe fn seed(completion: Completion, fx: bool, published: bool, queued: bool) {
     *st() = core::mem::zeroed();
     crate::arena::init();
-    BLOCKS = (crate::arena::alloc(240).get(), crate::arena::alloc(496).get());
+    BLOCKS = (
+        crate::arena::alloc(240).get(),
+        crate::arena::alloc(496).get(),
+    );
     crate::package::fake_checked_images::watch(DevAddr::new(BLOCKS.0));
     *dsp::ds() = core::mem::zeroed();
     reset_rows();
@@ -313,12 +333,17 @@ unsafe fn seed(completion: Completion, fx: bool, published: bool, queued: bool) 
         dsp::PH_SEND
     };
     // a transfer of the loader is on the wire: the link answers it with the seeded failure at the next pump
-    *crate::package::link::lk() = crate::package::link::Link::new(crate::package::link::DspTransport);
+    *crate::package::link::lk() =
+        crate::package::link::Link::new(crate::package::link::DspTransport);
     crate::package::link::lk().spin = 20_000;
     d.ticket = crate::package::link::lk().test_in_flight(Owner::Loader).id as u32;
     d.pending.rec = 0;
     d.pending.boot_idx = 0;
-    d.pending.send_buf = if published { DevAddr::NULL } else { DevAddr::new(image()) };
+    d.pending.send_buf = if published {
+        DevAddr::NULL
+    } else {
+        DevAddr::new(image())
+    };
     d.row_steps = 0x11223344;
     d.mod_len[0] = 256;
     d.transfers = 1;
@@ -366,7 +391,15 @@ fn voice_latch_mask_is_published_before_the_type() {
             pass();
         }
         let at = 24 * VOICE_INFO[6];
-        assert_eq!(LINK.events, [Event::Word(1, at + 22, 5), Event::Word(1, at + 23, 0), Event::Word(1, at + 10, 0), Event::Word(1, at, 17)]);
+        assert_eq!(
+            LINK.events,
+            [
+                Event::Word(1, at + 22, 5),
+                Event::Word(1, at + 23, 0),
+                Event::Word(1, at + 10, 0),
+                Event::Word(1, at, 17)
+            ]
+        );
         assert_eq!(vrows().row_pub[0], 1);
     }
 }
@@ -380,7 +413,14 @@ unsafe fn assert_retained(fx: bool, pending_buf: u32) {
     assert_eq!(d.mod_len[0], 256);
     assert_eq!(d.mod_len[1], 256);
     // Publication metadata is inline now, rather than an arena-allocated step list.
-    assert_eq!(if fx { frows().fx_pc[0] } else { vrows().row_pc[0] }, PUB_PC);
+    assert_eq!(
+        if fx {
+            frows().fx_pc[0]
+        } else {
+            vrows().row_pc[0]
+        },
+        PUB_PC
+    );
     assert_eq!(d.nwait, 1);
     assert_eq!(d.waiting[0].send_buf.get(), 0xe000);
     assert_eq!(d.transfers, 1);
@@ -412,7 +452,10 @@ unsafe fn assert_retained(fx: bool, pending_buf: u32) {
     }
     let mut one = Sequence::new();
     one.push(dsp::WIN_FX, 0, 0xabcdef00);
-    assert!(!REAL_CORE.link_run(Owner::Core, &one), "a retained link sends nothing");
+    assert!(
+        !REAL_CORE.link_run(Owner::Core, &one),
+        "a retained link sends nothing"
+    );
     assert_eq!(dsp::reserve(2, &dsp::Job::empty()), E_BUSY);
     dsp::cancel(0);
     dsp::release_range(0);
@@ -456,7 +499,10 @@ fn dsp_step_reports_a_failure_without_acting_on_it() {
         assert_eq!(dsp::step(), dsp::Advance::Failed(E_DSP_XFER));
         // the module is still up and the DSP loader still counts nothing: the loader decides next
         assert!(entry::has_tick(0));
-        assert_eq!((d.failures, st().modules[0].used, boot::info().results[0]), (0, 1, 0));
+        assert_eq!(
+            (d.failures, st().modules[0].used, boot::info().results[0]),
+            (0, 1, 0)
+        );
         dsp::fail_done(false, E_DSP_XFER);
         assert!(dsp::retained());
         assert_eq!((d.failures, st().last_result), (1, E_DSP_XFER));
@@ -522,7 +568,14 @@ unsafe fn successful_case(fx: bool, published: bool) {
     assert!(LINK.events.contains(&Event::Fini));
     assert!(LINK.events.contains(&Event::Registry));
     assert!(!live(cf()));
-    assert_eq!(if fx { frows().fx_pc[0] } else { vrows().row_pc[0] }, 0);
+    assert_eq!(
+        if fx {
+            frows().fx_pc[0]
+        } else {
+            vrows().row_pc[0]
+        },
+        0
+    );
     assert_eq!(live(image()), published);
     assert_eq!(dsp::ds().phase, dsp::PH_SEND);
     assert_eq!(dsp::ds().pending.rec, 1);
@@ -545,15 +598,23 @@ fn a_cancelled_dsp_part_ends_like_a_failed_one() {
     let _g = Hold::new();
     unsafe {
         seed(Completion::Ack, false, true, true);
-        assert!(crate::package::lifecycle::get().unwrap().cancel_dsp(0, E_DSP_XFER));
+        assert!(crate::package::lifecycle::get()
+            .unwrap()
+            .cancel_dsp(0, E_DSP_XFER));
         assert_eq!(st().modules[0].used, 0, "the record is free");
         assert!(!entry::has_tick(0));
         assert_eq!(dsp::ds().mod_len[0], 0);
-        assert_eq!(dsp::ds().pending.rec, 1, "the queued load of the next module started");
+        assert_eq!(
+            dsp::ds().pending.rec,
+            1,
+            "the queued load of the next module started"
+        );
         assert!(!dsp::retained());
         assert_eq!(boot::info().results[0], E_DSP_XFER);
         // nothing is left to cancel: the DSP part of record 0 has ended
-        assert!(!crate::package::lifecycle::get().unwrap().cancel_dsp(0, E_DSP_XFER));
+        assert!(!crate::package::lifecycle::get()
+            .unwrap()
+            .cancel_dsp(0, E_DSP_XFER));
     }
 }
 /// The load that waits in the queue is given up: it is removed and its record taken down, the load in flight goes on, and the DSP is not retained.
@@ -566,11 +627,22 @@ fn a_cancelled_queued_dsp_part_is_removed_and_the_load_in_flight_goes_on() {
         let d = dsp::ds();
         d.waiting[0].rec = 0;
         d.pending.rec = 1;
-        assert!(crate::package::lifecycle::get().unwrap().cancel_dsp(0, E_DSP_XFER));
-        assert_eq!((dsp::ds().nwait, dsp::ds().pending.rec), (0, 1), "nothing waits, the load in flight goes on");
+        assert!(crate::package::lifecycle::get()
+            .unwrap()
+            .cancel_dsp(0, E_DSP_XFER));
+        assert_eq!(
+            (dsp::ds().nwait, dsp::ds().pending.rec),
+            (0, 1),
+            "nothing waits, the load in flight goes on"
+        );
         assert_eq!(st().modules[0].used, 0, "the queued module is taken down");
         assert!(st().modules[1].used == 1 && !dsp::retained());
-        assert!(!crate::package::lifecycle::get().unwrap().cancel_dsp(0, E_DSP_XFER), "nothing is left to cancel");
+        assert!(
+            !crate::package::lifecycle::get()
+                .unwrap()
+                .cancel_dsp(0, E_DSP_XFER),
+            "nothing is left to cancel"
+        );
     }
 }
 #[test]
@@ -616,7 +688,13 @@ fn on_loaded_runs_once_per_load_and_after_the_last_row() {
         d.step = 0; // no row of module 0 in the fake's list: every row is in
         crate::package::lifecycle::get().unwrap().dsp_step(two());
         // each service hears it once, in list order, and the load is over
-        assert_eq!(*log(), vec![Call::OnLoaded { svc: 1, rec: 0 }, Call::OnLoaded { svc: 2, rec: 0 }]);
+        assert_eq!(
+            *log(),
+            vec![
+                Call::OnLoaded { svc: 1, rec: 0 },
+                Call::OnLoaded { svc: 2, rec: 0 }
+            ]
+        );
         assert_eq!(dsp::ds().phase, dsp::PH_IDLE);
         assert_eq!(boot::info().loaded, 1);
         // an idle loader has nothing to list
@@ -662,7 +740,8 @@ pub extern "C" fn dl_stats_hook(feed: usize) {
     STATS_HOOK.store(feed, core::sync::atomic::Ordering::SeqCst);
 }
 /// The feed `dl_tick` would call now (0: none).
-pub(crate) static STATS_HOOK: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+pub(crate) static STATS_HOOK: core::sync::atomic::AtomicUsize =
+    core::sync::atomic::AtomicUsize::new(0);
 
 // core/sdhc-large, absent in this host fixture.
 #[no_mangle]
@@ -736,7 +815,10 @@ pub static dkrt_dev: dkrt_sdk::DkrtDevice = dkrt_sdk::DkrtDevice {
     magic: dkrt_sdk::DEV_MAGIC,
     version: dkrt_sdk::DEV_VERSION,
     size: core::mem::size_of::<dkrt_sdk::DkrtDevice>() as u32,
-    caps: dkrt_sdk::DEV_HAS_DSP | dkrt_sdk::DEV_HAS_STORE | dkrt_sdk::DEV_HAS_SDHC | dkrt_sdk::DEV_HAS_SAFE_KEY,
+    caps: dkrt_sdk::DEV_HAS_DSP
+        | dkrt_sdk::DEV_HAS_STORE
+        | dkrt_sdk::DEV_HAS_SDHC
+        | dkrt_sdk::DEV_HAS_SAFE_KEY,
     console_uart_base: 0xec07_0000,
     ddr_uncached_alias: 0x4800_0000,
     ddr_cached_base: 0x4000_0000,
@@ -819,7 +901,6 @@ pub extern "C" fn block_read(sector: u32, bytes: u32, buf: *mut u8) -> i32 {
     }
 }
 
-
 unsafe extern "C" fn test_sink(_: *const crate::dlog::Ev) {}
 
 /// A module without `fini` that set a sink: the unload releases the channel (it would point into freed memory).
@@ -832,7 +913,10 @@ fn unload_of_a_module_without_fini_releases_its_sink() {
         st().modules[0].fini = 0;
         LINK.events.push(Event::Fini); // the registry hook of this harness expects a fini before it; none runs
         let prev = crate::dlog::enter_module(0, crate::dlog::PHASE_INIT);
-        assert_eq!(crate::dlog::dk_sink_set(0, test_sink as *const () as usize as *mut u8), OK);
+        assert_eq!(
+            crate::dlog::dk_sink_set(0, test_sink as *const () as usize as *mut u8),
+            OK
+        );
         crate::dlog::leave_module(prev);
         assert!(crate::dlog::sink_on(0));
         pass();
@@ -856,14 +940,21 @@ fn unload_of_a_module_tells_the_observers_before_its_memory_is_freed() {
     unsafe {
         seed(Completion::Ack, false, true, true);
         (*core::ptr::addr_of_mut!(OBSERVED)).clear();
-        assert_eq!(crate::api::dkrt_unload_observer_add(test_observer as *const () as usize), OK);
+        assert_eq!(
+            crate::api::dkrt_unload_observer_add(test_observer as *const () as usize),
+            OK
+        );
         let removed: usize = 0x1234;
         assert_eq!(crate::api::dkrt_unload_observer_add(removed), OK);
         crate::api::dkrt_unload_observer_remove(removed);
         pass();
         assert_eq!(st().modules[0].used, 0);
         crate::api::dkrt_unload_observer_remove(test_observer as *const () as usize);
-        assert_eq!(*core::ptr::addr_of!(OBSERVED), [(0, 1)], "once, for owner 0, while the record was in use");
+        assert_eq!(
+            *core::ptr::addr_of!(OBSERVED),
+            [(0, 1)],
+            "once, for owner 0, while the record was in use"
+        );
         assert!(LINK.events.contains(&Event::Fini));
     }
 }

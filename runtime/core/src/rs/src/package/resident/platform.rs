@@ -121,7 +121,12 @@ impl PackagePlatform for TablePlatform {
         }
     }
     #[inline(always)]
-    unsafe fn stat_head(&self, root: u32, path: &[u8], out: &mut [u8; 64]) -> Result<(Stat, usize), i32> {
+    unsafe fn stat_head(
+        &self,
+        root: u32,
+        path: &[u8],
+        out: &mut [u8; 64],
+    ) -> Result<(Stat, usize), i32> {
         let mut w = StatWire::empty();
         let (p, n) = raw(path);
         let r = (table().platform.stat_head)(root, p, n, &mut w, out.as_mut_ptr());

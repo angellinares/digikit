@@ -138,7 +138,14 @@ impl Job {
     /// A job in a given state, for the tests of `state` and `poll`'s readers.
     #[cfg(test)]
     pub(super) fn in_state(step: u8, phase: u8, result: i32, torn: bool, op: u8) -> Job {
-        Job { step, phase, result, torn, op, ..Job::new() }
+        Job {
+            step,
+            phase,
+            result,
+            torn,
+            op,
+            ..Job::new()
+        }
     }
 
     /// UI passes a wait may take before the job gives up.
@@ -148,7 +155,24 @@ impl Job {
     }
 
     pub const fn new() -> Job {
-        Job { step: step::IDLE, phase: 0, result: OK, torn: false, op: 0, serial: 0, done_serial: 0, done_result: OK, path: [0; 64], rec: NO_REC, sel: 0, start: None, passes: 0, progress: 0, pre: false, trace: JobTrace::new() }
+        Job {
+            step: step::IDLE,
+            phase: 0,
+            result: OK,
+            torn: false,
+            op: 0,
+            serial: 0,
+            done_serial: 0,
+            done_result: OK,
+            path: [0; 64],
+            rec: NO_REC,
+            sel: 0,
+            start: None,
+            passes: 0,
+            progress: 0,
+            pre: false,
+            trace: JobTrace::new(),
+        }
     }
 
     /// Queue job `op` for the module at `path` (NUL terminated, at most 63 bytes): a load of a file that no loaded module came from, or an unload or a reload of the module

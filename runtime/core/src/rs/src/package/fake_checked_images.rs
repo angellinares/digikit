@@ -1,9 +1,9 @@
 //! `CheckedImages`: the images of the loader static in host tests. It is `RealImages` and checks one thing, the order of a take-down: the module block of a cleanup test goes back
 //! to the arena only after the DSP side let go of it (`mod_len` is cleared first). The cleanup tests name the block with `watch`.
 
-use dkrt_abi::module::Ctx;
 use crate::package::loader::{Block, Images, RealImages, Staged};
 use dkrt_abi::dev_addr::DevAddr;
+use dkrt_abi::module::Ctx;
 use std::cell::Cell;
 
 std::thread_local! {
@@ -27,7 +27,11 @@ impl Images for CheckedImages {
     }
     unsafe fn free(&mut self, addr: DevAddr) {
         if !addr.is_null() && addr == WATCHED.with(|w| w.get()) {
-            assert_eq!(crate::package::dsp::ds().mod_len[0], 0, "the module block is freed after its DSP length is cleared");
+            assert_eq!(
+                crate::package::dsp::ds().mod_len[0],
+                0,
+                "the module block is freed after its DSP length is cleared"
+            );
         }
         RealImages.free(addr)
     }
@@ -40,7 +44,12 @@ impl Images for CheckedImages {
     unsafe fn import_needs(&mut self, name: *const u8) -> Option<&'static str> {
         RealImages.import_needs(name)
     }
-    unsafe fn list(&mut self, prefix: *const u8, out: *mut dkrt_sdk::DkrtStoreEntry, max: u32) -> i32 {
+    unsafe fn list(
+        &mut self,
+        prefix: *const u8,
+        out: *mut dkrt_sdk::DkrtStoreEntry,
+        max: u32,
+    ) -> i32 {
         RealImages.list(prefix, out, max)
     }
     unsafe fn enter_init(&mut self, rec: usize, init: u32, ctx: *const Ctx) -> i32 {

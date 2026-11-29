@@ -14,14 +14,24 @@ pub(crate) fn info() -> &'static mut DkrtBootInfo {
 #[inline(always)]
 pub(crate) fn states() -> BootStates<'static> {
     let b = info();
-    BootStates { states: &mut b.states, detail: &mut b.detail }
+    BootStates {
+        states: &mut b.states,
+        detail: &mut b.detail,
+    }
 }
 
 /// The module records `LOADS` reports, as `dkrt_abi::state::LoadsView`.
 #[inline(always)]
 pub(crate) fn loads_view() -> LoadsView<'static> {
     let b = info();
-    LoadsView { count: b.count as usize, results: &b.results, states: &b.states, detail: &b.detail, needs: &b.needs, names: unsafe { &*table().views.boot_names } }
+    LoadsView {
+        count: b.count as usize,
+        results: &b.results,
+        states: &b.states,
+        detail: &b.detail,
+        needs: &b.needs,
+        names: unsafe { &*table().views.boot_names },
+    }
 }
 
 /// Paths of the selection this boot loaded (for CAPACITY).
@@ -64,12 +74,24 @@ pub(crate) unsafe fn unloaded(k: usize) {
 }
 
 #[inline(always)]
-pub(crate) unsafe fn report_module(k: usize, path: *const u8, res: i32, missing: &[u8; NEEDS_LEN], name: &[u8; LOG_NAME]) {
+pub(crate) unsafe fn report_module(
+    k: usize,
+    path: *const u8,
+    res: i32,
+    missing: &[u8; NEEDS_LEN],
+    name: &[u8; LOG_NAME],
+) {
     (table().boot.report_module)(k as u32, path, res, missing.as_ptr(), name.as_ptr())
 }
 
 #[inline(always)]
-pub(crate) unsafe fn account_load(k: usize, path: *const u8, r: i32, missing: [u8; NEEDS_LEN], name: &[u8; LOG_NAME]) {
+pub(crate) unsafe fn account_load(
+    k: usize,
+    path: *const u8,
+    r: i32,
+    missing: [u8; NEEDS_LEN],
+    name: &[u8; LOG_NAME],
+) {
     (table().boot.account_load)(k as u32, path, r, missing.as_ptr(), name.as_ptr())
 }
 

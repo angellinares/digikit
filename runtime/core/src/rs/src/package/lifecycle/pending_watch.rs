@@ -30,8 +30,21 @@ impl PendingWatch {
     }
 
     /// One retry of the take-down of `package` ended with `status` (`task`: what a busy restore waits for). The note to log, `None` when nothing changed since the last one.
-    pub(super) fn observe(&mut self, package: PackageId, status: i32, task: Option<u32>) -> Option<Note> {
-        let now = Note { package, status, task: if status == E_BUSY { task.unwrap_or(0) } else { 0 } };
+    pub(super) fn observe(
+        &mut self,
+        package: PackageId,
+        status: i32,
+        task: Option<u32>,
+    ) -> Option<Note> {
+        let now = Note {
+            package,
+            status,
+            task: if status == E_BUSY {
+                task.unwrap_or(0)
+            } else {
+                0
+            },
+        };
         if self.seen == Some(now) {
             return None;
         }
@@ -80,7 +93,9 @@ mod tests {
         assert!(w.observe(p, E_BUSY, Some(0)).is_some());
         assert!(w.observe(p, E_BUSY, Some(0)).is_none());
         assert_eq!(w.observe(p, E_BUSY, Some(1)).map(|n| n.task), Some(1));
-        assert!(w.observe(p, -5, None).is_some_and(|n| !n.waiting() && n.status == -5));
+        assert!(w
+            .observe(p, -5, None)
+            .is_some_and(|n| !n.waiting() && n.status == -5));
         assert_eq!(w.waiting_for(), None);
     }
 
@@ -95,8 +110,15 @@ mod tests {
         // another path finished the take-down
         w.follow(None);
         assert_eq!(w.waiting_for(), None);
-        assert!(w.observe(p, E_BUSY, Some(1)).is_some(), "a new wait is noted again");
+        assert!(
+            w.observe(p, E_BUSY, Some(1)).is_some(),
+            "a new wait is noted again"
+        );
         w.follow(Some(PackageId(3)));
-        assert_eq!(w.waiting_for(), None, "another package pends: the old wait is gone");
+        assert_eq!(
+            w.waiting_for(),
+            None,
+            "another package pends: the old wait is gone"
+        );
     }
 }
