@@ -8,7 +8,7 @@ fn main() {
         root.join("../../../../sdk/include"),
         root.join("../../../core/include"),
         root.join("../include"),
-        // tests/c/menu_detach.c includes core/ui's ui.c, which includes the firmware bindings
+        // tests/c/menu_detach.c includes core/ui's menu files, which include the firmware bindings
         root.join("../../../../ports/bindings/include"),
     ];
     let menu_dir = root.join("../../../apps/digikit-menu/src");

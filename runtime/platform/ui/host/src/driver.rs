@@ -97,7 +97,7 @@ pub fn labels() -> Vec<String> {
     with(|s| s.menus[id].rows.iter().map(|r| r.text.clone()).collect())
 }
 
-/// A toggle or value changed: core/ui writes the labels of a list or wide page again before it calls `changed` (`value_changed` of ui.c), so a fill
+/// A toggle or value changed: core/ui writes the labels of a list or wide page again before it calls `changed` (`value_changed` of menu_rows.c), so a fill
 /// that reads module state sees the new value.
 fn value_changed(id: usize) {
     if desc_of(id).is_some_and(|d| d.flags & (DK_UI_LIST | DK_UI_WIDE) != 0) {

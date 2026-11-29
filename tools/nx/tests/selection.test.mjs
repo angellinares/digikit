@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { deviceShorts } from '../device-files.mjs';
 import { ownershipSelection } from '../device-owners.mjs';
-import { gateContext } from '../gate-context.mjs';
+import { gateContext, selectableChanges } from '../gate-context.mjs';
 import { declaredUsers, portEntryUsers } from '../port-entries.mjs';
 import { areaSelection, checkComplete, classify, loadAreas, portAreaSelection } from '../runtime-areas.mjs';
 import { applyConfinement, confinedToSelection, isDocumentationFile } from '../selection-files.mjs';
@@ -275,5 +275,61 @@ describe('changedFiles', () => {
   });
   it('keeps a tracked edit and, by hand, the untracked files', () => {
     expect(changedFiles('.', 'main', { git }).files).toHaveLength(3);
+  });
+});
+
+describe('provenance-only built objects', () => {
+  const O = 'runtime/core/build/package.dko.json';
+  const object = (extra) =>
+    JSON.stringify({ source_sha256: 'a', toolchain: { cflags: ['-O1'], name: 'cc' }, sections: [1, 2], ...extra });
+  const ctx = (now, before) =>
+    gateContext('/x', 'main', {
+      read: (f) => ({ [O]: now })[f],
+      show: (f) => ({ [O]: before })[f],
+      deviceGlobs: () => [],
+    });
+  const selectable = (c, files) => selectableChanges(files, c).files;
+
+  it('selects nothing when only source_sha256 and toolchain.cflags differ', () => {
+    const c = ctx(object({ source_sha256: 'b', toolchain: { cflags: ['-O2'], name: 'cc' } }), object());
+    expect(c.provenanceOnly(O)).toBe(true);
+    expect(selectableChanges([O], c)).toEqual({ files: [], provenanceOnly: [O] });
+  });
+
+  it('selects a file deleted in head', () => {
+    expect(selectable(ctx(undefined, object()), [O])).toEqual([O]);
+  });
+
+  it('selects a field-order change', () => {
+    const swapped = JSON.stringify({
+      sections: [1, 2],
+      toolchain: { cflags: ['-O1'], name: 'cc' },
+      source_sha256: 'a',
+    });
+    expect(selectable(ctx(swapped, object()), [O])).toEqual([O]);
+  });
+
+  it('selects an array element order change', () => {
+    expect(selectable(ctx(object({ sections: [2, 1] }), object()), [O])).toEqual([O]);
+  });
+
+  it('selects a file that is not an object', () => {
+    expect(selectable(ctx('not json', object()), [O])).toEqual([O]);
+  });
+
+  it('selects normally when a section or the ABI differs', () => {
+    expect(ctx(object({ sections: [1, 3] }), object()).provenanceOnly(O)).toBe(false);
+    expect(ctx(object({ abi: 2 }), object()).provenanceOnly(O)).toBe(false);
+  });
+
+  it('keeps the area of a real source file next to a provenance-only object', () => {
+    const c = ctx(object({ source_sha256: 'b' }), object());
+    const src = 'runtime/core/src/rs/src/admin_cmds.rs';
+    expect(selectable(c, [O, src])).toEqual([src]);
+  });
+
+  it('does not treat a new object or another file as provenance-only', () => {
+    expect(ctx(object(), undefined).provenanceOnly(O)).toBe(false);
+    expect(ctx(object(), object()).provenanceOnly('runtime/core/src/x.rs')).toBe(false);
   });
 });

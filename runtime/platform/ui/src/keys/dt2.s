@@ -1,5 +1,5 @@
 /* core/ui: the key ids of the firmware's key events for this device (`[input.keys]` and `[input.key_flags]` of the device file, through build/gen/ui-dt2.inc).
- * Layout (words): YES, LEVEL_PUSH (the second YES key), NO, RIGHT, then the press and release flag bits. ui.c compares the id of a key event with them. */
+ * Layout (words): YES, LEVEL_PUSH (the second YES key), NO, RIGHT, then the press and release flag bits. menu_list.c compares the id of a key event with them. */
     .include "ui-dt2.inc"
     .section .rodata
     .even

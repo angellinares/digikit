@@ -1,4 +1,4 @@
-/* Host test of the dk_ui_text_input desc checks of core/ui (src/text_input.h, the same source ui.c links). */
+/* Host test of the dk_ui_text_input desc checks of core/ui (src/text_input.h, the same source core/ui links). */
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
