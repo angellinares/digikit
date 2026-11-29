@@ -60,7 +60,7 @@ describeOn('st', 'SHOT with a digikit store sample on the Syntakt', () => {
           modules: [portFile(device), ...services, shotPack, debugPack, { name: `samples/${samplePath}`, file: native }],
           selection: [shotPack.name, debugPack.name],
         });
-        // The pool entry that SHOT's SMP default selects (entry 0) holds the store sample: the peer starts a newly chosen SHOT from its defaults (DKPV 3).
+        // The pool entry that SHOT's SMP default selects (entry 0) holds the store sample: MAIN stores the defaults of a newly chosen SHOT in the track (DKPV 3).
         seedSettingsCard(card, device, [[`${shot}/pool.0`, Buffer.from(samplePath).toString('hex')]]);
         return card;
       },
@@ -90,18 +90,37 @@ describeOn('st', 'SHOT with a digikit store sample on the Syntakt', () => {
       (await rpc<{ hex: string }>(handle.runtime.session, 'mem.peer.peek', { addr, len })).hex;
 
     /**
+     * SMP of SHOT's track, the three places it lives (the failure text of a silent note shows which one moved): the stored parameter of the track (the block MAIN builds the frame from, which
+     * the firmware's setter cf.param.fn.set_stored writes: 0x800021b0 + 0x1c + 2 * index + 0x8e * track0), MAIN's copy of the frame (what the peer is sent) and the peer's copy of it.
+     */
+    async function smpWords(track: number) {
+      const session = handle.runtime.session;
+      const frame = profile.modules!.frame!;
+      const first = profile.modules?.knobs?.param_slots?.[0] ?? 1; // knob position of parameter 0 (SMP)
+      const index = frame.mirror_base + first + frame.gap * Math.floor(first / frame.group);
+      const half = async (at: number) => (((await word(session, (at & ~3) >>> 0)) >>> ((at & 2) ? 0 : 16)) & 0xffff).toString(16);
+      const pa = profile.adapter!.peer_audio!;
+      const peerAt = pa.stock_frame + 2 * (frame.base + frame.stride * (track - 1) + first + frame.gap * Math.floor(first / frame.group));
+      return {
+        stored: await half(0x800021b0 + 0x1c + 2 * index + 0x8e * (track - 1)),
+        mainFrame: (await peerKnobWord(handle.runtime, device, track, first)).toString(16),
+        peerFrame: (await peerHex(peerAt, 2)),
+      };
+    }
+
+    /**
      * What decides whether the voice host of the peer plays `track0` (0 based): its copy of the stock frame (knob halfwords, note, velocity, masks), the host state of the voice
-     * (bound_mask, bound[], then running/gate/block/turned and bound_word[] of voice[track0], offsets from PeerAudioState in runtime/platform/peer-audio/src/peer) and the lanes.
+     * (bound_mask, bound[], then running/gate/block of voice[track0], offsets from PeerAudioState in runtime/platform/peer-audio/src/peer) and the lanes.
      */
     async function peerSnapshot(track0: number) {
       const host = profile.adapter!.peer_audio!.state_base + 20; // PeerAudioState: ready, PeerRenderer (16 bytes), then PeerVoiceHost
-      const voice = host + 24 + 32 * track0; // PeerVoice: 4 words, bound_word[8] halfwords
+      const voice = host + 24 + 12 * track0; // PeerVoice: running, gate, block
       const lane = (n: number) => peerHex(0x8000_3840 + 0x80 * n, 0x80);
       return {
         knobs: await peerHex(0x8000_8028, 20),
         noteVelocityMasks: await peerHex(0x8000_8150, 0x40),
         hostHead: await peerHex(host, 24),
-        voice: await peerHex(voice, 32),
+        voice: await peerHex(voice, 12),
         lane0: await lane(0),
         lane: await lane(track0),
       };
@@ -169,12 +188,12 @@ describeOn('st', 'SHOT with a digikit store sample on the Syntakt', () => {
       // The digikit row binds the lane without a stock machine change: the peer answers VOICE_BIND of SHOT on track 3.
       await waitPeerBind(rt, mailbox(), shotSlot, SHOT_TRACK - 1);
 
-      const atBind = await peerSnapshot(SHOT_TRACK - 1);
-      const runningAt = profile.adapter!.peer_audio!.state_base + 20 + 24 + 32 * (SHOT_TRACK - 1);
+      const atBind = { ...(await peerSnapshot(SHOT_TRACK - 1)), smp: await smpWords(SHOT_TRACK) };
+      const runningAt = profile.adapter!.peer_audio!.state_base + 20 + 24 + 12 * (SHOT_TRACK - 1);
       const note = await playNote('shot-track3', SHOT_TRACK, async () => {
         // The first block the voice host renders for the note: its `running` word is set.
         await pollEmulated(session, async () => (await peerHex(runningAt, 4)) !== '00000000', Boolean, { emulatedMs: 300, message: 'the voice of track 3 starts' }).catch(() => undefined); // a voice that never starts is the finding: snapshot anyway
-        return peerSnapshot(SHOT_TRACK - 1);
+        return { ...(await peerSnapshot(SHOT_TRACK - 1)), smp: await smpWords(SHOT_TRACK) };
       });
       const tune = await tuneWord(SHOT_TRACK);
       const text = `bind ${JSON.stringify(atBind)} note ${JSON.stringify(note.probe)} ${JSON.stringify({ ...note, probe: undefined })} TUNE 0x${tune.toString(16)} expects ${expectedHz(tune).toFixed(2)} Hz; peer voice starts ${await word(session, mailbox() + 0x1f8)}; type words of tracks 1..8 : ${(await Promise.all([1, 2, 3, 4, 5, 6, 7, 8].map(typeWord))).map((n) => n.toString(16)).join(' ')}`;
