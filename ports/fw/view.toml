@@ -9,7 +9,7 @@ cpu = "cf"
 sig = "u8 *()"
 rule.dt2 = { kind = "cf_ptr", hash = "ec84bde0abe50c47c39ea02790968411", offset = 0x46, len = 4 }
 rule.dn2 = { kind = "cf_ptr", hash = "ec84bde0abe50c47c39ea02790968411", offset = 0x46, len = 4 }
-rule.st = { kind = "cf_ptr", hash = "6160202d919e6585ec40c9aed1372118", offset = 0x62, len = 4, mark = "O" }
+rule.st = { kind = "cf_ptr", hash = "6160202d919e6585ec40c9aed1372118", offset = 0x62, len = 4 }
 mark = "D"
 users = ["core/digikit-menu"]
 doc = "The Brain singleton."
@@ -17,8 +17,9 @@ doc = "The Brain singleton."
 [[value]]
 name = "cf.view.value.brain"
 cpu = "cf"
-devices = ["dt2", "dn2"]
-rule = { kind = "cf_literal", hash = "f3db18895f27b74988ae2789f17c1090", offset = 0xa, len = 4 }
+rule.dt2 = { kind = "cf_literal", hash = "f3db18895f27b74988ae2789f17c1090", offset = 0xa, len = 4 }
+rule.dn2 = { kind = "cf_literal", hash = "f3db18895f27b74988ae2789f17c1090", offset = 0xa, len = 4 }
+rule.st = { kind = "cf_literal", hash = "12c9f7a8eae5568606e517d2be8d1b5b", ordinal = 0, offset = 0xa, len = 4 }
 mark = "D"
 users = ["tests/regression", "core/runtime"]
 doc = "The Brain singleton pointer variable (u32 in RAM, 0 until the Brain is made): the operand of the `tst.l` at the start of the Brain getter (cf.view.fn.brain.instance). The address of each firmware is in its port file. The device tests read the view stack through it (the [ui] brain_ptr fact of the device files)."

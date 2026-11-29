@@ -1,0 +1,87 @@
+import type { Device } from './firmware-inputs.ts';
+import { deviceFile, num, type ReadMemory } from './boot-window.ts';
+
+/** The machine list view (the chooser of the SYN page) as a device file gives it: `[ui.machine_list]`. Offsets are in the view object; keys are names of the device's key table. */
+export interface MachineListFacts {
+  /** The stored vtable pointer of the list view: the `classId` of its `FirmwareView`. */
+  vptr: number;
+  /** The type of the row under the cursor. */
+  typeOff: number;
+  /** The type when the list opened; the confirm bar shows while the cursor type differs from it. */
+  openTypeOff: number;
+  /** The track the list edits (0 based). */
+  trackOff: number;
+  openKey: string;
+  /** The key held while `openKey` is tapped; undefined when none. */
+  openHeld?: string;
+  prevKey: string;
+  nextKey: string;
+  confirmKey: string;
+  cancelKey: string;
+}
+
+/** What the list view holds now. */
+export interface MachineListState {
+  type: number;
+  openType: number;
+  track: number;
+}
+
+const name = (table: Record<string, unknown>, key: string, where: string): string => {
+  const v = table[key];
+  if (typeof v !== 'string' || v === '') throw new Error(`${where}: ${key} must be a key name`);
+  return v;
+};
+
+/** The facts from a parsed device file; undefined when it has no `[ui.machine_list]` table. */
+export function machineListFactsOf(
+  file: { ui?: Record<string, unknown> },
+  where = 'device file',
+): MachineListFacts | undefined {
+  const t = file.ui?.machine_list as Record<string, unknown> | undefined;
+  if (!t) return undefined;
+  const w = `${where} [ui.machine_list]`;
+  return {
+    vptr: num(t, 'vptr', w),
+    typeOff: num(t, 'type_off', w),
+    openTypeOff: num(t, 'open_type_off', w),
+    trackOff: num(t, 'track_off', w),
+    openKey: name(t, 'open_key', w),
+    openHeld: t.open_held === undefined ? undefined : name(t, 'open_held', w),
+    prevKey: name(t, 'prev_key', w),
+    nextKey: name(t, 'next_key', w),
+    confirmKey: name(t, 'confirm_key', w),
+    cancelKey: name(t, 'cancel_key', w),
+  };
+}
+
+const cache = new Map<Device, MachineListFacts | undefined>();
+
+/** The machine list facts of `device`; undefined: its device file does not give them. */
+export function machineListFacts(device: Device): MachineListFacts | undefined {
+  if (!cache.has(device)) {
+    const { name: file, file: parsed } = deviceFile(device);
+    cache.set(device, machineListFactsOf(parsed, file));
+  }
+  return cache.get(device);
+}
+
+/** Read the list view object at `view` (a signed 32-bit value is what the firmware stores; the type of an empty row reads as -1). */
+export async function readMachineListState(
+  read: ReadMemory,
+  facts: MachineListFacts,
+  view: number,
+): Promise<MachineListState> {
+  const word = async (off: number) => {
+    const b = await read(view + off, 4);
+    return new DataView(b.buffer, b.byteOffset, b.byteLength).getInt32(0);
+  };
+  return {
+    type: await word(facts.typeOff),
+    openType: await word(facts.openTypeOff),
+    track: await word(facts.trackOff),
+  };
+}
+
+/** The confirm bar is up (a YES commits a new type): the cursor is on a type other than the one the list opened with. */
+export const confirming = (s: MachineListState): boolean => s.type !== s.openType;

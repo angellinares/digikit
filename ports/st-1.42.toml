@@ -1381,7 +1381,7 @@ addr = 0x4016e044
 src = 0x4005cb5a
 len = 4
 sha256 = "9d173d59041b301888ec7a85e552356c0a38f1538ed266082f5001737ceb2308"
-mark = "O"
+mark = "D"
 rule = "fw/view:cf_ptr"
 
 [[anchor]]
@@ -1457,6 +1457,17 @@ mark = "D"
 rule = "fw/view:cf_func"
 
 [[anchor]]
+name = "cf.view.value.brain"
+cpu = "cf"
+kind = "value"
+addr = 0x444e2334
+src = 0x4016e04e
+len = 4
+sha256 = "a7b5752851c41b1aff3956e5c53b5ce7f27bda0f70985b46fcf32f2303d891cd"
+mark = "D"
+rule = "fw/view:cf_literal"
+
+[[anchor]]
 name = "cf.window.fn.confirm_ctor"
 cpu = "cf"
 kind = "code"
@@ -1529,11 +1540,6 @@ mark = "O"
 rule = "fw/window:cf_ptr"
 
 [[hook]]
-name = "cf.menu.hook.settings_dtor"
-site = "cf.menu.fn.settings_dtor"
-mode = "before"
-
-[[hook]]
 name = "cf.machine.hook.dispatch"
 site = "cf.machine.fn.dispatch"
 mode = "before"
@@ -1556,6 +1562,12 @@ name = "cf.machine.hook.peer_picker.move"
 site = "cf.machine.site.peer_picker.move"
 mode = "before"
 clobbers = ["d0-d1", "a0-a1", "ccr"]
+
+[[hook]]
+name = "cf.menu.hook.settings_dtor"
+site = "cf.menu.fn.settings_dtor"
+mode = "before"
+clobbers = ["ccr"]
 
 [[hook]]
 name = "cf.menu.hook.settings_list.tail"
