@@ -10,6 +10,7 @@
       {
         "files": ["peer-picker.device.test.ts"],
         "devices": ["st"],
+        "dsp": "sharc",
         "firmwareOnly": "the native picker routes a real panel trig to the peer and stock converter output resumes on unload",
         "modules": ["test/peer-machine", "digikit/shot", "core/services/machines", "core/services/samples", "digikit/debug"],
         "patchModules": ["core/peer-audio", "core/health", "core/input", "core/card-guard", "core/rows"],

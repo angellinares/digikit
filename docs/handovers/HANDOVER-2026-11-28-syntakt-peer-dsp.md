@@ -2,7 +2,7 @@
 
 ## Resume here
 
-Branch `syntakt/peer-dsp` in `/private/tmp/digi-wb-recipe-review` (not pushed). Design and decisions: `/Users/em/src/digi/digikit-PLAN-syntakt-peer-dsp.md` (move to `docs/plans/` before the PR). Goal: SHOT plays on Syntakt with a sample from the digikit store, in the emulator (slow is fine, no audio gaps) and on the device.
+Branch `syntakt/peer-dsp` in `/private/tmp/digi-wb-recipe-review` (not pushed). Design and decisions: [docs/plans/syntakt-peer-dsp.md](../plans/syntakt-peer-dsp.md). Goal: SHOT plays on Syntakt with a sample from the digikit store, in the emulator (slow is fine, no audio gaps) and on the device.
 
 Next steps, in order:
 
