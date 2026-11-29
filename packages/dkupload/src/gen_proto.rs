@@ -156,7 +156,7 @@ pub const CAP_INFO_HASHES: [u32; 17] = [
 /// The most a kind's limit may report (`ceiling` of the kind, a key of `[limits.max]`): the size of the arrays that hold its rows. `u32::MAX`: none.
 pub const CAPMAX_MACHINE_ROWS: u32 = 8;
 pub const CAPMAX_VOICE_ROWS: u32 = 8;
-pub const CAPMAX_PARAM_ROWS: u32 = 64;
+pub const CAPMAX_PARAM_ROWS: u32 = 16;
 pub const CAPMAX_PAGE_ROWS: u32 = 8;
 pub const CAPMAX_FX_SLOTS: u32 = 4;
 pub const CAPMAX_MAP_ENTRIES: u32 = 8;
@@ -169,7 +169,7 @@ pub const CAP_CEILING: [u32; 17] = [
     4294967295,
     8,
     8,
-    64,
+    16,
     8,
     4,
     8,

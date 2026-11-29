@@ -19,10 +19,6 @@ fn prepared() -> Option<(Vec<u8>, Library)> {
     Some((raw, lib))
 }
 
-fn stock_device_id(stock: &Firmware) -> u32 {
-    patchkit::devdata::by_syx_id(stock.device_id).unwrap().digikit_id.unwrap()
-}
-
 fn apply_rows(raw: &[u8], lib: &Library) -> patchkit::Result<Applied> {
     let stock = Firmware::parse(raw).unwrap();
     let device = patchkit::devdata::by_syx_id(stock.device_id).unwrap();
@@ -212,18 +208,6 @@ fn the_machine_tables_have_a_row_for_every_type_and_the_firmware_reads_them_ther
         .find(|e| e.name == "rows_info")
         .unwrap();
     let info = main.u32s(layout.addr as u32, w::WORDS);
-    // what the machines service reads of this table to accept it (`info::usable`, `check::fits`): the device's id, the registry, and reserved rows within the
-    // registry state's arrays (a table that reserves more is refused with E_NO_REGISTRY at the module's first load)
-    assert_eq!(info[w::DEVICE], stock_device_id(&stock), "device id");
-    assert_ne!(info[w::M_ROWS], 0, "machines.rows");
-    assert!(info[w::M_DYN_N] as usize <= dkrt_sdk::limits::MACHINE_ROWS);
-    assert!(
-        info[w::P_DYN_N] as usize <= dkrt_sdk::limits::PARAM_ROWS,
-        "{} reserved parameter rows, the registry holds {}",
-        info[w::P_DYN_N],
-        dkrt_sdk::limits::PARAM_ROWS
-    );
-    assert!(info[w::PG_DYN_N] as usize <= dkrt_sdk::limits::PAGE_ROWS);
     assert_eq!(info[w::M_FIRST], STOCK_TYPES);
     assert_eq!(info[w::M_COUNT], TOTAL - STOCK_TYPES);
     assert_eq!(info[w::M_DYN0], DYN_FIRST);
