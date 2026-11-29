@@ -12,6 +12,7 @@ import { liveOptions } from '@digi/regression/runtime/live-options.ts';
 import { machineHash, seedSettingsCard } from '@digi/regression/runtime/project-kit.ts';
 import { neededServices, portFile, servicePath } from '@digi/regression/runtime/service-files.ts';
 import { landOnPage, peerKnobWord, storedKnobWord, viewWatch } from '@digi/regression/runtime/machine-list.ts';
+import { word } from '@digi/regression/runtime/guest-access.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { dynamicRange } from '@digi/regression/runtime/synth.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
@@ -78,17 +79,44 @@ describeOn('st', 'SHOT with a digikit store sample on the Syntakt', () => {
 
     const expectedHz = (tune: number) => sampleHz * 2 ** ((tune - profile.adapter!.peer_audio!.tune_center) / (256 * 12));
 
+    /** The peer host's view of `track` while a note plays: the frame type byte (peer copy and MAIN's), the installed types, the track's bound slot, the voice, the pool. */
+    async function peerDiag(track: number) {
+      const { session } = handle.runtime;
+      const pa = profile.adapter!.peer_audio!;
+      const peek = async (addr: number, len: number) =>
+        Buffer.from(((await session.client.call('mem.peer.peek', { addr, len })) as { hex: string }).hex, 'hex');
+      // layout of PeerAudioState (frame.h): voices at 20, bound[] at 64, voice[] at 72, types at 168 (104 bytes each: active, kit, disabled, silent ...), pool at 584
+      const base = pa.state_base;
+      const host = await peek(base + 20, 564);
+      const u32 = (b: Buffer, at: number) => b.readUInt32BE(at);
+      const types = [0, 1, 2, 3].map((i) => `{active ${u32(host, 148 + 104 * i)} kit ${u32(host, 148 + 104 * i + 4)} silent ${u32(host, 148 + 104 * i + 12)} voices ${u32(host, 148 + 104 * i + 32)}}`);
+      const bound = [...host.subarray(44, 52)].join(',');
+      const v = 52 + 12 * (track - 1);
+      const voice = `running ${u32(host, v)} gate ${u32(host, v + 4)} block ${u32(host, v + 8)}`;
+      const pool = await peek(base + 584, 140 + 24 * 2);
+      const entries = [0, 1].map((i) => [0, 1, 2, 3, 4, 5].map((k) => u32(pool, 140 + 24 * i + 4 * k)).join('/'));
+      const peerFrame = await peek(0x80008000, 0x14 * 8);
+      const mainWord0 = await word(session, pa.main_frame + 0x14 * (track - 1));
+      const lane = (b: Buffer, t: number) => b.readUInt16BE(0x14 * t).toString(16);
+      const words = [...Array(10).keys()].map((k) => peerFrame.readUInt16BE(0x14 * (track - 1) + 2 * k).toString(16)).join(' ');
+      const stored = (await Promise.all([...Array(8).keys()].map((k) => storedKnobWord(handle.runtime, device, track, k)))).map((w) => w.toString(16)).join(' ');
+      return `frame words [${words}] stored positions 0..7 [${stored}] peerFrame voice${track - 1} word0 0x${lane(peerFrame, track - 1)} main word0 0x${(mainWord0 >>> 16).toString(16)} installed ${types.join(' ')} bound ${bound} voice ${voice} pool entries state/start/frames/written/rate/epoch ${entries.join(' | ')} pool used/pending/releasing ${u32(pool, 0)}/${u32(pool, 4)}/${u32(pool, 8)} MAIN type ${shotType}`;
+    }
+
     async function playNote(name: string, track: number) {
       const { session } = handle.runtime;
       const { client } = session;
       await waitClock(emulatorClock(session), 800); // the tail of an earlier note ends
       const wav = path.join(session.runDir, `${name}.wav`);
       // The clock runs free: a paused run that steps MAIN alone leaves the peer and the converter out of step.
+      let diag = '';
       const missingBefore = (await session.status()).audio?.missing_blocks ?? 0;
       await client.call('pcm.tap', { action: 'capture', path: wav });
       try {
         await client.inputTap(session.key(`TRIG ${track}`), 200 * MS);
-        await waitClock(emulatorClock(session), noteMs);
+        await waitClock(emulatorClock(session), 120);
+        diag = await peerDiag(track);
+        await waitClock(emulatorClock(session), noteMs - 120);
       } finally {
         await client.call('pcm.tap', { action: 'capture_stop' });
       }
@@ -97,7 +125,7 @@ describeOn('st', 'SHOT with a digikit store sample on the Syntakt', () => {
       expect(missing, `${missing} audio blocks missing during ${name}: ${JSON.stringify(audio?.continuity)}`).toBe(0);
       const { samples, rate, channels } = parseFloatWav(fs.readFileSync(wav));
       const { fp } = measure(samples, { rate, channels, windowFrames: 4096 });
-      return { hz: fp.periodic?.pitch.hz ?? 0, peakDb: fp.peak_db, onset: fp.onset, wav };
+      return { hz: fp.periodic?.pitch.hz ?? 0, peakDb: fp.peak_db, onset: fp.onset, wav, diag };
     }
 
     const cents = (hz: number, expected: number) => 1200 * Math.log2(hz / expected);
@@ -122,7 +150,7 @@ describeOn('st', 'SHOT with a digikit store sample on the Syntakt', () => {
     async function expectShotNote(name: string, track: number) {
       const note = await playNote(name, track);
       const tune = await tuneWord(track);
-      const text = `${JSON.stringify(note)} TUNE 0x${tune.toString(16)} expects ${expectedHz(tune).toFixed(2)} Hz`;
+      const text = `${JSON.stringify(note)} TUNE 0x${tune.toString(16)} expects ${expectedHz(tune).toFixed(2)} Hz; ${note.diag}`;
       expect(note.hz, `a periodic signal is captured; ${text}`).toBeGreaterThan(20);
       expect(note.peakDb, `level; ${text}`).toBeGreaterThan(-40);
       expect(note.onset, `an onset; ${text}`).toBeGreaterThanOrEqual(0);
