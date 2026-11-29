@@ -11,7 +11,7 @@ use crate::dev;
 use crate::state::{State, DKRT_STATE};
 use core::ffi::c_void;
 use core::ptr::{addr_of, addr_of_mut, read_volatile, write_volatile};
-use dkrt_abi::platform::{DeviceProfile, Platform, RuntimeBuffers, SamplePool, StagedWriter, Tasking};
+use dkrt_abi::platform::{DeviceProfile, Platform, SamplePool, StagedWriter, Tasking};
 use dkrt_sdk::proto::{E_AGAIN, E_STATE};
 use dkrt_sdk::*;
 
@@ -22,7 +22,6 @@ extern "C" {
     static dkrt_device_id: u32;
     static dkrt_device_name: u32;
     static dkrt_samples_in_store: u32;
-    static dkrt_runtime_buffers: u32;
     static dkrt_sample_path_max: u32;
     /// The DSP headroom (instructions per block) and the voices (`DSP_HEADROOM`, `DSP_VOICES`).
     static dkrt_dsp_headroom: u32;
@@ -152,8 +151,6 @@ impl Platform for RealPlatform {
                 id: read_volatile(addr_of!(dkrt_device_id)),
                 name: read_volatile(addr_of!(dkrt_device_name)),
                 samples_in_store: read_volatile(addr_of!(dkrt_samples_in_store)) != 0,
-                // an if chain, no `match` (see `RuntimeBuffers`)
-                runtime_buffers: if read_volatile(addr_of!(dkrt_runtime_buffers)) == RuntimeBuffers::Heap as u32 { RuntimeBuffers::Heap } else { RuntimeBuffers::Static },
                 sample_path_max: read_volatile(addr_of!(dkrt_sample_path_max)),
                 dsp_headroom: read_volatile(addr_of!(dkrt_dsp_headroom)),
                 dsp_voices: read_volatile(addr_of!(dkrt_dsp_voices)),

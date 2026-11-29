@@ -35,8 +35,6 @@
 #define DKRT_ARENA_BYTES 524288
 /* The system package block: a static array of the runtime's bss, outside the module arena. Stage 1 places the package in it (a body whose placed size is larger is refused, by patchkit at build and by stage 1 at load). */
 #define DKRT_PACKAGE_BYTES 327680
-/* The guard words at each end of the arena and of the package block (RuntimeMemory): one 16-byte cache line, so both blocks stay 16-byte aligned. The runtime's block of memory is the arena, the package block and four guards. */
-#define DKRT_MEM_GUARD_BYTES 16
 /* The staging buffer of a .dkm file and of the store directory: a static array of the runtime's bss ([limits.max] stage_bytes of sdk/sdk.toml). */
 #define DKRT_STAGE_BYTES 131072
 /* Machine and voice rows the runtime's tables have: the most run-time machine types a device can have (DkrtDevice.dyn_types; the runtime checks it at start). */
@@ -105,8 +103,6 @@
 #define DKRT_CORE_DAMAGED 4
 /* DkrtBootInfo.core_cause: the card could not be read for the package; the next boot asks again. */
 #define DKRT_CORE_UNREADABLE 5
-/* DkrtBootInfo.core_cause: the runtime's own memory could not be claimed (the memory seam refused), so no package block exists; the next boot claims again. */
-#define DKRT_CORE_MEMORY 6
 /* Rows of DkrtDiag.fault_text. */
 #define DKRT_FAULT_ROWS 4
 /* Boots in a row that did not stay up for STABLE_BLOCKS after which the next one is safe mode. */

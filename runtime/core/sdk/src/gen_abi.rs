@@ -30,8 +30,6 @@ pub const CAP_MAX: usize = 20;
 pub const ARENA_BYTES: usize = 524288;
 /// The system package block: a static array of the runtime's bss, outside the module arena. Stage 1 places the package in it (a body whose placed size is larger is refused, by patchkit at build and by stage 1 at load).
 pub const PACKAGE_BYTES: usize = 327680;
-/// The guard words at each end of the arena and of the package block (RuntimeMemory): one 16-byte cache line, so both blocks stay 16-byte aligned. The runtime's block of memory is the arena, the package block and four guards.
-pub const MEM_GUARD_BYTES: usize = 16;
 /// The staging buffer of a .dkm file and of the store directory: a static array of the runtime's bss ([limits.max] stage_bytes of sdk/sdk.toml).
 pub const STAGE_BYTES: usize = 131072;
 /// Machine and voice rows the runtime's tables have: the most run-time machine types a device can have (DkrtDevice.dyn_types; the runtime checks it at start).
@@ -100,8 +98,6 @@ pub const CORE_INCOMPATIBLE: u32 = 3;
 pub const CORE_DAMAGED: u32 = 4;
 /// DkrtBootInfo.core_cause: the card could not be read for the package; the next boot asks again.
 pub const CORE_UNREADABLE: u32 = 5;
-/// DkrtBootInfo.core_cause: the runtime's own memory could not be claimed (the memory seam refused), so no package block exists; the next boot claims again.
-pub const CORE_MEMORY: u32 = 6;
 /// Rows of DkrtDiag.fault_text.
 pub const FAULT_ROWS: usize = 4;
 /// Boots in a row that did not stay up for STABLE_BLOCKS after which the next one is safe mode.
