@@ -51,6 +51,7 @@ def test_the_record_layout_is_the_documented_one():
         pk_dkrt_boot.make_record(["x" * 56])
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize("image", sorted(IMAGES))
 def test_the_boot_anchors_sit_on_the_prologue_of_the_main_os_task_and_the_block_write(
     image,
@@ -81,6 +82,7 @@ def test_the_boot_anchors_sit_on_the_prologue_of_the_main_os_task_and_the_block_
     ] == bytes.fromhex("4eb9")
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize("image", sorted(IMAGES))
 def test_the_upload_hook_sits_on_the_router_call_of_the_midi_task_and_the_send_function_is_found(
     image,
@@ -108,6 +110,7 @@ def test_the_upload_hook_sits_on_the_router_call_of_the_midi_task_and_the_send_f
     assert main[send - base : send - base + 4] == bytes.fromhex("4feffff4")
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize("image", sorted(IMAGES))
 def test_the_clock_and_tx_literals_sit_in_the_instructions_that_read_the_words(image):
     """Finding 37 (the block counter) and finding 43 (the TX ring): each anchor is the 4-byte literal of one instruction, and the word it

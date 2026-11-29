@@ -148,6 +148,7 @@ def test_v2_bank_wire_round_trip_and_v1_defaults_to_disabled_unknown_shadow() ->
     assert restored_v1["bank_alt"][0]["kind"] == 0
 
 
+@pytest.mark.integration
 def test_native_generated_forms_match_reference_for_banks_and_delay_slots() -> None:
     library = os.environ.get("SHARC_NATIVE_LIB", nr.DEFAULT_LIB)
     if not Path(library).exists():

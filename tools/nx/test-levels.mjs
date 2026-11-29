@@ -4,11 +4,15 @@
 //
 //   import { levelOfTarget, levelOfRust, TEST_LIKE } from './test-levels.mjs';
 //
-// `levelOfTarget(project, target)` gives `{ level, reason? }` or undefined for a target that is no test. A level of `unknown` or
-// `test?` carries a reason: `test?` is a Rust crate that is not marked hermetic, so its tests may read firmware, the generated
-// core or out/ data; `unknown` is a test-like target nobody has placed yet.
+// `levelOfTarget(project, target)` gives `{ level, reason? }` or undefined for a target that is no test. A level of `unknown`
+// carries a reason: a test-like target nobody has placed yet.
+//
+// The rule of the `test` level (`mise run test`): it runs on a clean runner with no firmware/, out/ data, dist/ artifact,
+// emulator daemon or generated SHARC core. A test that needs one of them never sits in `test` behind a skip: it is in an
+// `integration` target (a Rust crate: tools/nx/cargo.mjs `ARTIFACT_TESTS` and the crates left out of `HERMETIC`; Python:
+// the pytest marker `integration`).
 
-/** @typedef {'test'|'test?'|'integration'|'e2e'|'unknown'} Level */
+/** @typedef {'test'|'integration'|'e2e'|'unknown'} Level */
 
 /** Exact target names (any project). */
 export const TARGET_LEVELS = {
@@ -17,10 +21,26 @@ export const TARGET_LEVELS = {
   'test:host': { level: 'test', note: 'workspace script: the host Vitest projects' },
   'python-tests': {
     level: 'test',
-    note: 'pytest files selected by tools.devtools.py_select; `slow` ones are integration',
+    note: 'pytest files selected by tools.devtools.py_select, `-m "not integration"`: no firmware, out/ data or dist/ artifact',
   },
+  'python-tests-integration': {
+    level: 'integration',
+    note: 'pytest tests marked `integration` (firmware, out/ data, built artifacts, daemons)',
+  },
+  // gate checks that need the patchkit build (dist/patchkit)
+  'objects-check': { level: 'integration', note: 'committed objects against their sources: needs the patchkit build' },
+  'catalog-check': { level: 'integration', note: 'catalog against the module sources: needs the patchkit build' },
+  'repo-check': { level: 'integration', note: 'repository checks that run patchkit' },
   // integration: real built artifacts or the rig, no firmware boot
+  'workbench-ts-check': {
+    level: 'integration',
+    note: 'type-checks the TypeScript patchkit generates from a module Workbench declaration (needs the patchkit build)',
+  },
   'test-assembly': { level: 'integration', note: 'host assembly tests of the runtime (cargo test assembly_tests)' },
+  'test-host-integration': {
+    level: 'integration',
+    note: 'host Vitest projects that read the stock image, the built plusdrive or the system package',
+  },
   'test-wasm': { level: 'integration', note: 'loads the real public/*.wasm' },
   'test-compile': { level: 'integration', note: 'web-compile project: compiles real module sources' },
   'test-dsp': { level: 'integration', note: 'module DSP checks on the SHARC-only rig' },
@@ -79,15 +99,17 @@ export const PROJECT_TARGET_LEVELS = {
 /** A target that looks like a test and is none of the above is reported as `unknown`. */
 export const TEST_LIKE = /test|stock|smoke|pins|^card$|fast-roots|dt2-tone|^fx|conform|tier-|^device$/;
 
-/** Rust crates marked hermetic or lib-tested by the cargo plugin carry the tag `rust-cached`. */
+/**
+ * Rust crates marked hermetic or lib-tested by the cargo plugin carry the tag `rust-cached` (core/runtime sets it in project.json):
+ * their `rust-tests` read no firmware, generated core, out/ or dist/ data. The other crates' `rust-tests` are `integration`.
+ */
 export const levelOfRust = (tags = [], target = 'rust-tests') => {
   if (target === 'rust-tests-integration') return { level: 'integration' };
   return tags.includes('rust-cached')
     ? { level: 'test' }
     : {
-        level: 'test?',
-        reason:
-          'crate is not hermetic in tools/nx/cargo.mjs: its tests may read firmware, the generated core or out/ data',
+        level: 'integration',
+        note: 'crate is not hermetic in tools/nx/cargo.mjs: its tests read firmware, the generated core or out/ data',
       };
 };
 
@@ -107,6 +129,8 @@ export const levelOfTarget = (project, target, tags = []) => {
 /** Level of a Vitest project of vitest.host.config.ts or tests/regression/vitest.config.ts: the Nx target it runs and its level. */
 export const VITEST_PROJECTS = {
   // host config
+  'sharc-rig-kit-integration': 'test-host-integration',
+  'regression-host-integration': 'test-host-integration',
   'web-wasm': 'test-wasm',
   'web-compile': 'test-compile',
   'module-rig': 'test-dsp',
@@ -135,11 +159,11 @@ const REACHED_THROUGH_PARENT = /-all$|-full$|--|^test:/;
 
 /**
  * The level target (`test`, `integration` or `e2e`) a target belongs to, or undefined: the level of the parent target of a
- * project, not of its full-input twins (`-all`, `-full`) or per-file halves (`--`). The level `test?` counts as `test`.
+ * project, not of its full-input twins (`-all`, `-full`) or per-file halves (`--`).
  * The level targets of tools/nx/levels.mjs and the levels of tools/nx/gate.mjs take their members from here.
  */
 export const levelNameOf = (project, target, tags = []) => {
   if (LEVEL_NAMES.includes(target) || REACHED_THROUGH_PARENT.test(target)) return undefined;
   const level = levelOfTarget(project, target, tags)?.level;
-  return level === 'test?' ? 'test' : LEVEL_NAMES.includes(level) ? level : undefined;
+  return LEVEL_NAMES.includes(level) ? level : undefined;
 };

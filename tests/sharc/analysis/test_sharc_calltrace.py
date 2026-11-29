@@ -108,6 +108,7 @@ class DefaultEntryPcsTest(unittest.TestCase):
         )
 
 
+@pytest.mark.integration
 @pytest.mark.slow
 @unittest.skipUnless(DT2_116_BLOB.exists(), "DT2 1.16 firmware bytes are not available")
 @unittest.skipUnless(

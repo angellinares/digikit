@@ -211,6 +211,7 @@ class JsonShapeTest(unittest.TestCase):
         )
 
 
+@pytest.mark.integration
 @unittest.skipUnless(
     DT2_116_DB.exists() and DT2_116_BLOB.exists(),
     "out/sharcdb/dt2-1.17.sqlite or out/sections/dt2-1.17/section_7_BLOB.bin "
@@ -259,6 +260,7 @@ class BuildStaticTest(unittest.TestCase):
         self.assertEqual(len(payload["labels"]), report.n_inputs)
 
 
+@pytest.mark.integration
 @pytest.mark.slow
 @unittest.skipUnless(DT2_116_BLOB.exists(), "DT2 1.16 firmware bytes are not available")
 class BuildWithInitTest(unittest.TestCase):
@@ -297,6 +299,7 @@ class BuildWithInitTest(unittest.TestCase):
         self.assertIn("0x3f000000", by_addr[0x2506EC].detail)
 
 
+@pytest.mark.integration
 @pytest.mark.slow
 @unittest.skipUnless(DT2_116_BLOB.exists(), "DT2 1.16 firmware bytes are not available")
 class DynamicViewTest(unittest.TestCase):
@@ -336,6 +339,7 @@ class DynamicViewTest(unittest.TestCase):
         self.assertTrue(no_writer_addrs & unexplained)
 
 
+@pytest.mark.integration
 @pytest.mark.slow
 @unittest.skipUnless(DT2_116_BLOB.exists(), "DT2 1.16 firmware bytes are not available")
 @unittest.skipUnless(

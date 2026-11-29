@@ -612,6 +612,7 @@ def test_import_keyed_memory_ranges_round_trips_loaded_bytes():
     assert sd.import_state(fields, data=state.concrete).overlay == state.overlay
 
 
+@pytest.mark.integration
 def test_native_failed_delay_slot_rolls_back_loop_reservation():
     machine = Machine(True)
     assert machine.core is not None

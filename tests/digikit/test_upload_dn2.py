@@ -3,6 +3,8 @@
 import pytest
 from scen_cases import cases, run
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.mark.parametrize(("scen", "image"), cases(("upload",), "dn2"))
 def test_scenario(scen, image, tmp_path_factory, request):

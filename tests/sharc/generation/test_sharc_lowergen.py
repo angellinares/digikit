@@ -12,6 +12,8 @@ from support.paths import REPO_ROOT
 
 ROOT = REPO_ROOT
 
+import pytest  # noqa: E402
+
 from tools.sharc_dev import sharc_lowergen as g  # noqa: E402
 from tools.sharc_dev import sharc_lowergen_rs as r  # noqa: E402
 
@@ -53,6 +55,7 @@ def test_simd_leaves_exist() -> None:
     )
 
 
+@pytest.mark.integration
 def test_shared_core_is_not_stale() -> None:
     """The transpiled core the Rust tests build against must come from the
     current tools/sharc_dev/sharc_core (`mise run gen:regen`)."""

@@ -21,6 +21,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import { availableParallelism, tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ARTIFACT_TESTS } from './cargo.mjs';
 import { EXTRA_LEVELS, levelOfTarget, targetOfVitestProject } from './test-levels.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -170,7 +171,8 @@ const listCommand = (command) => {
       kind: 'nextest',
     };
   if (command.includes('cargo test')) {
-    const base = command.replace(/ -- --skip \S+$/, '').replace(/ assembly_tests$/, '');
+    // core/runtime: the units, the contract suite and the service contract suite are run by commands that filter one list.
+    const base = command.split(' && ')[0].replace(/ -- .*$/, '');
     return { shell: `${base} -- --list`, kind: 'libtest' };
   }
   return { reason: `command is not cargo nextest or cargo test: ${command.slice(0, 80)}` };
@@ -222,11 +224,13 @@ const listCargo = async (graph) => {
         how.kind === 'nextest' ? parseNextest(done.stdout) : parseLibtest(done.stdout, `${project.name}/lib`);
       for (const c of found) {
         // core/runtime: the assembly tests are the test-assembly target, the rest rust-tests
+        // (the `contract_tests` module needs the packs: rust-tests-integration)
         const assembly = how.kind === 'libtest' && c.name.includes('assembly_tests');
+        const contract = how.kind === 'libtest' && c.name.startsWith('contract_tests::');
         cases.push({
           runner: how.kind === 'nextest' ? 'nextest' : 'cargo-test',
           project: project.name,
-          target: assembly ? 'test-assembly' : target,
+          target: assembly ? 'test-assembly' : contract ? 'rust-tests-integration' : target,
           ...c,
         });
       }
@@ -262,11 +266,22 @@ const collect = async (files, extra) => {
 
 const listPytest = async () => {
   const files = pytestFiles();
-  const [all, slow] = await Promise.all([collect(files, []), collect(files, ['-m', 'slow'])]);
+  const [all, slow, integration] = await Promise.all([
+    collect(files, []),
+    collect(files, ['-m', 'slow']),
+    collect(files, ['-m', 'integration']),
+  ]);
   const slowIds = new Set(slow.ids);
+  const integrationIds = new Set(integration.ids);
   const cases = all.ids.map((id) => {
     const at = id.indexOf('::');
-    return { runner: 'pytest', file: id.slice(0, at), name: id.slice(at + 2), slow: slowIds.has(id) };
+    return {
+      runner: 'pytest',
+      file: id.slice(0, at),
+      name: id.slice(at + 2),
+      slow: slowIds.has(id),
+      integration: integrationIds.has(id),
+    };
   });
   const unlisted = all.errors.map((l) => {
     const m = /^ERROR (\S+)(?: - (.*))?$/.exec(l);
@@ -319,9 +334,15 @@ const scanRust = (graph) => {
     const project = graph.owner(file);
     const rel = project?.root ? file.slice(project.root.length + 1) : file;
     let target = 'rust-tests';
-    if (project?.targets['rust-tests-integration'] && /^(tests|src\/bin)\//.test(rel))
+    // an artifact test of a hermetic crate: `binary(NAME)` is the test file tests/NAME.rs
+    const artifact = ARTIFACT_TESTS[project?.name]?.match(/binary\((\w+)\)/)?.[1];
+    if (artifact) {
+      if (rel === `tests/${artifact}.rs`) target = 'rust-tests-integration';
+    } else if (project?.targets['rust-tests-integration'] && /^(tests|src\/bin)\//.test(rel))
       target = 'rust-tests-integration';
     else if (project?.name === 'core/runtime' && file.includes('assembly_tests')) target = 'test-assembly';
+    else if (project?.name === 'core/runtime' && rel === 'src/rs/src/contract_tests.rs')
+      target = 'rust-tests-integration';
     for (const name of names) cases.push({ runner: 'rust', project: project?.name, target, file, name });
   }
   return cases;
@@ -334,7 +355,10 @@ const MARK = /^\s*@pytest\.mark\.(\w+)/;
 // expanded (`parametrized`); `slow` comes from a `@pytest.mark.slow` decorator on the function or its class, or a module `pytestmark`.
 export const pythonTestsOf = (text) => {
   const cases = [];
-  const moduleSlow = /^pytestmark\s*=.*\bslow\b/m.test(text);
+  // The module `pytestmark` statement: its first line and the continuation lines (indented or a closing bracket).
+  const pytestmark = /^pytestmark\s*=.*(?:\n(?:[ \t]+.*|[\])].*))*/m.exec(text)?.[0] ?? '';
+  const moduleSlow = /\bslow\b/.test(pytestmark);
+  const moduleIntegration = /\bintegration\b/.test(pytestmark);
   let marks = [];
   let owner; // { name, slow } of the enclosing `class Test*`
   for (const line of text.split('\n')) {
@@ -348,7 +372,7 @@ export const pythonTestsOf = (text) => {
     if (cls) {
       owner =
         cls[1].startsWith('Test') || /\bTestCase\b/.test(cls[2] ?? '')
-          ? { name: cls[1], slow: marks.includes('slow') }
+          ? { name: cls[1], slow: marks.includes('slow'), integration: marks.includes('integration') }
           : undefined;
       marks = [];
       continue;
@@ -365,6 +389,7 @@ export const pythonTestsOf = (text) => {
         cases.push({
           name: owner && !top ? `${owner.name}::${def[2]}` : def[2],
           slow: moduleSlow || marks.includes('slow') || (!top && owner?.slow === true),
+          integration: moduleIntegration || marks.includes('integration') || (!top && owner?.integration === true),
           ...(parametrized ? { parametrized } : {}),
         });
       }
@@ -476,7 +501,9 @@ export const buildLedger = async ({ compiled = false } = {}) => {
       const target =
         r.target ??
         (r.runner === 'pytest'
-          ? 'python-tests'
+          ? r.integration
+            ? 'python-tests-integration'
+            : 'python-tests'
           : r.runner === 'vitest'
             ? targetOfVitestProject(r.vitestProject)
             : 'rust-tests');
@@ -528,7 +555,7 @@ export const buildLedger = async ({ compiled = false } = {}) => {
 export const summaryTable = (ledger) => {
   const runners = [...new Set(ledger.cases.map((c) => c.runner))].sort();
   const rows = [['level', ...runners, 'total']];
-  for (const level of ['test', 'test?', 'integration', 'e2e', 'unknown']) {
+  for (const level of ['test', 'integration', 'e2e', 'unknown']) {
     const row = ledger.summary.byLevel[level];
     if (!row) continue;
     rows.push([

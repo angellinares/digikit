@@ -101,6 +101,7 @@ class WireTest(unittest.TestCase):
         self.assertEqual((left, right), ((0, 1, 2, 3), (-1, -2, -3, -4)))
 
 
+@pytest.mark.integration
 @pytest.mark.slow
 @unittest.skipUnless(DT2_116_BLOB.exists(), "DT2 1.16 firmware bytes are not available")
 class FeedTest(unittest.TestCase):

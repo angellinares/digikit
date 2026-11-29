@@ -817,6 +817,7 @@ class SnapshotTest(unittest.TestCase):
                 sr.load_snapshot(path, runner.data)
 
 
+@pytest.mark.integration
 @pytest.mark.slow
 @unittest.skipUnless(DT2_116_BLOB.exists(), "DT2 1.16 SHARC loader is not available")
 class InitSnapshotFirmwareTest(unittest.TestCase):
@@ -858,6 +859,7 @@ class InitSnapshotFirmwareTest(unittest.TestCase):
         self.assertEqual(restored.instructions, runner.instructions)
 
 
+@pytest.mark.integration
 @unittest.skipUnless(DT2_116_BLOB.exists(), "DT2 1.16 SHARC loader is not available")
 class WatchpointFirmwareTest(unittest.TestCase):
     """Both watchpoint bugs this lane fixed, reproduced against the real

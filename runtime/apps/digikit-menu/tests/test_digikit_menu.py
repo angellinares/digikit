@@ -22,6 +22,7 @@ IMAGES = {
 }
 
 
+@pytest.mark.integration
 def test_committed_objects_are_current_and_plain_coldfire():
     obj = json.loads((MODULE / "build" / "digikit-menu.dko.json").read_text())
     assert {r["type"] for r in obj["relocs"]} == {"cf.32"}
@@ -42,6 +43,7 @@ def patchkit(*args):
     assert r.returncode == 0, r.stderr + r.stdout
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize("image", sorted(IMAGES))
 def test_hook_displaces_the_selection_restore(image, tmp_path):
     """On every image the hook sits before `movea.l (a2),a0; pea (2).w; move.l d4,-(sp)` of the SETTINGS rebuild and the

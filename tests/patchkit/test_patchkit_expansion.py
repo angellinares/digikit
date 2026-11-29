@@ -21,12 +21,15 @@ from tools.patchkit import (  # noqa: E402
 DT2_117 = config.stock("Digitakt_II_OS1.17.syx")
 DN2_112 = config.stock("Digitone_II_OS1.12.syx")
 
-pytestmark = pytest.mark.skipif(
-    pk_toolchains.m68k_bin("gcc") is None
-    or not DT2_117.exists()
-    or not DN2_112.exists(),
-    reason="m68k toolchain or firmware images missing",
-)
+pytestmark = [
+    pytest.mark.skipif(
+        pk_toolchains.m68k_bin("gcc") is None
+        or not DT2_117.exists()
+        or not DN2_112.exists(),
+        reason="m68k toolchain or firmware images missing",
+    ),
+    pytest.mark.integration,
+]
 
 REGION = 0x47E90000  # inside cf.expansion of every port (scratch for the unit test, after the boot)
 

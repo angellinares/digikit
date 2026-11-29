@@ -81,6 +81,7 @@ def s32(x):
     return x - (1 << 32) if x & 0x80000000 else x
 
 
+@pytest.mark.integration
 def test_selcc_integer_functions(selcc_module):
     assert (
         s32(c_call(selcc_module, "add3.", {"R4": 10, "R8": 3, "R12": 7})["regs"]["R0"])
@@ -102,6 +103,7 @@ def test_selcc_integer_functions(selcc_module):
         )
 
 
+@pytest.mark.integration
 def test_selcc_float_loop(selcc_module):
     byte_buf = 0x20080000
     vals = [1.0, 2.0, -3.0, 0.5]

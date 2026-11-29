@@ -121,6 +121,7 @@ class WidthRulesTest(unittest.TestCase):
         self.assertEqual(wa._w_19a_scaled({"w": 1}), "normal-word")
 
 
+@pytest.mark.integration
 @pytest.mark.slow
 @unittest.skipUnless(DT2_116_BLOB.exists(), "DT2 1.16 firmware bytes are not available")
 class ConcreteAuditTest(unittest.TestCase):

@@ -20,6 +20,8 @@ import struct
 import tempfile
 import unittest
 
+import pytest
+
 from tools.firmware import plusdrive as pd  # noqa: E402
 
 SEED = 0x31323334
@@ -270,6 +272,7 @@ class BuildWritesSuperblockTest(unittest.TestCase):
             self.assertIn(version, (3, 4))
 
 
+@pytest.mark.integration
 @unittest.skipUnless(os.name == "nt", "NTFS sparse files: Windows only")
 class SparseImageWindowsTest(unittest.TestCase):
     def test_image_takes_only_the_written_bytes_on_disk(self):
@@ -518,6 +521,7 @@ class ProjectHeaderTest(unittest.TestCase):
 _MAIN_OS = os.environ.get("DT2_MAIN_IMG", pd.DEFAULT_MAIN_OS)
 
 
+@pytest.mark.integration
 @unittest.skipUnless(os.path.exists(_MAIN_OS), "needs the DT2 1.16 MAIN OS image")
 class BuiltinProjectTest(unittest.TestCase):
     """The built-in project from the extracted 1.16 sections."""

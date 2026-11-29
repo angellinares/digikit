@@ -17,6 +17,7 @@ from support.paths import REPO_ROOT
 T = import_module("tools.sharc_dev.sharc_trace")
 Instruction = import_module("tools.sharc_dev.sharc_disasm").Instruction
 L = import_module("tools.sharc_dev.sharcldr")
+import pytest  # noqa: E402
 from support.sharc_trace_build import (  # noqa: E402  (shared fixtures)
     insn,
     loader_memory,
@@ -1404,6 +1405,7 @@ class SimdBranchPredicateTest(TraceHelpers):
         self.assertEqual(state.pending.target, 0x300)
 
 
+@pytest.mark.integration
 class RealBlobSimdRegionTest(unittest.TestCase):
     """dt2-1.17's render path enables SIMD around 0xb80105 (called from
     FUN_1c642a at 0x1c65b3/0x1c6c72): MODE1.PEYEN is set at 0xb8012f and

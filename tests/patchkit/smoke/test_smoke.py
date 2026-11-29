@@ -13,7 +13,7 @@ import pytest
 
 from tools.patchkit import pk_harness as h
 
-pytestmark = pytest.mark.slow
+pytestmark = [pytest.mark.slow, pytest.mark.integration]
 
 CELLS = h.load_matrix(h.DEFAULT_MATRIX)
 

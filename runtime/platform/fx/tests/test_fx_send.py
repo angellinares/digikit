@@ -13,6 +13,8 @@ from support.paths import REPO_ROOT
 from tools.firmware import config
 from tools.patchkit import patchkit as front_end
 
+pytestmark = pytest.mark.integration
+
 ROOT = REPO_ROOT
 
 # ---- patchkit: the hook on the Digitakt II -------------------------------------------------------------------------------

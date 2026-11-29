@@ -11,6 +11,7 @@ from unittest.mock import patch
 W = import_module("tools.sharc_dev.sharcwriters")
 Instruction = import_module("tools.sharc_dev.sharc_disasm").Instruction
 trace_mod = import_module("tools.sharc_dev.sharc_trace")
+import pytest  # noqa: E402
 from support.sharc_trace_build import insn  # noqa: E402
 
 BLOB = pathlib.Path("out/sections/dt2-1.17/section_7_BLOB.bin")
@@ -472,6 +473,7 @@ class TraceFactClassificationTest(unittest.TestCase):
         self.assertEqual(results[(0x200, 4)]["class_totals"], {"EXCLUDED-CONST": 1})
 
 
+@pytest.mark.integration
 @unittest.skipUnless(BLOB.exists(), "DT2 1.16 SHARC loader is not available")
 class IntegrationTest(unittest.TestCase):
     """The tool end-to-end against the real image, bounded to the single

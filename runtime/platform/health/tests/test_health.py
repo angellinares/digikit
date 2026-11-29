@@ -28,6 +28,7 @@ ANCHORS = {
 }
 
 
+@pytest.mark.integration
 def test_committed_object_is_current_and_plain_coldfire():
     obj = json.loads((MODULE / "build" / "health.dko.json").read_text())
     assert {r["type"] for r in obj["relocs"]} == {"cf.32"}

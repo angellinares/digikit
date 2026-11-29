@@ -61,6 +61,7 @@ def test_rules_are_declared_for_the_three_anchors():
     )
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize("version", ["1.17"])
 def test_the_scan_reproduces_the_recorded_port(version):
     syx = os.path.join(ROOT, f"Digitakt_II_OS{version}.syx")

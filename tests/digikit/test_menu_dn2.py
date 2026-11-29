@@ -3,6 +3,8 @@
 import pytest
 from scen_cases import cases, run
 
+pytestmark = pytest.mark.integration
+
 
 # Known failure (#819): run_dkrun stops on `UploadError: log: E_PROTO`; the runtime answers LOG only with a debug
 # log sink (runtime/core/src/rs/src/admin_cmds.rs:44), which this scenario does not set up. Not strict: a fix passes.

@@ -76,6 +76,7 @@ def check_long(rep: dict) -> None:
 
 
 # kept until T1g phase 5 ports it
+@pytest.mark.integration
 @pytest.mark.skipif(
     pk_toolchains.selache_dir() is None,
     reason="selache not built (tools/patchkit/pk_toolchains.py selache)",

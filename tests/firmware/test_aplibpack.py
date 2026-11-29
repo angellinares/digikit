@@ -42,6 +42,7 @@ def test_compresses_repetitive_data():
     assert len(aplibpack.pack(data)) < len(data) // 20
 
 
+@pytest.mark.integration
 def test_rebuild_keeps_untouched_sections_verbatim():
     syx = config.stock("Digitakt_II_OS1.17.syx")
     if not syx.exists():

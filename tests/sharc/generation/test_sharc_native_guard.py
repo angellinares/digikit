@@ -64,6 +64,7 @@ def test_the_override_turns_the_refusal_into_a_warning(monkeypatch, capsys):
     assert "stale native SHARC library" in capsys.readouterr().err
 
 
+@pytest.mark.integration
 @pytest.mark.skipif(not os.path.exists(LIB), reason="no native library built")
 def test_native_core_refuses_a_library_the_sources_moved_past(monkeypatch):
     monkeypatch.delenv(run.ALLOW_STALE_ENV, raising=False)
@@ -72,6 +73,7 @@ def test_native_core_refuses_a_library_the_sources_moved_past(monkeypatch):
         run.NativeCore(run.pack_image(None), LIB)
 
 
+@pytest.mark.integration
 @pytest.mark.skipif(not os.path.exists(LIB), reason="no native library built")
 def test_a_library_reports_its_generator_version(monkeypatch):
     monkeypatch.setenv(run.ALLOW_STALE_ENV, "1")

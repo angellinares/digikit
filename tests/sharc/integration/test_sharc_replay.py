@@ -259,6 +259,7 @@ class ParseProvisionalTest(unittest.TestCase):
         )
 
 
+@pytest.mark.integration
 @pytest.mark.slow
 @unittest.skipUnless(DT2_116_BLOB.exists(), "DT2 1.16 firmware bytes are not available")
 @unittest.skipUnless(
@@ -391,6 +392,7 @@ class ReplayIdleCaptureTest(unittest.TestCase):
             self.assertFalse(frame["companding_gate_pointer_nonzero"])
 
 
+@pytest.mark.integration
 @pytest.mark.slow
 @unittest.skipUnless(DT2_116_BLOB.exists(), "DT2 1.16 firmware bytes are not available")
 class CallFrameCollectAllWithHitsTest(unittest.TestCase):
@@ -451,6 +453,7 @@ class CallFrameCollectAllWithHitsTest(unittest.TestCase):
         self.assertEqual(result.terminal.category, "frame-returned")
 
 
+@pytest.mark.integration
 @pytest.mark.slow
 @unittest.skipUnless(DT2_116_BLOB.exists(), "DT2 1.16 firmware bytes are not available")
 @unittest.skipUnless(
@@ -551,6 +554,7 @@ class ArmedVoiceReplayTest(unittest.TestCase):
         )
 
 
+@pytest.mark.integration
 @pytest.mark.slow
 @unittest.skipUnless(DT2_116_BLOB.exists(), "DT2 1.16 firmware bytes are not available")
 @unittest.skipUnless(

@@ -19,10 +19,13 @@ from tools.patchkit import pk_sharc, pk_toolchains
 
 ROOT = REPO_ROOT
 
-pytestmark = pytest.mark.skipif(
-    pk_toolchains.selache_dir() is None,
-    reason="selache not built (tools/patchkit/pk_toolchains.py selache)",
-)
+pytestmark = [
+    pytest.mark.skipif(
+        pk_toolchains.selache_dir() is None,
+        reason="selache not built (tools/patchkit/pk_toolchains.py selache)",
+    ),
+    pytest.mark.integration,
+]
 
 SIGNALS = {
     "silence": [0.0] * 64,

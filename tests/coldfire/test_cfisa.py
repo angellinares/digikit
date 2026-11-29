@@ -38,6 +38,7 @@ def test_sleigh_normalisation():
     assert oracle.norm_sleigh("jsr", "0x1000", "jsr", 0x2000) == ("jsr", "(-0x1002,pc)")
 
 
+@pytest.mark.integration
 @pytest.mark.slow
 @pytest.mark.parametrize("image", oracle.DEFAULT_IMAGES)
 def test_decoder_agrees_with_oracles_on_firmware(image):

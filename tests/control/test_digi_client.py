@@ -197,6 +197,7 @@ def daemon():
         yield e
 
 
+@pytest.mark.integration
 @needs_daemon
 def test_step_advances_the_instruction_count_by_exactly_n(daemon):
     before = daemon.status()["cf"]["icount"]
@@ -206,6 +207,7 @@ def test_step_advances_the_instruction_count_by_exactly_n(daemon):
         before = result["icount"]
 
 
+@pytest.mark.integration
 @needs_daemon
 def test_an_input_at_instr_is_recorded_at_exactly_that_count(daemon):
     daemon.step(1_000_000)
@@ -218,6 +220,7 @@ def test_an_input_at_instr_is_recorded_at_exactly_that_count(daemon):
     assert raised.value.code == -32602
 
 
+@pytest.mark.integration
 @needs_daemon
 def test_replaying_the_recorded_inputs_gives_the_same_state_digest(daemon):
     daemon.step(500_000)
@@ -240,6 +243,7 @@ def test_replaying_the_recorded_inputs_gives_the_same_state_digest(daemon):
     assert daemon.state_digest() == first
 
 
+@pytest.mark.integration
 @needs_daemon
 def test_status_and_errors_before_and_after_a_load(tmp_path):
     with Emu.spawn() as bare:
@@ -258,6 +262,7 @@ def test_status_and_errors_before_and_after_a_load(tmp_path):
         assert again["start_used"] == "none" and again["sections_changed"] == []
 
 
+@pytest.mark.integration
 @needs_daemon
 def test_quit_ends_the_daemon_and_removes_its_socket():
     e = Emu.spawn(str(SYX))
@@ -287,6 +292,7 @@ def patched_dsp_syx():
         yield out
 
 
+@pytest.mark.integration
 @needs_daemon
 def test_a_dsp_only_change_without_audio_is_reported_and_not_applied(patched_dsp_syx):
     with Emu.spawn(str(SYX)) as emu:
@@ -301,6 +307,7 @@ def test_a_dsp_only_change_without_audio_is_reported_and_not_applied(patched_dsp
         assert back["sections_changed"] == [7]
 
 
+@pytest.mark.integration
 @needs_daemon
 @pytest.mark.slow
 def test_a_patched_main_cold_boots_once_then_hits_the_snapshot_cache():
@@ -333,6 +340,7 @@ def test_a_patched_main_cold_boots_once_then_hits_the_snapshot_cache():
             assert emu.state_digest() == digest
 
 
+@pytest.mark.integration
 @needs_daemon
 @pytest.mark.slow
 def test_hot_dsp_inject_halves_the_master_level_and_the_original_restores_it(

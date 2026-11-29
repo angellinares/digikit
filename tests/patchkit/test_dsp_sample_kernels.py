@@ -157,6 +157,7 @@ def poke(source, st):
     return dm
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize("st", CASES)
 def test_assembled_two_blocks(linked, st):
     source = source_for(st)
@@ -176,6 +177,7 @@ def test_assembled_two_blocks(linked, st):
     assert r["instructions"] <= 2 * CEILING + 1
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize("st", [CASES[i] for i in (0, 2, 4, 5, 6, 7, 13, 15, 16)])
 def test_assembled_source_read_guards(linked, st):
     source = source_for(st)
@@ -254,6 +256,7 @@ def pcm16_expected(source, st):
     return oracle(normalized, st)
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize("st", PCM16_CASES)
 def test_pcm16_assembled_two_blocks(linked_pcm16, st):
     source = pcm16_source(st)
@@ -285,6 +288,7 @@ def test_pcm16_assembled_two_blocks(linked_pcm16, st):
     assert r["instructions"] <= 2 * PCM16_CEILING + 1
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize("st", PCM16_CASES)
 def test_pcm16_assembled_read_guards(linked_pcm16, st):
     source = pcm16_source(st)
@@ -308,6 +312,7 @@ def test_pcm16_assembled_read_guards(linked_pcm16, st):
         assert bool(sess.stores) == should_read
 
 
+@pytest.mark.integration
 def test_pcm16_normal_word_source_base():
     # Same packed bytes at a distinct normal-word base. Numerics establish raw
     # frame addressing; this does not assert any firmware allocator's mapping.
@@ -328,6 +333,7 @@ def test_pcm16_normal_word_source_base():
     assert r["state"] == words(final)
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize("st", [CASES[8], CASES[9]])
 def test_pcm16_completion_on_output31(linked_pcm16, st):
     sess = pk_sharc.CallSession(
@@ -391,6 +397,7 @@ def loop_oracle(source, st):
     return out, replace(st, index=index, fraction=fraction, done=done)
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize("st", LOOP_CASES)
 def test_pcm16_loop_option_wraps_by_the_region_length(linked_pcm16, st):
     sess = pk_sharc.CallSession(

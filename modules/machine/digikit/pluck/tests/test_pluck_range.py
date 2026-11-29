@@ -42,6 +42,7 @@ def test_the_string_stays_finite_and_bounded_for_200_blocks(tune):
 
 
 # kept until T1g phase 5 ports it: the final string state words (lp', ap') are finite after the corner cases, so no later block inherits a bad state
+@pytest.mark.integration
 @SKIP_NO_SELACHE
 @pytest.mark.parametrize(
     "note,tune",

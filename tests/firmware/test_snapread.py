@@ -39,6 +39,7 @@ def snap_path():
     return path
 
 
+@pytest.mark.integration
 def test_regs_are_ints_and_readable(snap_path):
     s = Snapshot(snap_path)
     regs = s.regs
@@ -69,6 +70,7 @@ def test_regs_are_ints_and_readable(snap_path):
     assert s.regs["pc"] == s._blob["regs"]["pc"]
 
 
+@pytest.mark.integration
 def test_read_matches_u32_u16_u8(snap_path):
     s = Snapshot(snap_path)
     base = s.mapped_bases[0]
@@ -79,6 +81,7 @@ def test_read_matches_u32_u16_u8(snap_path):
     assert s.u8(base) == data[0]
 
 
+@pytest.mark.integration
 def test_read_across_page_boundary(snap_path):
     """A read spanning two mapped pages must not silently truncate (the
     scratch Mem.rd this promotes did: `pg[a-base:a-base+n]` past one page's
@@ -95,6 +98,7 @@ def test_read_across_page_boundary(snap_path):
     assert len(data) == 8
 
 
+@pytest.mark.integration
 def test_unmapped_read_returns_none(snap_path):
     s = Snapshot(snap_path)
     mapped = s._mapped
@@ -105,6 +109,7 @@ def test_unmapped_read_returns_none(snap_path):
     assert s.u32(addr) is None
 
 
+@pytest.mark.integration
 def test_tasks_returns_list_of_dicts_or_empty(snap_path):
     s = Snapshot(snap_path)
     tasks = s.tasks()

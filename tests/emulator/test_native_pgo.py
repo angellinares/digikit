@@ -164,6 +164,7 @@ def test_both_key_covers_the_second_core_and_the_workload(tree):
     assert native_pgo.key_of(one) != native_pgo.key_of(two)
 
 
+@pytest.mark.integration
 def test_both_profile_is_current_until_either_core_changes(both):
     assert both_state(both)[:2] == ("ok", str(both / "state" / "p.profdata"))
     (both / "gen2/core.rs").write_text("new dt2 core")

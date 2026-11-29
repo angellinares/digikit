@@ -6,6 +6,8 @@ import pytest
 
 from tools.devtools import sharc_matrix as matrix
 
+pytestmark = pytest.mark.integration
+
 
 def put(path, data):
     path.write_text(json.dumps(data))

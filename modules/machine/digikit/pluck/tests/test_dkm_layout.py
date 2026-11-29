@@ -6,6 +6,8 @@ import pytest
 from tools.patchkit import modroots, pk_dkrt, pk_dkrt_machine, pk_toolchains
 from tools.patchkit import patchkit as front_end
 
+pytestmark = pytest.mark.integration
+
 MODULE_ID = modroots.module_id(__file__)
 needs_selache = pytest.mark.skipif(
     pk_toolchains.selache_dir() is None, reason="SHARC+ assembler not installed"
