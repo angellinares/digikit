@@ -13,6 +13,17 @@
         "command": "pnpm exec vitest run --config vitest.host.config.ts --project sharc-rig-kit",
         "cwd": "."
       }
+    },
+    "test-host-integration": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "description": "Level integration: the host tests that read the extracted stock image (out/sections).",
+      "inputs": ["hostTests", "{workspaceRoot}/vitest.host/sharc-rig-kit-integration.json"],
+      "options": {
+        "forwardAllArgs": false,
+        "command": "pnpm exec vitest run --config vitest.host.config.ts --project sharc-rig-kit-integration",
+        "cwd": "."
+      }
     }
   }
 }

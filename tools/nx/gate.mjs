@@ -13,6 +13,7 @@ const MERGE_TARGETS = [
   'rust-clippy',
   'typecheck',
   'test-host',
+  'test-host-integration',
   'test-wasm',
   'check',
   'build:ui',

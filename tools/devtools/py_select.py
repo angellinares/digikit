@@ -558,27 +558,44 @@ def python_tests(files: list[str], full: bool) -> list[str]:
     return [path for path, _ in python_test_plan(files, full)]
 
 
-INTEGRATION_FILE = re.compile(r"^pytestmark\s*=.*\bintegration\b", re.M)
 INTEGRATION_MARK = re.compile(r"pytest\.mark\.integration\b")
 
 
 def integration_scope(path: str) -> str:
     """`all` for a test file whose tests are all marked integration (a module `pytestmark`), `some` for a file
     with marked tests, `none` otherwise."""
-    text = (ROOT / path).read_text()
-    if INTEGRATION_FILE.search(text):
-        return "all"
+    where = ROOT / path
+    text = where.read_text()
+    for node in ast.parse(text).body:
+        if (
+            isinstance(node, ast.Assign)
+            and any(
+                isinstance(t, ast.Name) and t.id == "pytestmark" for t in node.targets
+            )
+            and "integration" in (ast.get_source_segment(text, node) or "")
+        ):
+            return "all"
     return "some" if INTEGRATION_MARK.search(text) else "none"
 
 
 def level_tests(tests: list[str], level: str | None) -> list[str]:
     """The files of one level: `test` leaves out the files that are integration throughout, `integration` keeps
-    only the files with an integration test; no level keeps all."""
+    only the files with an integration test; no level keeps all. A directory is replaced by its test files (the
+    runner would otherwise run each file of it, whatever its level)."""
     if level is None:
         return tests
+    files: list[str] = []
+    for t in tests:
+        where = ROOT / t
+        found = (
+            [f.relative_to(ROOT).as_posix() for f in sorted(where.rglob("test_*.py"))]
+            if where.is_dir()
+            else [t]
+        )
+        files += [f for f in found if f not in files]
     if level == "test":
-        return [t for t in tests if integration_scope(t) != "all"]
-    return [t for t in tests if integration_scope(t) != "none"]
+        return [f for f in files if integration_scope(f) != "all"]
+    return [f for f in files if integration_scope(f) != "none"]
 
 
 def python_tests_passed(out_dir: Path) -> str | None:

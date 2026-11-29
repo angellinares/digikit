@@ -33,6 +33,10 @@ export const TARGET_LEVELS = {
   'repo-check': { level: 'integration', note: 'repository checks that run patchkit' },
   // integration: real built artifacts or the rig, no firmware boot
   'test-assembly': { level: 'integration', note: 'host assembly tests of the runtime (cargo test assembly_tests)' },
+  'test-host-integration': {
+    level: 'integration',
+    note: 'host Vitest projects that read the stock image, the built plusdrive or the system package',
+  },
   'test-wasm': { level: 'integration', note: 'loads the real public/*.wasm' },
   'test-compile': { level: 'integration', note: 'web-compile project: compiles real module sources' },
   'test-dsp': { level: 'integration', note: 'module DSP checks on the SHARC-only rig' },
@@ -121,6 +125,8 @@ export const levelOfTarget = (project, target, tags = []) => {
 /** Level of a Vitest project of vitest.host.config.ts or tests/regression/vitest.config.ts: the Nx target it runs and its level. */
 export const VITEST_PROJECTS = {
   // host config
+  'sharc-rig-kit-integration': 'test-host-integration',
+  'regression-host-integration': 'test-host-integration',
   'web-wasm': 'test-wasm',
   'web-compile': 'test-compile',
   'module-rig': 'test-dsp',

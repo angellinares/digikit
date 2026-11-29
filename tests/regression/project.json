@@ -109,6 +109,18 @@
         "command": "pnpm exec vitest run --config vitest.host.config.ts --project regression-host",
         "cwd": "."
       }
+    },
+    "test-host-integration": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "description": "Level integration: the host tests that build a card with the built plusdrive and the system package (dist/plusdrive, dist/syspkg).",
+      "dependsOn": ["plusdrive-format:cli", "core/runtime:package"],
+      "inputs": ["hostTests", "^hostTests", "{workspaceRoot}/vitest.host/regression-host-integration.json"],
+      "options": {
+        "forwardAllArgs": false,
+        "command": "pnpm exec vitest run --config vitest.host.config.ts --project regression-host-integration",
+        "cwd": "."
+      }
     }
   },
   "metadata": {
