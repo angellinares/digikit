@@ -1,5 +1,5 @@
 import { createComponent, type Component } from 'solid-js';
-import { render } from 'solid-js/web';
+import { render, type MountableElement } from 'solid-js/web';
 import type { ModuleChannel } from './module-channel.ts';
 import { createModuleClient, type ModuleClient } from './module-client.ts';
 
@@ -21,7 +21,7 @@ export interface ModulePageDefinition {
    * Renders the page into `element` with a client of `channel` and returns its dispose. It runs on the Solid copy that came with the page, so a page
    * bundle that carries its own runtime (an imported module's page) mounts without sharing a reactive root with Workbench.
    */
-  readonly mount: (element: HTMLElement, channel: ModuleChannel) => () => void;
+  readonly mount: (element: MountableElement, channel: ModuleChannel) => () => void;
 }
 
 /** What a page file gives `definePage`; the mount is added. */
