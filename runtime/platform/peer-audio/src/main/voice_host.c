@@ -125,6 +125,7 @@ static int32_t install_steps(VoiceHostState *h)
                 return status;
             h->replace = 0;
             sample_store_forget_type(&sample_store_state, type);
+            owner_map_release(&owner_map, type); /* the old owner; the new one commits with the install */
             h->phase = h->words ? PH_WRITE : PH_INSTALL;
             break;
         case PH_WRITE: {

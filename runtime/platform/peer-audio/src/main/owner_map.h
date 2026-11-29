@@ -25,6 +25,8 @@ void owner_map_commit(OwnerMap *map);
 void owner_map_cancel(OwnerMap *map);
 /* The type is free: no owner maps to it. */
 void owner_map_drop(OwnerMap *map, uint32_t type);
+/* The type's installed owner is replaced: the old owner maps to nothing; an install in flight is kept. */
+void owner_map_release(OwnerMap *map, uint32_t type);
 /* DK_OK and `*type`: the owner's installed type. DK_SS_LOADING: its install is in flight. DK_E_FORMAT: owner 0 (no pool). DK_E_NOT_FOUND: no such owner. */
 int32_t owner_map_resolve(const OwnerMap *map, uint32_t owner, uint32_t *type);
 

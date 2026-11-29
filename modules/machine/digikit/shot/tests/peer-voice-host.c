@@ -777,6 +777,12 @@ static void test_the_owner_maps_to_its_type_from_install_to_retire(void)
     assert(owner_map.pending_type == 0);
     assert(install_until_done(&silent, &type, &calls) == DK_OK && type == 3);
     assert(owner_map.owner[2] == 0);
+    /* a type that is replaced by an owner 0 install no longer maps its old owner */
+    type = 2;
+    assert(install_first(&silent, &type) == DK_VH_LOADING);
+    assert(install_until_done(&silent, &type, &calls) == DK_OK && type == 2);
+    assert(owner_map.owner[1] == 0);
+    assert(owner_type(50, &status) == 0 && status == DK_E_NOT_FOUND);
     /* a refusal of the peer leaves no owner */
     assert(retire_done(2) == DK_OK && retire_done(3) == DK_OK);
     reply = DK_E_FORMAT;

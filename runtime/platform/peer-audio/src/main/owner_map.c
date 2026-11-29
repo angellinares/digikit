@@ -40,6 +40,13 @@ void owner_map_drop(OwnerMap *map, uint32_t type)
         owner_map_cancel(map);
 }
 
+void owner_map_release(OwnerMap *map, uint32_t type)
+{
+    if (type == 0 || type > PEER_AUDIO_VOICE_TYPES)
+        return;
+    map->owner[type - 1] = 0;
+}
+
 int32_t owner_map_resolve(const OwnerMap *map, uint32_t owner, uint32_t *type)
 {
     if (owner == 0)
