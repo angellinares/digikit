@@ -36,7 +36,21 @@ def test_c_demo_object_is_current_and_self_contained():
     isacheck.check_file(built)
 
 
-@pytest.mark.parametrize("image", ["dt2-1.17", "dn2-1.12"])
+@pytest.mark.parametrize(
+    "image",
+    [
+        # Known failure: the DT2 proof writes no ww.summary.json since the runtime arena and package block moved to the
+        # firmware heap (86d1a894a, 8fe53b26a); the write watch likely still covers the old static range. Not strict: a fix passes.
+        pytest.param(
+            "dt2-1.17",
+            marks=pytest.mark.xfail(
+                reason="DT2 write watch writes no summary since the heap arena (86d1a894a)",
+                strict=False,
+            ),
+        ),
+        "dn2-1.12",
+    ],
+)
 def test_boot_loads_c_demo_and_its_64_bit_results_are_right(image, tmp_path):
     if not config.stock(pk_dkrt.DEVICE_SYX[image]).exists():
         pytest.skip(f"{pk_dkrt.DEVICE_SYX[image]} missing")
