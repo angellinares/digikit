@@ -596,7 +596,10 @@ mod tests {
             }
         }
         assert_eq!(taken, 1);
-        assert_eq!(q.frame_resyncs, 2, "the saved resync and the one after the restore");
+        assert_eq!(
+            q.frame_resyncs, 2,
+            "the saved resync and the one after the restore"
+        );
         // the counters survive, and a frame that was pending is saved as dropped
         let mut w = Writer::new();
         p.frame_source(20 * FRAME_TICKS);
@@ -613,7 +616,8 @@ mod tests {
         // a snapshot of the older section has no deadline: same result
         let mut old = MailboxPeer::new();
         old.cpu_mode = true;
-        old.snap_load(&mut Reader::new(&legacy(&p)), false, false).unwrap();
+        old.snap_load(&mut Reader::new(&legacy(&p)), false, false)
+            .unwrap();
         old.frame_source(now);
         old.delivered(PeerIrq::Frame);
         old.frame_source(now + 1);
