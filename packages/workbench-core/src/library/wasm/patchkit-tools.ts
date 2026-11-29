@@ -1,7 +1,7 @@
 // `PatchkitTools` on an instance of patchkit.wasm (packages/patchkit/src/wasm.rs): the arguments are copied into its memory for the call and freed after it.
 import type { DkmodInfo } from '../dkmod-reader.ts';
-import { readFileBundle } from './file-bundle.ts';
-import { PatchkitFailure, type PatchkitTools } from './tools.ts';
+import { readFileBundle, writeFileBundle } from './file-bundle.ts';
+import { PatchkitFailure, type PatchkitTools, type WorkbenchFiles } from './tools.ts';
 
 interface Exports {
   memory: WebAssembly.Memory;
@@ -19,7 +19,13 @@ interface Exports {
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 
-export function patchkitTools(instance: WebAssembly.Instance): PatchkitTools {
+/** The calls the build makes, and the one that makes a package of files in memory (`pk_dkmod_pack`: the same pack as `patchkit dkmod export`). */
+export type PatchkitInstance = PatchkitTools & {
+  /** A `.dkmod` (no page) of the files of a module folder, by path. */
+  dkmodPack(files: Map<string, Uint8Array>): Uint8Array;
+};
+
+export function patchkitTools(instance: WebAssembly.Instance): PatchkitInstance {
   const x = instance.exports as unknown as Exports;
   const take = (ptr: () => number, len: () => number) => new Uint8Array(x.memory.buffer, ptr(), len()).slice();
   /** Calls `fn` with each argument copied in (text as UTF-8); a non-zero result is the reason in `pk_err_*`. */
@@ -48,9 +54,17 @@ export function patchkitTools(instance: WebAssembly.Instance): PatchkitTools {
       call('pk_dkmod_files', dkmod);
       return readFileBundle(out());
     },
+    dkmodPack(files) {
+      call('pk_dkmod_pack', writeFileBundle(files));
+      return out();
+    },
     moduleIds(manifest, id) {
       call('pk_module_ids', manifest, id);
       return plan();
+    },
+    workbench(dkmod) {
+      call('pk_workbench_files', dkmod);
+      return JSON.parse(plan()) as WorkbenchFiles | null;
     },
     sharcObject(input) {
       call('pk_sharc_object', JSON.stringify(input));

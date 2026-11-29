@@ -12,5 +12,5 @@ mod schema;
 pub use budget::{REPLY_MAX, REQUEST_MAX, STACK_MAX};
 pub use c_codec::{CCodec, Generated};
 pub use files::WireFiles;
-pub use queries::{HEADER, Queries, SOURCE};
+pub use queries::{HEADER, OPTIONS_PROTO, Queries, SOURCE};
 pub use schema::Schema;

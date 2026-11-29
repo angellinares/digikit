@@ -143,6 +143,22 @@ impl Dkmod {
         out
     }
 
+    /// The files of a buffer `files_bundle` wrote, by path.
+    pub fn files_from_bundle(buf: &[u8]) -> Result<BTreeMap<String, Vec<u8>>> {
+        let short = || err!("the file bundle is cut short");
+        let n = u32::from_le_bytes(buf.get(..4).ok_or_else(short)?.try_into().unwrap()) as usize;
+        let index = buf.get(4..4 + n).ok_or_else(short)?;
+        let data = &buf[4 + n..];
+        let index: BTreeMap<String, (usize, usize)> = serde_json::from_slice(index)?;
+        index
+            .into_iter()
+            .map(|(path, (offset, len))| {
+                let bytes = data.get(offset..offset + len).ok_or_else(short)?;
+                Ok((path, bytes.to_vec()))
+            })
+            .collect()
+    }
+
     /// What a library shows of the package: identity, the page's hash, the file list, `module.toml` and the summary of its manifest (`null` when it does not parse).
     pub fn summary_json(&self) -> String {
         let m = &self.manifest;

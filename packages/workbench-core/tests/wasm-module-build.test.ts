@@ -10,6 +10,7 @@ import {
   PatchkitFailure,
   ToolFailure,
   type PatchkitTools,
+  type WorkbenchFiles,
   type ToolName,
   type ToolRunner,
 } from '../src/library/wasm/tools.ts';
@@ -49,13 +50,14 @@ interface PatchkitLog {
   moduleIds: [string, string][];
   sharc: { sources: string[]; includes: Record<string, string> }[];
   cf: string[];
-  pack: { manifest: string; files: Record<string, string>; id: string; device: string }[];
+  pack: { manifest: string; files: Record<string, string>; id: string; device: string; workbench?: unknown }[];
 }
 
 function fakePatchkit(
   files: Record<string, string>,
   moduleToml: string,
   ids = '',
+  workbench: WorkbenchFiles | null = null,
 ): { tools: PatchkitTools; log: PatchkitLog } {
   const log: PatchkitLog = { moduleIds: [], sharc: [], cf: [], pack: [] };
   const info: DkmodInfo = {
@@ -75,6 +77,7 @@ function fakePatchkit(
       log.moduleIds.push([manifest, id]);
       return ids;
     },
+    workbench: () => workbench,
     sharcObject(input) {
       log.sharc.push(input);
       return `sharc-object(${input.sources.join('+')})`;
@@ -85,7 +88,13 @@ function fakePatchkit(
     },
     pack(bundle, id, device) {
       const m = bundle.modules[0]!;
-      log.pack.push({ manifest: m.manifest, files: m.files, id, device });
+      log.pack.push({
+        manifest: m.manifest,
+        files: m.files,
+        id,
+        device,
+        ...(m.workbench ? { workbench: m.workbench } : {}),
+      });
       return enc.encode(`dkm:${id}:${device}`);
     },
   };
@@ -191,6 +200,50 @@ test('several sources are merged with ld -r; the package files and module_ids.h 
   assert.equal(dec.decode(tree.get(`${MODDIR}/src/b.c`)), 'b');
   const merge = calls.find((c) => c.tool === 'ld')!;
   assert.deepEqual(merge.args, ['-r', '-o', `${ROOT}/tmp/all.o`, `${ROOT}/tmp/0_a.o`, `${ROOT}/tmp/1_b.o`]);
+});
+
+const WORKBENCH: WorkbenchFiles = {
+  files: {
+    'workbench_descriptor.h': '/* descriptor */',
+    'workbench_queries.h': '/* queries */',
+    'workbench_queries.c': 'int q;',
+  },
+  runtime_floor: 7,
+  descriptor: [1, 2],
+  query_source: 'workbench_queries.c',
+};
+
+test('the generated Workbench files are in build/gen before the C is compiled, the query source is compiled with the first C object, and the pack gets the floor and descriptor', async () => {
+  const toml = `[[object]]\npath = "build/dsp.dko.json"\nsources = ["dsp/main.s"]\n[[object]]\npath = "build/demo.dko.json"\nsources = ["src/module.c"]\n[[object]]\npath = "build/other.dko.json"\nsources = ["src/other.c"]\n`;
+  const tree = memoryTree();
+  inputs(tree, []);
+  const { runner, calls } = fakeTools(tree);
+  const { tools, log } = fakePatchkit(
+    { 'module.toml': toml, 'dsp/main.s': 'main', 'src/module.c': 'int x;', 'src/other.c': 'int y;' },
+    toml,
+    '',
+    WORKBENCH,
+  );
+  await buildDkm({ dkmod: new Uint8Array(1), device: 'dev-a', tools: runner, patchkit: tools, tree });
+  for (const [name, text] of Object.entries(WORKBENCH.files))
+    assert.equal(dec.decode(tree.get(`${MODDIR}/build/gen/${name}`)), text, name);
+  const compiled = calls.filter((c) => c.tool === 'cc1').map((c) => c.args[c.args.indexOf('-o') - 1]);
+  assert.deepEqual(compiled, [
+    `${MODDIR}/src/module.c`,
+    `${MODDIR}/build/gen/workbench_queries.c`,
+    `${MODDIR}/src/other.c`,
+  ]);
+  assert.deepEqual(log.pack[0]!.workbench, { runtime_floor: 7, descriptor: [1, 2] });
+});
+
+test('a module with no Workbench declaration compiles no query source and gives the pack no part', async () => {
+  const tree = memoryTree();
+  inputs(tree, []);
+  const { runner, calls } = fakeTools(tree);
+  const { tools, log } = fakePatchkit({ 'module.toml': C_MODULE, 'src/module.c': 'int x;' }, C_MODULE);
+  await buildDkm({ dkmod: new Uint8Array(1), device: 'dev-a', tools: runner, patchkit: tools, tree });
+  assert.equal(calls.filter((c) => c.tool === 'cc1').length, 1);
+  assert.equal('workbench' in log.pack[0]!, false);
 });
 
 test('a SHARC+ object goes to patchkit as texts, with the include files of the module, its own folder and the SDK, the first folder winning', async () => {

@@ -27,6 +27,9 @@ struct Bundle {
 struct BundleModule {
     manifest: String,
     files: BTreeMap<String, String>,
+    /// What the module's Workbench declaration adds to a pack (`workbench_files`), for a module that is packed from parts.
+    #[serde(default)]
+    workbench: Option<crate::pack::WorkbenchPart>,
 }
 
 #[derive(Default)]
@@ -292,6 +295,19 @@ pub unsafe extern "C" fn pk_dkmod_files(dkmod: *const u8, dkmod_len: usize) -> i
     set(crate::dkmod::Dkmod::read(dkmod).map(|d| (d.files_bundle(), String::new())))
 }
 
+/// A `.dkmod` of the files of a bundle (the form `pk_dkmod_files` writes, `Dkmod::files_bundle`), packed as `patchkit dkmod export` packs a folder, without a
+/// page: the file is in `pk_out_*`. A page that makes a package from the files of a module in memory (and the tests that need a package of another id) use it.
+///
+/// # Safety
+/// The range must be readable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn pk_dkmod_pack(bundle: *const u8, bundle_len: usize) -> i32 {
+    let bundle = unsafe { slice(bundle, bundle_len) };
+    set(crate::dkmod::Dkmod::files_from_bundle(bundle)
+        .and_then(|files| crate::dkmod::pack(&files, None))
+        .map(|b| (b, String::new())))
+}
+
 /// The page bundle (`page/index.js`) of a `.dkmod` (every check of `dkmod::Dkmod::read`, the page's sha256 included) in `pk_out_*`, or the reason in
 /// `pk_err_*` (1), also for a package without a page. The desktop loads the page as an ES module from these bytes.
 ///
@@ -422,9 +438,16 @@ pub fn cf_object_json(elf: &[u8], meta: &[u8]) -> Result<String> {
 /// Pack module `id` of the bundle as a `.dkm` for `device` (empty: none), as `patchkit pack` does for its objects.
 pub fn pack_bundle(bundle: &[u8], id: &str, device: &str) -> Result<Vec<u8>> {
     let (reg, lib) = load(bundle)?;
+    let parts: Bundle = serde_json::from_slice(bundle)?;
+    let workbench = lib
+        .modules
+        .iter()
+        .position(|m| m.manifest.module.id == id)
+        .and_then(|i| parts.modules[i].workbench.clone());
     let o = crate::pack::PackOptions {
         device: (!device.is_empty()).then(|| device.to_string()),
         ports: Some(Ok(reg)),
+        workbench,
         ..Default::default()
     };
     Ok(crate::pack::pack_module(&lib, id, &o)?.bytes)
@@ -470,6 +493,44 @@ pub unsafe extern "C" fn pk_pack(
         String::from_utf8_lossy(device).to_string(),
     );
     set(pack_bundle(bundle, &id, &device).map(|b| (b, String::new())))
+}
+
+/// The text of `sdk/proto/dk/options.proto`, which a module's queries import (the repository's own copy at build time).
+const OPTIONS_PROTO: &str = include_str!("../../../sdk/proto/dk/options.proto");
+
+/// The Workbench files of the `.dkmod` (see `build::workbench_generate`) as JSON `{files: {name: text}, runtime_floor, descriptor: [byte] | null,
+/// query_source: name | null}`, or `null` for a module with neither `workbench.toml` nor `workbench/*.proto`. The page writes the files into the module's
+/// `build/gen/`, compiles `query_source` with the module's first C object, and gives `runtime_floor` and `descriptor` to `pk_pack`.
+pub fn workbench_files(dkmod: &[u8]) -> Result<String> {
+    let package = crate::dkmod::Dkmod::read(dkmod)?;
+    let manifest = crate::build::ModuleToml::parse(package.module_toml())?;
+    let files = crate::build::module_files::MapFiles(package.files());
+    let generated = crate::build::workbench_generate(
+        &files,
+        &|| Ok(OPTIONS_PROTO.to_string()),
+        manifest.id(),
+        manifest.name(),
+    )?;
+    Ok(match generated {
+        None => "null".to_string(),
+        Some(g) => serde_json::json!({
+            "files": g.files.iter().cloned().collect::<BTreeMap<_, _>>(),
+            "runtime_floor": g.runtime_floor,
+            "descriptor": g.descriptor,
+            "query_source": g.query_source,
+        })
+        .to_string(),
+    })
+}
+
+/// The Workbench files of a `.dkmod` (`workbench_files`): the JSON is in `pk_plan_*`.
+///
+/// # Safety
+/// The range must be readable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn pk_workbench_files(dkmod: *const u8, dkmod_len: usize) -> i32 {
+    let dkmod = unsafe { slice(dkmod, dkmod_len) };
+    set(workbench_files(dkmod).map(|t| (vec![], t)))
 }
 
 /// `build/gen/module_ids.h` of a module.toml (what `patchkit gen` writes before the build; empty when the module declares no machines, effects or

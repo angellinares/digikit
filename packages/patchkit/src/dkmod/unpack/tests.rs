@@ -162,3 +162,17 @@ fn the_summary_carries_the_manifest_of_the_module() {
         serde_json::from_str(&Dkmod::read(&a).unwrap().summary_json()).unwrap();
     assert!(json["manifest"].is_null());
 }
+
+#[test]
+fn a_files_bundle_reads_back_to_its_files() {
+    let mut files = BTreeMap::new();
+    files.insert("module.toml".to_string(), M.to_vec());
+    files.insert("src/a.c".to_string(), b"int a;".to_vec());
+    let a = pack(&files, None).unwrap();
+    let bundle = Dkmod::read(&a).unwrap().files_bundle();
+    assert_eq!(
+        &Dkmod::files_from_bundle(&bundle).unwrap(),
+        Dkmod::read(&a).unwrap().files()
+    );
+    assert!(Dkmod::files_from_bundle(&bundle[..bundle.len() - 1]).is_err());
+}
