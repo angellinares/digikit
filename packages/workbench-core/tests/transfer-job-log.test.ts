@@ -26,14 +26,14 @@ test('a library job logs its start, the library notes as they happen and its res
     },
   });
   await runLibrary(app, 'Importing hello.dkmod', async () => {
-    say('Compiling hello.dkmod for dn2');
+    say('Compiling hello.dkmod for the device');
     return ['Added hello.dkmod'];
   });
   assert.deepEqual(
     got.map((l) => [l.group, l.level, l.text]),
     [
       ['library', 'info', 'Importing hello.dkmod'],
-      ['library', 'info', 'Compiling hello.dkmod for dn2'],
+      ['library', 'info', 'Compiling hello.dkmod for the device'],
       ['library', 'info', 'Added hello.dkmod'],
     ],
   );

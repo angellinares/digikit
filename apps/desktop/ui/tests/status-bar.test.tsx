@@ -12,7 +12,7 @@ const bar = (over: Record<string, unknown>, onToggleDrawer = vi.fn()) => {
       <StatusBar
         isEmulator={false}
         inactive={false}
-        label="DN2"
+        label="Target"
         remoteAudio={null}
         dspOff={false}
         jobCount={1}
