@@ -4,6 +4,7 @@ import { mkdirSync, realpathSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readRuns, report, retrySummary, traceSummary } from './gate-history.mjs';
+import { changedObjects, objectChangeMessage, objectState } from './object-state.mjs';
 import { levelNameOf } from './test-levels.mjs';
 
 const MERGE_TARGETS = [
@@ -282,6 +283,9 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     );
     if (guard.status !== 0) process.exit(guard.status ?? 1);
   }
+  // The committed objects at the start: a change during the run fails the gate (object-state.mjs).
+  const objectsAtStart = tier && !explain ? objectState('.') : undefined;
+  const objectsMoved = () => (objectsAtStart ? changedObjects(objectsAtStart, objectState('.')) : []);
   for (const command of [...commands, ...(ownedCommand ? [ownedCommand] : [])]) {
     const isArea = command === ownedCommand;
     const [file, fileArgs] = isArea ? command : wrap(styled(command));
@@ -317,6 +321,11 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       } catch (error) {
         console.log(`gate: no retry summary (${error.message})`);
       }
+    }
+    const moved = objectsMoved();
+    if (moved.length) {
+      console.error(objectChangeMessage(moved));
+      process.exit(1);
     }
     if (result.status !== 0) process.exit(result.status ?? 1);
   }
