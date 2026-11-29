@@ -4,7 +4,7 @@
     uv run python -m tools.patchkit.pk_harness run [--matrix FILE] [--cell DEV-FW:mod,mod ...] [--update]
                                           [--tests smoke|quick|all] [--seed N] [--stress-actions N]
     uv run python -m tools.patchkit.pk_harness list                 # the cells of the matrix
-    mise run patch:test [-- --matrix FILE]
+    pnpm nx:pilot run gate-smoke:smoke [-- --matrix FILE]
 
 A *cell* is device x firmware x module set (matrix TOML `[[cell]]`: `device`, `firmware`, `modules`, optional
 `stall_ms`). For each cell the harness builds the patched image (`tools/patchkit/patchkit.py patch`; stock when the set is

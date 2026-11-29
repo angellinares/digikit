@@ -339,7 +339,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     console.error(
       `test:subset: ${wideRun.count} device test files selected (limit ${wideRun.limit}). Changed files that select the most:\n` +
         wideRun.top.map((t) => `  ${t.file}: ${t.selects} files`).join('\n') +
-        '\ntest:subset: narrow the change or its inputs, or pass --wide (mise run test -- --wide) to run them all.',
+        '\ntest:subset: narrow the change or its inputs, or pass --wide (mise run test:all -- --wide) to run them all.',
     );
     if (run || guardOnly) process.exit(2);
   }
@@ -397,7 +397,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     const skipped = skippedHalves(affected, pairs, smokeHalves(projects));
     console.log(
       skipped.length
-        ? `test:subset: skipped, selected by affected and left to the full tier (mise run test -- --all-affected or test:full): ${skipText(skipped)}`
+        ? `test:subset: skipped, selected by affected and left to the full tier (mise run test:all -- --all-affected or test:full): ${skipText(skipped)}`
         : 'test:subset: skipped: no affected device half left out',
     );
   }

@@ -147,11 +147,6 @@ description = "Build the headless coupled runner (coupled-run)"
 run = "uv run python -m tools.emulator.coupled scenario"
 description = "Run headless coupled scenarios: mise run scenario trig1-taps [--wav]"
 
-["scenario:all"]
-depends = ["scenario:build"]
-run = "uv run python -m tools.emulator.coupled scenario --all --no-build"
-description = "Run every DN2 scenario; exits non-zero when a pinned PCM hash differs. DT2: uv run python -m tools.emulator.coupled scenario --all --device dt2"
-
 ["scenario:replay"]
 run = "uv run python -m tools.emulator.coupled replay"
 description = "Replay inputs recorded by the desktop app (Export diagnostics file) headless"
@@ -166,17 +161,29 @@ description = "Find the DSP tier (fast region, cluster root, AOT) that changes a
 run = "uv run python -m tools.devtools.layercheck"
 description = "Check the module layering (docs/ARCHITECTURE.md): roles match folders, apps and content modules include only the SDK, no firmware anchors outside adapters, apps have no [[op]]/[[claim]]; no builds"
 
-["test:changed"]
-run = "node tools/nx/gate.mjs --tier changed"
-description = "Cheap preflight only: affected lint, format, types, host tests and Python checks; no builds or devices; use test for complete affected verification"
-
 [test]
-run = "node tools/nx/gate.mjs --tier merge"
-description = "Default affected verification and merge gate against DIGI_GATE_BASE (default main): affected targets, then the device tests of the changed areas plus the smoke set (-- --all-affected: every affected device test); the Nx launcher sets a CPU budget from the machine, DIGI_BUDGET overrides it"
+run = "node tools/nx/gate.mjs --level test"
+description = "Level test: affected lint, format, types, Python checks, host tests, Python tests and cached Rust unit tests against DIGI_GATE_BASE (default main); no builds, devices or emulator (docs/TESTING.md Levels)"
+
+["test:changed"]
+run = "node tools/nx/gate.mjs --level test"
+description = "Alias of test"
+
+["test:integration"]
+run = "node tools/nx/gate.mjs --level integration"
+description = "Level integration: affected assembly, wasm, SHARC-rig DSP and Rust integration tests (real built artifacts, no firmware boot)"
+
+["test:e2e"]
+run = "node tools/nx/gate.mjs --level e2e"
+description = "Level e2e: the device tests of the changed areas plus the smoke set and the other affected firmware-in-the-emulator targets; -- --all runs every e2e target (docs/TESTING.md Levels)"
+
+["test:all"]
+run = "node tools/nx/gate.mjs --level all"
+description = "Merge gate against DIGI_GATE_BASE (default main): every affected target, then the device tests of the changed areas plus the smoke set (-- --all-affected: every affected device test); the Nx launcher sets a CPU budget from the machine, DIGI_BUDGET overrides it"
 
 ["test:plan"]
-run = "node tools/nx/gate.mjs --tier merge --explain"
-description = "Explain the default test selection (affected plan, then the area device selection with its skipped list); runs nothing. DIGI_GATE_BASE sets the shared comparison base"
+run = "node tools/nx/gate.mjs --level all --explain"
+description = "Explain the test selection of a level (default all: affected plan, then the area device selection with its skipped list); -- --level test|integration|e2e|all picks another; runs nothing. DIGI_GATE_BASE sets the shared comparison base"
 
 ["test:ledger"]
 run = "node tools/nx/test-ledger.mjs"
@@ -432,10 +439,6 @@ description = "Site-by-site account of a patch (disassembly before and after, al
 ["patch:mem"]
 run = "uv run python -m tools.patchkit.pk_mem"
 description = "Patch memory per region (size, used by each module, free; also the runtime's own bytes), refused when the modules do not fit: mise run patch:mem -- core/rows core/rows [--device dt2|dn2] [--firmware VER] [--json]"
-
-["patch:test"]
-run = "uv run python -m tools.patchkit.pk_harness run"
-description = "Smoke tour and module tests over the matrix (tests/patchkit/smoke/matrix.toml): mise run patch:test [-- --matrix FILE | --cell dt2-1.17:core/fx | --update]; one PASS/FAIL line per cell, logs in out/runs/patchkit/"
 
 ["patch:runtime-proof"]
 run = "uv run python -m tools.patchkit.pk_dkrt proof"

@@ -125,3 +125,19 @@ export const targetOfVitestProject = (name) => VITEST_PROJECTS[name] ?? 'test-ho
 export const EXTRA_LEVELS = {
   proofs: { level: 'e2e', note: 'named proofs (tests/regression/runtime/*.test.ts), no Nx target' },
 };
+
+export const LEVEL_NAMES = ['test', 'integration', 'e2e'];
+
+// Twins and halves are reached through their parent target; regression scripts (`test:fx`) are no Nx test of the project.
+const REACHED_THROUGH_PARENT = /-all$|-full$|--|^test:/;
+
+/**
+ * The level target (`test`, `integration` or `e2e`) a target belongs to, or undefined: the level of the parent target of a
+ * project, not of its full-input twins (`-all`, `-full`) or per-file halves (`--`). The level `test?` counts as `test`.
+ * The level targets of tools/nx/levels.mjs and the levels of tools/nx/gate.mjs take their members from here.
+ */
+export const levelNameOf = (project, target, tags = []) => {
+  if (LEVEL_NAMES.includes(target) || REACHED_THROUGH_PARENT.test(target)) return undefined;
+  const level = levelOfTarget(project, target, tags)?.level;
+  return level === 'test?' ? 'test' : LEVEL_NAMES.includes(level) ? level : undefined;
+};
