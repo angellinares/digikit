@@ -1273,6 +1273,8 @@ mod tests {
             assert_eq!(d.voice_pc(0, base), pc_of(base));
             assert_eq!(l.symbols["entry"] as u32, d.voice_pc(0, base));
         }
+        // a placement that is not aligned to the section's alignment is refused
+        assert!(d.relocated(0x2000_0004, &|_| Some(0xb9_1234)).is_err());
     }
 
     #[test]

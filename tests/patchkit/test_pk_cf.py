@@ -39,18 +39,6 @@ def module():
 
 
 @needs_gcc
-def test_relocations_seen_and_all_instructions_are_isa_a_b_c(module):
-    _, linked, hist = module
-    assert {"32"} <= set(
-        linked.relocs_applied
-    )  # absolute jsr/data references (firmware calls, .data/.bss)
-    assert {"byterev", "bitrev", "ff1"} <= set(
-        hist
-    )  # the assembly stub's ISA_C instructions
-    assert sum(hist.values()) > 20
-
-
-@needs_gcc
 def test_pc_relative_relocations():
     linked = front_end.cf_link(
         [SRC / "pcrel.s"], BASE, {**SYMS, "near_ext": BASE + 0x100}

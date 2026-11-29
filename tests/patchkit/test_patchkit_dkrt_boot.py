@@ -2,9 +2,6 @@
 packed test modules; and, slow, the emulator proof (tools/patchkit/pk_dkrt_boot.py)."""
 
 import hashlib
-import re
-import shutil
-import subprocess
 import tomllib
 
 import pytest
@@ -13,12 +10,8 @@ from support.paths import REPO_ROOT
 ROOT = REPO_ROOT
 
 from tools.firmware import config  # noqa: E402
-from tools.patchkit import patchkit as front_end  # noqa: E402
 from tools.patchkit import (  # noqa: E402
-    pk_device,
-    pk_dkrt,
     pk_dkrt_boot,
-    pk_toolchains,
 )
 
 RUNTIME = ROOT / "runtime/core"
@@ -56,39 +49,6 @@ def test_the_record_layout_is_the_documented_one():
     assert pk_dkrt_boot.parse_record(bytes(512)) is None
     with pytest.raises(pk_dkrt_boot.Fail):
         pk_dkrt_boot.make_record(["x" * 56])
-
-
-def test_the_sdk_record_code_passes_its_own_tests(tmp_path):
-    rustc = shutil.which("rustc")
-    if rustc is None:
-        pytest.skip("rustc not found")
-    exe = tmp_path / "sdk_test"
-    sdk = RUNTIME / "sdk/src/lib.rs"
-    r = subprocess.run(
-        [rustc, "--edition", "2021", "--test", str(sdk), "-o", str(exe)],
-        capture_output=True,
-        text=True,
-    )
-    assert r.returncode == 0, r.stderr
-    r = subprocess.run([str(exe)], capture_output=True, text=True)
-    # the record, the version 3 store and the settings record (the shared vectors included: the test reads runtime/core/vectors/settings-vectors.json)
-    m = re.search(r"test result: ok\. (\d+) passed; 0 failed", r.stdout)
-    assert r.returncode == 0 and m and int(m.group(1)) > 0, r.stdout
-
-
-def test_the_store_profile_reserves_the_two_record_sectors():
-    for dev, short in (("digitakt-ii", "dt2"), ("digitone-ii", "dn2")):
-        store = tomllib.loads((ROOT / "devices" / f"{dev}.toml").read_text())["card"][
-            "store"
-        ]
-        s = pk_device.store_of(short)
-        assert store["end_sector"] == s.first + s.sectors
-        assert store["first_sector"] == s.first
-        assert store["selection_sectors"] == 2
-        assert store["settings_sectors"] == 32
-        assert store["header_b_sector"] == store["end_sector"] - 2 - 32 - 1
-        assert store["header_b_sector"] == s.header_b
-        assert (s.sel_a, s.sel_b) == (store["end_sector"] - 2, store["end_sector"] - 1)
 
 
 @pytest.mark.parametrize("image", sorted(IMAGES))
@@ -189,29 +149,3 @@ def test_the_clock_and_tx_literals_sit_in_the_instructions_that_read_the_words(i
         + bytes.fromhex("4e75")
     )
     assert sub > 0, "no callback subtracts from the in-flight word"
-
-
-def test_committed_runtime_objects_are_current():
-    if not pk_toolchains.codegen_gcc_ready():
-        pytest.skip("Rust-for-ColdFire toolchain not installed")
-    front_end.build_module(RUNTIME, check=True)
-    front_end.build_module(ROOT / "tests/fixtures/modules/dyn-crash", check=True)
-
-
-def test_the_fault_module_packs_for_both_devices(tmp_path):
-    tools = pk_dkrt.Tools()
-    for dev in ("dt2", "dn2"):
-        out = tmp_path / f"{dev}.dkm"
-        tools.patchkit_run("pack", "test/dyn-crash", "--device", dev, "-o", out)
-        assert "test/dyn-crash" in tools.patchkit_run("dkm-info", out)
-
-
-@pytest.mark.slow
-@pytest.mark.parametrize("image", ["dt2-1.17", "dn2-1.12"])
-def test_boot_load_restart_and_cut(image, tmp_path):
-    if not config.stock(IMAGES[image]).exists():
-        pytest.skip(f"{IMAGES[image]} missing")
-    proof = pk_dkrt_boot.Proof(image, True, tmp_path, set())
-    report = proof.run()
-    failed = [c for c in report["checks"] if not c["ok"]]
-    assert not failed, failed

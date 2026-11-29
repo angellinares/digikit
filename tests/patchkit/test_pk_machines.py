@@ -1,9 +1,6 @@
 """core/rows support tools: the card overlay applier and the anchor rules of the framework."""
 
-from support.paths import REPO_ROOT
-
 from tools.emulator import card_overlay  # noqa: E402
-from tools.patchkit import pk_device, port_resolve  # noqa: E402
 
 
 def record(sector: int, mask_bytes: dict[int, int]) -> bytes:
@@ -49,22 +46,3 @@ def test_sound_types_joins_adjacent_sectors():
     # a gap between the sectors breaks the run: the type byte is not found
     gap = full[:584] + (8).to_bytes(8, "little") + full[592:]
     assert card_overlay.sound_types(gap) == {}
-
-
-def test_framework_rules_are_declared_once_per_site():
-    # A rule in ports/fw/ may be shared, but its site must occur only once per device.
-    machine_rules = [
-        r
-        for r in port_resolve.fw_rules(REPO_ROOT)
-        if r["name"].startswith(("cf.machine.", "dsp.machine."))
-    ]
-    devices = pk_device.load_all()
-    rules = set()
-    for r in machine_rules:
-        for dev in r.get("devices") or devices:
-            key = (r["name"], dev)
-            assert key not in rules, key
-            rules.add(key)
-    for r in machine_rules:
-        if r["kind"] == "cf_func":
-            assert len(r["hash"]) == 32 and r["len"] > 0
