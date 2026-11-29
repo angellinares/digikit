@@ -2662,6 +2662,12 @@
             "addr": "0x4002f360",
             "len": 4
           }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x400a54da",
+            "len": 4
+          }
         ]
       },
       "bind": "static",
@@ -2670,7 +2676,7 @@
         "rust": "dkfw::link::BLOCK_ISR_COUNTER_LIT"
       },
       "cpu": "cf",
-      "doc": "The 4-byte address literal of `addq.l #1,<counter>` in the block interrupt handler's tail: the firmware's DSP block counter, 1500 per second from boot. core/runtime reads it.",
+      "doc": "The 4-byte address literal of `addq.l #1,<counter>` in the block interrupt handler's tail: the firmware's DSP block counter, 1500 per second from boot. core/runtime reads it. On the Syntakt the same tail is the MAIN audio tick `vector_191_handler` (st-1.42 0x400a38ce, finding 173): `addq.l #1,0x43bdd834` at 0x400a54d8, the word's only writer, one frame (32 samples at 48 kHz) per count.",
       "file": "devices/fw/link.toml",
       "kind": "site",
       "mark": "D",
@@ -2685,6 +2691,11 @@
           "kind": "cf_func",
           "len": 4,
           "offset": 5716
+        },
+        "st": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 7180
         }
       },
       "subsystem": "link",

@@ -118,6 +118,16 @@ mark = "D"
 rule = "fw/input:cf_func"
 
 [[anchor]]
+name = "cf.link.site.block_isr.counter_lit"
+cpu = "cf"
+kind = "code"
+addr = 0x400a54da
+len = 4
+sha256 = "90f8a652ed6f1611cfbe2316ffde0a2d0e96394a48486575b9a83357c0e45fea"
+mark = "D"
+rule = "fw/link:cf_func"
+
+[[anchor]]
 name = "cf.machine.data.name.table"
 cpu = "cf"
 kind = "data"

@@ -10,7 +10,7 @@
 /* cf.link.fn.frame: no sig yet */
 /* Original DN2 reply memcpy, returning destination in D0; retained by the private extension wrapper. */
 uint8_t * dk_fw_link_reply_copy(uint8_t *destination, const uint8_t *source, uint32_t length) __asm__("cf.link.fn.reply_copy");
-/* The 4-byte address literal of `addq.l #1,<counter>` in the block interrupt handler's tail: the firmware's DSP block counter, 1500 per second from boot. core/runtime reads it. */
+/* The 4-byte address literal of `addq.l #1,<counter>` in the block interrupt handler's tail: the firmware's DSP block counter, 1500 per second from boot. core/runtime reads it. On the Syntakt the same tail is the MAIN audio tick `vector_191_handler` (st-1.42 0x400a38ce, finding 173): `addq.l #1,0x43bdd834` at 0x400a54d8, the word's only writer, one frame (32 samples at 48 kHz) per count. */
 extern const uint8_t dk_fw_link_block_isr_counter_lit __asm__("cf.link.site.block_isr.counter_lit");
 /* Entry of the DSP block interrupt handler (vector 191); the hook point for per-block counting and reading the DSP's cycle count. */
 typedef void dk_fw_link_block_isr_hook(void);
