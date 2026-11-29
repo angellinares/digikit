@@ -173,3 +173,36 @@ pub unsafe fn dkrt_health_light(o: &mut DkrtHealth, walk_heap: bool) {
     }
     o.flags = fl;
 }
+
+/// `dk_debug_heap` out[0], bit 0: the walk stopped at its bound (the free figure is a lower bound).
+const HEAP_CUT: u32 = 1;
+/// `dk_debug_heap` out[0], bit 1: the free lists looked corrupt (the walk stopped).
+const HEAP_BAD: u32 = 2;
+
+/// The three words of `dk_debug_heap` (flags, free, largest) from a health report, or `None` when the report has no heap figures.
+fn heap_words(h: &DkrtHealth) -> Option<[u32; 3]> {
+    if h.flags & HEALTH_HEAP == 0 {
+        return None;
+    }
+    let cut = if h.flags & HEALTH_HEAP_CUT != 0 { HEAP_CUT } else { 0 };
+    let bad = if h.flags & HEALTH_HEAP_BAD != 0 { HEAP_BAD } else { 0 };
+    Some([cut | bad, h.heap_free, h.heap_largest])
+}
+
+/// Import `dk_debug_heap`: the firmware heap's free and largest free bytes from core/health's walk (`dkrt_health_light` with the walk), 3 words to `out`.
+/// `E_NOT_FOUND` when the image has no core/health or the walk gave no figures: `out` is not written. UI task.
+pub(crate) unsafe extern "C" fn debug_heap(out: *mut u32) -> i32 {
+    init_once();
+    let mut h: DkrtHealth = core::mem::zeroed();
+    dkrt_health_light(&mut h, true);
+    let Some(w) = heap_words(&h) else { return E_NOT_FOUND };
+    let mut i = 0;
+    while i < 3 {
+        core::ptr::write_volatile(out.add(i), w[i]);
+        i += 1;
+    }
+    0
+}
+
+#[cfg(test)]
+mod tests;

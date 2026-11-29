@@ -217,6 +217,7 @@ fn observer_imports_extend_the_resident_2_4_prefix() {
     assert_eq!(offset_of!(ImportRows, dk_debug_speed_flags), 36 * pointer);
     assert_eq!(offset_of!(ImportRows, dk_debug_top_view), 37 * pointer);
     assert_eq!(offset_of!(ImportRows, dk_debug_read_parameter), 38 * pointer);
+    assert_eq!(offset_of!(ImportRows, dk_debug_heap), 39 * pointer);
 
     assert!(open(&copy(), 5).is_ok());
     let mut old = copy();
