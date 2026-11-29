@@ -42,6 +42,38 @@ export class MenuNavigator {
     });
   }
 
+  /**
+   * Selects the row of a project list whose id is `id` (the slot index; -1 is the CREATE NEW row, after all slots), pressing UP or DOWN toward it and checking after each key
+   * that the selected row moved and which id it carries. The cursor's start (the current slot's row, or the first) does not matter. Returns the row.
+   */
+  async selectId(menu: string, id: number): Promise<number> {
+    const { menu: reader, press, clock } = this.deps;
+    // CREATE NEW (id -1) is the last row
+    const order = (value: number) => (value < 0 ? Number.POSITIVE_INFINITY : value);
+    let cursor = await reader.cursor();
+    for (let moves = 0; ; moves++) {
+      if (cursor.id === id) return cursor.selected;
+      if (cursor.id === undefined) throw new Error(`${menu}: no row is selected (${cursor.rows} rows).`);
+      if (moves > cursor.rows * 2) throw new Error(`${menu}: the cursor did not reach the row with id ${id}.`);
+      const before = cursor.selected;
+      const key = order(id) > order(cursor.id) ? 'DOWN' : 'UP';
+      await press(key);
+      try {
+        cursor = await poll(
+          clock,
+          () => reader.cursor(),
+          (next) => next.selected !== before,
+          { withinMs: MOVE_MS, message: `${menu}: the cursor did not move` },
+        );
+      } catch (error) {
+        if (!(error instanceof PollTimeout)) throw error;
+        throw new Error(
+          `${menu}: ${key} did not move the cursor, it stays on row ${before} (id ${cursor.id}) while the row with id ${id} was wanted; the list has ${cursor.rows} rows.`,
+        );
+      }
+    }
+  }
+
   private async moveTo(menu: string, target: (rows: MenuRows) => number): Promise<number> {
     const { menu: reader, press, clock } = this.deps;
     let rows = await reader.read();

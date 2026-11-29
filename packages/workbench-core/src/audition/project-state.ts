@@ -26,8 +26,11 @@ export interface ProjectState {
   occupied(): Promise<SlotEntry[]>;
   /** The class word of the top view. */
   topView(): Promise<number>;
-  /** The kind of the project list that is on top: LOAD (occupied slots) or SAVE AS (all slots); a byte that is neither is reported as `other`. */
-  listKind(): Promise<'load' | 'saveAs' | 'other'>;
+  /**
+   * The kind of the project list that is on top: LOAD (occupied slots), SAVE AS (all slots) or MANAGE PROJECTS (the SAVE AS kind byte, but no callback word);
+   * a byte that is none of them is reported as `other`.
+   */
+  listKind(): Promise<'load' | 'saveAs' | 'manage' | 'other'>;
   /** The text of the confirm dialog on top: its two lines, read by PEEK (an empty line is ''). */
   confirmText(): Promise<string>;
   /** Releases the view observer when this state armed it. */
@@ -101,8 +104,12 @@ export async function projectStateFor(session: StateSession, facts: ProjectFlowF
     },
     topView,
     async listKind() {
-      const kind = (await session.peek((await topSnapshot()).object + facts.listKind.offset, 1))[0];
-      return kind === facts.listKind.load ? 'load' : kind === facts.listKind.saveAs ? 'saveAs' : 'other';
+      const { object } = await topSnapshot();
+      const kind = (await session.peek(object + facts.listKind.offset, 1))[0];
+      if (kind !== facts.listKind.load && kind !== facts.listKind.saveAs) return 'other';
+      // MANAGE PROJECTS is built without a load or save callback: its callback word is 0
+      if (u32(await session.peek(object + facts.listKind.callbackOffset, 4)) === 0) return 'manage';
+      return kind === facts.listKind.load ? 'load' : 'saveAs';
     },
     async confirmText() {
       const { object } = await topSnapshot();

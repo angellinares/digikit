@@ -39,8 +39,8 @@ export const REQUIRED_MODULES = ['digikit/remote', 'digikit/debug'] as const;
 export const missingModules = (loaded: readonly { name: string }[]): string[] =>
   REQUIRED_MODULES.filter((name) => !loaded.some((m) => m.name === name));
 
-/** The longest a project flow may take (the panel waits up to 30 s for its event, and the menus take time). */
-const FLOW_MS = 90_000;
+/** The longest a project flow may take (the panel waits up to 30 s for its event, the menus take time, and SAVE AS the scratch slot presses DOWN once per slot, each checked). */
+const FLOW_MS = 180_000;
 /** Upload time bound: a slow SysEx link moves about 20 KB/s; a bulk link far more. */
 const UPLOAD_MIN_MS = 10 * 60_000;
 

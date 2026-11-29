@@ -8,9 +8,9 @@ export interface CurrentProject {
 }
 
 export interface ConfirmPolicy {
-  /** The current project may be thrown away: "Save before loading" is answered NO and "changes will be lost" YES. */
+  /** The current project may be thrown away: "SAVE '<name>' BEFORE LOADING?" is answered NO, which opens "ANY CHANGES WILL BE LOST. PROCEED WITH LOADING?", answered YES. */
   discardIf(project: CurrentProject): boolean;
-  /** SAVE AS may replace the project in this occupied slot (its overwrite confirm is answered YES). */
+  /** SAVE AS may replace the project in this occupied slot ("OVERWRITE '<name>'?" is answered YES; without this, nothing is pressed and the flow stops). */
   overwriteIf?(entry: SlotEntry): boolean;
 }
 

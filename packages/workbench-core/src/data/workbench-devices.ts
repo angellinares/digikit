@@ -14,6 +14,8 @@ export interface MenuLayout {
   entrySize: number;
   /** MenuItem offset of the label `std::function`, whose data word points at a block that holds the label's string pointer. */
   itemLabel: number;
+  /** MenuItem offset of the row's id (a signed word): the slot index in a project list, -1 on its CREATE NEW row. */
+  itemId: number;
 }
 
 /** The firmware state that a USB host reads to drive and check the stock project menus (finding 168). */
@@ -30,18 +32,27 @@ export interface ProjectFlowFacts {
   projectMenuItems: number;
   /** Offsets in a ConfirmWindow object of its two line strings (each member is a pointer to the characters; length at pointer - 0xc). */
   confirmText: { line1: number; line2: number };
-  /** The kind byte of a project list view, at `offset` from the observer's object address: `load` (occupied slots only) or `saveAs` (all slots). */
-  listKind: { offset: number; load: number; saveAs: number };
+  /**
+   * The kind byte of a project list view, at `offset` from the observer's object address: `load` (occupied slots only) or `saveAs` (all slots).
+   * MANAGE PROJECTS is the same class with the SAVE AS kind byte; it is told apart by the callback word at `callbackOffset` (0: no callback, MANAGE).
+   */
+  listKind: { offset: number; load: number; saveAs: number; callbackOffset: number };
   /** Where a Menu (the base of SETTINGS, the PROJECT submenu and every vertical menu) keeps its rows and its selected row. */
   menu: MenuLayout;
   /** The class word of each top view of the project menus. */
   views: {
+    /** MainScreenView. */
     main: number;
+    /** HelpBubbleView: the bubble over the main screen counts as the main screen. */
+    helpBubble: number;
+    /** PopupWindow: the result popups (LOAD OK, SAVE ERROR, WRITE PROTECTED, ...). A key closes them; they are no progress view. */
+    popup: number;
     settings: number;
     project: number;
     list: number;
     nameEditor: number;
     confirm: number;
+    /** ProgressWindow (WAIT, LOADING, INITIALIZING PROJECT, SAVING): left on its own when the job ends. */
     progress: readonly number[];
   };
 }
@@ -146,6 +157,7 @@ function projectFlow(
         offset: small('list_kind', kind, 'offset'),
         load: small('list_kind', kind, 'load', 255),
         saveAs: small('list_kind', kind, 'save_as', 255),
+        callbackOffset: small('list_kind', kind, 'callback_offset'),
       },
       menu: {
         viewOffset: small('menu', menu, 'view_offset'),
@@ -154,6 +166,7 @@ function projectFlow(
         selected: small('menu', menu, 'selected'),
         entrySize: small('menu', menu, 'entry_size'),
         itemLabel: small('menu', menu, 'item_label'),
+        itemId: small('menu', menu, 'item_id'),
       },
       slotTable: {
         offset: small('slot_table', slots, 'offset'),
@@ -164,6 +177,8 @@ function projectFlow(
       },
       views: {
         main: view('main'),
+        helpBubble: view('help_bubble'),
+        popup: view('popup'),
         settings: view('settings'),
         project: view('project'),
         list: view('list'),

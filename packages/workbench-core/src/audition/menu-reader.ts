@@ -15,13 +15,26 @@ export interface MenuRows {
   selected: number;
 }
 
+/** The cursor of a long list, read without its labels: three or four PEEKs however many rows there are. */
+export interface MenuCursor {
+  rows: number;
+  /** The selected row, or -1. */
+  selected: number;
+  /** The id of the selected row (a project list: its slot index, -1 on CREATE NEW), or undefined when no row is selected. */
+  id: number | undefined;
+}
+
 export interface MenuReader {
   /** The menu on top. A view that is no Menu reads as garbage: the caller checks the class word first. */
   read(): Promise<MenuRows>;
+  /** Only the selected row and its id, for the project lists (up to 129 rows). */
+  cursor(): Promise<MenuCursor>;
 }
 
 /** More rows than any stock menu has: a larger count means the object is no Menu. */
 const MAX_ROWS = 64;
+/** The project lists hold up to 128 slots and CREATE NEW. */
+const MAX_LIST_ROWS = 160;
 /** A label is plain printable text. */
 const PRINTABLE = /^[\x20-\x7e]+$/;
 
@@ -38,22 +51,34 @@ export function menuReaderFor(session: ReaderSession, layout: MenuLayout): MenuR
       return undefined;
     }
   };
+  /** The menu head of the view on top: the item vector and the selected row. */
+  const head = async () => {
+    const top = (await session.viewObserver())?.snapshot;
+    if (!top) throw new Error('The device published no UI view snapshot.');
+    const menu = top.object - layout.viewOffset;
+    const bytes = await session.peek(menu, Math.max(layout.itemsEnd, layout.selected) + 4);
+    const at = (offset: number) => u32(bytes.subarray(offset, offset + 4));
+    const begin = at(layout.itemsBegin);
+    const end = at(layout.itemsEnd);
+    return { top, begin, end, rows: Math.floor((end - begin) / layout.entrySize), selected: at(layout.selected) | 0 };
+  };
   return {
+    async cursor() {
+      const { top, begin, end, rows, selected } = await head();
+      if (end < begin || rows > MAX_LIST_ROWS)
+        throw new Error(`View ${(top.classId >>> 0).toString(16)} is not a menu (${rows} rows).`);
+      if (selected < 0 || selected >= rows) return { rows, selected, id: undefined };
+      const item = u32(await session.peek(begin + selected * layout.entrySize, 4));
+      return { rows, selected, id: u32(await session.peek(item + layout.itemId, 4)) | 0 };
+    },
     async read() {
-      const top = (await session.viewObserver())?.snapshot;
-      if (!top) throw new Error('The device published no UI view snapshot.');
-      const menu = top.object - layout.viewOffset;
-      const head = await session.peek(menu, Math.max(layout.itemsEnd, layout.selected) + 4);
-      const at = (offset: number) => u32(head.subarray(offset, offset + 4));
-      const begin = at(layout.itemsBegin);
-      const end = at(layout.itemsEnd);
-      const rows = Math.floor((end - begin) / layout.entrySize);
+      const { top, begin, end, rows, selected } = await head();
       if (end < begin || rows > MAX_ROWS)
         throw new Error(`View ${(top.classId >>> 0).toString(16)} is not a menu (${rows} rows).`);
       const entries = rows ? await session.peek(begin, rows * layout.entrySize) : new Uint8Array();
       const labels: (string | undefined)[] = [];
       for (let row = 0; row < rows; row++) labels.push(await label(u32(entries.subarray(row * layout.entrySize))));
-      return { view: top.classId, labels, selected: at(layout.selected) | 0 };
+      return { view: top.classId, labels, selected };
     },
   };
 }
