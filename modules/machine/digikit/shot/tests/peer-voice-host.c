@@ -137,6 +137,8 @@ static void make_voice(Voice *v, uint32_t code_bytes, uint32_t voices, uint32_t 
         [PEER_VOICE_W_STATE_CLEAR_BYTES] = state_bytes / 2,
         [PEER_VOICE_W_CODE_BYTES] = code_bytes,
     };
+    for (unsigned i = 0; i < PEER_VOICE_DEFAULTS; ++i)
+        words[PEER_VOICE_W_DEFAULT + i] = PEER_VOICE_NO_DEFAULT;
     for (unsigned i = 0; i < PEER_VOICE_WORDS; ++i)
         put32(v->bytes + 4 * i, words[i]);
     for (uint32_t i = 0; i < code_bytes; ++i)
@@ -210,7 +212,7 @@ static void test_install_streams_the_payload_and_copies_it_on_the_first_call(voi
 {
     reset();
     static Voice v;
-    make_voice(&v, 1000, 4, 64); /* 1056 bytes: 528 words, three chunks */
+    make_voice(&v, 1056 - PEER_VOICE_HEADER_BYTES, 4, 64); /* 1056 bytes: 528 words, three chunks */
     uint8_t expected[sizeof(v.bytes)];
     memcpy(expected, v.bytes, v.req.payload_bytes);
     uint32_t type = 0;
@@ -421,6 +423,7 @@ static void test_refusals_send_nothing(void)
     } damage[] = {
         {0, 0x00},               /* magic */
         {7, PEER_VOICE_ABI + 1}, /* abi */
+        {7, 2},                  /* DKPV 2: the header has no defaults */
         {11, 0x09},              /* device */
         {19, 0x01},              /* note_on at 1: odd */
         {23, 0x03},              /* render at 3: odd */
@@ -432,6 +435,7 @@ static void test_refusals_send_nothing(void)
         {47, 0x20},              /* code length differs from the payload */
         {51, 0x04},              /* a pool offset without entries */
         {55, 0x11},              /* more pool entries than the host keeps */
+        {59, 0x01},              /* a default that is neither none nor a knob word */
     };
     for (unsigned i = 0; i < sizeof(damage) / sizeof(damage[0]); ++i) {
         memcpy(v.bytes, good, sizeof(good));
@@ -930,6 +934,18 @@ static void test_the_real_shot_voice_installs_with_its_pool_table_inside_the_sta
     assert(pool_offset >= real_word(PEER_VOICE_W_STATE_CLEAR_BYTES));
     assert(pool_offset + pool_entries * sizeof(dk_sample_pool_entry) <=
            real_word(PEER_VOICE_W_STATE_BYTES));
+    /* DKPV 3: SHOT's defaults (src/shot_params.h, value << 8) travel in the header; the knobs past its five parameters have none */
+    static const uint32_t shot_defaults[PEER_VOICE_DEFAULTS] = {0,
+                                                                0,
+                                                                127 << 8,
+                                                                3 << 8,
+                                                                64 << 8,
+                                                                PEER_VOICE_NO_DEFAULT,
+                                                                PEER_VOICE_NO_DEFAULT,
+                                                                PEER_VOICE_NO_DEFAULT};
+    assert(real_word(PEER_VOICE_W_ABI) == 3);
+    for (unsigned i = 0; i < PEER_VOICE_DEFAULTS; ++i)
+        assert(real_word(PEER_VOICE_W_DEFAULT + i) == shot_defaults[i]);
     uint8_t expected[sizeof(real_voice.bytes)];
     memcpy(expected, real_voice.bytes, real_voice.req.payload_bytes);
     assert(install_ok(&real_voice, 0) == 1);

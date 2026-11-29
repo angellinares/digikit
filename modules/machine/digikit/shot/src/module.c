@@ -49,16 +49,16 @@ static int32_t init(dk_module_ctx *ctx)
        PITCH: 64 is the played note unchanged, each unit is 0.375 semitones, so 0 .. 127 is -24 .. +23.6 semitones.
        The words are in the order of SHOT_P_*: SMP, START, END, PLAY, PITCH. */
     dk_page *knobs = dk_machine_add_page(m, "SHOT", "SHT");
-    dk_param *smp = dk_page_add_param(knobs, "Sample", "SMP", 0);
+    dk_param *smp = dk_page_add_param(knobs, "Sample", "SMP", SHOT_D_SMP);
     dk_param_range(smp, 0, 15);
     dk_param_latched(smp);
     dk_param_on_click(smp, shot_smp_click, 0);
-    dk_param *start = dk_page_add_param(knobs, "Start", "START", 0);
-    dk_param *end = dk_page_add_param(knobs, "End", "END", 127);
-    dk_param *play = dk_page_add_param(knobs, "Play", "PLAY", 3);
+    dk_param *start = dk_page_add_param(knobs, "Start", "START", SHOT_D_START);
+    dk_param *end = dk_page_add_param(knobs, "End", "END", SHOT_D_END);
+    dk_param *play = dk_page_add_param(knobs, "Play", "PLAY", SHOT_D_PLAY);
     dk_param_range(play, 0, 3);
     dk_param_glyph(play, DK_GLYPH_PLAY);
-    dk_param *pitch = dk_page_add_param(knobs, "Pitch", "TUNE", 64);
+    dk_param *pitch = dk_page_add_param(knobs, "Pitch", "TUNE", SHOT_D_PITCH);
 
     dk_page *controls = dk_machine_add_page(m, "SHOT", "SHT");
     dk_page_canvas(controls, DK_PAGE_STOCK_OVERLAY, controls_draw, range_event, 0);

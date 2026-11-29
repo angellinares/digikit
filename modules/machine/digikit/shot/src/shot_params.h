@@ -8,4 +8,10 @@
 #define SHOT_P_PLAY 3
 #define SHOT_P_PITCH 4
 #define SHOT_P_COUNT 5
+// The defaults (UI units): the `default` of the parameters in src/module.c and the `shot_defaults` of the peer voice.
+#define SHOT_D_SMP 0
+#define SHOT_D_START 0
+#define SHOT_D_END 127
+#define SHOT_D_PLAY 3
+#define SHOT_D_PITCH 64
 #endif

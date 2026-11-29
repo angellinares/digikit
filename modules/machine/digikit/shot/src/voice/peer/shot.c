@@ -26,6 +26,18 @@ SHOT_DATA const dk_voice_pool shot_pool = {
     .entries = SHOT_POOL_ENTRIES,
 };
 
+/* The parameter defaults of src/shot_params.h: a newly chosen SHOT starts from them on a device that keeps the previous machine's knob words (payload.h, DKPV 3). */
+SHOT_DATA const dk_voice_defaults shot_defaults = {
+    .value = {[SHOT_P_SMP] = SHOT_D_SMP,
+              [SHOT_P_START] = SHOT_D_START,
+              [SHOT_P_END] = SHOT_D_END,
+              [SHOT_P_PLAY] = SHOT_D_PLAY,
+              [SHOT_P_PITCH] = SHOT_D_PITCH,
+              DK_VOICE_NO_DEFAULT,
+              DK_VOICE_NO_DEFAULT,
+              DK_VOICE_NO_DEFAULT},
+};
+
 /* The high 32 bits of the 64-bit product. */
 INLINE uint32_t mulhi(uint32_t a, uint32_t b)
 {

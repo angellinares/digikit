@@ -15,6 +15,7 @@
 #define SHOT_VOICE_H
 #include <dk/gen/machine.h>
 #include <dk/host/sample_store.h> /* dk_voice_pool */
+#include <dk/host/voice_defaults.h>
 #include <dk/sample/pool.h>
 #include <stddef.h>
 #include <stdint.h>
