@@ -57,6 +57,7 @@ const JMP: [u8; 6] = [0x4e, 0xf9, 0x41, 0x00, 0x00, 0x40];
 
 #[test]
 fn a_task_site_is_written_when_every_task_is_parked() {
+    let _g = crate::test_lock::LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     let f = fake();
     let mut ins = Installer::new();
     let p = parks();
@@ -66,6 +67,7 @@ fn a_task_site_is_written_when_every_task_is_parked() {
 
 #[test]
 fn a_task_site_is_refused_with_busy_while_a_task_runs_and_nothing_changes() {
+    let _g = crate::test_lock::LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     let p = parks();
     // each task in turn is not parked: its waiter word does not hold its TCB (it runs, or it was just woken and the post cleared the word)
     for unparked in [QUEUE + 0xc, OBJECT + 0x18] {
@@ -85,6 +87,7 @@ fn a_task_site_is_refused_with_busy_while_a_task_runs_and_nothing_changes() {
 
 #[test]
 fn a_wait_word_that_holds_another_task_is_not_parked() {
+    let _g = crate::test_lock::LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     let p = parks();
     let f = fake();
     put(&f, QUEUE + 0xc, 0x1234_5678);
@@ -93,6 +96,7 @@ fn a_wait_word_that_holds_another_task_is_not_parked() {
 
 #[test]
 fn ui_and_above_ui_sites_never_wait() {
+    let _g = crate::test_lock::LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     let p = parks();
     for ctx in [CTX_UI, CTX_ABOVE_UI] {
         let f = fake();
@@ -109,6 +113,7 @@ fn ui_and_above_ui_sites_never_wait() {
 
 #[test]
 fn the_boot_never_waits() {
+    let _g = crate::test_lock::LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     let f = fake();
     put(&f, QUEUE + 0xc, 0);
     put(&f, OBJECT + 0x18, 0);
@@ -127,6 +132,7 @@ fn the_boot_never_waits() {
 
 #[test]
 fn a_task_site_is_restored_only_while_the_tasks_are_parked() {
+    let _g = crate::test_lock::LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     let f = fake();
     let p = parks();
     let mut ins = Installer::new();
@@ -144,6 +150,7 @@ fn a_task_site_is_restored_only_while_the_tasks_are_parked() {
 
 #[test]
 fn a_patch_of_task_context_waits_too() {
+    let _g = crate::test_lock::LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     let f = fake();
     f.put_code(0x2000_0100, &[1, 2, 3, 4]);
     let p = parks();
@@ -157,6 +164,7 @@ fn a_patch_of_task_context_waits_too() {
 
 #[test]
 fn a_port_file_without_the_task_facts_refuses_a_task_site_at_run_time() {
+    let _g = crate::test_lock::LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     let f = fake();
     let mut ins = Installer::new();
     let g = Gate { live: true, parks: None, op: Some(0) };
@@ -168,6 +176,7 @@ fn a_port_file_without_the_task_facts_refuses_a_task_site_at_run_time() {
 
 #[test]
 fn a_task_that_was_never_created_does_not_hold_a_task_site() {
+    let _g = crate::test_lock::LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     // the console task exists only on a unit with its serial-console flag: its queue was never built (the word at `made` is 0), so it is parked whatever the waiter word says
     let p = parks();
     let f = fake();
@@ -184,6 +193,7 @@ fn a_task_that_was_never_created_does_not_hold_a_task_site() {
 
 #[test]
 fn a_bgworker_that_does_not_exist_yet_does_not_hold_a_task_site() {
+    let _g = crate::test_lock::LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     // the singleton is built on first use: its cell stays 0 until then, and nothing can be inside a hook of a task that does not exist
     let p = parks();
     let f = fake();
@@ -199,6 +209,7 @@ fn a_bgworker_that_does_not_exist_yet_does_not_hold_a_task_site() {
 
 #[test]
 fn a_busy_restore_names_the_task_it_found_unparked() {
+    let _g = crate::test_lock::LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     let p = parks();
     let f = fake();
     let mut ins = Installer::new();
@@ -214,6 +225,7 @@ fn a_busy_restore_names_the_task_it_found_unparked() {
 
 #[test]
 fn a_busy_restore_evaluates_the_gate_once() {
+    let _g = crate::test_lock::LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     let p = parks();
     let f = fake();
     let mut ins = Installer::new();
@@ -241,7 +253,7 @@ mod quiet {
 
     /// The park-wait events (`(operation, task)`) that a refused restore of a record with a `task` site logs under `op`.
     fn park_waits(op: Option<u32>) -> Vec<(u32, u32)> {
-        let _g = crate::test_lock::LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _g = crate::test_lock::LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
         let (p, f, mut ins) = (parks(), fake(), Installer::new());
         install(&mut ins, &f, CTX_TASK, &live(&p)).unwrap();
         put(&f, OBJECT + 0x18, 0);
