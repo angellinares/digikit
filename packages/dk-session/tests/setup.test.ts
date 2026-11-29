@@ -148,12 +148,10 @@ test('without options trackSetup checks a run-time machine type against the MODU
   assert.deepEqual(sent, ['machine 0 18', 'machine 0 17']);
 });
 
-test('RUN_TIME_TYPE_FIRST is dynamic_first of the machines type table', () => {
+test('RUN_TIME_TYPE_FIRST is the lowest dynamic_first of the machines type table, the default of the devices that do not give their own', () => {
   const toml = readFileSync(new URL('../../../runtime/platform/rows/types.toml', import.meta.url), 'utf8');
-  // a table with `dynamic_first == stock_types` has no run-time range of its own (the emulator reservation proof of the peer device): not the digikit range
-  const firsts = [...toml.matchAll(/^stock_types\s*=\s*(\d+)[^\n]*\ndynamic_first\s*=\s*(\d+)/gm)]
-    .filter((m) => m[1] !== m[2])
-    .map((m) => Number(m[2]));
-  assert.ok(firsts.length > 0);
-  for (const f of firsts) assert.equal(f, RUN_TIME_TYPE_FIRST);
+  // a device whose stock ids run higher (the peer-CPU device's) gives its own first to `trackSetup`
+  const firsts = [...toml.matchAll(/^dynamic_first\s*=\s*(\d+)/gm)].map((m) => Number(m[1]));
+  assert.ok(firsts.length > 1);
+  assert.equal(Math.min(...firsts), RUN_TIME_TYPE_FIRST);
 });

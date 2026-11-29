@@ -171,22 +171,12 @@ mark = "D"
 rule = "fw/machine:cf_func"
 
 [[anchor]]
-name = "cf.machine.fn.peer_picker.menu_select"
+name = "cf.machine.fn.set_kit"
 cpu = "cf"
 kind = "code"
-addr = 0x400f9e68
+addr = 0x4000f7be
 len = 4
-sha256 = "7694646addf9bf72b639ece8ba990d8e101955de2d4cecd4d9e1bd66b670ef41"
-mark = "D"
-rule = "fw/machine:cf_func"
-
-[[anchor]]
-name = "cf.machine.fn.peer_picker.stock_select"
-cpu = "cf"
-kind = "code"
-addr = 0x4002f2ae
-len = 4
-sha256 = "7b530b25939fbe347fbdca9bc607e4240a2f48c532375707069ec848ec2b38ca"
+sha256 = "6240ed2cbe7b6b6b8b2f0e7fd4de1ee3c458134434d8e29ef7acf254b42fcf12"
 mark = "D"
 rule = "fw/machine:cf_func"
 
@@ -358,36 +348,6 @@ addr = 0x4002650a
 len = 4
 sha256 = "78b018984bfbb644a3314219fbb37c22aa3cfc6e1775da54f9c05853bd610dd8"
 mark = "V"
-rule = "fw/machine:cf_func"
-
-[[anchor]]
-name = "cf.machine.site.peer_picker.confirm"
-cpu = "cf"
-kind = "code"
-addr = 0x4002f346
-len = 8
-sha256 = "79c3e0188dac76991f52e409d6bcb734c15a384e8f8c21b652d1ee0c5c27d2e3"
-mark = "D"
-rule = "fw/machine:cf_func"
-
-[[anchor]]
-name = "cf.machine.site.peer_picker.install"
-cpu = "cf"
-kind = "code"
-addr = 0x40031052
-len = 6
-sha256 = "89107bcffb4e1a8823a57829522adb50d08e4fe96dbb713db71c172c2d5cf247"
-mark = "D"
-rule = "fw/machine:cf_func"
-
-[[anchor]]
-name = "cf.machine.site.peer_picker.move"
-cpu = "cf"
-kind = "code"
-addr = 0x40031242
-len = 8
-sha256 = "9b78b6778f56449ca9429e734d2140df96316ae0e9eea0b9d6eea089f82ddbd0"
-mark = "D"
 rule = "fw/machine:cf_func"
 
 [[anchor]]
@@ -992,16 +952,6 @@ addr = 0x400a6340
 len = 36
 sha256 = "cc99a311e729c1c5bc743b3475f6df52b442b0fe95f76675c7ac17eb8808bfbb"
 mark = "D"
-rule = "fw/param:cf_func"
-
-[[anchor]]
-name = "cf.param.fn.set_stored"
-cpu = "cf"
-kind = "code"
-addr = 0x400a30ca
-len = 4
-sha256 = "c1e0653589046aa543d9a7dfcb5cb5eef60e12404cd3d87266ae6241b1cac1ca"
-mark = "V"
 rule = "fw/param:cf_func"
 
 [[anchor]]
@@ -2933,24 +2883,6 @@ name = "cf.machine.hook.gain_index"
 site = "cf.machine.site.gain_index"
 mode = "before"
 clobbers = ["d0"]
-
-[[hook]]
-name = "cf.machine.hook.peer_picker.confirm"
-site = "cf.machine.site.peer_picker.confirm"
-mode = "before"
-clobbers = ["d0-d1", "a0-a1", "ccr"]
-
-[[hook]]
-name = "cf.machine.hook.peer_picker.install"
-site = "cf.machine.site.peer_picker.install"
-mode = "retarget"
-clobbers = ["d0-d1", "a0-a1", "ccr"]
-
-[[hook]]
-name = "cf.machine.hook.peer_picker.move"
-site = "cf.machine.site.peer_picker.move"
-mode = "before"
-clobbers = ["d0-d1", "a0-a1", "ccr"]
 
 [[hook]]
 name = "cf.machine.hook.track_type_store"

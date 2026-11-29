@@ -37,12 +37,8 @@ int32_t dk_fw_machine_current_track_type(uint8_t *view) __asm__("cf.machine.fn.c
 /* cf.machine.fn.dispatch: no sig yet */
 /* cf.machine.fn.list.entry: no sig yet */
 /* cf.machine.fn.name.long: no sig yet */
-/* Looks up a MenuItem by ID and moves the stock cursor and viewport. Alignment mode zero keeps the cursor within the viewport. */
-uint32_t dk_fw_machine_peer_picker_menu_select(uint8_t *menu, uint32_t row_id, uint32_t align) __asm__("cf.machine.fn.peer_picker.menu_select");
-/* Refreshes the native type and cursor and invalidates the view. The input is always a stock type. */
-void dk_fw_machine_peer_picker_stock_select(uint8_t *view, uint32_t machine_type) __asm__("cf.machine.fn.peer_picker.stock_select");
 /* cf.machine.fn.permit: no sig yet */
-/* The KitActive set-machine wrapper the machine chooser commits through: `(KitActive *, track, type, 1, 1)`. It clamps the track to 0..15, calls the machine setter on the track object (k + 0x6c + track * 0x3c0; the setter checks the permit and sends the change), and updates the mask of tracks that hold the special type. DT2 0x40036798, DN2 0x40031880. Finding 150. The debug module's SETUP command calls it from the UI task. */
+/* The KitActive set-machine wrapper the machine chooser commits through: `(KitActive *, track, type, 1, 1)`. It clamps the track to 0..15, calls the machine setter on the track object (k + 0x6c + track * 0x3c0; the setter checks the permit and sends the change), and updates the mask of tracks that hold the special type. DT2 0x40036798, DN2 0x40031880, ST 0x4000f7be (12 tracks, special type 0x23; finding 175). Finding 150. The debug module's SETUP command calls it from the UI task. */
 int32_t dk_fw_machine_set_kit(uint32_t kit, int32_t track, int32_t ty, int32_t flag4, int32_t flag5) __asm__("cf.machine.fn.set_kit");
 /* cf.machine.fn.type_page.count: no sig yet */
 /* cf.machine.fn.type_reader: no sig yet */

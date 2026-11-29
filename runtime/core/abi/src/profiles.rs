@@ -95,7 +95,7 @@ pub const ST: DeviceProfile = DeviceProfile {
     stock_machine_types: 45,
     dyn_type_first: 64,
     dyn_types: 8,
-    tracks: 0,
+    tracks: 12,
     key_codes: [
         0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 12, 0, 13, 0, 0, 17, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
         0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 48, 0, 0, 0, 0, 0, 0, 0, 0, 0,

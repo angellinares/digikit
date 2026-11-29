@@ -411,7 +411,7 @@
   "runtime/core/src/rs/src/package/loader/tests/assembly_tests.rs": 36,
   "runtime/core/src/rs/src/package/loader/tests/dsp_provider_tests.rs": 1,
   "runtime/core/src/rs/src/platform.rs": 2,
-  "runtime/core/src/rs/src/report.rs": 4,
+  "runtime/core/src/rs/src/report.rs": 2,
   "runtime/core/src/rs/src/storage/backends/fwfs.rs": 7,
   "runtime/core/src/rs/src/storage/backends/mod.rs": 1,
   "runtime/core/src/rs/src/storage/backends/plusdrive.rs": 1,

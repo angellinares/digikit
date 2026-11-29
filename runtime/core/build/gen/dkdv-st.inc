@@ -17,7 +17,7 @@ dkrt_dev:
     .long 0x0    /* dsp_block_cycles: DSP_BLOCK_CYCLES */
     .long 0x40    /* dyn_type_first: DYN_TYPE_FIRST */
     .long 0x8    /* dyn_types: DYN_TYPES */
-    .long 0x0    /* tracks: TRACKS */
+    .long 0xc    /* tracks: TRACKS */
     .long 0x0    /* key_codes[0]: the panel code of logical key 0 (0: none) */
     .long 0x0    /* key_codes[1]: the panel code of logical key 1 (0: none) */
     .long 0x0    /* key_codes[2]: the panel code of logical key 2 (0: none) */

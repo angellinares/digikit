@@ -7,8 +7,6 @@
 #include <stddef.h>
 
 /* cf.param.fn.descriptor.range: no sig yet */
-/* st-1.42 0x400a30ca: stores a value in the stored parameters of a digital track (block 0x800021b0 + 0x1c + 2 * index + 0x8e * track, the setter the UI's knob edits use). MAIN rebuilds the knob words of the MAIN-to-peer frame from this block every audio tick, so a value stored here is what the peer sees (finding 173). */
-void dk_fw_param_set_stored(int32_t value, uint32_t track, uint32_t index) __asm__("cf.param.fn.set_stored");
 /* The absolute parameter setter the stock page uses after a turn and the sample list uses after a pick: (obj, code, raw, track, 1, 1, 1). Clamps raw to the row range, stores it in the sound, notifies the project and the observers. obj is the parameter object of the page (view vtable 0xc4 (view, code, track)). DT2 0x4003b570, DN2 0x40037326. */
 uint32_t dk_fw_param_set_value(const uint8_t *obj, uint32_t code, int32_t raw, uint32_t track, uint32_t notify, uint32_t record, uint32_t redraw) __asm__("cf.param.fn.set_value");
 /* cf.param.fn.value_class: no sig yet */

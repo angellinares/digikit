@@ -186,22 +186,10 @@ pub mod machine {
 
     // cf.machine.fn.name.long: no sig yet
 
-    unsafe extern "C" {
-        /// Looks up a MenuItem by ID and moves the stock cursor and viewport. Alignment mode zero keeps the cursor within the viewport.
-        #[link_name = "cf.machine.fn.peer_picker.menu_select"]
-        pub fn peer_picker_menu_select(menu: *mut u8, row_id: u32, align: u32) -> u32;
-    }
-
-    unsafe extern "C" {
-        /// Refreshes the native type and cursor and invalidates the view. The input is always a stock type.
-        #[link_name = "cf.machine.fn.peer_picker.stock_select"]
-        pub fn peer_picker_stock_select(view: *mut u8, machine_type: u32);
-    }
-
     // cf.machine.fn.permit: no sig yet
 
     unsafe extern "C" {
-        /// The KitActive set-machine wrapper the machine chooser commits through: `(KitActive *, track, type, 1, 1)`. It clamps the track to 0..15, calls the machine setter on the track object (k + 0x6c + track * 0x3c0; the setter checks the permit and sends the change), and updates the mask of tracks that hold the special type. DT2 0x40036798, DN2 0x40031880. Finding 150. The debug module's SETUP command calls it from the UI task.
+        /// The KitActive set-machine wrapper the machine chooser commits through: `(KitActive *, track, type, 1, 1)`. It clamps the track to 0..15, calls the machine setter on the track object (k + 0x6c + track * 0x3c0; the setter checks the permit and sends the change), and updates the mask of tracks that hold the special type. DT2 0x40036798, DN2 0x40031880, ST 0x4000f7be (12 tracks, special type 0x23; finding 175). Finding 150. The debug module's SETUP command calls it from the UI task.
         #[link_name = "cf.machine.fn.set_kit"]
         pub fn set_kit(kit: u32, track: i32, ty: i32, flag4: i32, flag5: i32) -> i32;
     }
@@ -637,12 +625,6 @@ pub mod page {
 
 pub mod param {
     // cf.param.fn.descriptor.range: no sig yet
-
-    unsafe extern "C" {
-        /// st-1.42 0x400a30ca: stores a value in the stored parameters of a digital track (block 0x800021b0 + 0x1c + 2 * index + 0x8e * track, the setter the UI's knob edits use). MAIN rebuilds the knob words of the MAIN-to-peer frame from this block every audio tick, so a value stored here is what the peer sees (finding 173).
-        #[link_name = "cf.param.fn.set_stored"]
-        pub fn set_stored(value: i32, track: u32, index: u32);
-    }
 
     unsafe extern "C" {
         /// The absolute parameter setter the stock page uses after a turn and the sample list uses after a pick: (obj, code, raw, track, 1, 1, 1). Clamps raw to the row range, stores it in the sound, notifies the project and the observers. obj is the parameter object of the page (view vtable 0xc4 (view, code, track)). DT2 0x4003b570, DN2 0x40037326.

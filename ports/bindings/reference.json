@@ -3381,72 +3381,6 @@
     },
     {
       "at": {
-        "st-1.42": [
-          {
-            "addr": "0x400f9e68",
-            "len": 4
-          }
-        ]
-      },
-      "bindings": {
-        "c": "dk_fw_machine_peer_picker_menu_select",
-        "rust": "dkfw::machine::peer_picker_menu_select"
-      },
-      "cpu": "cf",
-      "doc": "Looks up a MenuItem by ID and moves the stock cursor and viewport. Alignment mode zero keeps the cursor within the viewport.",
-      "file": "devices/fw/machine.toml",
-      "kind": "fn",
-      "mark": "D",
-      "name": "cf.machine.fn.peer_picker.menu_select",
-      "rule": {
-        "st": {
-          "kind": "cf_func",
-          "len": 4,
-          "offset": 0
-        }
-      },
-      "sig": "u32 (u8 *menu, u32 row_id, u32 align)",
-      "subsystem": "machine",
-      "users": [
-        "core/peer-audio"
-      ],
-      "was": []
-    },
-    {
-      "at": {
-        "st-1.42": [
-          {
-            "addr": "0x4002f2ae",
-            "len": 4
-          }
-        ]
-      },
-      "bindings": {
-        "c": "dk_fw_machine_peer_picker_stock_select",
-        "rust": "dkfw::machine::peer_picker_stock_select"
-      },
-      "cpu": "cf",
-      "doc": "Refreshes the native type and cursor and invalidates the view. The input is always a stock type.",
-      "file": "devices/fw/machine.toml",
-      "kind": "fn",
-      "mark": "D",
-      "name": "cf.machine.fn.peer_picker.stock_select",
-      "rule": {
-        "st": {
-          "kind": "cf_func",
-          "len": 4,
-          "offset": 0
-        }
-      },
-      "sig": "void (u8 *view, u32 machine_type)",
-      "subsystem": "machine",
-      "users": [
-        "core/peer-audio"
-      ],
-      "was": []
-    },
-    {
-      "at": {
         "dn2-1.11": [
           {
             "addr": "0x400dc19a",
@@ -3515,6 +3449,12 @@
             "addr": "0x40036798",
             "len": 4
           }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x4000f7be",
+            "len": 4
+          }
         ]
       },
       "bindings": {
@@ -3522,7 +3462,7 @@
         "rust": "dkfw::machine::set_kit"
       },
       "cpu": "cf",
-      "doc": "The KitActive set-machine wrapper the machine chooser commits through: `(KitActive *, track, type, 1, 1)`. It clamps the track to 0..15, calls the machine setter on the track object (k + 0x6c + track * 0x3c0; the setter checks the permit and sends the change), and updates the mask of tracks that hold the special type. DT2 0x40036798, DN2 0x40031880. Finding 150. The debug module's SETUP command calls it from the UI task.",
+      "doc": "The KitActive set-machine wrapper the machine chooser commits through: `(KitActive *, track, type, 1, 1)`. It clamps the track to 0..15, calls the machine setter on the track object (k + 0x6c + track * 0x3c0; the setter checks the permit and sends the change), and updates the mask of tracks that hold the special type. DT2 0x40036798, DN2 0x40031880, ST 0x4000f7be (12 tracks, special type 0x23; finding 175). Finding 150. The debug module's SETUP command calls it from the UI task.",
       "file": "devices/fw/machine.toml",
       "kind": "fn",
       "mark": "D",
@@ -3534,6 +3474,11 @@
           "offset": 0
         },
         "dt2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "st": {
           "kind": "cf_func",
           "len": 4,
           "offset": 0
@@ -4265,105 +4210,6 @@
       "subsystem": "machine",
       "users": [
         "core/services/machines"
-      ],
-      "was": []
-    },
-    {
-      "at": {
-        "st-1.42": [
-          {
-            "addr": "0x4002f346"
-          }
-        ]
-      },
-      "cpu": "cf",
-      "devices": [
-        "st"
-      ],
-      "doc": "A successful peer selection takes the stock cancel path to restore the stock preview. A refused selection keeps the list open.",
-      "file": "devices/fw/machine.toml",
-      "kind": "hook",
-      "mark": "D",
-      "mode": "before",
-      "name": "cf.machine.hook.peer_picker.confirm",
-      "regs": {
-        "clobbers": [
-          "d0-d1",
-          "a0-a1",
-          "ccr"
-        ],
-        "in": []
-      },
-      "site": "cf.machine.site.peer_picker.confirm",
-      "subsystem": "machine",
-      "users": [
-        "core/peer-audio"
-      ],
-      "was": []
-    },
-    {
-      "at": {
-        "st-1.42": [
-          {
-            "addr": "0x40031052"
-          }
-        ]
-      },
-      "cpu": "cf",
-      "devices": [
-        "st"
-      ],
-      "doc": "Takes the stock view and type as stack arguments, then forwards to stock_select.",
-      "file": "devices/fw/machine.toml",
-      "kind": "hook",
-      "mark": "D",
-      "mode": "retarget",
-      "name": "cf.machine.hook.peer_picker.install",
-      "regs": {
-        "clobbers": [
-          "d0-d1",
-          "a0-a1",
-          "ccr"
-        ],
-        "in": []
-      },
-      "site": "cf.machine.site.peer_picker.install",
-      "subsystem": "machine",
-      "users": [
-        "core/peer-audio"
-      ],
-      "was": []
-    },
-    {
-      "at": {
-        "st-1.42": [
-          {
-            "addr": "0x40031242"
-          }
-        ]
-      },
-      "cpu": "cf",
-      "devices": [
-        "st"
-      ],
-      "doc": "May change the delta before jumping to the original callback, or return after moving the cursor to the peer row.",
-      "file": "devices/fw/machine.toml",
-      "kind": "hook",
-      "mark": "D",
-      "mode": "before",
-      "name": "cf.machine.hook.peer_picker.move",
-      "regs": {
-        "clobbers": [
-          "d0-d1",
-          "a0-a1",
-          "ccr"
-        ],
-        "in": []
-      },
-      "site": "cf.machine.site.peer_picker.move",
-      "subsystem": "machine",
-      "users": [
-        "core/peer-audio"
       ],
       "was": []
     },
@@ -5748,90 +5594,6 @@
         "cf.machine.site.typemap.2",
         "cf.machines.typemap.2"
       ]
-    },
-    {
-      "at": {
-        "st-1.42": [
-          {
-            "addr": "0x4002f346",
-            "len": 8
-          }
-        ]
-      },
-      "cpu": "cf",
-      "doc": "Entry of the stock list close routine before its stack setup. The second stack argument is zero for cancel or one for confirm.",
-      "file": "devices/fw/machine.toml",
-      "kind": "site",
-      "mark": "D",
-      "name": "cf.machine.site.peer_picker.confirm",
-      "rule": {
-        "st": {
-          "kind": "cf_func",
-          "len": 8,
-          "offset": 0
-        }
-      },
-      "subsystem": "machine",
-      "users": [
-        "core/peer-audio"
-      ],
-      "was": []
-    },
-    {
-      "at": {
-        "st-1.42": [
-          {
-            "addr": "0x40031052",
-            "len": 6
-          }
-        ]
-      },
-      "cpu": "cf",
-      "doc": "The absolute call to stock_select when a newly constructed list has its rows and is about to be pushed. Subsequent preview updates use another call site.",
-      "file": "devices/fw/machine.toml",
-      "kind": "site",
-      "mark": "D",
-      "name": "cf.machine.site.peer_picker.install",
-      "rule": {
-        "st": {
-          "kind": "cf_func",
-          "len": 6,
-          "offset": 332
-        }
-      },
-      "subsystem": "machine",
-      "users": [
-        "core/peer-audio"
-      ],
-      "was": []
-    },
-    {
-      "at": {
-        "st-1.42": [
-          {
-            "addr": "0x40031242",
-            "len": 8
-          }
-        ]
-      },
-      "cpu": "cf",
-      "doc": "Entry of the native movement callback before its stack setup. The stack holds the closure storage and a signed move delta.",
-      "file": "devices/fw/machine.toml",
-      "kind": "site",
-      "mark": "D",
-      "name": "cf.machine.site.peer_picker.move",
-      "rule": {
-        "st": {
-          "kind": "cf_func",
-          "len": 8,
-          "offset": 0
-        }
-      },
-      "subsystem": "machine",
-      "users": [
-        "core/peer-audio"
-      ],
-      "was": []
     },
     {
       "at": {
@@ -11860,39 +11622,6 @@
       "subsystem": "param",
       "users": [
         "core/rows"
-      ],
-      "was": []
-    },
-    {
-      "at": {
-        "st-1.42": [
-          {
-            "addr": "0x400a30ca",
-            "len": 4
-          }
-        ]
-      },
-      "bindings": {
-        "c": "dk_fw_param_set_stored",
-        "rust": "dkfw::param::set_stored"
-      },
-      "cpu": "cf",
-      "doc": "st-1.42 0x400a30ca: stores a value in the stored parameters of a digital track (block 0x800021b0 + 0x1c + 2 * index + 0x8e * track, the setter the UI's knob edits use). MAIN rebuilds the knob words of the MAIN-to-peer frame from this block every audio tick, so a value stored here is what the peer sees (finding 173).",
-      "file": "devices/fw/param.toml",
-      "kind": "fn",
-      "mark": "V",
-      "name": "cf.param.fn.set_stored",
-      "rule": {
-        "st": {
-          "kind": "cf_func",
-          "len": 4,
-          "offset": 0
-        }
-      },
-      "sig": "void (i32 value, u32 track, u32 index)",
-      "subsystem": "param",
-      "users": [
-        "core/peer-audio"
       ],
       "was": []
     },
@@ -30088,7 +29817,7 @@
       "name": "link"
     },
     {
-      "count": 114,
+      "count": 106,
       "cpu": "cf",
       "file": "devices/fw/machine.toml",
       "meaning": "the machine framework: dispatch, names, per-type tables, the run-time registry",
@@ -30123,7 +29852,7 @@
       "name": "page"
     },
     {
-      "count": 23,
+      "count": 22,
       "cpu": "cf",
       "file": "devices/fw/param.toml",
       "meaning": "parameter tables, references and bounds",

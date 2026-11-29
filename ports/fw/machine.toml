@@ -69,9 +69,10 @@ cpu = "cf"
 sig = "i32 (u32 kit, i32 track, i32 ty, i32 flag4, i32 flag5)"
 rule.dt2 = { kind = "cf_func", hash = "32441e7a8a2c46c0561dcb6063bdac45", offset = 0x0, len = 4 }
 rule.dn2 = { kind = "cf_func", hash = "42f12722dd5b838c1c8d8563e44870a3", offset = 0x0, len = 4 }
+rule.st = { kind = "cf_func", hash = "6d4f976da827d1dae4e7f95031efe04e", offset = 0x0, len = 4 }
 mark = "D"
 users = ["core/runtime"]
-doc = "The KitActive set-machine wrapper the machine chooser commits through: `(KitActive *, track, type, 1, 1)`. It clamps the track to 0..15, calls the machine setter on the track object (k + 0x6c + track * 0x3c0; the setter checks the permit and sends the change), and updates the mask of tracks that hold the special type. DT2 0x40036798, DN2 0x40031880. Finding 150. The debug module's SETUP command calls it from the UI task."
+doc = "The KitActive set-machine wrapper the machine chooser commits through: `(KitActive *, track, type, 1, 1)`. It clamps the track to 0..15, calls the machine setter on the track object (k + 0x6c + track * 0x3c0; the setter checks the permit and sends the change), and updates the mask of tracks that hold the special type. DT2 0x40036798, DN2 0x40031880, ST 0x4000f7be (12 tracks, special type 0x23; finding 175). Finding 150. The debug module's SETUP command calls it from the UI task."
 
 # ---- anchor rules ---------------------------------------------------------------------------------------------------
 # Digitone II: the same framework with the sites of c4d86e4e:tools/patchkit/pk_machine_rules_dn2.py (finding 02, "core.machines on Digitone II")
@@ -778,81 +779,6 @@ fields = [
 mark = "D"
 users = ["core/peer-audio"]
 doc = "The first 0x204 bytes of Syntakt's MachineListView. The constructor stores the zero-based track, Menu and stock type. The movement callback is invoked with the address of its std::function storage in the view."
-
-[[fn]]
-name = "cf.machine.fn.peer_picker.stock_select"
-cpu = "cf"
-sig = "void (u8 *view, u32 machine_type)"
-rule.st = { kind = "cf_func", hash = "f20f94d586491a5cd0d03e36e454a5b9", offset = 0, len = 4 }
-mark = "D"
-users = ["core/peer-audio"]
-doc = "Refreshes the native type and cursor and invalidates the view. The input is always a stock type."
-
-[[fn]]
-name = "cf.machine.fn.peer_picker.menu_select"
-cpu = "cf"
-sig = "u32 (u8 *menu, u32 row_id, u32 align)"
-rule.st = { kind = "cf_func", hash = "ba3d5a9e3be1c29c3dd1a067ee2b366e", offset = 0, len = 4 }
-mark = "D"
-users = ["core/peer-audio"]
-doc = "Looks up a MenuItem by ID and moves the stock cursor and viewport. Alignment mode zero keeps the cursor within the viewport."
-
-[[site]]
-name = "cf.machine.site.peer_picker.install"
-cpu = "cf"
-rule.st = { kind = "cf_func", hash = "490282c0b5a32cba03e873fc93062212", offset = 0x14c, len = 6 }
-mark = "D"
-users = ["core/peer-audio"]
-doc = "The absolute call to stock_select when a newly constructed list has its rows and is about to be pushed. Subsequent preview updates use another call site."
-
-[[hook]]
-name = "cf.machine.hook.peer_picker.install"
-site = "cf.machine.site.peer_picker.install"
-cpu = "cf"
-devices = ["st"]
-mode = "retarget"
-regs = { in = [], clobbers = ["d0-d1", "a0-a1", "ccr"] }
-mark = "D"
-users = ["core/peer-audio"]
-doc = "Takes the stock view and type as stack arguments, then forwards to stock_select."
-
-[[site]]
-name = "cf.machine.site.peer_picker.move"
-cpu = "cf"
-rule.st = { kind = "cf_func", hash = "0befb1d388e675b56a99e799f635e8d0", offset = 0, len = 8 }
-mark = "D"
-users = ["core/peer-audio"]
-doc = "Entry of the native movement callback before its stack setup. The stack holds the closure storage and a signed move delta."
-
-[[hook]]
-name = "cf.machine.hook.peer_picker.move"
-site = "cf.machine.site.peer_picker.move"
-cpu = "cf"
-devices = ["st"]
-mode = "before"
-regs = { in = [], clobbers = ["d0-d1", "a0-a1", "ccr"] }
-mark = "D"
-users = ["core/peer-audio"]
-doc = "May change the delta before jumping to the original callback, or return after moving the cursor to the peer row."
-
-[[site]]
-name = "cf.machine.site.peer_picker.confirm"
-cpu = "cf"
-rule.st = { kind = "cf_func", hash = "34fd17ea1fe3f9b21b8b1e8d4ca4edfa", offset = 0, len = 8 }
-mark = "D"
-users = ["core/peer-audio"]
-doc = "Entry of the stock list close routine before its stack setup. The second stack argument is zero for cancel or one for confirm."
-
-[[hook]]
-name = "cf.machine.hook.peer_picker.confirm"
-site = "cf.machine.site.peer_picker.confirm"
-cpu = "cf"
-devices = ["st"]
-mode = "before"
-regs = { in = [], clobbers = ["d0-d1", "a0-a1", "ccr"] }
-mark = "D"
-users = ["core/peer-audio"]
-doc = "A successful peer selection takes the stock cancel path to restore the stock preview. A refused selection keeps the list open."
 
 # ---- Syntakt 1.42: the sites that bound and address the machine tables (core/rows relocates the tables and raises the bounds) ----
 
