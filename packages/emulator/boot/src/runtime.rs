@@ -5051,6 +5051,14 @@ impl Emulator {
         w.u32(t.seen_pixels);
         snap_opt3(&mut w, t.pending);
         snap_opt_bytes(&mut w, &t.latest);
+        if self.bus.board.peer().is_some() {
+            // the capture counters that go with the peer's frame counters
+            w.tag("PCMC");
+            w.u64(self.pcm_frames);
+            w.u64(self.pcm_last_frame);
+            w.u64(self.pcm_loss.skipped);
+            w.u64(self.pcm_loss.failed);
+        }
         w.tag("END_");
         Ok(w.buf)
     }
@@ -5272,6 +5280,12 @@ impl Emulator {
         t.seen_pixels = r.u32()?;
         t.pending = load_opt3(&mut r)?;
         t.latest = load_opt_bytes(&mut r)?;
+        if r.tag_if("PCMC") {
+            self.pcm_frames = r.u64()?;
+            self.pcm_last_frame = r.u64()?;
+            self.pcm_loss.skipped = r.u64()?;
+            self.pcm_loss.failed = r.u64()?;
+        }
         r.tag("END_")?;
         if !r.is_empty() {
             return Err("snapshot has trailing bytes".into());

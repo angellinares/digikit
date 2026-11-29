@@ -843,7 +843,7 @@ impl Board {
         }
         w.bytes(&self.uart_tx);
         if let Some(peer) = &self.peer {
-            w.tag("PEE2");
+            w.tag("PEE3");
             peer.snap_save(w);
         }
         Ok(())
@@ -894,12 +894,13 @@ impl Board {
         }
         self.uart_tx = r.bytes()?.to_vec();
         if let Some(peer) = self.peer.as_mut() {
-            // "PEER" is the older section without the frame deadline.
-            let with_frame = r.tag_if("PEE2");
+            // "PEE2" is the older section without the frame counters, "PEER" the one without the frame deadline.
+            let with_counters = r.tag_if("PEE3");
+            let with_frame = with_counters || r.tag_if("PEE2");
             if !with_frame {
                 r.tag("PEER")?;
             }
-            peer.snap_load(r, with_frame)?;
+            peer.snap_load(r, with_frame, with_counters)?;
         }
         Ok(())
     }

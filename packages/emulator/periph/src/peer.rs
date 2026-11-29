@@ -342,6 +342,8 @@ impl MailboxPeer {
         w.u64(self.irq4_delivered);
         w.bool(self.pin_high);
         w.u64(self.next_frame);
+        // The frame counters (section "PEE3", after the image lengths). A frame that waits for MAIN is not restored as pending, so it
+        // is saved as dropped: `frames_due == delivered + merged + dropped + pending` holds after a restore.
         w.u64(self.queue.len() as u64);
         for (at, irq) in &self.queue {
             w.u64(*at);
@@ -355,11 +357,22 @@ impl MailboxPeer {
         for len in &self.image_lens {
             w.u32(*len);
         }
+        w.u64(self.frames_due);
+        w.u64(self.frames_delivered);
+        w.u64(self.frames_merged);
+        w.u64(self.frames_dropped + u64::from(self.frame_pending));
+        w.u64(self.frame_resyncs);
     }
 
     /// Loads the run state. `with_frame` is false for a snapshot of the older `PEER` section, which has no `next_frame`: the deadline
-    /// restarts at 0 and the first `frame_source` call resyncs it.
-    pub fn snap_load(&mut self, r: &mut Reader, with_frame: bool) -> SnapResult<()> {
+    /// restarts at 0 and the first `frame_source` call resyncs it. `with_counters` is false for a `PEE2` section, which has no frame
+    /// counters: they restart at 0.
+    pub fn snap_load(
+        &mut self,
+        r: &mut Reader,
+        with_frame: bool,
+        with_counters: bool,
+    ) -> SnapResult<()> {
         self.stream_bytes = r.u64()?;
         self.doorbell_edges = r.u64()?;
         self.irq4_delivered = r.u64()?;
@@ -380,6 +393,13 @@ impl MailboxPeer {
             .collect::<SnapResult<_>>()?;
         let n = r.len(1 << 8)?;
         self.image_lens = (0..n).map(|_| r.u32()).collect::<SnapResult<_>>()?;
+        if with_counters {
+            self.frames_due = r.u64()?;
+            self.frames_delivered = r.u64()?;
+            self.frames_merged = r.u64()?;
+            self.frames_dropped = r.u64()?;
+            self.frame_resyncs = r.u64()?;
+        }
         self.images.clear();
         self.parser = FrameParser::default();
         self.transfers = self.image_lens.len().min(2) as u32;
@@ -547,9 +567,10 @@ mod tests {
         let mut w = Writer::new();
         p.snap_save(&mut w);
         let mut q = MailboxPeer::new();
-        q.snap_load(&mut Reader::new(&w.buf), true).unwrap();
+        q.snap_load(&mut Reader::new(&w.buf), true, true).unwrap();
         assert_eq!(q.doorbell_edges, 1);
         assert_eq!(q.due(5 + REPLY_DELAY), Some(PeerIrq::Eport4));
+        assert_eq!(q.frames_due, 0);
         q.delivered(PeerIrq::Eport4);
         assert_eq!(q.due(6 + REPLY_DELAY), Some(PeerIrq::Edma29));
     }
@@ -564,7 +585,7 @@ mod tests {
         p.snap_save(&mut w);
         let mut q = MailboxPeer::new();
         q.cpu_mode = true;
-        q.snap_load(&mut Reader::new(&w.buf), true).unwrap();
+        q.snap_load(&mut Reader::new(&w.buf), true, true).unwrap();
         let now = 1_000_000 * FRAME_TICKS;
         let mut taken = 0;
         for i in 0..100 {
@@ -575,11 +596,24 @@ mod tests {
             }
         }
         assert_eq!(taken, 1);
-        assert_eq!(q.frame_resyncs, 1);
+        assert_eq!(q.frame_resyncs, 2, "the saved resync and the one after the restore");
+        // the counters survive, and a frame that was pending is saved as dropped
+        let mut w = Writer::new();
+        p.frame_source(20 * FRAME_TICKS);
+        assert!(p.frame_pending);
+        p.snap_save(&mut w);
+        let mut c = MailboxPeer::new();
+        c.cpu_mode = true;
+        c.snap_load(&mut Reader::new(&w.buf), true, true).unwrap();
+        assert_eq!(
+            c.frames_due,
+            c.frames_delivered + c.frames_merged + c.frames_dropped + u64::from(c.frame_pending)
+        );
+        assert_eq!(c.frames_due, p.frames_due);
         // a snapshot of the older section has no deadline: same result
         let mut old = MailboxPeer::new();
         old.cpu_mode = true;
-        old.snap_load(&mut Reader::new(&legacy(&p)), false).unwrap();
+        old.snap_load(&mut Reader::new(&legacy(&p)), false, false).unwrap();
         old.frame_source(now);
         old.delivered(PeerIrq::Frame);
         old.frame_source(now + 1);
