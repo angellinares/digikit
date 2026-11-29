@@ -658,9 +658,6 @@ pub(super) fn clean() -> Clean {
         for rec in MAX_MODULES..MAX_MODULES + PROVIDER_MAX {
             crate::package::provider_rows::remove(rec);
         }
-        // a live job reads the health report (the damaged-memory refusal): its store figures need a layout, and no card to read headers from
-        crate::fake_platform::card_reset();
-        crate::card::info().state = dkrt_sdk::CARD_TOO_SMALL;
         *st() = core::mem::zeroed();
         records::reset();
         *dsp::ds() = core::mem::zeroed();

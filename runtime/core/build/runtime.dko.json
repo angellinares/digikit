@@ -4049,22 +4049,29 @@
    "type": "cf.32"
   },
   {
+   "addend": 256,
+   "offset": 266,
+   "section": ".text._RNvNtCskEQhmZu1bvr_4dkrt4boot9boot_info",
+   "symbol": ".sec..data.DKRT_BOOT",
+   "type": "cf.32"
+  },
+  {
    "addend": 0,
-   "offset": 300,
+   "offset": 310,
    "section": ".text._RNvNtCskEQhmZu1bvr_4dkrt4boot9boot_info",
    "symbol": "memcpy",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 328,
+   "offset": 338,
    "section": ".text._RNvNtCskEQhmZu1bvr_4dkrt4boot9boot_info",
    "symbol": "memcpy",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 458,
+   "offset": 476,
    "section": ".text._RNvNtCskEQhmZu1bvr_4dkrt4boot9boot_info",
    "symbol": "memcpy",
    "type": "cf.32"
@@ -8942,31 +8949,45 @@
    "type": "cf.32"
   },
   {
-   "addend": 0,
+   "addend": 256,
    "offset": 50,
    "section": ".text._RNvNtNtCskEQhmZu1bvr_4dkrt6memory5audit5audit",
-   "symbol": ".sec..rodata.global.2a",
+   "symbol": ".sec..data.DKRT_BOOT",
    "type": "cf.32"
   },
   {
    "addend": 0,
    "offset": 58,
    "section": ".text._RNvNtNtCskEQhmZu1bvr_4dkrt6memory5audit5audit",
+   "symbol": ".sec..rodata.global.2a",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 66,
+   "section": ".text._RNvNtNtCskEQhmZu1bvr_4dkrt6memory5audit5audit",
    "symbol": ".sec..text._RNvNtCskEQhmZu1bvr_4dkrt5state6log_at",
    "type": "cf.32"
   },
   {
    "addend": 8,
-   "offset": 72,
+   "offset": 80,
    "section": ".text._RNvNtNtCskEQhmZu1bvr_4dkrt6memory5audit5audit",
    "symbol": ".sec..bss.DKRT_MEM",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 78,
+   "offset": 86,
    "section": ".text._RNvNtNtCskEQhmZu1bvr_4dkrt6memory5audit5audit",
    "symbol": ".sec..text._RNvMNtNtCskEQhmZu1bvr_4dkrt6memory13guarded_blockNtB2_12GuardedBlock5check",
+   "type": "cf.32"
+  },
+  {
+   "addend": 256,
+   "offset": 120,
+   "section": ".text._RNvNtNtCskEQhmZu1bvr_4dkrt6memory5audit5audit",
+   "symbol": ".sec..data.DKRT_BOOT",
    "type": "cf.32"
   },
   {
@@ -29812,10 +29833,10 @@
   },
   {
    "align": 2,
-   "hex": "4e56fdf848d7003c2039000000002d40fe082039000000002d40fe0c2039000000002d40fe102039000000002d40fe142039000000002d40fe182039000000002d40fe1c2039000000002d40fe202039000000002d40fe242039000000002d40fe282039000000002d40fe2c41eeff4020f90000000020f90000000020f90000000020f90000000020f90000000020f90000000020f90000000020b9000000002039000000002d40fe302039000000002d40fe34260e0683ffffff60487800604879000000002f034eb9000000002839000000002a3900000000240e0682ffffffc0487800404879000000002f024eb9000000002039000000002d40fe382039000000002d40fe3c43eeff4041eefe6820d920d920d920d920d920d920d92091487800602f03486efe904eb9000000002d44fef02d45fef44fef0024487800402f02486efef84eb900000000202efe082d40fe40202efe0c2d40fe44202efe102d40fe48202efe142d40fe4c202efe182d40fe50202efe1c2d40fe54202efe202d40fe58202efe242d40fe5c202efe282d40fe60202efe2c2d40fe64202efe302d40fe88202efe342d40fe8c202efe382d40ff38202efe3c2d40ff3c48780100486efe402f2e00084eb9000000004fef00184cee003cfdf84e5e4e75",
+   "hex": "4e56fdf048d7003c2039000000002d40fe002039000000002d40fe042039000000002d40fe082039000000002d40fe0c2039000000002d40fe102039000000002d40fe142039000000002d40fe182039000000002d40fe1c2039000000002d40fe202039000000002d40fe2441eeff4020f90000000020f90000000020f90000000020f90000000020f90000000020f90000000020f90000000020b9000000002039000000002d40fe282039000000002d40fe2c260e0683ffffff60487800604879000000002f034eb9000000002839000000002a3900000000240e0682ffffffc0487800404879000000002f024eb9000000002039000000002d40fe302039000000002d40fe342039000000002d40fe3843eeff4041eefe6420d920d920d920d920d920d920d92091487800602f03486efe8c4eb9000000002d44feec2d45fef04fef0024487800402f02486efef44eb900000000202efe002d40fe3c202efe042d40fe40202efe082d40fe44202efe0c2d40fe48202efe102d40fe4c202efe142d40fe50202efe182d40fe54202efe1c2d40fe58202efe202d40fe5c202efe242d40fe60202efe282d40fe84202efe2c2d40fe88202efe302d40ff34202efe342d40ff38202efe382d40ff3c48780104486efe3c2f2e00084eb9000000004fef00184cee003cfdf04e5e4e75",
    "kind": "text",
    "name": ".text._RNvNtCskEQhmZu1bvr_4dkrt4boot9boot_info",
-   "size": 476
+   "size": 494
   },
   {
    "align": 2,
@@ -30449,10 +30470,10 @@
   },
   {
    "align": 2,
-   "hex": "598f2eb9000000004879000000004eb900000000588f4a00674a71807202b280672470054a97661a23c0000000002f0048790000000042a74eb9000000004fef000c588f4e754879000000004eb900000000588f4a00671071807202b28067e2700760c0700460bc700660b8",
+   "hex": "598f2eb9000000004879000000004eb900000000588f4a00675271807202b280672c70054a97664c23c000000000720123c1000000002f0048790000000042a74eb9000000004fef000c588f4e754879000000004eb900000000588f4a00671071807202b28067e2700760b8700460b4700660b0700123c00000000060cc",
    "kind": "text",
    "name": ".text._RNvNtNtCskEQhmZu1bvr_4dkrt6memory5audit5audit",
-   "size": 108
+   "size": 126
   },
   {
    "align": 2,
@@ -32731,10 +32752,10 @@
   },
   {
    "align": 2,
-   "hex": "00000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+   "hex": "0000000000000001000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
    "kind": "data",
    "name": ".data.DKRT_BOOT",
-   "size": 256
+   "size": 260
   },
   {
    "align": 16,
@@ -34256,7 +34277,7 @@
    "size": 24
   }
  ],
- "source_sha256": "bd69125b30c11a1199975b71714194fe7349a4e0bc880034fb375dff15e5e47d",
+ "source_sha256": "3712727e4a259a3b30b176c0bbdac9d8b71653cf867500db3e5cee7e61461a9c",
  "symbols": [
   {
    "global": false,
@@ -40315,8 +40336,8 @@
  ],
  "toolchain": {
   "exports": "DKRT_AUX_TASK DKRT_BOOT DKRT_CARD DKRT_CRASH DKRT_DSP_STOPPED DKRT_HEALTH DKRT_HOST_DIR DKRT_IO_TASK DKRT_LOG DKRT_LOG_COUNT DKRT_MAILBOX DKRT_MEM DKRT_MENUS DKRT_MENU_OBJS DKRT_MODULE_RUNTIME DKRT_PATHS DKRT_PD_CUT DKRT_POLLS DKRT_POLL_OWNER DKRT_RESERVE DKRT_SAVE_MODE DKRT_SDK_BUF DKRT_SECBUF DKRT_SESSION_IDLE DKRT_SET DKRT_SETTINGS DKRT_SETTINGS_HDR DKRT_STABLE_BLOCKS DKRT_STAGE DKRT_STATE DKRT_STORE_CAP DKRT_STORE_FP DKRT_STORE_PEEK DKRT_UI_START DKRT_UNLOAD_OBSERVERS DKRT_UPLOAD_BUF DKRT_UPLOAD_COUNT DKRT_UPLOAD_CUT DKRT_UPLOAD_DROPPED DKRT_UPLOAD_FLIP DKRT_UPLOAD_LAST DKRT_UPLOAD_TEAR DKRT_UPLOAD_WRITES dk_debug_log_sink_set dk_log_event dk_sink_set dk_span_sink_set dkrt_aux_run dkrt_aux_wait dkrt_blocks dkrt_boot dkrt_boot_info dkrt_boot_name dkrt_capacity dkrt_ctx_owner dkrt_diag dkrt_exc dkrt_fit dkrt_fx dkrt_health dkrt_io_wake dkrt_job_cancel dkrt_job_post dkrt_live dkrt_live_state dkrt_load dkrt_menu_built dkrt_menu_release dkrt_midi_rx dkrt_module dkrt_module_header dkrt_phase dkrt_poll_add dkrt_poll_remove dkrt_record_name dkrt_restart dkrt_scan dkrt_scan_reads dkrt_selection_get dkrt_selection_set dkrt_service_query dkrt_settings_flush dkrt_settings_put dkrt_speed_flags dkrt_status dkrt_store_lease dkrt_store_read dkrt_store_stat dkrt_store_unlease dkrt_tick dkrt_ui_settings_rows dkrt_unload_observer_add dkrt_unload_observer_remove",
-  "instructions_redecoded": "38460",
-  "isa_check": "7b622bb23f9b4fc02552b5373e0b71c98aae46cfd23c3ea658544d80d5943ab9",
+  "instructions_redecoded": "38469",
+  "isa_check": "a014b0d40b226a65f94ba972c98ce0d52e0a7917b9fd66a712420d4daf43e3aa",
   "libgccjit_gcc": "37ea7cd851f04ee6a313c5067c9fde9328f876aa",
   "rustc": "rustc 1.101.0-nightly (6f5da406b 2026-10-10)",
   "rustc_codegen_gcc": "a7d8a5227b520187e3d93c1f7fc01dd1ba8659cf",

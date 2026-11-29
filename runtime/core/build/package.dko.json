@@ -18,6 +18,27 @@
   },
   {
    "addend": 0,
+   "offset": 8,
+   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6reload7refusalNtB2_5Facts2of",
+   "symbol": ".sec..bss._RNvNtNtNtCsacrnCRhYs1l_4dkrt7package8resident5table5TABLE",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 54,
+   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6reload7refusalNtB2_5Facts2of",
+   "symbol": ".sec..bss._RNvNtNtNtCsacrnCRhYs1l_4dkrt7package8resident5table5TABLE",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 82,
+   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6reload7refusalNtB2_5Facts2of",
+   "symbol": ".sec..bss._RNvNtNtNtCsacrnCRhYs1l_4dkrt7package8resident5table5TABLE",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
    "offset": 16,
    "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package9module_ui6cursorNtB2_6Cursor6string",
    "symbol": ".sec..text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package9module_ui6cursorNtB2_6Cursor4byte",
@@ -3297,48 +3318,6 @@
    "offset": 30,
    "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader4liveINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1G_12RealRegistryE7live_atB8_",
    "symbol": ".sec..text._RNvNtNtNtCsacrnCRhYs1l_4dkrt7package6loader7records6module",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 20,
-   "section": ".text._RNvNtNtNtCsacrnCRhYs1l_4dkrt7package8resident6health14memory_damaged",
-   "symbol": "memset",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 26,
-   "section": ".text._RNvNtNtNtCsacrnCRhYs1l_4dkrt7package8resident6health14memory_damaged",
-   "symbol": ".sec..bss._RNvNtNtNtCsacrnCRhYs1l_4dkrt7package8resident5table5TABLE",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 8,
-   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6reload7refusalNtB2_5Facts2of",
-   "symbol": ".sec..text._RNvNtNtNtCsacrnCRhYs1l_4dkrt7package8resident6health14memory_damaged",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 18,
-   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6reload7refusalNtB2_5Facts2of",
-   "symbol": ".sec..bss._RNvNtNtNtCsacrnCRhYs1l_4dkrt7package8resident5table5TABLE",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 50,
-   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6reload7refusalNtB2_5Facts2of",
-   "symbol": ".sec..bss._RNvNtNtNtCsacrnCRhYs1l_4dkrt7package8resident5table5TABLE",
-   "type": "cf.32"
-  },
-  {
-   "addend": 0,
-   "offset": 78,
-   "section": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6reload7refusalNtB2_5Facts2of",
-   "symbol": ".sec..bss._RNvNtNtNtCsacrnCRhYs1l_4dkrt7package8resident5table5TABLE",
    "type": "cf.32"
   },
   {
@@ -37113,6 +37092,13 @@
   },
   {
    "align": 2,
+   "hex": "518f2f0a244841f900000000225022690004226901002f490004225022690004226900082f4900082050206800f84e904a006632207900000000206800fc4e9030404a6f001267287007b0af0014651c22790000000022690014d3ef00144a1156c04480600c307c000160d64200600242004aaf000856c1448114814aaf000456c1448115410001320815410002156f001b000315400004200a245f508f4e75",
+   "kind": "text",
+   "name": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6reload7refusalNtB2_5Facts2of",
+   "size": 160
+  },
+  {
+   "align": 2,
    "hex": "206f000412280004671c20507381e789d28871af000b224071a80004b3c0670a5088b28866f242804e75201060fa",
    "kind": "text",
    "name": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package9module_ui11query_tableNtB2_10QueryTable4find",
@@ -38272,20 +38258,6 @@
    "kind": "text",
    "name": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6loader4liveINtB4_6LoaderNtNtNtB6_8resident8platform13TablePlatformNtNtB4_5seams10RealImagesNtB1G_12RealRegistryE7live_atB8_",
    "size": 116
-  },
-  {
-   "align": 2,
-   "hex": "4fefff842f0e4def00044878007c42a72f0e4eb9000000002079000000002f0e206803044e90102f001e4fef00107201c0812c5f4fef007c4e75",
-   "kind": "text",
-   "name": ".text._RNvNtNtNtCsacrnCRhYs1l_4dkrt7package8resident6health14memory_damaged",
-   "size": 58
-  },
-  {
-   "align": 2,
-   "hex": "518f2f0a24484eb9000000001f40000741f900000000225022690004226900082f4900082050206800f84e904a006632207900000000206800fc4e9030404a6f001267287007b0af0014651c22790000000022690014d3ef00144a1156c04480600c307c000160d64200600242004aaf000856c144811481122f000715410001320815410002156f001b000315400004200a245f508f4e75",
-   "kind": "text",
-   "name": ".text._RNvMNtNtNtCsacrnCRhYs1l_4dkrt7package6reload7refusalNtB2_5Facts2of",
-   "size": 152
   },
   {
    "align": 2,
@@ -44322,7 +44294,7 @@
    "size": 24
   }
  ],
- "source_sha256": "37796b25b075328faf9cdf64497ade6e3b0271126ca18f7ee6f0ebb69bf864ba",
+ "source_sha256": "a5d0842082641ec3b238748bf069df69ad19ca87e3b803451c27a628873db409",
  "symbols": [
   {
    "global": false,
@@ -48784,12 +48756,6 @@
   },
   {
    "global": false,
-   "name": ".sec..text._RNvNtNtNtCsacrnCRhYs1l_4dkrt7package8resident6health14memory_damaged",
-   "section": ".text._RNvNtNtNtCsacrnCRhYs1l_4dkrt7package8resident6health14memory_damaged",
-   "value": 0
-  },
-  {
-   "global": false,
    "name": ".sec..text._RNvNtNtNtCsacrnCRhYs1l_4dkrt7package9lifecycle5codes7code_of",
    "section": ".text._RNvNtNtNtCsacrnCRhYs1l_4dkrt7package9lifecycle5codes7code_of",
    "value": 0
@@ -50945,8 +50911,8 @@
  ],
  "toolchain": {
   "exports": "DKPKG_TABLE DKRT_CTXS DKRT_DSP DKRT_PROVIDERS DKRT_TABLE_BAD DKRT_TICKS dk_dsp_stats_ctl dk_dsp_stats_read dk_ui_choice dk_ui_confirm dk_ui_core_handle dk_ui_menu_add_action dk_ui_menu_add_submenu dk_ui_menu_add_text dk_ui_menu_check dk_ui_menu_close dk_ui_menu_is_open dk_ui_menu_new dk_ui_menu_open dk_ui_menu_refresh dk_ui_menu_select dk_ui_stock_row dkpkg_entry dkrt_blocks dkrt_boot_info dkrt_boot_name dkrt_capacity dkrt_diag dkrt_dsp_stats_feed dkrt_fit dkrt_fx dkrt_health dkrt_live dkrt_live_state dkrt_menu_built dkrt_menu_release dkrt_module dkrt_module_header dkrt_poll_add dkrt_poll_remove dkrt_restart dkrt_scan dkrt_scan_reads dkrt_selection_get dkrt_selection_set dkrt_service_query dkrt_settings_flush dkrt_settings_put dkrt_status",
-  "instructions_redecoded": "65045",
-  "isa_check": "93e49b4956b11433a9402ac69cd890eed789d172ca58047ffbd706b42e642101",
+  "instructions_redecoded": "65031",
+  "isa_check": "8bca805fe59e3cb8b23a2ee263f34501ce5f2b437cb5d575b341555539309542",
   "libgccjit_gcc": "37ea7cd851f04ee6a313c5067c9fde9328f876aa",
   "rustc": "rustc 1.101.0-nightly (6f5da406b 2026-10-10)",
   "rustc_codegen_gcc": "a7d8a5227b520187e3d93c1f7fc01dd1ba8659cf",

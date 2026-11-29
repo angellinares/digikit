@@ -49,6 +49,7 @@ pub static mut DKRT_BOOT: DkrtBootInfo = DkrtBootInfo {
     detail: [[0; 2]; SEL_MAX],
     unloads: 0,
     reloads: 0,
+    memory_damaged: 0,
 };
 
 /// The file name of each module of this boot's selection (the part of its path after the last `/`, up to `NAME_LEN - 1` bytes, NUL padded): the LOADS
@@ -497,6 +498,7 @@ pub unsafe fn boot_info(out: *mut DkrtBootInfo) {
         detail: b.detail,
         unloads: b.unloads,
         reloads: b.reloads,
+        memory_damaged: b.memory_damaged,
     };
 }
 

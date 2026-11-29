@@ -561,3 +561,19 @@ fn a_live_load_refuses_a_service_that_registers_the_settings_overlay_and_keeps_t
         assert_eq!(l.live_check_load(1, PATH_B.as_ptr(), &wide()), OK);
     }
 }
+
+#[test]
+fn a_damaged_runtime_memory_refuses_a_live_job_from_the_boot_info_word_with_no_card_read() {
+    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    unsafe {
+        let p = FakePlatform::new(profiles::ALL[0]);
+        let word = |v: u32| crate::package::resident::boot::info().memory_damaged = v;
+        word(0);
+        assert_eq!(crate::package::reload::refusal_for(&p, None, false, |_| None), None, "sound memory allows the job");
+        word(1);
+        assert_eq!(crate::package::reload::refusal_for(&p, None, false, |_| None), Some(E_MEMORY_DAMAGED), "a load");
+        assert_eq!(crate::package::reload::refusal_for(&p, Some(0), false, |_| None), Some(E_MEMORY_DAMAGED), "a reload or an unload");
+        word(0);
+        assert!(p.reads.borrow().is_empty(), "the refusal read no card sector");
+    }
+}

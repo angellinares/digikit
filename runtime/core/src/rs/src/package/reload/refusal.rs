@@ -9,7 +9,7 @@ use dkrt_sdk::*;
 pub struct Facts {
     /// This boot is in safe mode.
     pub safe_mode: bool,
-    /// The runtime's memory is damaged (`MemoryState::Damaged`: a guard of its arena or package block broke); only a restart clears it. Read from the health report the resident core fills (`HEALTH_MEMORY_DAMAGED`): the package has no view of the core's memory.
+    /// The runtime's memory is damaged (`MemoryState::Damaged`: a guard of its arena or package block broke); only a restart clears it. Read from `DkrtBootInfo.memory_damaged`, the word `RuntimeMemory`'s audit publishes (the same cheap read as `safe`): the package has no view of the core's memory.
     pub memory_damaged: bool,
     /// An upload is open, or a store write is in flight (`E_STATE`): the files of the store are not settled.
     pub upload_open: bool,
@@ -24,7 +24,7 @@ impl Facts {
     /// The facts of the system for a job on module record `rec` (`None`: a load, which has no module yet), with the card transfer flag the caller read.
     pub(crate) unsafe fn of(rec: Option<usize>, card_busy: bool) -> Facts {
         Facts {
-            memory_damaged: crate::package::resident::health::memory_damaged(),
+            memory_damaged: crate::package::resident::boot::info().memory_damaged != 0,
             safe_mode: crate::package::resident::boot::info().safe != 0,
             upload_open: crate::package::resident::store_writer::is_open() || crate::package::resident::store_writer::is_locked(),
             card_busy,
