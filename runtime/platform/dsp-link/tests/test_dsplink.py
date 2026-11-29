@@ -72,6 +72,7 @@ def main_os(image: str) -> bytes:
     return port_resolve.sections_of(config.stock(IMAGES[image]))[3]
 
 
+@pytest.mark.integration
 def test_objects_are_current():
     front_end.build_module(MOD, check=True)
 
@@ -121,6 +122,7 @@ def test_anchors_are_in_the_port(image):
     }
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize("image", sorted(IMAGES))
 def test_call_site_geometry_matches_the_dsp_constants(image):
     if not config.stock(IMAGES[image]).exists():
@@ -162,6 +164,7 @@ def test_call_site_geometry_matches_the_dsp_constants(image):
     assert 0x80000000 <= struct.unpack(">I", main[lit : lit + 4])[0] < 0x80010000
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize("image", sorted(IMAGES))
 def test_dsp_site_is_the_ring_toggle_store(image):
     from tools.sharc_dev import sharc
@@ -255,6 +258,7 @@ def check_word(words: list[int]) -> int:
     return s1 ^ s2
 
 
+@pytest.mark.integration
 @needs_gcc
 def test_dl_send_checks_its_arguments(machine, built):
     ln = built.symbols["dl_link"]
@@ -309,6 +313,7 @@ def test_dl_send_checks_its_arguments(machine, built):
     assert last[0].d0 == 0
 
 
+@pytest.mark.integration
 @needs_gcc
 def test_first_tick_writes_a_chunk_the_dsp_can_check(machine, built):
     ln = built.symbols["dl_link"]
@@ -364,6 +369,7 @@ def test_first_tick_writes_a_chunk_the_dsp_can_check(machine, built):
     assert blob[: 0x402 * 4] == bytes(0x402 * 4)
 
 
+@pytest.mark.integration
 @needs_gcc
 def test_acknowledgements_drive_the_state(machine, built):
     ln = built.symbols["dl_link"]
@@ -421,6 +427,7 @@ def test_acknowledgements_drive_the_state(machine, built):
     assert struct.unpack(">7I", p[1].reads[0])[0] == 1
 
 
+@pytest.mark.integration
 @needs_gcc
 def test_dsp_error_status_and_timeout_stop_the_transfer(machine, built):
     ln = built.symbols["dl_link"]
@@ -462,6 +469,7 @@ def test_dsp_error_status_and_timeout_stop_the_transfer(machine, built):
     assert link_of(built, r[1])["err"] == 101 and r[1].reads[1] == bytes(64)
 
 
+@pytest.mark.integration
 @needs_gcc
 def test_window_transfers_carry_the_window_and_refuse_bad_arguments(machine, built):
     ln = built.symbols["dl_link"]
@@ -546,6 +554,7 @@ def test_diagnostic_words_have_the_same_slots_on_both_sides():
     assert define(inc, "DL_ACK_OFF") not in {diag_off(j) for j in range(DG_WORDS)}
 
 
+@pytest.mark.integration
 @needs_gcc
 def test_dl_diag_reads_the_words_from_the_record_copy(machine, built):
     out = DATA + 0x6000
@@ -606,6 +615,7 @@ def test_dl_diag_reads_the_words_from_the_record_copy(machine, built):
     assert r[0].d0 & 0xFFFFFFFF == 0xFFFFFFFE
 
 
+@pytest.mark.integration
 @needs_gcc
 def test_tick_callback_gets_the_reply_record_and_can_be_cleared(machine, built):
     stub, seen = DATA + 0x7000, DATA + 0x7100
@@ -650,6 +660,7 @@ def test_tick_callback_gets_the_reply_record_and_can_be_cleared(machine, built):
     assert r[2].reads[0] == bytes(4)
 
 
+@pytest.mark.integration
 @needs_gcc
 def test_stats_pages_in_the_acknowledgement_slot_go_to_the_runtime_feed(machine, built):
     stub, seen, rec = DATA + 0x7000, DATA + 0x7100, DATA + 0x8000

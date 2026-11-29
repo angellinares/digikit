@@ -36,6 +36,7 @@ def test_xorshift_known_sequence():
     assert dsp_osc_ref.xorshift32(0) == 0
 
 
+@pytest.mark.integration
 @assembled
 @pytest.mark.parametrize("seed", [0, 1, 0x2545F491, 0xFFFFFFFF, 0x80000000])
 @pytest.mark.parametrize("load_shift", [False, True])
@@ -93,6 +94,7 @@ def test_sine_accuracy():
     assert np.signbit(y[2]) == np.bool_(True)
 
 
+@pytest.mark.integration
 @assembled
 def test_sine_concrete_operation_order():
     x = folded_phases()

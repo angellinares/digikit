@@ -338,6 +338,15 @@ fn host_ts(abi: &Abi, ids: &[HostDirToml]) -> String {
         let _ = writeln!(s, "  {}: {},", c.name, c.value);
     }
     s.push_str("} as const;\n");
+    s.push_str("/** The bits of `DkrtHealth.flags` (`HEALTH_*` of abi.toml, without the prefix), which the runtime log's HEALTH event carries in its high half. */\nexport const HEALTH_FLAG = {\n");
+    for c in abi
+        .r#const
+        .iter()
+        .filter(|c| c.name.starts_with("HEALTH_") && c.name != "HEALTH_MAGIC")
+    {
+        let _ = writeln!(s, "  {}: {},", &c.name["HEALTH_".len()..], c.value);
+    }
+    s.push_str("} as const;\n");
     s
 }
 

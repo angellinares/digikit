@@ -46,6 +46,8 @@ pub struct ImportRows {
     // Resident ABI 2.5. The rows above are the 2.4 prefix.
     pub dk_debug_top_view: *const (),
     pub dk_debug_read_parameter: *const (),
+    // Resident ABI 2.6.
+    pub dk_debug_heap: *const (),
 }
 
 // The addresses name resident functions for the whole run of the system; the rows are built once and only read.

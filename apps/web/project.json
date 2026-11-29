@@ -106,6 +106,10 @@
       "dependsOn": [
         "patchkit-wasm",
         {
+          "projects": ["test/settings-a"],
+          "target": "dkmod-export"
+        },
+        {
           "projects": ["patchkit"],
           "target": "cli"
         },
@@ -139,6 +143,9 @@
           "dependentTasksOutputFiles": "dist/web-test/bundle.json"
         },
         {
+          "dependentTasksOutputFiles": "dist/dkmod/test-settings-a-0.1.0.dkmod"
+        },
+        {
           "dependentTasksOutputFiles": "apps/web/public/modules/**/*"
         }
       ]
@@ -146,7 +153,7 @@
     "test-compile": {
       "executor": "nx:run-commands",
       "cache": true,
-      "description": "The module compiler on the real WebAssembly toolchain: the .dkmod of test/c-demo (its dkmod-export target) compiled by WasmModuleCompiler equals the native pack output (test/c-demo:pack) for each device it targets. The Vitest project web-compile (tests/compile/*.test.ts). Keyed on the toolchain, the fixture's .dkmod sources, the native pack outputs, patchkit.wasm and the patchkit binary; nothing is built in the test.",
+      "description": "The module compiler on the real WebAssembly toolchain: the .dkmod of test/c-demo and of test/settings-a (a Workbench settings header and query codec: the generated headers come from patchkit.wasm; their dkmod-export targets) compiled by WasmModuleCompiler equals the native pack output (:pack) for each device it targets, and a module of another id made from settings-a's files compiles. The Vitest project web-compile (tests/compile/*.test.ts). Keyed on the toolchain, the fixture's .dkmod sources, the native pack outputs, patchkit.wasm and the patchkit binary; nothing is built in the test.",
       "dependsOn": [
         "patchkit-wasm",
         {
@@ -164,6 +171,14 @@
         {
           "projects": ["test/c-demo"],
           "target": "pack"
+        },
+        {
+          "projects": ["test/settings-a"],
+          "target": "dkmod-export"
+        },
+        {
+          "projects": ["test/settings-a"],
+          "target": "pack"
         }
       ],
       "inputs": [
@@ -172,6 +187,7 @@
         "{projectRoot}/package.json",
         "{projectRoot}/tsconfig.json",
         "{workspaceRoot}/tests/fixtures/modules/c-demo/**/*",
+        "{workspaceRoot}/tests/fixtures/modules/settings-a/**/*",
         "{workspaceRoot}/packages/workbench-core/src/**/*",
         "{workspaceRoot}/packages/workbench-core/package.json",
         {
@@ -182,10 +198,16 @@
           "dependentTasksOutputFiles": "dist/gcc-wasm-inputs/**/*"
         },
         {
-          "dependentTasksOutputFiles": "out/patch/test-c-demo-0.1.0.dkmod"
+          "dependentTasksOutputFiles": "dist/dkmod/test-c-demo-0.1.0.dkmod"
+        },
+        {
+          "dependentTasksOutputFiles": "dist/dkmod/test-settings-a-0.1.0.dkmod"
         },
         {
           "dependentTasksOutputFiles": "dist/modules/**/c-demo.dkm"
+        },
+        {
+          "dependentTasksOutputFiles": "dist/modules/**/settings-a.dkm"
         },
         {
           "dependentTasksOutputFiles": "apps/web/public/patchkit.wasm",

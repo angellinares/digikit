@@ -166,17 +166,37 @@ description = "Find the DSP tier (fast region, cluster root, AOT) that changes a
 run = "uv run python -m tools.devtools.layercheck"
 description = "Check the module layering (docs/ARCHITECTURE.md): roles match folders, apps and content modules include only the SDK, no firmware anchors outside adapters, apps have no [[op]]/[[claim]]; no builds"
 
-["test:changed"]
-run = "node tools/nx/gate.mjs --tier changed"
-description = "Cheap preflight only: affected lint, format, types, host tests and Python checks; no builds or devices; use test for complete affected verification"
-
 [test]
-run = "node tools/nx/gate.mjs --tier merge"
-description = "Default affected verification and merge gate against DIGI_GATE_BASE (default main): affected targets, then the device tests of the changed areas plus the smoke set (-- --all-affected: every affected device test); the Nx launcher sets a CPU budget from the machine, DIGI_BUDGET overrides it"
+run = "node tools/nx/gate.mjs --level test"
+description = "Level test: affected lint, format, types, Python checks, host tests, Python tests and cached Rust unit tests against DIGI_GATE_BASE (default main); no builds, devices or emulator (docs/TESTING.md Levels)"
+
+["test:changed"]
+run = "node tools/nx/gate.mjs --level test"
+description = "Alias of test"
+
+["test:integration"]
+run = "node tools/nx/gate.mjs --level integration"
+description = "Level integration: affected assembly, wasm, SHARC-rig DSP and Rust integration tests (real built artifacts, no firmware boot)"
+
+["test:e2e"]
+run = "node tools/nx/gate.mjs --level e2e"
+description = "Level e2e: the device tests of the changed areas plus the smoke set and the other affected firmware-in-the-emulator targets; -- --all runs every e2e target (docs/TESTING.md Levels)"
+
+["test:all"]
+run = "node tools/nx/gate.mjs --level all"
+description = "Merge gate against DIGI_GATE_BASE (default main): every affected target, then the device tests of the changed areas plus the smoke set (-- --all-affected: every affected device test); the Nx launcher sets a CPU budget from the machine, DIGI_BUDGET overrides it"
 
 ["test:plan"]
-run = "node tools/nx/gate.mjs --tier merge --explain"
-description = "Explain the default test selection (affected plan, then the area device selection with its skipped list); runs nothing. DIGI_GATE_BASE sets the shared comparison base"
+run = "node tools/nx/gate.mjs --level all --explain"
+description = "Explain the test selection of a level (default all: affected plan, then the area device selection with its skipped list); -- --level test|integration|e2e|all picks another; runs nothing. DIGI_GATE_BASE sets the shared comparison base"
+
+["test:ledger"]
+run = "node tools/nx/test-ledger.mjs"
+description = "Test ledger: every test case of the repo (Vitest list mode; Rust and Python from a source scan, --compiled for the exact listing) with project, target and level. --out FILE writes it; --diff OLD NEW [--allow FILE] compares two and exits 1 on a removed case that is not allowed. Runs no test"
+
+["test:plans"]
+run = "node tools/nx/test-plans.mjs"
+description = "Gate plans of the last merge commits of origin/main (the selected tasks per sample, replayed with the current gate on synthetic commits; no worktrees) into out/test-ledger/plans; --diff OLD_DIR NEW_DIR compares two. Runs no test"
 
 ["test:subset"]
 run = "node tools/nx/test-subset.mjs"
@@ -367,10 +387,10 @@ description = "Build the stale objects and pack a run-time module as a .dkm in o
 ["module:export"]
 usage = '''
 arg "<id>" help="module id (author/name)"
-arg "[options]..." help="patchkit dkmod export options: -o FILE" var=#true
+flag "-o --out <file>" help="where to write the .dkmod (default dist/dkmod/ID-VERSION.dkmod)"
 '''
-run = 'pnpm nx:pilot run "${usage_id}:dkmod-export" --output-style=stream -- ${usage_options:-}'
-description = "Export a module as a deterministic .dkmod: mise run module:export -- ID [-o FILE] (no build/, package.toml with sha256 per file; a module with workbench/index.tsx also packs its page bundle, built first by its page-bundle target)"
+run = 'pnpm nx:pilot run "${usage_id}:dkmod-export" --output-style=stream ${usage_out:+"--args=--out=$usage_out"}'
+description = "Export a module as a deterministic .dkmod: mise run module:export -- ID [-o FILE] (default dist/dkmod/ID-VERSION.dkmod; no build/, package.toml with sha256 per file; a module with workbench/index.tsx also packs its page bundle, built first by its page-bundle target)"
 
 ["module:import"]
 run = "pnpm nx:pilot run patchkit:cli --output-style=stream && dist/patchkit/patchkit --root . dkmod import"
@@ -480,3 +500,7 @@ description = "The module store on the card: mise run dk:store -- --port Digitak
 ["sdk:hashes"]
 run = "node tools/devtools/sdk_hashes.mjs"
 description = "Byte-identity proof for SDK changes: mise run sdk:hashes -- record|compare [FILE] [--force]. Hashes every packed .dkm (modules and fixtures, each device), every core object and the two patched images into out/sdk-hashes/baseline.json; compare lists each difference and exits 1 on any. Needs dist/patchkit/patchkit; --force rebuilds every object first"
+
+["coverage"]
+run = "node tools/devtools/coverage.mjs"
+description = "Line coverage of the test level (or --level integration) per project as lcov plus out/coverage/summary.md: Rust (cargo llvm-cov + nextest), TypeScript (Vitest v8), Python (coverage.py). -- --lang rust,ts,py --project NAME... narrows it. A report, no gate, no Nx target"

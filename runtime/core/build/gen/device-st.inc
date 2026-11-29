@@ -2,6 +2,7 @@
     .equ DEVICE_ID, 0x3    /* [digikit] id */
     .equ DEVICE_NAME_WORD, 0x73740000    /* [digikit] name, NUL padded, as a big-endian word */
     .equ SAMPLES_IN_STORE, 0x1    /* [capabilities] card = "slots": the samples are files of the digikit store */
+    .equ RUNTIME_BUFFERS, 0x0    /* [memory] runtime_buffers: 0 "static" (the arena and the package block are the runtime's bss), 1 "heap" (one block of the firmware's heap) */
     .equ SAMPLE_PATH_MAX, 0x97    /* [digikit] sample_path_max */
     .equ STORE_FIRST, 0x200000    /* [card.store] first_sector (0: no store) */
     .equ STORE_SECTORS, 0x100000    /* [card.store] end_sector - first_sector (0: no store) */

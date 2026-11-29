@@ -108,6 +108,7 @@ def test_conditional_compute_uses_preinstruction_predicates_for_each_pe(x, y):
         assert result.uregs[119] == st.Const(y)
 
 
+@pytest.mark.integration
 def test_native_conditional_move_and_compute_match_reference():
     import os
 

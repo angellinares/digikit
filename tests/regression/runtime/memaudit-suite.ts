@@ -12,10 +12,10 @@ import { RT } from './runtime-roots.ts';
 import { type CardRig } from './card-rig-api.ts';
 import { type CardSpec } from './card-spec.ts';
 import { pausedProtocol } from './debug-kit.ts';
+import { arenaBounds } from './memory-cell.ts';
 import { FIRMWARE, FULL_TIER, selectDevices, skipEmptyHalf } from './devices.ts';
 import { SETTLE } from './panel-waits.ts';
 import {
-  arenaBounds,
   bytesChanged,
   describeHits,
   driveAuditUi,
@@ -115,7 +115,7 @@ export function defineMemaudit(set: (device: Device) => AuditSet | undefined, o:
         });
         const base = {
           roots: [...RT, 'core/ui'],
-          symbols: [...CARD_SYMBOLS, 'DKRT_ARENA', 'DKRT_HOST_DIR', '_dl_area'],
+          symbols: [...CARD_SYMBOLS, 'DKRT_MEM', 'DKRT_HOST_DIR', '_dl_area'],
           // a run-time machine needs machines.dks, a service with a DSP part: only a coupled session installs it (service-files.ts)
           dsp: spec.machines?.length ? ('sharc' as const) : ('zero' as const),
         };

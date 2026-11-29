@@ -199,7 +199,7 @@ export async function buildDkm({
   tools,
   patchkit,
   tree,
-}: BuildInput): Promise<{ dkm: Uint8Array; log: string }> {
+}: BuildInput): Promise<{ dkm: Uint8Array; addrmap: string; log: string }> {
   const build = new Build(tools, tree);
   try {
     const info = patchkit.dkmodInfo(dkmod);
@@ -210,6 +210,12 @@ export async function buildDkm({
     const manifest = info.module_toml;
     const ids = patchkit.moduleIds(manifest, id); // build/gen/module_ids.h, which `patchkit gen` writes before a native build
     if (ids) tree.put(`${moddir}/build/gen/module_ids.h`, enc.encode(ids));
+    // the generated Workbench headers (settings descriptor, query codec) are inputs of the C like module_ids.h; a package holds no `build/`
+    const workbench = patchkit.workbench(dkmod);
+    for (const [name, text] of Object.entries(workbench?.files ?? {}))
+      tree.put(`${moddir}/build/gen/${name}`, enc.encode(text));
+    // the generated query source is compiled with the first ColdFire object that has a C source (two would define it twice)
+    let queryTaken: boolean = false;
     const sdkSources = textFiles(tree, `${ROOT}/sdk/src`, /\.c$/).sort();
     const dkos: Record<string, string> = {};
     for (const o of objectsOf(manifest)) {
@@ -225,8 +231,14 @@ export async function buildDkm({
         });
         build.log.push(`patchkit sharc ${o.path}`);
       } else {
+        const takesQueries: boolean =
+          !queryTaken && workbench?.query_source != null && o.sources.some((s) => s.endsWith('.c'));
+        queryTaken ||= takesQueries;
         const elf = await build.protoElf(
-          o.sources.map((s) => `${moddir}/${s}`),
+          [
+            ...o.sources.map((s) => `${moddir}/${s}`),
+            ...(takesQueries ? [`${moddir}/build/gen/${workbench!.query_source}`] : []),
+          ],
           [`${moddir}/build/gen`, `${moddir}/src`, ...GLOBAL_INC.map((d) => `${ROOT}/${d}`)],
           sdkSources,
         );
@@ -234,8 +246,23 @@ export async function buildDkm({
         build.log.push(`patchkit object ${o.path}`);
       }
     }
-    const dkm = patchkit.pack({ ports: [], modules: [{ manifest, files: dkos }] }, id, device);
-    return { dkm, log: build.log.join('\n') };
+    const { dkm, addrmap } = patchkit.pack(
+      {
+        ports: [],
+        modules: [
+          {
+            manifest,
+            files: dkos,
+            ...(workbench
+              ? { workbench: { runtime_floor: workbench.runtime_floor, descriptor: workbench.descriptor } }
+              : {}),
+          },
+        ],
+      },
+      id,
+      device,
+    );
+    return { dkm, addrmap, log: build.log.join('\n') };
   } catch (e) {
     if (e instanceof ToolFailure || e instanceof PatchkitFailure) throw new CompileError(e.message);
     throw e;

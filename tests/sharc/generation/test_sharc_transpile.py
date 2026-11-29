@@ -98,6 +98,7 @@ needs_lib = pytest.mark.skipif(
 )
 
 
+@pytest.mark.integration
 @needs_lib
 def test_native_compute_corpus_matches():
     summary = run.run_corpus(seed=7, cases_per_op=4, verbose=False)
@@ -107,6 +108,7 @@ def test_native_compute_corpus_matches():
     assert summary["match"] == summary["cases"]
 
 
+@pytest.mark.integration
 @needs_lib
 @pytest.mark.slow
 @pytest.mark.skipif(not os.path.exists(CAPTURE), reason="no drive3 capture")
@@ -176,6 +178,7 @@ def test_partially_static_tuples_merge():
 IMAGE_DB = os.path.join(ROOT, "out", "sharcdb", "dt2-1.17.sqlite")
 
 
+@pytest.mark.integration
 @pytest.mark.skipif(not os.path.exists(IMAGE_DB), reason="no program database")
 def test_block_mode_keeps_registers_static(translated):
     """Block mode (tools/sharc_dev/sharc_rsgen.py): an instruction of a hot DO loop

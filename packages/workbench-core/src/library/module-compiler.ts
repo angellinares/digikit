@@ -4,6 +4,8 @@
 export interface CompileResult {
   /** The built module file. */
   dkm: Uint8Array;
+  /** The module's address map (docs/ADDRMAP.md): the JSON `patchkit pack --addrmap` writes for this build, for the module's symbols in the profiler and the logs. */
+  addrmap?: string;
   /** What the toolchain said (warnings included). */
   log: string;
 }

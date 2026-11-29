@@ -10,6 +10,7 @@ export type {
   MidiMap,
   MidiParam,
   Registry,
+  RuntimeBuffers,
   SlotStorage,
   Storage,
 } from './parse.ts';

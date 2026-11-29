@@ -64,6 +64,26 @@ range code.
   (slot byte -1, journal stage created). LOAD over -1 opens the list on the first row, not on CREATE NEW.
 - Confirm on hardware when loading over a saved dirty project: "Save '<name>' before loading Y/N" (see above): YES saves and loads, NO discards and loads.
 
+## Menu rows: SETTINGS and the PROJECT submenu cursor (2026-11-29) [D]
+
+Static, from the DT2 1.17 and DN2 1.12 images (not yet read on a device; **not [V]**). Hardware showed that the flow cannot assume a row: on a DT2 with the digikit menu, SETTINGS
+opened on its remembered row and YES opened view 0x4021dd98 (a plain `VerticalMenuView`, +8 of the secondary vtable 0x4021dd90: digikit's own menu), not the PROJECT submenu 0x40203b28.
+
+- **[C]** The earlier note "the cursor is not readable" held for the LOAD and SAVE AS lists and the PROJECT submenu only because the dump started at the observer's object, which is the
+  View sub-object at Menu + 0x38 (every menu vtable named above has offset_to_top -56). The Menu base starts 0x38 before the object, and the selected row is there.
+- **Menu layout (both firmwares, same code in the getters DT2 0x40114a9c, 0x40114ebe, 0x40114bf6 and DN2 0x40116410, 0x40116832, 0x4011656a):** item vector begin at Menu + 4, end at + 8
+  (8-byte `shared_ptr<MenuItem>`, the item pointer first), selected row at + 0x10 (signed, -1 none). Views: SETTINGS is `DigisharcSettingsMenu` (DT2 0x40203c74, DN2 0x401ec864), the PROJECT
+  submenu `ProjectMenuView` (0x40203b28, 0x401ec718).
+- **Labels of SETTINGS rows are text.** The rebuild (DT2 0x400a5b04) adds all nine rows (PROJECT, SONG, PATTERN, MIDI CONFIG, SYSEX DUMP, AUDIO ROUTING, OUTBOX 8, PERSONALIZE, SYSTEM) through
+  the item builder 0x40115b90, which wraps the C string in a `std::function` whose heap block holds a copy-on-write string pointer (0x40115896); the MenuItem constructor 0x40115a44 clones it to
+  item + 0xc (clone manager 0x4011571e copies the pointer). Path: entry -> item -> u32 at item + 0xc (block) -> u32 at block (string pointer) -> characters, length at pointer - 0xc (as the confirm
+  text). digikit's own rows use the same builder (`runtime/platform/ui/src/menu_rows.c`).
+- **The PROJECT submenu's labels are not text.** Its constructor (DT2 0x401bb044) calls the MenuItem constructor with label lambdas (invokers 0x401bac48, 0x401bac70, 0x401bac98) that build the string on
+  call. Only the row count (3) and the selected row are readable there.
+- **In the flow:** `menu-reader.ts` (PEEK of the rows and selected row; `[project_flow."v"] menu` holds the offsets) and `menu-navigator.ts` (closed loop: read, press UP or DOWN, check the selected row
+  moved, fail naming the menu and the rows). SETTINGS > PROJECT is selected by the label; the submenu by position from the read cursor after checking its row count. **[O]** The list cursors of LOAD and
+  SAVE AS are probably readable the same way (Menu + 0x10 of the list's Menu at object - 0x38); the flow still derives them from the slot table.
+
 ## LOAD list cursor [D]/[O]
 
 The cursor row is not readable: a 0x300-byte dump of the list view did not change across cursor moves. It follows from state

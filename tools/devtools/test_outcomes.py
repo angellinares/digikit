@@ -275,7 +275,7 @@ def run_one(
     (out / "xml").mkdir(parents=True, exist_ok=True)
     xml = out / "xml" / f"{slug}.xml"
     cmd = [
-        sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider",
+        sys.executable, "-m", "pytest", "-q", "--color=no", "-p", "no:cacheprovider",
         f"--junitxml={xml}", *pytest_args, rel,
     ]  # fmt: skip
     start = time.monotonic()
@@ -450,9 +450,27 @@ def run_main(argv: list[str]) -> int:
     if bad:
         shown = ", ".join(bad[:10]) + (", ..." if len(bad) > 10 else "")
         print(f"test_outcomes: {len(bad)} files failed: {shown}")
+        print_failures(args.out.resolve(), bad)
         return 1
     print(f"test_outcomes: all {len(files)} files passed")
     return 0
+
+
+def print_failures(out: Path, bad: list[str], files: int = 5, lines: int = 25) -> None:
+    """The tail of the log of each failed file (the first FILES of them, LINES lines each): what a reader
+    needs to see why, without the full logs (they stay in OUT/logs)."""
+    for rel in bad[:files]:
+        log = out / "logs" / f"{slug_of(rel)}.log"
+        tail = (
+            log.read_text(errors="replace").splitlines()[-lines:]
+            if log.exists()
+            else []
+        )
+        print(f"--- {rel} (last {len(tail)} lines of {log})")
+        for line in tail:
+            print(f"  {line}")
+    if len(bad) > files:
+        print(f"--- {len(bad) - files} more failed files: logs in {out / 'logs'}")
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -14,10 +14,13 @@ from support.machine_rig import MachineRig, nw
 from tools.patchkit import pk_conform, pk_toolchains
 from tools.patchkit.pk_conform import Param
 
-pytestmark = pytest.mark.skipif(
-    pk_toolchains.selache_dir() is None,
-    reason="selache not built (tools/patchkit/pk_toolchains.py selache)",
-)
+pytestmark = [
+    pytest.mark.skipif(
+        pk_toolchains.selache_dir() is None,
+        reason="selache not built (tools/patchkit/pk_toolchains.py selache)",
+    ),
+    pytest.mark.integration,
+]
 
 MODULE = "test/dyn-guard-nan"
 PROBE = (

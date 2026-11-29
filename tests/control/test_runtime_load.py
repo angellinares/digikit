@@ -19,6 +19,8 @@ from tools.device.dkupload import EmuTransport, Uploader  # noqa: E402
 from tools.emulator import card_check  # noqa: E402
 from tools.patchkit import pk_harness  # noqa: E402
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.mark.parametrize(("device", "version"), [("dt2", "1.17"), ("dn2", "1.12")])
 def test_the_runtime_boots_and_answers_info(device, version):

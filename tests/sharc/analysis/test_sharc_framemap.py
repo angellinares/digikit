@@ -139,6 +139,7 @@ class LoadFrameBytesTest(unittest.TestCase):
                 fm._load_frame_bytes(path, 5)
 
 
+@pytest.mark.integration
 @pytest.mark.slow
 @unittest.skipUnless(DT2_116_BLOB.exists(), "DT2 1.16 firmware bytes are not available")
 class RunEndToEndTest(unittest.TestCase):

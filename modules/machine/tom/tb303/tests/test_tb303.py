@@ -127,6 +127,7 @@ def test_the_model_sounds_like_open303(wave, cut, res, env, dec, acc, note, vel)
 
 
 # kept until T1g phase 5 ports it (the adapter test)
+@pytest.mark.integration
 @NO_SELACHE
 def test_tb303_tracks_unpack_a_level_of_100():
     """DEC sits on knob 7 (LEV), so TB303's row declares that knob's range and core/dsp-voice's _dv_unpack writes 100 << 8 over knob 7's

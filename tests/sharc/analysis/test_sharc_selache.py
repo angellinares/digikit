@@ -4,6 +4,8 @@ import os
 import pathlib
 import unittest
 
+import pytest
+
 from tools.sharc_dev import (
     sharc_selache as S,  # noqa: E402  # pyright: ignore[reportMissingImports]
 )
@@ -58,6 +60,7 @@ class SelacheAdapterTest(unittest.TestCase):
             fused.expected_native_forms,
         )
 
+    @pytest.mark.integration
     @unittest.skipUnless(os.environ.get("SELACHE_DIR"), "SELACHE_DIR not set")
     def test_pinned_external_round_trip(self):
         oracle = S.SelacheOracle.open(pathlib.Path(os.environ["SELACHE_DIR"]))

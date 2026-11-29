@@ -7,7 +7,11 @@ an image has not been extracted; a real environment (Em's) has both.
 import unittest
 from pathlib import Path
 
+import pytest
+
 from tools.coldfire import symbols
+
+pytestmark = pytest.mark.integration
 
 DT16 = Path("out/sections/dt2-1.16/section_3_MAIN_OS.bin")
 DN11 = Path("out/sections/dn2-1.11/section_3_MAIN_OS.bin")

@@ -15,6 +15,8 @@ ROOT = REPO_ROOT
 
 from tools.sharc_dev import sharc_rsgen as rg  # noqa: E402
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.mark.slow
 def test_unknown_fallback_preserves_masks_budgets_and_trap_rollback(

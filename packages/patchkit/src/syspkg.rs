@@ -28,6 +28,30 @@ pub const TABLE_SYMBOL: &str = "DKPKG_TABLE";
 /// The body of the package object `obj` and the resident table version it was built against. The package is linked at address 0 with no import: a reference to a symbol
 /// the object does not define would be a link by name, which the package does not have (it calls the resident core through its table).
 pub fn body(obj: &Dko) -> Result<(Vec<u8>, u16, u16)> {
+    body_within(obj, static_block_limit())
+}
+
+/// The bytes of the package block of a device whose runtime buffers are static (`PACKAGE_BYTES`): the most a package may need if any device with the runtime has one. A
+/// heap device sizes its block from the package's own need, so it sets no limit. `None` when every device is a heap device.
+pub fn static_block_limit() -> Option<u64> {
+    block_limit_of(
+        crate::devdata::all()
+            .iter()
+            .filter(|d| d.digikit_id.is_some())
+            .map(|d| d.runtime_heap),
+    )
+}
+
+/// `static_block_limit` over the devices' `runtime_heap` capability words.
+pub fn block_limit_of(runtime_heap: impl IntoIterator<Item = bool>) -> Option<u64> {
+    runtime_heap
+        .into_iter()
+        .any(|heap| !heap)
+        .then_some(dkrt_sdk::PACKAGE_BYTES as u64)
+}
+
+/// `body` with the package block's limit given: `None` places no limit on the package's need.
+pub fn body_within(obj: &Dko, block_limit: Option<u64>) -> Result<(Vec<u8>, u16, u16)> {
     if obj.arch != "cf" {
         return Err(err!(
             "the system package is ColdFire code; the object is {}",
@@ -112,12 +136,12 @@ pub fn body(obj: &Dko) -> Result<(Vec<u8>, u16, u16)> {
         relocs: relocs.len() as u32,
         align,
     };
-    // the package block of the runtime holds the body as stage 1 places it; stage 1 refuses a larger one at load
-    if header.placed_bytes() > dkrt_sdk::PACKAGE_BYTES as u64 {
+    // a static device's package block holds the body as stage 1 places it, and stage 1 refuses a larger one at load; a heap device sizes its block from the need
+    if let Some(limit) = block_limit.filter(|limit| header.placed_bytes() > *limit) {
         return Err(err!(
-            "the system package needs {} bytes in the package block (body header, image, the larger of bss and relocation table); the block holds {} (PACKAGE_BYTES in runtime/core/abi.toml)",
+            "the system package needs {} bytes in the package block (body header, image, the larger of bss and relocation table); the block of a device with static runtime buffers holds {} (PACKAGE_BYTES in runtime/core/abi.toml)",
             header.placed_bytes(),
-            dkrt_sdk::PACKAGE_BYTES
+            limit
         ));
     }
     let mut out = header.encode().to_vec();
@@ -268,7 +292,7 @@ impl Artifact {
         let body = &bytes[dkrt_sdk::syspkg::HEADER_BYTES..];
         let placed =
             BodyHeader::decode(body).map_err(|e| err!("invalid system package body: {e:?}"))?;
-        if placed.placed_bytes() > dkrt_sdk::PACKAGE_BYTES as u64 {
+        if static_block_limit().is_some_and(|limit| placed.placed_bytes() > limit) {
             return Err(err!(
                 "the system package body does not fit in the package block"
             ));

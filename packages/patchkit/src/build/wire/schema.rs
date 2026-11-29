@@ -82,6 +82,23 @@ pub struct Schema {
     pub(super) service: Option<Service>,
 }
 
+/// A compiler whose files are `texts` (and protox's own `google/protobuf/*`): the imports resolve in memory.
+fn texts_compiler(texts: &[(String, String)]) -> protox::Compiler {
+    struct Texts(Vec<(String, String)>);
+    impl protox::file::FileResolver for Texts {
+        fn open_file(&self, name: &str) -> std::result::Result<protox::file::File, protox::Error> {
+            match self.0.iter().find(|(n, _)| n == name) {
+                Some((n, source)) => protox::file::File::from_source(n, source),
+                None => Err(protox::Error::file_not_found(name)),
+            }
+        }
+    }
+    let mut chain = protox::file::ChainFileResolver::new();
+    chain.add(Texts(texts.to_vec()));
+    chain.add(protox::file::GoogleFileResolver::new());
+    protox::Compiler::with_file_resolver(chain)
+}
+
 fn length_option(pool: &DescriptorPool, name: &str) -> Result<ExtensionDescriptor> {
     pool.get_extension_by_name(name)
         .ok_or_else(|| err!("the schema must import dk/options.proto (sdk/proto) for {name}"))
@@ -94,6 +111,22 @@ impl Schema {
         compiler.include_imports(true);
         compiler.open_file(file).map_err(|e| err!("{file}: {e}"))?;
         Self::from_pool(&compiler.descriptor_pool(), file)
+    }
+
+    /// The schema of `file` among `texts` (name and source of each file, `dk/options.proto` among them): the compile without a folder.
+    pub fn read_texts(texts: &[(String, String)], file: &str) -> Result<Schema> {
+        let mut compiler = texts_compiler(texts);
+        compiler.include_imports(true);
+        compiler.open_file(file).map_err(|e| err!("{file}: {e}"))?;
+        Self::from_pool(&compiler.descriptor_pool(), file)
+    }
+
+    /// The descriptor set of `file` among `texts` (see `read_texts`).
+    pub fn descriptor_set_texts(texts: &[(String, String)], file: &str) -> Result<Vec<u8>> {
+        let mut compiler = texts_compiler(texts);
+        compiler.include_imports(true);
+        compiler.open_file(file).map_err(|e| err!("{file}: {e}"))?;
+        Ok(compiler.descriptor_pool().encode_to_vec())
     }
 
     /// The descriptor set of `file` and its imports, with the `dk` options kept (input of the TypeScript generator).

@@ -27,34 +27,46 @@ const entriesOf = (text) =>
 const isGeneratedPort = (file, globs) =>
   file.startsWith('ports/') && globs.some(({ globs: g }) => g.some((glob) => matchesGlob(file, glob)));
 
-/** `io` replaces the checkout reads in a test: `read(file)` (the file now, undefined when gone), `show(file)` (the file at `base`, undefined when absent),
+/** `io.head` is a commit to read the changed files from instead of the working tree (DIGI_GATE_HEAD). `io` replaces the checkout reads in a test: `read(file)` (the file now, undefined when gone), `show(file)` (the file at `base`, undefined when absent),
  * `declarationTexts()`, `deviceGlobs()`.
  * `{ portUsers(file), portEntries(file), deviceOf(file) }` for the checkout at `root`. `portUsers` lists the project names a
  * `ports/fw/<point>.toml` file names in its `users` (empty when the file is gone); with `base` only the entries that differ
  * from the file at `base` count (a new, changed or removed declaration: the users of the others did not change); `deviceOf` gives the short name of
  * the device a device file belongs to, or undefined. */
 export const gateContext = (root, base, io = {}) => {
+  const { head: headRef } = io;
   const {
-    read = (file) => readIfThere(join(root, file)),
+    read = headRef ? (file) => gitShow(root, headRef, file) : (file) => readIfThere(join(root, file)),
     show = (file) => gitShow(root, base, file),
     declarationTexts = () =>
       globSync('ports/fw/**/*.toml', { cwd: root }).map((f) => readFileSync(join(root, f), 'utf8')),
     deviceGlobs = () => deviceShorts(root).map((short) => ({ short, globs: filesOf(short, root) })),
   } = io;
   const globs = deviceGlobs();
+  const uniq = (v, i, a) => a.indexOf(v) === i;
+  // The entries of a declaration file that are new, changed or removed against `base`.
+  const changedEntries = (file) => {
+    const text = read(file);
+    if (text === undefined) return [];
+    let entries = entriesOf(text);
+    if (base) {
+      const before = entriesOf(show(file));
+      const was = new Set(before.map(canonical));
+      const is = new Set(entries.map(canonical));
+      entries = [...entries.filter((e) => !was.has(canonical(e))), ...before.filter((e) => !is.has(canonical(e)))];
+    }
+    return entries;
+  };
   return {
-    portUsers: (file) => {
-      const text = read(file);
-      if (text === undefined) return [];
-      let entries = entriesOf(text);
-      if (base) {
-        const before = entriesOf(show(file));
-        const was = new Set(before.map(canonical));
-        const is = new Set(entries.map(canonical));
-        entries = [...entries.filter((e) => !was.has(canonical(e))), ...before.filter((e) => !is.has(canonical(e)))];
-      }
-      return [...new Set(entries.flatMap((e) => (Array.isArray(e?.users) ? e.users : [])))];
-    },
+    portUsers: (file) =>
+      changedEntries(file)
+        .flatMap((e) => (Array.isArray(e?.users) ? e.users : []))
+        .filter(uniq),
+    // The devices the changed entries of a declaration file name (`devices = [...]`); an entry without the key serves every device.
+    portDevices: (file) =>
+      changedEntries(file)
+        .flatMap((e) => (Array.isArray(e?.devices) ? e.devices : []))
+        .filter(uniq),
     // A generated port file (`ports/<dev>-<version>.toml`): { users, wide } of the entries that differ from `base`
     // (port-entries.mjs); undefined for any other file.
     portEntries: (file) => {

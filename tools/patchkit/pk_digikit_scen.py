@@ -9,7 +9,7 @@ globbing; no list names them; the names are unique across both places):
 
     [scenario]
     name = "equiv-dyn-pluck"       # the file's stem
-    kind = "equiv" | "menu" | "upload" | "pages" | "fx"
+    kind = "equiv" | "upload" | "pages" | "fx"
     devices = ["dt2"]              # the scenario runs on the images of these devices (`images` names them instead)
     tier = "quick" | "full"        # quick: part of the verify gate; full: only `--tier full` (merges to main)
 
@@ -29,8 +29,6 @@ Kinds:
   safe       a module whose init resets the machine, twice: the third boot is safe mode (no module, reported). With `[safe] part = "late"`: a
              module that hangs the UI task some time into a session, before (early) or after (late) the stable period that clears the boot
              counter: early leads to safe mode at the third boot, late never does (finding 37).
-  menu       a set checked in SETTINGS > DIGIKIT > MODULES on a boot with no selection and applied with NO and YES on APPLY & RESTART? is
-             loaded by the next boot: the machine is in the list, its voice row is claimed, a note is audible.
   card       `[card] part = "torn"` only: a power cut inside the first writes to a blank card (finding 46, residual risk). The other card-safety
              cases are the TypeScript card-safety test.
   crash      a CPU exception in a module's slot: the runtime's hook records it in RAM that a soft reset keeps and resets; the next boot reports
@@ -38,7 +36,7 @@ Kinds:
   pages      the parameter pages of a machine chosen on track 1 (SRC, SRC again, encoder turns): an
              added machine never draws the sample view, stock sample machines still do (finding 50; tools/patchkit/pk_digikit_pages.py).
   upload     module upload over USB SysEx (docs/design/digikit-upload.md): `[upload] part` = rust, see
-             tools/patchkit/pk_digikit_upload.py. The `menu` kind with `upload = true` is the through-the-menu proof.
+             tools/patchkit/pk_digikit_upload.py.
 
 Keys worth knowing: `[equiv] trig_frame` (the DSP frame the note starts at, after the setup). Time: `DIGIKIT_PROFILE=1` prints a phase table, `--jobs N` runs
 (scenario, image) pairs in N processes, `DIGIKIT_RUN_SALT=x` forces cold boots, `DIGIKIT_SETTLE_MS` the emulated ms after a boot (default 300).
@@ -68,7 +66,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[2]
 
 from tools import python_env  # noqa: E402
-from tools.patchkit import pk_device, pk_hostdir  # noqa: E402
+from tools.patchkit import pk_device  # noqa: E402
 from tools.patchkit import pk_dkrt_boot as B  # noqa: E402
 from tools.patchkit import pk_dkrt_machine as M  # noqa: E402
 from tools.patchkit import pk_harness as H  # noqa: E402
@@ -677,226 +675,6 @@ def run_equiv(c: Ctx) -> None:
     c.common_checks()
 
 
-def run_dkrun(
-    c: Ctx, rig: B.BootRig, D: Any, blobs: dict[str, bytes], files: dict[str, str]
-) -> None:
-    """`tools.device.dkrun.run` against the emulator on a boot with no module: upload, SELECT, RESTART, the new boot's MOD_LOAD and MOD_DSP."""
-    from tools.device import dkrun as R
-    from tools.device import dkupload as DK
-    from tools.patchkit import pk_digikit_upload as U
-
-    (module,) = c.table()["modules"]
-    (path,) = blobs
-    dkm = c.work / "dkrun" / f"{module.split('/')[-1]}.dkm"
-    dkm.parent.mkdir(exist_ok=True)
-    dkm.write_bytes(blobs[path])
-    up = DK.Uploader(U.transport(rig))
-    steps = {"n": 0}
-
-    def sleep(s: float) -> None:
-        rig.emu.step(int(s * R.EMU_IPS))
-        steps["n"] += int(s * R.EMU_IPS)
-
-    out = R.run(
-        up,
-        module,
-        wait_boot=lambda: D._wait_restart(rig),
-        sleep=sleep,
-        now=lambda: steps["n"] / R.EMU_IPS,
-        seconds=0,
-        dkm=dkm,
-    )
-    c.check(
-        "dkrun: runtime 4 or newer",
-        out["info"]["runtime"] >= R.MIN_RUNTIME,
-        str(out["info"]),
-    )
-    c.check("dkrun: the module was uploaded", out["uploaded"] and out["path"] == path)
-    res = {(d["kind"], d["args"][0]): d["args"][1] for d in out["results"]}
-    c.check(
-        "dkrun: after the reboot the debug module loads (MOD_LOAD result=0), then MOD_LOAD result=1 (LOADING) and MOD_DSP result=0 for the module",
-        res.get(("MOD_LOAD", 0)) == 0
-        and res.get(("MOD_LOAD", 1)) == 1
-        and res.get(("MOD_DSP", 1)) == 0,
-        str(res),
-    )
-    rec = B.current(rig.sel_records())
-    c.check(
-        "dkrun: SELECT wrote the record: the debug module, the module and nothing else",
-        rec is not None and rec["paths"] == [R.module_path(R.DEBUG_MODULE), path],
-        str(rec),
-    )
-    # a second run finds the file on the device (the same sha256) and uploads nothing (it stops after SELECT: one boot is enough here)
-    out2 = R.run(
-        DK.Uploader(U.transport(rig)),
-        module,
-        sleep=sleep,
-        now=lambda: steps["n"] / R.EMU_IPS,
-        seconds=0,
-        dkm=dkm,
-        restart=False,
-    )
-    c.check("dkrun: a second run uploads nothing (same sha256)", not out2["uploaded"])
-
-
-def memory_rows(cap: dict[str, dict[str, int]]) -> list[str]:
-    """The rows the MEMORY page shows for a CAPACITY reply (runtime/apps/digikit-menu `fill_mem`): label, ten-character bar, percent or used/limit."""
-    out = []
-    for kind, label, pct in (
-        ("DSP_AREA", "DSP   ", True),
-        ("ARENA", "CPU   ", True),
-        ("MODULES", "MODS  ", False),
-        ("MACHINE_ROWS", "MACH  ", False),
-        ("VOICE_ROWS", "VOICE ", False),
-        ("PARAM_ROWS", "PARAM ", False),
-        ("PAGE_ROWS", "PAGE  ", False),
-    ):
-        e = cap.get(kind)
-        if e is None or e["limit"] == 0:
-            continue
-        used = min(e["used"], e["limit"])
-        full = used * 10 // e["limit"]
-        bar = "|" * full + "." * (10 - full)
-        tail = f"{used * 100 // e['limit']}%" if pct else f"{e['used']}/{e['limit']}"
-        out.append(f"{label}{bar} {tail}")
-    return out
-
-
-def check_memory_page(c: Ctx, rig: B.BootRig, plan: Any) -> None:
-    """SETTINGS > DIGIKIT > MEMORY on a boot that loaded a machine: the rows the menu kept in `DK_MEM` (the host directory's `MENU_MEM`) equal the rows computed from the
-    CAPACITY reply of the same boot (so the DSP percent is the same figure rounded the same way), and MACH and PARAM show the machine (a page row only where the device has page rows: the equality covers it)."""
-    from tools.device import dkupload as DK
-    from tools.patchkit import pk_digikit_upload as U
-
-    def tap(key: str, gap_ms: int = 350) -> None:
-        rig.s.do_tap(key)
-        rig.s.run_ms(gap_ms)
-
-    tap("NO", 400)  # SETTINGS > DIGIKIT (the ninth row) > MEMORY (the third row)
-    tap("SETTINGS", 600)
-    for _ in range(8):
-        tap("DOWN", 200)
-    tap("YES", 700)
-    for _ in range(2):
-        tap("DOWN", 200)
-    tap("YES", 700)
-    directory = plan.addr("DKRT_HOST_DIR")
-    base = pk_hostdir.read_package_address(rig.w, directory, "MENU_MEM")
-    n = rig.w(pk_hostdir.read_package_address(rig.w, directory, "MENU_MEM_N"))
-    got = []
-    for i in range(n):
-        raw = b"".join(
-            rig.w(base + 24 * i + 4 * k).to_bytes(4, "big") for k in range(6)
-        )
-        got.append(raw.split(b"\0")[0].decode("latin-1"))
-    from tools.control.digi_client import oled_png
-
-    (c.work / "memory-page.png").write_bytes(
-        oled_png(rig.s.frame()[1])
-    )  # with `--keep`: to look at the labels
-    cap = DK.Uploader(U.transport(rig)).capacity()
-    want = memory_rows(cap)
-    c.check(
-        "MEMORY page: the rows equal the CAPACITY reply of the same boot, DSP row included",
-        got == want and any(r.startswith("DSP   ") for r in got),
-        f"page {got}; want {want}",
-    )
-    used = {k: cap[k]["used"] for k in ("MACHINE_ROWS", "PARAM_ROWS")}
-    c.check(
-        "MEMORY page: MACH and PARAM show the loaded machine",
-        all(v >= 1 for v in used.values())
-        and all(
-            any(r.startswith(f"{k} ") and f" {cap[kk]['used']}/" in r for r in got)
-            for k, kk in (("MACH", "MACHINE_ROWS"), ("PARAM", "PARAM_ROWS"))
-        ),
-        f"{used}; {got}",
-    )
-
-
-def run_menu(c: Ctx) -> None:
-    """Boot with an empty selection, install the set over USB (`dk run`), and after the boot
-    check the machine in the list, its voice row and an audible note. The set may hold a code-only module next to the machine."""
-    from tools.coldfire import digikit_menu_proof as D
-
-    t = c.table()
-    names = {m: m.split("/")[-1] for m in t["modules"]}
-    files = {m: c.pack(m, f"{names[m]}.dkm") for m in t["modules"]}
-    rows = sorted(names.values())  # the menu lists the store's files in name order
-    dkrun = bool(
-        t.get("dkrun")
-    )  # the selection and the restart come from `tools.device.dkrun` (SELECT, RESTART)
-    assert dkrun, "the menu kind needs dkrun in its table"
-    # the services the set needs are files of the card (`services/<name>.dks` as packed, and the port file `ports/<device>-<version>.dkport`), put there as the device tests do
-    from tools.patchkit import pk_services
-
-    for svc in pk_services.card_services(
-        c.device,
-        c.work / "services",
-        files=[c.env.folder / "digikit" / p for p in files.values()],
-    ):
-        to = c.env.folder / "digikit" / svc["store_path"]
-        to.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(svc["file"], to)
-    blobs = {}
-    for path in files.values():  # the store is filled over USB SysEx, not by the card build: take the packed files out of the folder
-        f = c.env.folder / "digikit" / path
-        blobs[path] = f.read_bytes()
-        f.unlink()
-    menu_img = c.image_for(f"{RT},core/ui", "menu")
-    plan = D.Plan(menu_img.plan)
-    empty = c.card(None)
-    trig = t.get("trig_frame", M.TRIG_FRAME if c.dt2 else M.TRIG_FRAME_DN2)
-    with c.rig(menu_img, empty, "menu") as rig:
-        b0 = rig.boot_info()
-        c.check("the first boot has no module", b0["count"] == 0 and b0["loaded"] == 0)
-        if dkrun:
-            run_dkrun(c, rig, D, blobs, files)
-        info = rig.boot_info()
-        k = len(rows)
-        extra = []  # the debug module `dkrun` selects next to the set
-        if dkrun:
-            from tools.device import dkrun as R
-
-            extra = [R.module_path(R.DEBUG_MODULE)]
-        kd = k + len(extra)
-        c.check(
-            "the boot after the install loaded the whole set",
-            info["count"] == kd
-            and info["loaded"] == kd
-            and info["results"] == [0] * kd
-            and info["safe"] == 0,
-            str(info["results"]),
-        )
-        rec = B.current(rig.sel_records())
-        c.check(
-            "the record in use holds the ticked modules",
-            rec is not None
-            and sorted(rec["paths"]) == sorted([*files.values(), *extra]),
-            str(rec),
-        )
-        got = decode_tables(rig)
-        c.check("the machine is in the list", bool(got["machines"]))
-        used = [r for r in rig.voice_rows() if r[0] != B.FREE_TYPE]
-        c.check("voice row claimed", len(used) == t.get("voices", 1), str(used))
-        if c.dt2:
-            rig.select_type(
-                rig.dyn_type(
-                    t.get("play_module", M.MODULE), t.get("play_machine", M.MACHINE)
-                ),
-                t.get("hint_run", t.get("hint", 7)),
-            )
-        else:
-            rig.select(t.get("hint_run", t["hint"]))
-        # the DSP block count runs on through the panel script and the restart: the note starts a little after the setup
-        pcm = rig.note(c.work / "run.wav", max(trig, rig.frames() + 300))
-        peak = float(abs(pcm).max())
-        c.check("the run-time note is audible", peak > 0.01, f"peak {peak:.3f}")
-        check_memory_page(c, rig, plan)
-        c.checks += rig.checks
-        c.done(rig)
-    c.common_checks_upload()
-
-
 def run_upload(c: Ctx) -> None:
     from tools.patchkit import pk_digikit_upload as U
 
@@ -913,7 +691,6 @@ KINDS = {
     "pages": run_pages,
     "equiv": run_equiv,
     "upload": run_upload,
-    "menu": run_menu,
 }
 
 

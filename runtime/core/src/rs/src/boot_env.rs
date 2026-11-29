@@ -5,6 +5,7 @@ use crate::platform::RealPlatform;
 use crate::fault;
 use crate::level::PackageStatus;
 use crate::hooks;
+use crate::memory::{boot_memory, DeviceSource, MemoryRefusal};
 use crate::stage1::{self, PackagePlacer, Placer, Stage1, StoreSource, PACKAGE_PATH};
 use crate::state::DKRT_STAGE;
 use core::cell::{Cell, RefCell};
@@ -26,6 +27,8 @@ pub(crate) trait BootEnv {
     unsafe fn keep_probe(&self);
     /// The keep area's crash record of the boot before: logged and cleared; true when there was one.
     unsafe fn crash_at_boot(&self) -> bool;
+    /// Claim the runtime's memory (the module arena and the system package block) and set up the arena. An `Err` leaves both empty: stage 1 then has no room, and the boot is core-only.
+    unsafe fn claim_memory(&self) -> Result<(), MemoryRefusal>;
     /// Stage 1: find the system package on the card, place it in the package block and check that the resident table fits it. What it found is the one input of the level
     /// decision that is not read from the record, the key or the crash records. A package that is not `Ok` is not left placed.
     unsafe fn load_package(&self) -> PackageStatus;
@@ -34,7 +37,7 @@ pub(crate) trait BootEnv {
     /// Give the placed package the resident table and take its hooks (`stage1::start`). Only after `load_package` gave `Ok`, and only when the level runs the package.
     /// False when the package gave no hooks: the boot then runs core-only.
     unsafe fn start_package(&self) -> bool;
-    /// The placed package is not going to run this boot (core-only by crashes, or it gave no hooks): its block is free again. Harmless when nothing was placed.
+    /// The placed package is not going to run this boot (core-only by crashes, or it gave no hooks): the package is forgotten (its block stays claimed for this boot). Harmless when nothing was placed.
     unsafe fn abandon_package(&self);
     /// A safe boot: the installer writes nothing.
     unsafe fn set_safe(&self);
@@ -50,8 +53,8 @@ pub(crate) trait BootEnv {
 /// resident table minor it was built against.
 pub(crate) struct RealBootEnv {
     placed: Cell<Option<(DevAddr, u16)>>,
-    /// The placer of stage 1: it keeps the package's block, so that the boot can give it back (`abandon_package`) after stage 1 is done.
-    placer: RefCell<PackagePlacer>,
+    /// The placer of stage 1: it keeps the package's block, so that the boot can abandon the package (`abandon_package`) after stage 1 is done.
+    placer: RefCell<PackagePlacer<DeviceSource>>,
 }
 
 impl RealBootEnv {
@@ -75,11 +78,16 @@ impl BootEnv for RealBootEnv {
     unsafe fn crash_at_boot(&self) -> bool {
         fault::at_boot()
     }
+    unsafe fn claim_memory(&self) -> Result<(), MemoryRefusal> {
+        crate::memory::claim_for_device()?;
+        crate::arena::init();
+        Ok(())
+    }
     unsafe fn load_package(&self) -> PackageStatus {
         let chunk = &mut (*addr_of_mut!(DKRT_STAGE)).0;
         let mut placer = self.placer.borrow_mut();
         let mut stage1 = Stage1::new(StoreSource::new(PACKAGE_PATH), &mut *placer, chunk);
-        let status = stage1.load_checked(&crate::resident::TABLE);
+        let status = stage1.load_checked(&crate::resident::TABLE, boot_memory());
         self.placed.set(stage1.placed());
         status
     }

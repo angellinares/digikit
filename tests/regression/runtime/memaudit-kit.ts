@@ -15,7 +15,7 @@ import {
   sweepMachineList,
   type PanelMachine,
 } from './project-kit.ts';
-import { packageSymbol, planSymbol, type RuntimePlan } from './runtime-plan.ts';
+import { packageSymbol, type RuntimePlan } from './runtime-plan.ts';
 
 /**
  * The ColdFire memory audit (port of tools/patchkit/pk_digikit_memaudit.py).
@@ -83,7 +83,8 @@ export function guardPlan(
   extraCode: Owned[] = [],
 ): GuardPlan {
   let protect: Range[] = freeRegions(device, firmware).map((r) => ({ label: r.name, lo: r.lo, hi: r.hi }));
-  protect = cutRanges(protect, arena[0], arena[1], 'arena');
+  // The arena is protected wherever it lies: inside a free region of the image (a static layout) or in the firmware's heap (a heap layout), which no region names.
+  protect = [...cutRanges(protect, arena[0], arena[1]), { label: 'arena', lo: arena[0], hi: arena[1] }];
   for (const m of modules) protect = cutRanges(protect, m.cf_base, m.cf_base + m.cf_size);
   return { protect: protect.filter((r) => r.hi > r.lo), code: [...patchCode(plan, arena[0]), ...extraCode] };
 }
@@ -93,12 +94,6 @@ export function whoWrote(pc: number, modules: Pick<DkModule, 'name' | 'cf_base' 
   for (const m of modules) if (m.cf_base <= pc && pc < m.cf_base + m.cf_size) return `module ${m.name}`;
   for (const c of code) if (c.lo <= pc && pc < c.hi) return `patch ${c.owner}`;
   return 'stock';
-}
-
-/** The arena bounds the runtime keeps in `DKRT_STATE` (words 7 and 8). */
-export async function arenaBounds(session: Session, plan: RuntimePlan): Promise<[number, number]> {
-  const state = planSymbol(plan, 'DKRT_STATE');
-  return [await word(session, state + 28), await word(session, state + 32)];
 }
 
 /**
@@ -128,7 +123,7 @@ export async function providerBlocks(
 }
 
 /**
- * The block the core placed the system package in (its image, relocation table and bss) in `DKRT_PKG`, apart from the arena. The core publishes it in the host directory
+ * The block the core placed the system package in (its image, relocation table and bss) in the runtime's block (`RuntimeMemory`), apart from the arena. The core publishes it in the host directory
  * (`PACKAGE_LO`, `PACKAGE_HI`). The package is the runtime's own code, so its stores are allowed, and its statics lie in the block, which is not a stray target.
  */
 export async function packageBlock(

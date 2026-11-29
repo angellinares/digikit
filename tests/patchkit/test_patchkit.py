@@ -22,10 +22,13 @@ from tools.patchkit import port_resolve  # noqa: E402
 DT2_117 = config.stock("Digitakt_II_OS1.17.syx")
 DN2_112 = config.stock("Digitone_II_OS1.12.syx")
 
-pytestmark = pytest.mark.skipif(
-    not all(p.exists() for p in (DT2_117, DN2_112)),
-    reason="stock firmware images not present",
-)
+pytestmark = [
+    pytest.mark.skipif(
+        not all(p.exists() for p in (DT2_117, DN2_112)),
+        reason="stock firmware images not present",
+    ),
+    pytest.mark.integration,
+]
 
 
 @pytest.fixture(scope="module")

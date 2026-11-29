@@ -148,7 +148,8 @@ export default function WorkbenchShell(
     app,
     props.moduleChannels ?? createDeviceChannelFactory(app, (files) => props.host.fs.saveFiles(files)),
     createModulePageRegistry(props.modulePageLoaders ?? modulePageLoaders),
-    (id, schema, definition, channel) => moduleFilePage(app, id, { schema, channel, definition }),
+    (id, schema, definition, channel, imported) => moduleFilePage(app, id, { schema, channel, definition, imported }),
+    app.env.library.importedPage?.bind(app.env.library),
   );
   const modulePages = createMemo(() => {
     if (app.target.switching() || app.target.libraryOnly()) return [];

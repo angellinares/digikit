@@ -16,10 +16,13 @@ from tools.patchkit import (  # noqa: E402
     pk_toolchains,
 )
 
-pytestmark = pytest.mark.skipif(
-    pk_toolchains.selache_dir() is None,
-    reason="selache not built (tools/patchkit/pk_toolchains.py selache)",
-)
+pytestmark = [
+    pytest.mark.skipif(
+        pk_toolchains.selache_dir() is None,
+        reason="selache not built (tools/patchkit/pk_toolchains.py selache)",
+    ),
+    pytest.mark.integration,
+]
 
 BASE = 0xB90000  # short-word (PC) address in L2 code space
 BUF = 0x08020000  # normal-word DM address in L2

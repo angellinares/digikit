@@ -120,12 +120,13 @@ const subjectNames = (project, rec, byName) =>
  * `projects`: [{ name, root, subjects (authored implicitDependencies), targets, metadata }] (the nodes of the Nx graph).
  * `opts.changed`: repository-relative changed files. `opts.closureOf(projectRoot, file)`: the import closure of a test file.
  * `opts.projectJsonOf(file)`: { before, after } texts of a changed project.json (null when absent); without it a project.json selects nothing.
+ * `opts.portDevices(file)`: devices named by the changed entries of a firmware declaration file (`devices = [...]`; none for an entry of every device).
  * `opts.portUsers(file)`: project names of a firmware declaration file. `opts.portEntries(file)`: { users, wide } of a generated port file, or undefined. `opts.deviceOf(file)`: the device a device file names.
  * Returns { tests: [{ project, file, named, changed, dsp, targets }], mapped: [{ file, project }], devices: string[], unowned:
  * [{ file, why }], quiet: [{ file, project }] (owned by a project no test names), metadataOnly: [{ file, project }], covered: Set }. */
 export const ownershipSelection = (
   projects,
-  { changed, closureOf, portUsers, portEntries, deviceOf, projectJsonOf },
+  { changed, closureOf, portUsers, portEntries, portDevices, deviceOf, projectJsonOf },
 ) => {
   const byName = new Map(projects.map((p) => [p.name, p]));
   const touched = new Map(); // project name -> files
@@ -134,6 +135,7 @@ export const ownershipSelection = (
   const metadataOnly = [];
   const changedRecords = new Map(); // project name -> canonical changed records of its project.json
   const devices = new Set();
+  const halfDevices = new Set(); // devices whose halves join the selected tests (a port entry of the device changed)
   const touch = (name, file) => touched.set(name, [...(touched.get(name) ?? []), file]);
   const touchPortUsers = (file, users, why) => {
     const known = users.filter((u) => byName.has(u));
@@ -146,6 +148,8 @@ export const ownershipSelection = (
   for (const file of changed) {
     const entries = portEntries?.(file);
     if (entries && !entries.wide) {
+      const dev = deviceOf?.(file);
+      if (dev) halfDevices.add(dev);
       touchPortUsers(file, entries.users);
       continue;
     }
@@ -156,6 +160,7 @@ export const ownershipSelection = (
       continue;
     }
     if (/^ports\/fw\/[^/]+\.toml$/.test(file)) {
+      for (const d of portDevices?.(file) ?? []) halfDevices.add(d);
       touchPortUsers(file, portUsers?.(file) ?? [], 'the port file names no users');
       continue;
     }
@@ -200,7 +205,15 @@ export const ownershipSelection = (
       for (const file of rec.files ?? []) {
         const leaves = leavesOf(file, targets);
         if (leaves.length) {
-          tests.push({ project: name, file, named: [], changed: [...via], dsp: rec.dsp ?? 'zero', targets: leaves });
+          tests.push({
+            project: name,
+            file,
+            named: [],
+            changed: [...via],
+            dsp: rec.dsp ?? 'zero',
+            targets: leaves,
+            everyDevice: rec.everyDevice === true,
+          });
         }
       }
     }
@@ -209,7 +222,7 @@ export const ownershipSelection = (
   const quiet = [...touched].flatMap(([project, files]) =>
     files.filter((f) => !covered.has(f)).map((file) => ({ file, project })),
   );
-  return { tests, mapped, devices: [...devices], unowned, quiet, metadataOnly, covered };
+  return { tests, mapped, devices: [...devices], halfDevices: [...halfDevices], unowned, quiet, metadataOnly, covered };
 };
 
 /** The `project:test-conformance` tasks among `affected` of the modules whose own source changed (deepest owner, product files). */

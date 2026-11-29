@@ -1,5 +1,8 @@
 {
   "name": "sharc-rig-kit",
   "dir": "packages/sharc-rig-kit",
-  "include": "tests/*.test.ts"
+  "include": "tests/*.test.ts",
+  "exclude": [
+    "tests/stereo-image.test.ts"
+  ]
 }

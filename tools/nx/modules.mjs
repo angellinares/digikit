@@ -24,6 +24,7 @@ import {
   dkmodExportTarget,
   workbenchTsCheckTarget,
 } from './module-build.mjs';
+import { buildSourcesInput } from './not-build-inputs.mjs';
 import { packSourceInputs } from './pack-inputs.mjs';
 import {
   deviceTargets,
@@ -37,7 +38,9 @@ import {
 import { serviceLeaves, serviceIds } from './device-test-keys.mjs';
 import { standaloneRustTests } from './cargo.mjs';
 import {
+  DSP_FINGERPRINT,
   allRigConformance,
+  dspFingerprint,
   fxWriteConformance,
   moduleRigConformance,
   DSP_CONFORMANCE,
@@ -129,6 +132,7 @@ export const createNodesV2 = [
     const nodes = [...byId.values()].map(({ file: f, manifest: m, objects, doc }) => {
       const root = dirname(f);
       const project = {
+        ...buildSourcesInput,
         name: m.id,
         root,
         tags: ['module', `type:${m.type}`],
@@ -165,12 +169,12 @@ export const createNodesV2 = [
       const hasQueries =
         existsSync(join(ctx.workspaceRoot, root, 'workbench')) &&
         readdirSync(join(ctx.workspaceRoot, root, 'workbench')).some((f) => f.endsWith('.proto'));
-      // The lint dependencies of the module's own checks: `lint` of a module with a Workbench declaration carries the generated-file check,
-      // and that of a module with a page builds its page bundle (the bundle command fails when two builds differ).
+      // The lint dependencies of the module's own checks: `lint` of a module with a page builds its page bundle (the bundle command fails
+      // when two builds differ). The generated-file check of a Workbench declaration (workbench-ts-check) needs the patchkit build, so it is
+      // level integration (tools/nx/test-levels.mjs) and a merge gate target, not a lint dependency.
       const lintDeps = [];
       if (existsSync(join(ctx.workspaceRoot, root, 'workbench.toml')) || hasQueries) {
         targets['workbench-ts-check'] = workbenchTsCheckTarget(root);
-        lintDeps.push('workbench-ts-check');
       }
       const hasPage = existsSync(join(ctx.workspaceRoot, root, 'workbench/index.tsx'));
       if (hasPage) {
@@ -186,7 +190,7 @@ export const createNodesV2 = [
           for (const dep of lintDeps)
             if (!own.dependsOn?.includes(dep))
               throw new Error(
-                `${root}/project.json: its lint target must list ${dep} in dependsOn (the module has ${dep === 'page-bundle' ? 'workbench/index.tsx' : 'a workbench.toml or a workbench/*.proto'})`,
+                `${root}/project.json: its lint target must list ${dep} in dependsOn (the module has workbench/index.tsx)`,
               );
       }
       const aliasesTarget = packAliasesTarget(ctx.workspaceRoot, byId, recs);
@@ -227,7 +231,7 @@ export const createNodesV2 = [
       if (rustTests) targets['rust-tests'] = rustTests;
       // sound checks on the SHARC-only rig (packages/sharc-rig-kit, docs/TESTING.md "Sound checks"): tests/rig/*.toml run by tests/*.rig.test.ts
       const rig = moduleRigConformance(ctx.workspaceRoot, f, doc);
-      if (rigTests.length) targets['test-dsp'] = rigTarget(root, rig?.soundInputs);
+      if (rigTests.length) targets['test-dsp'] = rigTarget(root, rig?.soundInputs, m.id);
       if (rig) targets[DSP_CONFORMANCE] = rig.target;
       if (uploadable) {
         targets['test-conformance-all'] = conformanceTarget(ctx.workspaceRoot, root, m, f, importInputs, true);
@@ -259,11 +263,14 @@ export const createNodesV2 = [
               targets: {
                 [DSP_CONFORMANCE_ALL]: allRigConformance(),
                 [DSP_CONFORMANCE]: fxWriteConformance(),
+                [DSP_FINGERPRINT]: dspFingerprint(),
               },
             },
           },
         },
       ]);
+    // Every project that a build can list defines `buildSources` (not-build-inputs.mjs).
+    for (const [f] of projectFiles) nodes.push([f, { projects: { [dirname(f)]: { ...buildSourcesInput } } }]);
     testOnlyNodes(ctx.workspaceRoot, testOwners, byId, coreBuilds, importInputs, pythonInputs, nodes, imageModules);
     if (matched.includes('tests/regression/project.json')) nodes.push(regressionNode(ctx.workspaceRoot, importInputs));
     return nodes;

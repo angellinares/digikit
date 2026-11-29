@@ -62,6 +62,7 @@ def word(state, address):
     return result.value & 0xFFFFFFFF
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize(
     "stack", [0x002D1600, 0x2009C000], ids=["low-alias", "l2-byte-alias"]
 )

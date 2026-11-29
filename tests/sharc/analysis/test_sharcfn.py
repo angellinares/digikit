@@ -16,6 +16,7 @@ import tempfile
 import unittest
 from collections import Counter
 
+import pytest
 from support.paths import REPO_ROOT
 from support.sharc_encode import block as boot_block  # noqa: E402
 from support.sharc_encode import (  # noqa: E402
@@ -750,6 +751,7 @@ _DT2_116_BLOB = os.path.join(
 )
 
 
+@pytest.mark.integration
 @unittest.skipUnless(
     os.path.exists(_DT2_116_BLOB),
     "out/sections/dt2-1.17/section_7_BLOB.bin is not available",
@@ -786,6 +788,7 @@ class RealBlobType19AndType6aRenderingTest(unittest.TestCase):
         self.assertEqual("IF LT F8 = fadd(F8, F2)", self.rows["0x1cbf47"])
 
 
+@pytest.mark.integration
 @unittest.skipUnless(
     os.path.exists(_DT2_116_BLOB),
     "out/sections/dt2-1.17/section_7_BLOB.bin is not available",
@@ -811,6 +814,7 @@ class RealBlobType3cRenderingTest(unittest.TestCase):
         self.assertEqual("R6 = DM(I4, M5)", self.rows["0x1c653b"])
 
 
+@pytest.mark.integration
 @unittest.skipUnless(
     os.path.exists(_DT2_116_BLOB),
     "out/sections/dt2-1.17/section_7_BLOB.bin is not available",

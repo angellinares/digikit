@@ -14,7 +14,7 @@ it('finds the newest retained health sample even when the last page contains onl
   const health = await latestDeviceHealth({
     logPage: async (from) => [1, 7, events.filter((e) => e.seq >= from).slice(0, 2)],
   });
-  expect(health).toEqual({ seq: 4, blocks: 123, cpu: 0, dsp: null, peak: null });
+  expect(health).toEqual({ seq: 4, blocks: 123, flags: 2, cpu: 0, dsp: null, peak: null });
   expect(percent(health?.cpu)).toBe('0%');
   expect(percent(health?.dsp)).toBe('—');
 });

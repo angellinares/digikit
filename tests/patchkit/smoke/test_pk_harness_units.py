@@ -67,6 +67,7 @@ def test_goldens_round_trip_and_only_hashes_are_committed(tmp_path):
     assert all(k.count("/") >= 3 for k in committed)
 
 
+@pytest.mark.integration
 def test_stale_or_foreign_ready_inputs_are_refused(tmp_path, monkeypatch):
     cell = h.Cell("dn2", "1.12")
     syx = config.stock(h.FIRMWARE[("dn2", "1.12")]["syx"])

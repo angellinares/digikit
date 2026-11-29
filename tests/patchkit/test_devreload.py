@@ -82,37 +82,38 @@ def test_zero_safe_base_still_requires_sharc_for_content_dsp():
     )
 
 
-def test_stop_checks_both_modes_without_resolving_changed_modules(monkeypatch):
-    emulators = [Mock(), Mock()]
-    connect = Mock(side_effect=[*emulators, None])
-    monkeypatch.setattr(dev, "connect", connect)
-    dev.stop("dn2", "removed/module")
-    assert connect.call_count == 3
-    for emu in emulators:
-        emu.quit.assert_called_once()
-        emu.close.assert_called_once()
-
-
-def test_stop_reaches_exact_legacy_directory_for_same_device_target_store_and_trace(
-    monkeypatch,
+def test_stop_ends_every_kept_daemon_of_the_target_whatever_its_key(
+    tmp_path, monkeypatch
 ):
-    legacy = Mock()
-    visited = []
-    expected = dev.H.OUT / "run-devreload-dn2-test_ui-demo+store-test_sine+trace"
-
-    def connect(path):
-        visited.append(path)
-        return legacy if path == expected else None
-
-    monkeypatch.setattr(dev, "connect", connect)
-    dev.stop("dn2", "test/ui-demo", ["test/sine"], trace=True)
-    assert visited == [
-        expected.with_name(expected.name + "-zero"),
-        expected.with_name(expected.name + "-sharc"),
-        expected,
+    monkeypatch.setattr(dev.H, "OUT", tmp_path)
+    mine = [
+        "run-devreload-dn2-test_ui-demo-sharc-b11111111",
+        "run-devreload-dn2-test_ui-demo-sharc-b22222222",
+        "run-devreload-dn2-test_ui-demo-zero-b33333333",
+        "run-devreload-dn2-test_ui-demo-sharc",  # from before the key
+        "run-devreload-dn2-test_ui-demo",  # from before the mode
     ]
-    legacy.quit.assert_called_once()
-    legacy.close.assert_called_once()
+    others = [
+        "run-devreload-dn2-test_ui-demo_x-sharc-b11111111",  # another target
+        "run-devreload-dt2-test_ui-demo-sharc-b11111111",  # another device
+        "run-devreload-dn2-test_ui-demo+trace-sharc-b11111111",  # another variant
+    ]
+    daemons = {tmp_path / n: Mock() for n in [*mine, *others]}
+    for path in daemons:
+        path.mkdir()
+    monkeypatch.setattr(dev, "connect", lambda path: daemons.get(path))
+    dev.stop("dn2", "test/ui-demo")
+    for name in mine:
+        daemons[tmp_path / name].quit.assert_called_once()
+    for name in others:
+        daemons[tmp_path / name].quit.assert_not_called()
+
+
+def test_stop_with_no_daemon_touches_nothing(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(dev.H, "OUT", tmp_path)
+    monkeypatch.setattr(dev, "connect", lambda path: None)
+    dev.stop("dn2", "removed/module")
+    assert "no daemon" in capsys.readouterr().out
 
 
 @pytest.fixture
@@ -810,3 +811,33 @@ def test_lost_upload_overlay_rebuilds_card_instead_of_using_old_module(
     assert b"updated" in card.read_bytes()
     assert card_build.call_count == 2
     assert not (run_dir / "store-overlay-required").exists()
+
+
+def test_kept_daemon_is_reused_only_by_the_same_binary_and_core(tmp_path, monkeypatch):
+    old, new, core = tmp_path / "old-emud", tmp_path / "new-emud", tmp_path / "core"
+    old.write_bytes(b"old build")
+    new.write_bytes(b"a newer, larger build")
+    core.write_bytes(b"core one")
+    monkeypatch.setenv("DIGI_EMUD_DN2", str(old))
+    monkeypatch.setenv("DIGI_SHARC_CORE_LIB_DN2", str(core))
+
+    def run_dir():
+        return dev.run_dir_of("dn2", "test/ui-demo", dsp="sharc")
+
+    kept = run_dir()
+    assert run_dir() == kept
+    core.write_bytes(b"core two, rebuilt")
+    after_core = run_dir()
+    assert after_core != kept
+    monkeypatch.setenv("DIGI_EMUD_DN2", str(new))
+    assert run_dir() not in (kept, after_core)
+    assert dev.run_dir_of("dn2", "test/ui-demo", dsp=None) == dev.run_dir_of(
+        "dn2", "test/ui-demo", dsp=None
+    )
+
+
+def test_a_missing_binary_has_no_identity_and_is_not_built_by_naming(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setenv("DIGI_EMUD_DN2", str(tmp_path / "absent"))
+    assert dev.H.daemon_identity("dn2") == ""

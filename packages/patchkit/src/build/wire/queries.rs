@@ -4,19 +4,19 @@
 use super::budget;
 use super::c_codec::CCodec;
 use super::schema::Schema;
+use crate::build::module_files::{DirFiles, ModuleFiles};
 use crate::error::*;
 use sha2::{Digest, Sha256};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 /// The generated files' names: the module includes the header, patchkit compiles the source with the module.
 pub const HEADER: &str = "workbench_queries.h";
 pub const SOURCE: &str = "workbench_queries.c";
 
 pub struct Queries {
-    proto: PathBuf,
-    /// The proto's file name and the directories its imports resolve in.
+    /// The proto's file name and the files its imports resolve in: the proto itself and `dk/options.proto`.
     file: String,
-    includes: Vec<PathBuf>,
+    texts: Vec<(String, String)>,
     name: String,
     schema: Schema,
     header: String,
@@ -24,57 +24,65 @@ pub struct Queries {
     digest: [u8; 32],
 }
 
+/// Where the options proto is, in the repository (`sdk/proto`); a package in memory carries its text with the patchkit that reads it.
+pub const OPTIONS_PROTO: &str = "dk/options.proto";
+
 impl Queries {
     /// The queries of the module in `moddir`; `None` when it has no `workbench/*.proto`. `root` is the repository (`sdk/proto` holds
     /// `dk/options.proto`).
     pub fn read(root: &Path, moddir: &Path) -> Result<Option<Queries>> {
-        let dir = moddir.join("workbench");
-        let mut protos: Vec<PathBuf> = std::fs::read_dir(&dir)
-            .into_iter()
-            .flatten()
-            .flatten()
-            .map(|e| e.path())
-            .filter(|p| p.extension().is_some_and(|x| x == "proto"))
-            .collect();
-        protos.sort();
-        let proto = match protos.as_slice() {
+        let files = DirFiles(moddir);
+        if proto_names(&files).is_empty() {
+            return Ok(None);
+        }
+        let options_path = root.join("sdk/proto").join(OPTIONS_PROTO);
+        let options = std::fs::read_to_string(&options_path)
+            .map_err(|e| err!("{}: {e}", options_path.display()))?;
+        Self::read_files(&files, &options)
+    }
+
+    /// The queries of the module whose files are `files` (a folder, a package in memory); `options` is the text of `dk/options.proto`.
+    pub fn read_files(files: &dyn ModuleFiles, options: &str) -> Result<Option<Queries>> {
+        let protos = proto_names(files);
+        let file = match protos.as_slice() {
             [] => return Ok(None),
             [one] => one.clone(),
             [_, second, ..] => {
                 return Err(err!(
-                    "{}: a module has one .proto, found {} as well",
-                    dir.display(),
-                    second.file_name().unwrap_or_default().to_string_lossy()
+                    "{}: a module has one .proto, found {second} as well",
+                    files.describe("workbench")
                 ));
             }
         };
-        let file = proto
-            .file_name()
-            .unwrap_or_default()
-            .to_string_lossy()
-            .into_owned();
+        let path = files.describe(&format!("workbench/{file}"));
+        let source = files
+            .read(&format!("workbench/{file}"))
+            .ok_or_else(|| err!("{path}: not readable"))?;
+        let text = String::from_utf8(source.clone()).map_err(|_| err!("{path}: not UTF-8"))?;
         let name = file.trim_end_matches(".proto").to_string();
-        let options = root.join("sdk/proto");
-        let schema = Schema::read(&[&dir, &options], &file)?;
+        let texts = vec![
+            (file.clone(), text),
+            (OPTIONS_PROTO.to_string(), options.to_string()),
+        ];
+        let schema = Schema::read_texts(&texts, &file)?;
         let Some(service) = &schema.service else {
-            return Err(err!("{}: the schema needs one service", proto.display()));
+            return Err(err!("{path}: the schema needs one service"));
         };
         if service.methods.is_empty() {
-            return Err(err!("{}: the service has no method", proto.display()));
+            return Err(err!("{path}: the service has no method"));
         }
         if schema.package.is_empty() {
             return Err(err!(
-                "{}: the schema needs a package (it starts the C names)",
-                proto.display()
+                "{path}: the schema needs a package (it starts the C names)"
             ));
         }
-        budget::check(&schema).map_err(|e| err!("{}: {e}", proto.display()))?;
+        budget::check(&schema).map_err(|e| err!("{path}: {e}"))?;
         let prefix = schema.package.replace('.', "_");
         let generated = CCodec::render(&schema, &prefix, HEADER);
         let mut digest = Sha256::new();
         for part in [
-            read(&proto)?.as_slice(),
-            read(&options.join("dk/options.proto"))?.as_slice(),
+            source.as_slice(),
+            options.as_bytes(),
             generated.header.as_bytes(),
             generated.source.as_bytes(),
         ] {
@@ -82,9 +90,8 @@ impl Queries {
             digest.update(b"\0");
         }
         Ok(Some(Queries {
-            proto,
             file,
-            includes: vec![dir, options],
+            texts,
             name,
             schema,
             header: generated.header,
@@ -96,10 +103,6 @@ impl Queries {
     /// The proto file's name without the extension: the name of the generated TypeScript.
     pub fn name(&self) -> &str {
         &self.name
-    }
-
-    pub fn proto(&self) -> &Path {
-        &self.proto
     }
 
     pub fn header(&self) -> &str {
@@ -117,8 +120,7 @@ impl Queries {
 
     /// The descriptor set of the schema and its imports (input of the protobuf-es generator).
     pub fn descriptor_set(&self) -> Result<Vec<u8>> {
-        let includes: Vec<&Path> = self.includes.iter().map(PathBuf::as_path).collect();
-        Schema::descriptor_set(&includes, &self.file)
+        Schema::descriptor_set_texts(&self.texts, &self.file)
     }
 
     /// The method names in service order: the method number is the position plus one.
@@ -131,6 +133,11 @@ impl Queries {
     }
 }
 
-fn read(path: &Path) -> Result<Vec<u8>> {
-    std::fs::read(path).map_err(|e| err!("{}: {e}", path.display()))
+/// The `.proto` files in the module's `workbench` folder.
+fn proto_names(files: &dyn ModuleFiles) -> Vec<String> {
+    files
+        .names("workbench")
+        .into_iter()
+        .filter(|n| n.ends_with(".proto"))
+        .collect()
 }

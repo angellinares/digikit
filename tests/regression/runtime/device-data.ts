@@ -31,6 +31,8 @@ export interface DeviceProfile {
     knobs?: { param_slots?: number[] };
   };
   storage?: { samples?: string };
+  /** `[memory] runtime_buffers`: where the runtime's arena and package block come from, `static` (its bss) or `heap` (one block of the firmware's heap). */
+  memory?: { runtime_buffers: 'static' | 'heap' };
   card: {
     regions?: { role: string; sector: number }[];
     store: {

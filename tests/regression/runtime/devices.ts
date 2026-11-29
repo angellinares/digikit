@@ -17,6 +17,9 @@ export function selectDevices(list: readonly Device[] = ALL_DEVICES): Device[] {
   return list.filter((device) => device === only);
 }
 
+/** The known devices for which `has` holds (a capability read from the device file): a file that names no device lists these in its card rig. */
+export const devicesOf = (has: (device: Device) => boolean): Device[] => KNOWN_DEVICES.filter(has);
+
 /** The devices of this run: both, or the one in `DIGI_DEVICE`. */
 export const DEVICES: readonly Device[] = selectDevices();
 

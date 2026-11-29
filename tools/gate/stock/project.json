@@ -24,6 +24,8 @@
       "{workspaceRoot}/tests/scenarios/dt2.json",
       "!{workspaceRoot}/{packages,modules}/**/{tests.rs,tests_*.rs,*_tests.rs,fake_*.rs}",
       "!{workspaceRoot}/{packages,modules}/**/tests/**/*.rs",
+      "!{workspaceRoot}/**/*.md",
+      "!{workspaceRoot}/**/project.json",
       "{workspaceRoot}/config/emulator.json",
       "{workspaceRoot}/devices/{calibration,cf-native}/**/*",
       "{workspaceRoot}/devices/cycle-factors.json",

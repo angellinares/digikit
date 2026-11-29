@@ -3,7 +3,7 @@ import { definePage } from '@digi/module-ui';
 import { createModulePageRegistry } from '../src/module-ui/module-page-registry.ts';
 
 const Page = () => null;
-const page = (id: string, api = 1) => ({ default: { id, api, Page } });
+const page = (id: string, api = 1) => ({ default: { id, api, Page, mount: () => () => {} } });
 
 describe('the module page registry', () => {
   it('finds a page by its module id among lazy loaders and loads each file once', async () => {

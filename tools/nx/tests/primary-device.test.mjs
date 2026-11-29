@@ -1,0 +1,80 @@
+// device-literals: allow
+// The primary-device policy of the merge gate (docs/TESTING.md "Primary device"): which halves of a selected device test stay.
+import { describe, expect, it } from 'vitest';
+import { ownershipSelection } from '../device-owners.mjs';
+import { gateContext } from '../gate-context.mjs';
+import { narrowToPrimary, primaryDevice } from '../primary-device.mjs';
+
+const test = (file, devs, extra = {}) => ({
+  project: 'p',
+  file,
+  targets: devs.map((d) => `test-device--${file}--${d}`),
+  ...extra,
+});
+const halves = (tests) => tests.map((t) => t.targets.map((x) => x.split('--').at(-1)));
+const primary = primaryDevice();
+
+describe('primary device', () => {
+  it('is read from config/gate.json', () => {
+    expect(primary).toBe('dn2');
+  });
+
+  it('keeps only the primary half of a test that lists several devices', () => {
+    expect(halves(narrowToPrimary([test('a', ['dt2', 'dn2'])], { primary }))).toEqual([['dn2']]);
+  });
+
+  it('keeps the halves of a test that does not list the primary device', () => {
+    const got = narrowToPrimary([test('a', ['dt2']), test('b', ['st'])], { primary });
+    expect(halves(got)).toEqual([['dt2'], ['st']]);
+  });
+
+  it('adds the halves of a device whose inputs changed', () => {
+    const got = narrowToPrimary([test('a', ['dt2', 'dn2'])], { primary, extra: ['dt2'] });
+    expect(halves(got)).toEqual([['dt2', 'dn2']]);
+  });
+
+  it('keeps every half of an everyDevice record', () => {
+    const got = narrowToPrimary([test('a', ['dt2', 'dn2'], { everyDevice: true })], { primary });
+    expect(halves(got)).toEqual([['dt2', 'dn2']]);
+  });
+
+  it('keeps every half with allDevices', () => {
+    const got = narrowToPrimary([test('a', ['dt2', 'dn2'])], { primary, allDevices: true });
+    expect(halves(got)).toEqual([['dt2', 'dn2']]);
+  });
+});
+
+describe('device inputs that bring other halves back', () => {
+  const projects = [
+    {
+      name: 'core/input',
+      root: 'core/input',
+      targets: ['test-device--a--dt2', 'test-device--a--dn2'],
+      metadata: { runtimeAcceptance: [{ files: ['tests/a.device.test.ts'], everyDevice: true }] },
+    },
+  ];
+  it('carries everyDevice from the record to the selected test', () => {
+    const got = ownershipSelection(projects, { changed: ['core/input/src/x.rs'] });
+    expect(got.tests.map((t) => t.everyDevice)).toEqual([true]);
+  });
+
+  it('names the device of a changed generated port entry and of a declaration entry with devices', () => {
+    const ctx = gateContext('/x', 'main', {
+      read: (f) =>
+        f.startsWith('ports/fw') ? '[[hook]]\nname = "h"\ndevices = ["dt2"]\nusers = ["core/input"]\n' : '',
+      show: () => undefined,
+      declarationTexts: () => [],
+      deviceGlobs: () => [{ short: 'dt2', globs: ['ports/dt2-*.toml'] }],
+    });
+    expect(ctx.portDevices('ports/fw/input.toml')).toEqual(['dt2']);
+    const got = ownershipSelection(projects, {
+      changed: ['ports/fw/input.toml', 'ports/dt2-1.0.toml'],
+      portUsers: () => ['core/input'],
+      portDevices: ctx.portDevices,
+      portEntries: (f) => (f.startsWith('ports/dt2') ? { users: [], wide: false } : undefined),
+      deviceOf: (f) => (f.startsWith('ports/dt2') ? 'dt2' : undefined),
+    });
+    expect(got.halfDevices).toEqual(['dt2']);
+    expect(got.devices).toEqual([]);
+  });
+});

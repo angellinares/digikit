@@ -15,6 +15,8 @@ from support.paths import REPO_ROOT
 from tools.firmware import config
 from tools.patchkit import patchkit, pk_cfcall, pk_sharc, pk_toolchains
 
+pytestmark = pytest.mark.integration
+
 FIX = REPO_ROOT / "tests/fixtures/dsp"
 COMMAND, REPLY = 0x08037000, 0x08037010
 REQUEST = 0x01014243

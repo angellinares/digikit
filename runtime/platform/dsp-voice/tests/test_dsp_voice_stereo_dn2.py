@@ -15,10 +15,13 @@ from support.paths import REPO_ROOT
 
 from tools.patchkit import pk_conform, pk_toolchains
 
-pytestmark = pytest.mark.skipif(
-    pk_toolchains.selache_dir() is None,
-    reason="selache not built (tools/patchkit/pk_toolchains.py selache)",
-)
+pytestmark = [
+    pytest.mark.skipif(
+        pk_toolchains.selache_dir() is None,
+        reason="selache not built (tools/patchkit/pk_toolchains.py selache)",
+    ),
+    pytest.mark.integration,
+]
 
 FIXTURE = REPO_ROOT / "tests/fixtures/dsp/stereo-machine.s"
 ENGINE_GAIN = 0x3FCADE01

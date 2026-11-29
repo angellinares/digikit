@@ -17,6 +17,17 @@ pub struct PackOptions {
     /// `optional` is packed only when each hook has its site on every port of the devices it is for (`port::hooks_missing_on_ports`), so the loader never meets a required hook
     /// that its firmware lacks. A service with such a hook and no ports is refused; `Err` carries why the ports could not be read.
     pub ports: Option<std::result::Result<crate::port::Registry, String>>,
+    /// What the module's Workbench declaration adds, for a module that has no folder to read it from (a package in memory: `wasm::workbench_files`).
+    pub workbench: Option<WorkbenchPart>,
+}
+
+/// The parts of a Workbench declaration that a pack needs besides the compiled objects: the runtime it asks for and its descriptor bytes.
+#[derive(Debug, Default, Clone, serde::Deserialize)]
+pub struct WorkbenchPart {
+    #[serde(default)]
+    pub runtime_floor: u32,
+    #[serde(default)]
+    pub descriptor: Option<Vec<u8>>,
 }
 
 impl PackOptions {
@@ -417,7 +428,9 @@ pub fn pack_module(lib: &Library, id: &str, o: &PackOptions) -> Result<Packed> {
         let devs = crate::devdata::all()
             .iter()
             .filter(|d| m.manifest.module.builds_for(&d.short));
-        let descriptor = if m.dir.as_os_str().is_empty() {
+        let descriptor = if let Some(w) = &o.workbench {
+            w.descriptor.clone()
+        } else if m.dir.as_os_str().is_empty() {
             None
         } else {
             crate::build::workbench_descriptor(&m.dir)?
@@ -429,8 +442,10 @@ pub fn pack_module(lib: &Library, id: &str, o: &PackOptions) -> Result<Packed> {
             descriptor.as_deref(),
         )?;
     }
-    // a module without a directory (built from parts) has no `workbench.toml`
-    let runtime_floor = if m.dir.as_os_str().is_empty() {
+    // a module without a directory (built from parts) has no `workbench.toml` unless its files gave a `workbench` part
+    let runtime_floor = if let Some(w) = &o.workbench {
+        w.runtime_floor
+    } else if m.dir.as_os_str().is_empty() {
         0
     } else {
         crate::build::workbench_runtime_floor(&m.dir)?.max(queries_floor(&m.dir))

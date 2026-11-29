@@ -6,7 +6,10 @@ import struct
 import unittest
 from importlib import import_module
 
+import pytest
 from support.paths import REPO_ROOT
+
+pytestmark = pytest.mark.integration
 
 T = import_module("tools.sharc_dev.sharc_trace")
 Instruction = import_module("tools.sharc_dev.sharc_disasm").Instruction

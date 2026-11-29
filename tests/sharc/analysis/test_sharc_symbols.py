@@ -292,6 +292,7 @@ def test_every_symbol_is_checked():
     assert names >= DT2_ONLY
 
 
+@pytest.mark.integration
 def test_dt2_116_resolves_every_symbol_to_its_known_address(images):
     profile = sharc_symbols.resolve(images["dt2-1.16"], device="dt2")
     assert profile.unresolved == []
@@ -303,6 +304,7 @@ def test_dt2_116_resolves_every_symbol_to_its_known_address(images):
         )
 
 
+@pytest.mark.integration
 def test_dn2_11_required_common_symbols_resolve(images):
     profile = sharc_symbols.resolve(images["dn2-1.11"])
     assert profile.device == "dn2"
@@ -311,6 +313,7 @@ def test_dn2_11_required_common_symbols_resolve(images):
             assert profile[name] is not None, "%s should resolve on dn2-1.11" % name
 
 
+@pytest.mark.integration
 def test_dn2_11_lacks_the_dt2_voice_engine(images):
     profile = sharc_symbols.resolve(images["dn2-1.11"])
     for name in DT2_ONLY:
@@ -318,6 +321,7 @@ def test_dn2_11_lacks_the_dt2_voice_engine(images):
     assert set(profile.unresolved) == DT2_ONLY
 
 
+@pytest.mark.integration
 def test_dn2_11_shared_addresses_differ_numerically_from_dt2(images):
     # Same rule, same relative position -- but DN2's own memory layout, not
     # DT2's copy-pasted.
@@ -336,6 +340,7 @@ def test_dn2_11_shared_addresses_differ_numerically_from_dt2(images):
         assert dn2[name] != dt2[name]
 
 
+@pytest.mark.integration
 def test_dn2_11_audio_task_fn_opens_by_touching_ring_a(images):
     # Spot check by reading the matched code (per the task brief), not just
     # trusting the hash: DN2's audio_task_fn should still open the same way
@@ -345,6 +350,7 @@ def test_dn2_11_audio_task_fn_opens_by_touching_ring_a(images):
     assert "0x%x" % dn2.ring_a in text
 
 
+@pytest.mark.integration
 def test_dn2_11_block_handler_reads_ring_flag_before_dispatch(images):
     dn2 = sharc_symbols.resolve(images["dn2-1.11"])
     text = " ".join(m for _, m in images["dn2-1.11"].listing(dn2.block_handler, 60))
@@ -352,6 +358,7 @@ def test_dn2_11_block_handler_reads_ring_flag_before_dispatch(images):
     assert "0x%x" % dn2.command_table in text
 
 
+@pytest.mark.integration
 def test_dt2_15c_audio_task_hash_mismatch_fails_loudly(images):
     # Regression pin for a real, checked result: 1.15C's audio task does not
     # func_hash-match 1.16's (see docs/findings/06's function-bounds
@@ -362,11 +369,13 @@ def test_dt2_15c_audio_task_hash_mismatch_fails_loudly(images):
     assert "audio_task_fn" in str(exc_info.value)
 
 
+@pytest.mark.integration
 def test_reference_image_device_is_dt2(images):
     profile = sharc_symbols.resolve(images["dt2-1.16"])
     assert profile.device == "dt2"
 
 
+@pytest.mark.integration
 def test_report_lists_every_symbol(images):
     profile = sharc_symbols.resolve(images["dt2-1.16"])
     report = profile.report()

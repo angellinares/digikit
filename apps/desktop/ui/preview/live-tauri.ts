@@ -12,6 +12,8 @@ const bytes = async (url: string): Promise<ArrayBuffer> => {
   return r.arrayBuffer();
 };
 
+export { Channel, convertFileSrc, isTauri } from './tauri-mock';
+
 export async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   const device = encodeURIComponent(String(args?.device ?? ''));
   switch (cmd) {
@@ -23,6 +25,12 @@ export async function invoke<T>(cmd: string, args?: Record<string, unknown>): Pr
       return (await bytes(`/__lib/read?device=${device}&path=${encodeURIComponent(String(args?.path))}`)) as T;
     case 'patchkit_wasm':
       return (await bytes('/__wasm/patchkit')) as T;
+    case 'app_edition':
+      return { listsRepoModules: false } as T;
+    case 'imported_scan':
+      return [] as T;
+    case 'imported_folder':
+      return { path: '', custom: false } as T;
     case 'midi_ports':
       return [] as T;
     case 'card_open_folder':

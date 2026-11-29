@@ -73,6 +73,21 @@ describe.each(['dt2', 'dn2'] as const)('runtime safety on %s', (device) => {
     expect(safety(device, output, [overlay]).pass).toBe(false);
   });
 
+  test('stores by the runtime code of a claimed block are not strays; a store by other code is', () => {
+    const code: [number, number][] = [[0x4500_0000, 0x4510_0000]];
+    const log = (pcs: number[]) => {
+      const { output, overlay } = run([], 1, { events: pcs.length, flush_hits: [], cpushl: 1 });
+      const lines = pcs.map((pc) => JSON.stringify({ t: 'w', pc: `0x${pc.toString(16)}`, addr: '0x47ec0000' }));
+      fs.writeFileSync(output.replace('.jsonl', '-0.jsonl'), lines.join('\n'));
+      return { output, overlay };
+    };
+    const { output, overlay } = log([0x4500_be68, 0x450f_fffc]);
+    expect(runtimeSafety(device, output, [overlay], 1, 'default', [], [], code).write_events).toBe(0);
+    const stray = log([0x4500_be68, 0x4011_0000]);
+    expect(runtimeSafety(device, stray.output, [stray.overlay], 1, 'default', [], [], code).write_events).toBe(1);
+    expect(runtimeSafety(device, stray.output, [stray.overlay], 1, 'default', [], []).write_events).toBe(2);
+  });
+
   test('fails when fewer emulators than the minimum left a summary', () => {
     const { output, overlay } = run([], 1);
     expect(() => safety(device, output, [overlay], 2)).toThrow('missing or incomplete');

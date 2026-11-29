@@ -107,6 +107,10 @@ void dkrt_health(DkrtHealth *out)
     memset(out, 0, sizeof *out);
 }
 
+void dkrt_heap_refresh(void)
+{
+}
+
 uint32_t dkrt_capacity(DkrtCap *out, uint32_t max)
 {
     if (max < 1)

@@ -135,6 +135,7 @@ def test_coldfire_embeds_text_and_search_in_the_registered_database(
     assert not list(tmp_path.glob("*.fts.sqlite"))
 
 
+@pytest.mark.integration
 @need_cf
 def test_fn_and_callers():
     out = run("fn", "0x401be1be")
@@ -143,11 +144,13 @@ def test_fn_and_callers():
     assert "error" not in run("callers", "0x40111924")
 
 
+@pytest.mark.integration
 @need_cf
 def test_unknown_function_is_one_line_error():
     assert run("fn", "NoSuchThing_zzz").startswith("error: no function matches")
 
 
+@pytest.mark.integration
 @need_cf
 def test_class_and_str():
     out = run("class", "SourcePageView")
@@ -155,6 +158,7 @@ def test_class_and_str():
     assert "WRONG UI CARD" in run("str", "WRONG UI")
 
 
+@pytest.mark.integration
 @need_cf
 def test_search_and_sql_and_cap():
     out = run("search", "pattern", "--max", "8")
@@ -163,6 +167,7 @@ def test_search_and_sql_and_cap():
     assert run("sql", "delete from functions").startswith("error: sql is read-only")
 
 
+@pytest.mark.integration
 @need_cf
 def test_path_and_port():
     assert "hops" in run("path", "0x400caff0", "0x40001928")
@@ -171,6 +176,7 @@ def test_path_and_port():
     )
 
 
+@pytest.mark.integration
 @need_cf
 def test_batch_blocks(tmp_path):
     q = tmp_path / "q.txt"
@@ -195,6 +201,7 @@ def test_batch_blocks(tmp_path):
     assert "error: bad arguments" in out
 
 
+@pytest.mark.integration
 @need_sharc
 def test_sharc_fn_and_callers():
     assert run("fn", "0xb80105").startswith("b80105 FUN_b80105")
@@ -202,6 +209,7 @@ def test_sharc_fn_and_callers():
     assert run("decomp", "0xb80105").startswith("error: no decompiler")
 
 
+@pytest.mark.integration
 @need_cf
 @pytest.mark.skipif(
     not os.path.exists(SECTION), reason="no MAIN OS section for dt2-1.17"

@@ -69,6 +69,7 @@ pub mod logk {
     pub const VALUE_CHANGED: u16 = 65;
     pub const LIFECYCLE: u16 = 66;
     pub const STATE_CARRIED: u16 = 67;
+    pub const HEAP_CHANGED: u16 = 68;
     pub const MENU_SELECT: u32 = 1;
     pub const MENU_RESTART: u32 = 2;
     pub const MENU_DEBUG: u32 = 3;
@@ -391,8 +392,9 @@ pub mod proto {
     pub const CAPK_DSP_COST: u8 = 15;
     pub const CAPK_DSP_VOICES: u8 = 16;
     pub const CAPK_PACKAGE: u8 = 17;
+    pub const CAPK_HEAP: u8 = 18;
     /// Every CAPACITY kind in the order of its number: the runtime answers each one.
-    pub const CAP_KINDS: [u8; 17] = [
+    pub const CAP_KINDS: [u8; 18] = [
         CAPK_MODULES,
         CAPK_SELECTION,
         CAPK_ARENA,
@@ -410,9 +412,10 @@ pub mod proto {
         CAPK_DSP_COST,
         CAPK_DSP_VOICES,
         CAPK_PACKAGE,
+        CAPK_HEAP,
     ];
     /// The `name_hash` of `cap_<kind>` (the kind name in lower case) for each kind of `CAP_KINDS`: the name of the `[[info]]` entry of the image's info table that gives the kind's limit when no service answers (docs/PATCHING.md).
-    pub const CAP_INFO_HASHES: [u32; 17] = [
+    pub const CAP_INFO_HASHES: [u32; 18] = [
         0x88b64095,
         0x4905a3e2,
         0x60285193,
@@ -430,6 +433,7 @@ pub mod proto {
         0x4ebaf5d9,
         0xcb8f5ab7,
         0xb6dc3d64,
+        0x4192a7ea,
     ];
     /// The most a kind's limit may report (`ceiling` of the kind, a key of `[limits.max]`): the size of the arrays that hold its rows. `u32::MAX`: none.
     pub const CAPMAX_MACHINE_ROWS: u32 = 8;
@@ -439,7 +443,7 @@ pub mod proto {
     pub const CAPMAX_FX_SLOTS: u32 = 4;
     pub const CAPMAX_MAP_ENTRIES: u32 = 8;
     pub const CAPMAX_SEND_SLOTS: u32 = 2;
-    pub const CAP_CEILING: [u32; 17] = [
+    pub const CAP_CEILING: [u32; 18] = [
         4294967295,
         4294967295,
         4294967295,
@@ -454,6 +458,7 @@ pub mod proto {
         4294967295,
         4294967295,
         2,
+        4294967295,
         4294967295,
         4294967295,
         4294967295,
@@ -565,6 +570,7 @@ pub mod load {
     pub const E_RELOAD_ROUTED: i32 = -85;
     pub const E_RELOAD_KEYS: i32 = -86;
     pub const E_RELOAD_RETAINED: i32 = -87;
+    pub const E_MEMORY_DAMAGED: i32 = -92;
     pub const STATE_SELECTED: u8 = 0;
     pub const STATE_PLANNED: u8 = 1;
     pub const STATE_REFUSED: u8 = 2;
@@ -630,7 +636,7 @@ pub mod api {
     pub type UiTickFn = unsafe extern "C" fn(arg: *mut u8);
 
     /// The names a module may import, in the order of the runtime's table (`[[import]]`).
-    pub const IMPORT_NAMES: [&str; 141] = [
+    pub const IMPORT_NAMES: [&str; 142] = [
         "memcpy",
         "memset",
         "memcmp",
@@ -766,6 +772,7 @@ pub mod api {
         "dk_debug_selected_params",
         "dk_debug_top_view",
         "dk_debug_read_parameter",
+        "dk_debug_heap",
         "dk_debug_setup",
         "dk_device_track_count",
         "dk_shortcut_add",
@@ -775,7 +782,7 @@ pub mod api {
     ];
 
     /// The names the runtime's own table holds (`IMPORTS`), in order: the imports without `requires`, and not provided by a service file.
-    pub const BUILTIN_NAMES: [&str; 68] = [
+    pub const BUILTIN_NAMES: [&str; 69] = [
         "memcpy",
         "memset",
         "memcmp",
@@ -839,6 +846,7 @@ pub mod api {
         "dk_debug_selected_params",
         "dk_debug_top_view",
         "dk_debug_read_parameter",
+        "dk_debug_heap",
         "dk_debug_setup",
         "dk_device_track_count",
         "dk_selected_track",
@@ -1254,6 +1262,9 @@ pub mod api {
 
     /// `dk_debug_read_parameter`: Read one raw s16 parameter from the live kit. Scope 1 is the Sound words of track (zero-based), scope 2 is the kit FX array (track argument must be 0). With null out, validates coverage and range without following the live kit pointer, from any task. DK_E_NOT_FOUND when the kit layout is unavailable, DK_E_RANGE for an invalid key, DK_E_AGAIN while the kit is not ready.
     pub type DkDebugReadParameterFn = unsafe extern "C" fn(scope: u32, track: u32, word: u32, out: *mut i32) -> i32;
+
+    /// `dk_debug_heap`: The firmware heap, from core/health's walk of its free lists (bounded, under the firmware's mutex: call at most twice a second). Writes 3 words to `out`: [0] flags (bit 0: the walk stopped at its bound, so the free figure is a lower bound; bit 1: the free lists looked corrupt and the walk stopped), [1] free bytes, [2] largest free block in bytes. Returns 0, or DK_E_NOT_FOUND when the image has no core/health or the walk gave no figures (`out` is not written).
+    pub type DkDebugHeapFn = unsafe extern "C" fn(out: *mut u32) -> i32;
 
     /// `dk_debug_setup`: Set the machine type (`op` 1) or the filter type (`op` 2) of `track` 0 to 15 of the active kit through the firmware's own kit commit, the call a chooser commit makes (calibration setup; never a raw write of the Sound byte). Only for the debug module's SETUP command, from the UI task. A machine type must be a stock one (below the device's `stock_types`) or a run-time type of a loaded module; a filter type a stock one, 0 to 5. Returns 0 when the firmware reports the new type afterwards, DK_E_RANGE (op, track or type not offered), or DK_E_STATE: no project yet, the commit is not in the image, or the firmware kept the old type (the machine permit refused it on that track, the project's settings mode makes the setter skip the write, or the read-back differs). See <dk/platform/debug.h>.
     pub type DkDebugSetupFn = unsafe extern "C" fn(op: u32, track: u32, ty: u32) -> i32;

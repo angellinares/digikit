@@ -165,6 +165,7 @@ class ComputeCorpusTest(unittest.TestCase):
     random register file (concrete=None). Marked slow because it walks
     every op-table entry."""
 
+    @pytest.mark.integration
     @pytest.mark.slow
     def test_generates_cases_with_no_errors(self):
         with __import__("tempfile").TemporaryDirectory() as tmp:
@@ -206,6 +207,7 @@ class NativeEngineStubTest(unittest.TestCase):
             sd.NativeEngine("/nonexistent/libsharc_dt2_116.dylib", b"")
 
 
+@pytest.mark.integration
 @pytest.mark.slow
 @unittest.skipUnless(DT2_116_BLOB.exists(), "DT2 1.16 firmware bytes are not available")
 class SelfTestTest(unittest.TestCase):
@@ -224,6 +226,7 @@ class SelfTestTest(unittest.TestCase):
         self.assertEqual(result.steps_agreed, 21)
 
 
+@pytest.mark.integration
 @pytest.mark.slow
 @unittest.skipUnless(DT2_116_BLOB.exists(), "DT2 1.16 firmware bytes are not available")
 @unittest.skipUnless(

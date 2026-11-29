@@ -13,11 +13,13 @@ import { deviceQueryChannel } from '@digi/workbench-core/module-ui/device-querie
 import { createDeviceModuleChannel } from '@digi/workbench-core/module-ui/device-module-channel.ts';
 import { deviceSettingsChannel } from '@digi/workbench-core/module-ui/device-settings.ts';
 import { bindModuleFiles } from '@digi/workbench-core/module-ui/module-files.ts';
+import type { ImportedPage } from '@digi/workbench-core/module-ui/imported-page-loader.ts';
 import type { ModulePage } from '@digi/workbench-core/module-ui/module-page.ts';
 import { errorLine } from '@digi/workbench-core/modules/backend.ts';
 import type { TransferApp } from '@digi/workbench-core/transfer/app.ts';
 import type { ModuleFilesSpec } from '@digi/workbench-core/transfer/env.ts';
 import { MODULE_FILES } from '@digi/workbench-core/transfer/module-files.generated.ts';
+import ImportedPageMount from '@digi/workbench-core/ui/module-ui/ImportedPageMount.tsx';
 import FileChoice from '@digi/workbench-core/ui/module-ui/FileChoice.tsx';
 import ModuleFilesArea from '@digi/workbench-core/ui/transfer/ModuleFilesArea.tsx';
 import type { PageCtx } from '@digi/workbench-core/ui/transfer/TransferParts.tsx';
@@ -98,10 +100,12 @@ export interface ModulePageParts {
   /** The channel of this page's mount; `current` ends with the mount and the instance. */
   channel: (current: () => boolean) => ModuleChannel;
   definition?: ModulePageDefinition;
+  /** The page of an imported package: it mounts itself into an element (`ImportedPageMount`), where a built-in page is a component of this app. */
+  imported?: ImportedPage;
 }
 
 export function moduleFilePage(app: TransferApp, id: string, parts: ModulePageParts): ModulePage {
-  const { schema, channel, definition } = parts;
+  const { schema, channel, definition, imported } = parts;
   const choices = (schema?.settings ?? []).filter((field): field is FileNameSetting => field.kind === 'file-name');
   const spec = Object.hasOwn(MODULE_FILES, id)
     ? MODULE_FILES[id]
@@ -118,7 +122,7 @@ export function moduleFilePage(app: TransferApp, id: string, parts: ModulePagePa
       id,
       name: schema?.name ?? spec?.name ?? id,
       schema: schema ?? { version: 1, settings: [] },
-      hasPage: definition !== undefined,
+      hasPage: definition !== undefined || imported !== undefined,
       hasFiles: spec !== undefined,
     },
     open(current) {
@@ -140,7 +144,11 @@ export function moduleFilePage(app: TransferApp, id: string, parts: ModulePagePa
               />
             )
           : undefined,
-        Page: definition ? () => <Dynamic component={definition.Page} client={client} /> : undefined,
+        Page: definition
+          ? () => <Dynamic component={definition.Page} client={client} />
+          : imported
+            ? () => <ImportedPageMount page={imported} channel={channel(current)} />
+            : undefined,
       };
     },
   };

@@ -170,6 +170,7 @@ def test_against_stock_allows_payload_edits_and_detects_header_changes():
     assert "P2" in errors
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize("image", ["dt2-1.16", "dt2-1.17", "dn2-1.11", "dn2-1.12"])
 def test_stock_streams_pass(image):
     path = ROOT / "out" / "sections" / image / "section_7_BLOB.bin"
@@ -179,6 +180,7 @@ def test_stock_streams_pass(image):
     assert rep.ok, [str(f) for f in rep.errors]
 
 
+@pytest.mark.integration
 def test_header_checksum_is_the_whole_header_xor():
     """The 'other 24 bits' reading (xor of block-code bytes 0, 1, 3) does not hold on stock headers."""
     path = ROOT / "out" / "sections" / "dt2-1.16" / "section_7_BLOB.bin"

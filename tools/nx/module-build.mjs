@@ -2,6 +2,7 @@
 // It does not hold device-test cache keys (device-test-keys.mjs) or the shape of test targets (device-tests.mjs).
 import { dirname } from 'node:path';
 import { packOut, packMap, servicesOut, manifestClosure, manifestArgs, packDevices } from './module-manifests.mjs';
+import { BUILD_SOURCES, NOT_DOCS_OR_CONFIG } from './not-build-inputs.mjs';
 import { packSourceInputs } from './pack-inputs.mjs';
 import { RUST_PIN } from './toolchain-pins.mjs';
 
@@ -14,6 +15,8 @@ export const SHARED_SDK_INPUTS = [
   '{workspaceRoot}/sdk/dsp/contract/**/*',
   '{workspaceRoot}/sdk/dsp/**/*',
   '{workspaceRoot}/runtime/core/vectors/**/*',
+  // The SDK guides and the generated register table (sdk/dsp/README.md, REGISTERS.md) are documents; no build or test reads them.
+  ...NOT_DOCS_OR_CONFIG,
 ];
 export const ALL_MANIFESTS = new Set([
   '{workspaceRoot}/{modules,runtime,services}/**/module.toml',
@@ -25,8 +28,8 @@ export const ALL_MANIFESTS = new Set([
 // A pack or object build reads the SDK headers its sources include, not every header: packSourceInputs lists those.
 const SDK_INCLUDE_GLOB = '{workspaceRoot}/sdk/include/**/*';
 export const BUILD_INPUTS = [
-  'production',
-  '^production',
+  BUILD_SOURCES,
+  `^${BUILD_SOURCES}`,
   'jsToolchain',
   { dependentTasksOutputFiles: '**/*', transitive: true },
   // gen reads the library manifests and device facts; builders read shared SDK headers and pins.
@@ -54,7 +57,7 @@ export const scopedManifestInputs = (inputs, manifests) => [
 // Build inputs follow manifest/source ownership, never the module's acceptance relationships.
 export const packInputs = (workspaceRoot, byId, manifests) => [
   ...scopedManifestInputs(
-    BUILD_INPUTS.filter((input) => input !== '^production' && input !== SDK_INCLUDE_GLOB),
+    BUILD_INPUTS.filter((input) => input !== `^${BUILD_SOURCES}` && input !== SDK_INCLUDE_GLOB),
     manifests,
   ),
   ...packSourceInputs(workspaceRoot, byId, manifests),
@@ -67,12 +70,12 @@ export const buildObjectsTarget = (workspaceRoot, byId, m, root, objects, coreBu
   cache: false,
   inputs: [
     ...scopedManifestInputs(
-      BUILD_INPUTS.filter((input) => input !== '^production' && input !== SDK_INCLUDE_GLOB),
+      BUILD_INPUTS.filter((input) => input !== `^${BUILD_SOURCES}` && input !== SDK_INCLUDE_GLOB),
       coreManifests,
     ),
     ...packSourceInputs(workspaceRoot, byId, manifestClosure(byId, [m.id])),
     // The build is not cached: a patchkit source edit must still run it (a changed generator changes the objects).
-    { input: 'production', projects: ['patchkit'] },
+    { input: BUILD_SOURCES, projects: ['patchkit'] },
   ],
   description: 'Check generated sources, then incrementally build committed core objects; may update tracked outputs.',
   dependsOn: [
@@ -171,15 +174,20 @@ export const pageBundleTarget = (root, id) => ({
 });
 
 // `.dkmod` export of a module: the patchkit binary packs the module folder (and the page bundle of a module with `workbench/index.tsx`, built first).
-// `mise run module:export -- ID [-o FILE]` runs it; arguments after `--` reach the binary. The declared output is the file patchkit writes without
-// `-o` (out/patch/ID-VERSION.dkmod, `export` in packages/patchkit/src/dkmod/cli.rs); an `-o` run is another task hash (the arguments are part of it).
+// `mise run module:export -- ID [-o FILE]` runs it (`-o` becomes `--args=--out=FILE`). By default the target writes and declares dist/dkmod/ID-VERSION.dkmod:
+// a declared output under out/ is wrong, because out/ is a symlink in a worktree and a cache replay replaces the link with a real directory.
 export const dkmodExportTarget = (id, hasPage, version) => ({
   executor: 'nx:run-commands',
-  cache: true,
+  // not cached: an export takes seconds, and a run with another --out must write that file, not replay
+  cache: false,
   dependsOn: ['patchkit:cli', ...(hasPage ? ['page-bundle'] : [])],
   inputs: ['default', { dependentTasksOutputFiles: '**/*' }, { externalDependencies: [] }],
-  outputs: [`{workspaceRoot}/out/patch/${id.replace(/\//g, '-')}-${version}.dkmod`],
-  options: { command: `${PK} dkmod export ${id}`, cwd: '.' },
+  outputs: [`{workspaceRoot}/dist/dkmod/${id.replace(/\//g, '-')}-${version}.dkmod`],
+  options: {
+    command: `${PK} dkmod export ${id} -o {args.out}`,
+    args: `--out=dist/dkmod/${id.replace(/\//g, '-')}-${version}.dkmod`,
+    cwd: '.',
+  },
 });
 
 // Returns undefined when no record names an alias with a known source module.

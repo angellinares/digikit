@@ -218,6 +218,9 @@ export function dmaHoles(plan: RuntimePlan): [number, number][] {
   return holes.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
 }
 
+/** Write-watch log cap of the runtime proof: a heap device's package code runs from the claimed block, so one boot logs about 149k stores that runtimeSafety discounts afterwards. */
+const WATCH_LOG_LIMIT = 500_000;
+
 /** The write-watch environment of the runtime proof: the module RAM minus the DMA holes of core/runtime, and the PCs of the modules that may write. */
 export function runtimeWatchEnv(planFile: string, out: string): Record<string, string> {
   const plan: RuntimePlan & { regions: Record<string, number[]> } = JSON.parse(fs.readFileSync(planFile, 'utf8'));
@@ -237,6 +240,7 @@ export function runtimeWatchEnv(planFile: string, out: string): Record<string, s
     DIGI_WRITE_WATCH_OUT: out,
     // One numbered log and summary per emulator, as runtimeSafety expects.
     DIGI_WRITE_WATCH_SEQ: '1',
+    DIGI_WRITE_WATCH_LIMIT: String(WATCH_LOG_LIMIT),
   };
 }
 
@@ -272,6 +276,24 @@ function runtimeCardPolicy(sectors: number[], device: Device, areas: [number, nu
   };
 }
 
+/** The stores of a watch log (the file of SUMMARY) whose writer lies outside CODE; the log must hold every store the summary counted. */
+function strayStores(
+  summary: string,
+  data: Record<string, unknown>,
+  code: readonly (readonly [number, number])[],
+): number {
+  const log = summary.replace(/\.summary\.json$/, '.jsonl');
+  const stores = fs
+    .readFileSync(log, 'utf8')
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => JSON.parse(line) as { t: string; pc: string })
+    .filter((e) => e.t === 'w');
+  if (stores.length !== data.events)
+    throw new Error(`${log}: ${stores.length} logged stores of ${String(data.events)} counted: raise WATCH_LOG_LIMIT`);
+  return stores.filter((e) => !code.some(([lo, hi]) => lo <= Number(e.pc) && Number(e.pc) < hi)).length;
+}
+
 /** After the owned processes exit: every sequenced watch log needs a complete clean summary, and every overlay a clean card policy. */
 export function runtimeSafety(
   device: Device,
@@ -282,6 +304,12 @@ export function runtimeSafety(
   storeExtra: readonly number[],
   /** Names of the service files on the card (`neededServices`): a settings writer widens the policy. */
   cardServices: readonly string[],
+  /**
+   * Spans [lo, hi) of the runtime's own code that the run's boots placed after the watch was armed (a heap device's arena and package block, two separate blocks,
+   * each with its guards, read from `DKRT_MEM` with `runtimeCode`): its stores are the runtime's, like those of the object the watch's `ALLOW_PC` names, so they are not strays. Empty on a device whose arena
+   * lies in the object itself.
+   */
+  runtimeCode: readonly (readonly [number, number])[] = [],
 ) {
   if (minEmulators < 1 || !overlays.length)
     throw new Error('runtime safety needs observed emulators and exported overlays');
@@ -315,7 +343,7 @@ export function runtimeSafety(
     for (const key of ['events', 'cpushl'] as const)
       if (!Number.isInteger(data[key]) || (data[key] as number) < 0) throw new Error(`invalid ${key} in ${file}`);
     if (!Array.isArray(data.flush_hits)) throw new Error(`invalid flush_hits in ${file}`);
-    events += data.events as number;
+    events += runtimeCode.length ? strayStores(file, data, runtimeCode) : (data.events as number);
     flush += data.flush_hits.length;
     cpushl += data.cpushl as number;
   }

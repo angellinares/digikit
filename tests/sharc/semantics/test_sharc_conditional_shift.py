@@ -134,6 +134,7 @@ def test_fresh_dn2_decimal_fields_take_the_known_eq_sisd_path():
     assert result.trace[1]["operation"] == "field-extract-immediate"
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize("az", [0, 1])
 @pytest.mark.parametrize("fields", [synthetic_fields(), fresh_dn2_fields()])
 def test_native_conditional_shift_matches_reference(az, fields):

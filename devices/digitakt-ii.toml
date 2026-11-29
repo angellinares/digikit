@@ -81,6 +81,11 @@ seal = "hmac"
 sample_pool = "stock"
 card = "path-fs"
 
+# Where the runtime's own buffers (the module arena and the system package block) come from: "static" is the runtime's bss in cf.expansion, "heap" one block of the
+# firmware's heap claimed once at boot (docs/findings/162-memory-layout-options.md). The runtime reads the capability, never a device id; `patchkit gen` refuses another word.
+[memory]
+runtime_buffers = "heap"
+
 # Container section roles (packages/patchkit/src/firmware.rs, syx.rs `store_for_section`). `readonly` sections are never
 # changed (bootstrap, updater, boot data). The transport id of the framing is `[device] syx_id`.
 [container]

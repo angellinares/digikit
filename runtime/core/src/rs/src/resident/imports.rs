@@ -105,4 +105,5 @@ pub(super) static ROWS: Group<ImportRows> = Group::new(ImportRows {
     dk_debug_speed_flags: device_row!(DkDebugSpeedFlagsFn, debug_speed_flags),
     dk_debug_top_view: device_row!(DkDebugTopViewFn, crate::platform::debug_top_view),
     dk_debug_read_parameter: device_row!(DkDebugReadParameterFn, crate::stock_kit::debug_read_parameter),
+    dk_debug_heap: device_row!(DkDebugHeapFn, crate::health::debug_heap),
 });

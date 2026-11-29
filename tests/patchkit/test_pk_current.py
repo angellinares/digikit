@@ -7,6 +7,8 @@ from support.paths import REPO_ROOT
 from tools.firmware import config
 from tools.patchkit import port_resolve
 
+pytestmark = pytest.mark.integration
+
 ROOT = REPO_ROOT
 DT2_117 = config.stock("Digitakt_II_OS1.17.syx")
 DN2_112 = config.stock("Digitone_II_OS1.12.syx")

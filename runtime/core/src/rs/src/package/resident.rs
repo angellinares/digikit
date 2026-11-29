@@ -14,6 +14,7 @@ pub(crate) mod dlog;
 #[cfg(feature = "package-image")]
 pub(crate) mod exports;
 pub(crate) mod fault;
+pub(crate) mod health;
 pub(crate) mod host_dir;
 pub(crate) mod io;
 pub(crate) mod intro;

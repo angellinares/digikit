@@ -8,10 +8,13 @@ from support.dsp_voice_rig import CORE, DISPATCH
 
 from tools.patchkit import pk_sharc, pk_toolchains
 
-pytestmark = pytest.mark.skipif(
-    pk_toolchains.selache_dir() is None,
-    reason="selache not built (tools/patchkit/pk_toolchains.py selache)",
-)
+pytestmark = [
+    pytest.mark.skipif(
+        pk_toolchains.selache_dir() is None,
+        reason="selache not built (tools/patchkit/pk_toolchains.py selache)",
+    ),
+    pytest.mark.integration,
+]
 
 
 C3_COMMON = ("DV_C3_FINE",)

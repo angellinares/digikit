@@ -15,6 +15,11 @@ def pytest_addoption(parser):
 
 def pytest_configure(config):
     config.addinivalue_line("markers", "slow: long firmware integration test")
+    config.addinivalue_line(
+        "markers",
+        "integration: needs firmware, out/ data, a dist/ artifact, a toolchain, "
+        "a daemon or the generated SHARC core; the level `test` runs `-m 'not integration'`",
+    )
 
 
 @pytest.hookimpl(wrapper=True)

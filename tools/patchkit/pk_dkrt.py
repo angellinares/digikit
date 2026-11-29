@@ -59,16 +59,37 @@ SEL_MAGIC, SEL_VERSION, SEL_PATH = 0x444B534C, 1, 56
 SEL_MAX = pk_device.contract_max()["sel_max"]
 BOOT_FIELDS = 10  # DkrtBootInfo words before `results`
 ARENA_BYTES = pk_device.shared_limits().arena_bytes  # devices/*.toml [limits]
-PACKAGE_BYTES = next(  # runtime/core/abi.toml: the system package block
-    c["value"]
-    for c in tomllib.loads((ROOT / "runtime/core/abi.toml").read_text())["const"]
-    if c["name"] == "PACKAGE_BYTES"
+
+
+def _abi_const(name: str) -> int:
+    """A `[[const]]` of runtime/core/abi.toml."""
+    return next(
+        c["value"]
+        for c in tomllib.loads((ROOT / "runtime/core/abi.toml").read_text())["const"]
+        if c["name"] == name
+    )
+
+
+PACKAGE_BYTES = _abi_const("PACKAGE_BYTES")  # the system package block
+# the runtime's memory layout, one description (runtime/core/memory.toml): the guard and the cell DKRT_MEM, checked against the struct by a unit test of the runtime
+_MEMORY_LAYOUT = tomllib.loads((ROOT / "runtime/core/memory.toml").read_text())
+# the runtime's block with `[memory] runtime_buffers = "static"`: the arena, the package block and four guards (RuntimeMemory, `DKRT_RESERVE`)
+RUNTIME_BLOCK_BYTES = ARENA_BYTES + PACKAGE_BYTES + 4 * _MEMORY_LAYOUT["guard_bytes"]
+MEM_CELL_BYTES = _MEMORY_LAYOUT["cell"]["bytes"]
+MEM_ARENA_BASE, MEM_ARENA_LEN = (
+    _MEMORY_LAYOUT["cell"]["arena_base"],
+    _MEMORY_LAYOUT["cell"]["arena_len"],
 )
+MEM_PACKAGE_BASE, MEM_PACKAGE_LEN = (
+    _MEMORY_LAYOUT["cell"]["package_base"],
+    _MEMORY_LAYOUT["cell"]["package_len"],
+)
+MEM_BROKEN = _MEMORY_LAYOUT["cell"]["broken"]
 MAX_MODULES = pk_device.shared_limits().modules
 LOG_ENTRIES = 16
 # offsets in State (repr(C); sizes in the comments of state.rs)
 ST_TICKS, ST_LAST, ST_LOADS, ST_TICK_CALLS, ST_FREE = 8, 12, 16, 20, 24
-ST_ARENA_LO, ST_ARENA_HI, ST_LOG_NEXT = 28, 32, 36
+ST_LOG_NEXT = 36  # (28 and 32: the arena's reserved words)
 ST_MODULES, ST_LOG = 40, 456
 MODULE_SIZE = 52
 STATE_BYTES = 904
@@ -284,7 +305,8 @@ def watch_ranges(rt: dict, lo: int, hi: int) -> list[tuple[int, int]]:
 
 
 def runtime_ranges(plan: dict) -> dict:
-    """Addresses from a patch plan: the runtime's code ranges, its statics, the arena."""
+    """Addresses from a patch plan: the runtime's code ranges and statics, and the static reserve that holds the arena and the package block (a device whose buffers
+    come from the heap has no reserve: its blocks are in the cell `DKRT_MEM` after the boot)."""
     sym = {
         k.split(":", 1)[1]: v
         for k, v in plan["symbols"].items()
@@ -296,12 +318,16 @@ def runtime_ranges(plan: dict) -> dict:
         if w["kind"] == "place" and w["owner"].startswith("core/runtime@")
         for r in w.get("code", [])
     ]
+    # the static reserve is linked (and sized) only on a device whose `[memory] runtime_buffers` is "static"; a heap device's blocks are in `DKRT_MEM` after the boot, so its
+    # reserve is the empty range (the symbol of a zero-size block lies inside other statics)
+    heap = pk_device.load(plan["base"]["device"])["memory"]["runtime_buffers"] == "heap"
     return {
-        # the system package block (stage 1 places the card file in it): its code is the package, a writer like the runtime
-        "package": (sym["DKRT_PKG"], sym["DKRT_PKG"] + PACKAGE_BYTES),
+        # the arena and the system package block (stage 1 places the card file in the latter): the package's code is a writer like the runtime
+        "reserve": (0, 0)
+        if heap
+        else (sym["DKRT_RESERVE"], sym["DKRT_RESERVE"] + RUNTIME_BLOCK_BYTES),
         "state": sym["DKRT_STATE"],
         "mailbox": sym["DKRT_MAILBOX"],
-        "arena": sym["DKRT_ARENA"],
         "stage": sym["DKRT_STAGE"],
         "code": code,
         "sym": sym,
@@ -381,7 +407,7 @@ def proof(
     ]
     write_selection(card, selection, device)
 
-    st, mb, arena = rt["state"], rt["mailbox"], rt["arena"]
+    st, mb = rt["state"], rt["mailbox"]
     sym = rt["sym"]
     region_lo = min(
         w["addr"]
@@ -392,7 +418,7 @@ def proof(
     # the staging buffer is written by the card read's DMA (a legitimate writer that has no PC): leave it out
     # (the top 64 KiB hold the stack of the harness's direct calls)
     watch = watch_ranges(rt, region_lo, region_hi - 0x10000)
-    allow = list(rt["code"]) + [rt["package"], (arena, arena + ARENA_BYTES)]
+    allow = list(rt["code"]) + [rt["reserve"]]
     env = {
         "DIGI_FLUSH_CHECK": "1",
         "DIGI_WRITE_WATCH": ",".join(f"{a:x}-{b:x}" for a, b in watch),
@@ -419,6 +445,7 @@ def proof(
         run(30_000_000, "settle"),
         peek("boot", boot, 4 * (BOOT_FIELDS + SEL_MAX)),
         peek("state0", st, STATE_BYTES),
+        peek("memory", sym["DKRT_MEM"], MEM_CELL_BYTES),
         peek("host_dir", sym["DKRT_HOST_DIR"], pk_hostdir.directory_bytes()),
         # a static of the system package: the word at its entry of the host directory is its address
         peek(
@@ -474,11 +501,33 @@ def proof(
     except pk_hostdir.NoPackage as why:
         directory_ok, directory_why = False, str(why)
     check("host directory ready: the package attached", directory_ok, directory_why)
-    arena_lo, arena_hi = be32(s0, ST_ARENA_LO), be32(s0, ST_ARENA_HI)
     check("runtime started by the UI-loop hook", be32(s0, 0) == 0x444B5254 and be32(s0, ST_TICKS) > 0,
           f"magic {be32(s0, 0):#x}, ticks {be32(s0, ST_TICKS)}")  # fmt: skip
-    check("arena set up", arena_lo == (arena + 15) & ~15 and arena_hi - arena_lo >= ARENA_BYTES - 32,
-          f"{arena_lo:#x}..{arena_hi:#x}")  # fmt: skip
+    mem = raw("memory")
+    arena = be32(mem, MEM_ARENA_BASE)
+    heap_device = pk_device.load(device)["memory"]["runtime_buffers"] == "heap"
+    lo, hi = rt["reserve"]
+    package = be32(mem, MEM_PACKAGE_BASE)
+    package_len = be32(mem, MEM_PACKAGE_LEN)
+    # a static device claims inside its reserve, a package block of PACKAGE_BYTES; a heap device claims its arena at boot and a package block of the package's own need (a
+    # non-empty multiple of 16) when stage 1 has read the header, each from the firmware's heap, so neither is in the reserve
+    where = (
+        not (lo <= arena < hi)
+        and not (lo <= package < hi)
+        and package_len > 0
+        and package_len % 16 == 0
+        if heap_device
+        else lo <= arena
+        and package + PACKAGE_BYTES <= hi
+        and package_len == PACKAGE_BYTES
+    )
+    check(f"runtime memory claimed: the arena and the package block in the {'firmware heap' if heap_device else 'reserve'}",
+          arena != 0 and be32(mem, MEM_ARENA_LEN) == ARENA_BYTES
+          and where and be32(mem, MEM_BROKEN) == 0,
+          f"cell {mem.hex()}")  # fmt: skip
+    arena_lo, arena_hi = arena, arena + be32(mem, MEM_ARENA_LEN)
+    check("arena set up: the free list lies in the claimed arena", arena_lo <= be32(s0, ST_FREE) < arena_hi,
+          f"{arena_lo:#x}..{arena_hi:#x}, free list at {be32(s0, ST_FREE):#x}")  # fmt: skip
     results = [sbe32(bi, 4 * (BOOT_FIELDS + k)) for k in range(len(selection))]
     want = [
         E_SHA,

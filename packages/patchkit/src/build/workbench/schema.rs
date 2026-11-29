@@ -4,6 +4,7 @@
 use super::declaration::Declaration;
 use super::descriptor::MAX_STRING_BYTES;
 use super::setting::Setting;
+use crate::build::module_files::{DirFiles, ModuleFiles};
 use crate::error::*;
 use std::collections::HashSet;
 use std::path::Path;
@@ -11,13 +12,12 @@ use std::path::Path;
 /// The most settings a descriptor holds: its count takes one byte.
 const MAX_SETTINGS: usize = 255;
 
-/// Does `moddir/workbench` hold a `.proto` file?
-fn declares_queries(moddir: &Path) -> bool {
-    std::fs::read_dir(moddir.join("workbench")).is_ok_and(|entries| {
-        entries
-            .flatten()
-            .any(|e| e.path().extension().is_some_and(|x| x == "proto"))
-    })
+/// Does the module's `workbench` folder hold a `.proto` file?
+pub(in crate::build) fn declares_queries(files: &dyn ModuleFiles) -> bool {
+    files
+        .names("workbench")
+        .iter()
+        .any(|n| n.ends_with(".proto"))
 }
 
 #[derive(Debug)]
@@ -85,25 +85,28 @@ impl Schema {
     /// The schema of the `workbench.toml` in `moddir`. A module with a `workbench/*.proto` and no `workbench.toml` has no settings: its
     /// descriptor holds count 0. `None` when the module has neither. Errors name the file.
     pub(super) fn read(moddir: &Path, module: &str, name: Option<&str>) -> Result<Option<Schema>> {
-        let path = moddir.join("workbench.toml");
-        let source = match std::fs::read_to_string(&path) {
-            Ok(source) => source,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                if !declares_queries(moddir) {
+        Self::read_files(&DirFiles(moddir), module, name)
+    }
+
+    /// Like `read`, for the files of a module wherever they are (a folder, a package in memory).
+    pub(in crate::build) fn read_files(
+        files: &dyn ModuleFiles,
+        module: &str,
+        name: Option<&str>,
+    ) -> Result<Option<Schema>> {
+        let path = files.describe("workbench.toml");
+        let source = match files.read("workbench.toml") {
+            Some(bytes) => String::from_utf8(bytes).map_err(|_| err!("{path}: not UTF-8"))?,
+            None => {
+                if !declares_queries(files) {
                     return Ok(None);
                 }
                 String::from("[workbench]\nversion = 1\n")
             }
-            Err(e) => return Err(err!("{}: {e}", path.display())),
         };
-        let name = name.ok_or_else(|| {
-            err!(
-                "{}: missing [module].name",
-                moddir.join("module.toml").display()
-            )
-        })?;
-        let schema =
-            Schema::parse(&source, module, name).map_err(|e| err!("{}: {e}", path.display()))?;
+        let name =
+            name.ok_or_else(|| err!("{}: missing [module].name", files.describe("module.toml")))?;
+        let schema = Schema::parse(&source, module, name).map_err(|e| err!("{path}: {e}"))?;
         Ok(Some(schema))
     }
 

@@ -2037,6 +2037,15 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn an_object_without_dk_module_is_not_packed_as_a_module() {
+        // a patch-time object: functions and data, but no `dk_module` constant
+        let mut o = entry_object(&[0, 8]);
+        o.symbols.retain(|s| s.name != "dk_module");
+        o.stamp_isa();
+        assert!(pack_error(&o).contains("defines no dk_module"));
+    }
+
+    #[test]
     fn a_module_needs_the_newest_since_of_its_imports() {
         let runtime = runtime_version();
         // the compiler helpers and no import need no version

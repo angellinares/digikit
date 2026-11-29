@@ -204,10 +204,12 @@
     "wasm": {
       "executor": "nx:run-commands",
       "cache": true,
-      "description": "Builds patchkit.wasm, dkupload.wasm and dksample.wasm into apps/web/public/. Its inputs are the Rust crates of patchkit (default, ^production) and the build files; no TypeScript. The cargo wasm build recompiles on every call, so Nx replays it when the inputs are unchanged.",
+      "description": "Builds patchkit.wasm, dkupload.wasm and dksample.wasm into apps/web/public/. Its inputs are the Rust crates of patchkit (buildSources: production without project.json, ^buildSources) and the build files; no TypeScript. The cargo wasm build recompiles on every call, so Nx replays it when the inputs are unchanged.",
       "inputs": [
-        "default",
-        "^production",
+        "buildSources",
+        "^buildSources",
+        "!{workspaceRoot}/**/*.md",
+        "!{workspaceRoot}/**/project.json",
         "jsToolchain",
         "{workspaceRoot}/tools/nx/wasm.mjs",
         "{workspaceRoot}/tools/nx/rust-env.mjs",

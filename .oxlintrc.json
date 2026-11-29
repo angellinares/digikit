@@ -42,6 +42,10 @@
             ],
             "patterns": [
               {
+                "group": ["@tauri-apps/**", "!@tauri-apps/api/core", "!@tauri-apps/api/event"],
+                "message": "The preview replaces only @tauri-apps/api/core and @tauri-apps/api/event (apps/desktop/ui/preview/vite.config.ts); another Tauri module needs a preview alias first, then an entry here."
+              },
+              {
                 "group": ["**/apps/web/**", "**/web/src/**", "@digi/web"],
                 "message": "The apps do not import each other: shared code lives in packages/workbench-core."
               }
@@ -90,7 +94,17 @@
     {
       "files": ["apps/desktop/ui/src/host/tauri-host.ts"],
       "rules": {
-        "eslint/no-restricted-imports": "off"
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@tauri-apps/**", "!@tauri-apps/api/core", "!@tauri-apps/api/event"],
+                "message": "The preview replaces only @tauri-apps/api/core and @tauri-apps/api/event (apps/desktop/ui/preview/vite.config.ts); another Tauri module needs a preview alias first, then an entry here."
+              }
+            ]
+          }
+        ]
       }
     },
     {
