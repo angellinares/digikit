@@ -9,6 +9,8 @@ import pluck_ref
 import pytest
 from pluck_rig import SKIP_NO_SELACHE, PluckRig, val
 
+pytestmark = pytest.mark.port
+
 TUNES = (0, 0x1000, 0x4000, 0x7C00, 0x7F00, 0xFFFF)
 BOUND = 2.0  # the excitation peaks near 1.5 at velocity 127, color 0x7f00; a string only loses energy
 

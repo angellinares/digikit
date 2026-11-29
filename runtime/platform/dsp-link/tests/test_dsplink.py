@@ -15,6 +15,8 @@ from tools.firmware import config
 from tools.patchkit import patchkit as front_end  # noqa: E402
 from tools.patchkit import pk_device, pk_toolchains
 
+pytestmark = pytest.mark.port
+
 ROOT = REPO_ROOT
 MOD = ROOT / "runtime" / "platform" / "dsp-link"
 IMAGES = {

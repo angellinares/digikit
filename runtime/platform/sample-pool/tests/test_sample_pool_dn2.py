@@ -17,7 +17,10 @@ RUNTIME_INC = REPO_ROOT / "runtime" / "core" / "include"
 HARNESS = REPO_ROOT / "tests" / "fixtures" / "sample-pool-dn2" / "harness.c"
 CC = shutil.which("cc") or shutil.which("gcc")
 
-pytestmark = pytest.mark.skipif(CC is None, reason="no host C compiler")
+pytestmark = [
+    pytest.mark.skipif(CC is None, reason="no host C compiler"),
+    pytest.mark.port,
+]
 
 
 def build(tmp_path, sources, name, defines=()):

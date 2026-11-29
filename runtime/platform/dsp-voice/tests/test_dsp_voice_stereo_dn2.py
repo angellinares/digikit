@@ -21,6 +21,7 @@ pytestmark = [
         reason="selache not built (tools/patchkit/pk_toolchains.py selache)",
     ),
     pytest.mark.integration,
+    pytest.mark.port,
 ]
 
 FIXTURE = REPO_ROOT / "tests/fixtures/dsp/stereo-machine.s"

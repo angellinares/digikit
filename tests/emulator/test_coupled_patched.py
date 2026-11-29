@@ -21,7 +21,7 @@ from tools.control.digi_client import Emu, EmuError  # noqa: E402
 from tools.firmware import config, l2canary  # noqa: E402
 from tools.patchkit import patched_audio_check as pac  # noqa: E402
 
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.port]
 
 CASES = {
     "dn2": ("Digitone_II_OS1.12.syx", "out/snapshots/dn2-112-ready"),

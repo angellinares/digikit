@@ -21,7 +21,7 @@ from tools.patchkit import (  # noqa: E402
 )
 from tools.patchkit import patchkit as front_end  # noqa: E402
 
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.port]
 
 needs_selache = pytest.mark.skipif(
     pk_toolchains.selache_dir() is None, reason="SHARC+ assembler not installed"

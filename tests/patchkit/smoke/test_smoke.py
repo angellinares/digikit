@@ -64,6 +64,7 @@ _PATTERN_STEPS = [
     {"tap": ["PTN", "TRIG 3"]},
     {"tap": "PLAY"},
     {"wait_ms": 1500},
+    pytest.mark.port,
 ]
 
 

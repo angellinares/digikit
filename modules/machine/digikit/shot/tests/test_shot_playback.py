@@ -14,6 +14,7 @@ pytestmark = [
         reason="selache not built (tools/patchkit/pk_toolchains.py selache)",
     ),
     pytest.mark.integration,
+    pytest.mark.port,
 ]
 
 
