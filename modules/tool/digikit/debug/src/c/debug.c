@@ -618,6 +618,7 @@ static void hm_toggled(void *arg, int32_t value)
 {
     (void)arg;
     hm_set(value);
+    hm_save(); /* only the menu keeps the switch across boots; LOGCFG op 11 is transient */
 }
 
 /* LOGCFG op 10 (get) and 11 (set, adds u8 on): the heap monitor; reply u8 on. Another op of 10 and up is refused. */
@@ -686,8 +687,6 @@ static void mod_tick(dk_module_ctx *ctx)
     (void)ctx;
     span_elapse();
     heap_monitor_tick();
-    if (heap_monitor_take_changed())
-        hm_save();
     cl_tick(now());
 }
 
