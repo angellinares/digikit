@@ -3,8 +3,8 @@ name: CI
 # The level `test` (docs/TESTING.md "Test levels"): what a clean runner can run, with no firmware, out/ data, dist/ artifacts,
 # toolchains, emulator daemons or generated SHARC core. Affected against the base of the push or the pull request.
 on:
+  # every pull request, also one stacked on another branch
   pull_request:
-    branches: [main]
   push:
     branches: [main]
 
