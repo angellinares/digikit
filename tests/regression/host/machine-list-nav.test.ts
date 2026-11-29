@@ -29,7 +29,8 @@ const ITEMS = 0x8000;
 const ITEM_OBJECTS = 0x9000;
 const RUNTIME_ID = 0x2d;
 
-function fake(opts: { startRow?: number; track?: number; runtimeRow?: boolean } = {}) {
+function fake(opts: { startRow?: number; track?: number; runtimeRow?: boolean; shellReads?: number } = {}) {
+  let shellReads = opts.shellReads ?? 0;
   const rows = ROWS.length + (opts.runtimeRow ? 1 : 0);
   let top = MAIN;
   let row = opts.startRow ?? 1;
@@ -79,14 +80,19 @@ function fake(opts: { startRow?: number; track?: number; runtimeRow?: boolean } 
         }
       },
       wait: async (u: Until) => {
-        if ('state' in u) expect(u.done(await u.state())).toBe(true);
+        if (!('state' in u)) return;
+        for (let i = 0; i < 20 && !u.done(await u.state()); i++);
+        expect(u.done(await u.state())).toBe(true);
       },
     },
     clock: {},
   };
   const watch: ViewWatch = {
     generation: GENERATION,
-    current: async () => ({ object: top, classId: top === LIST ? facts.vptr : 1 }),
+    current: async () =>
+      top === LIST && shellReads-- > 0
+        ? { object: 0x2000, classId: 2 }
+        : { object: top, classId: top === LIST ? facts.vptr : 1 },
   };
   return { rt: rt as never, watch, taps, now: () => ROWS[row]! };
 }
@@ -135,6 +141,12 @@ describe('machine list navigation', () => {
   test('an open list for another track is refused', async () => {
     const f = fake({ track: 5 });
     await expect(openMachineList(f.rt, f.watch, 2, facts)).rejects.toThrow(/edits track 5, not the selected track 2/);
+  });
+
+  test('the list fields are read only once the top view is the list, not the popup shell before it', async () => {
+    const f = fake({ shellReads: 3 });
+    const list = await openMachineList(f.rt, f.watch, 2, facts);
+    expect(list.view).toBe(LIST);
   });
 
   test('cancel closes the list with the NO key', async () => {

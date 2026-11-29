@@ -107,7 +107,16 @@ export async function openMachineList(
     held: facts.openHeld,
     until: viewChanged(watch, (c) => c.classId === facts.vptr && c.view !== before.object),
   });
-  const { object: view } = await watch.current();
+  // The snapshot can still show the popup shell that precedes the list: its fields are not the list's, so read them only once the top view is the list's class.
+  let top = await watch.current();
+  if (top.classId !== facts.vptr)
+    await rt.ui.wait({
+      state: async () => (top = await watch.current()),
+      done: () => top.classId === facts.vptr,
+      what: 'the machine list is the top view',
+      withinMs: 5000,
+    });
+  const { object: view } = top;
   const state = () => readMachineListState(read, facts, view);
   const word = async (address: number) => {
     const b = await read(address, 4);
