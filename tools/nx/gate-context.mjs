@@ -27,15 +27,16 @@ const entriesOf = (text) =>
 const isGeneratedPort = (file, globs) =>
   file.startsWith('ports/') && globs.some(({ globs: g }) => g.some((glob) => matchesGlob(file, glob)));
 
-/** `io` replaces the checkout reads in a test: `read(file)` (the file now, undefined when gone), `show(file)` (the file at `base`, undefined when absent),
+/** `io.head` is a commit to read the changed files from instead of the working tree (DIGI_GATE_HEAD). `io` replaces the checkout reads in a test: `read(file)` (the file now, undefined when gone), `show(file)` (the file at `base`, undefined when absent),
  * `declarationTexts()`, `deviceGlobs()`.
  * `{ portUsers(file), portEntries(file), deviceOf(file) }` for the checkout at `root`. `portUsers` lists the project names a
  * `ports/fw/<point>.toml` file names in its `users` (empty when the file is gone); with `base` only the entries that differ
  * from the file at `base` count (a new, changed or removed declaration: the users of the others did not change); `deviceOf` gives the short name of
  * the device a device file belongs to, or undefined. */
 export const gateContext = (root, base, io = {}) => {
+  const { head: headRef } = io;
   const {
-    read = (file) => readIfThere(join(root, file)),
+    read = headRef ? (file) => gitShow(root, headRef, file) : (file) => readIfThere(join(root, file)),
     show = (file) => gitShow(root, base, file),
     declarationTexts = () =>
       globSync('ports/fw/**/*.toml', { cwd: root }).map((f) => readFileSync(join(root, f), 'utf8')),

@@ -39,12 +39,12 @@ def test_c_demo_object_is_current_and_self_contained():
 @pytest.mark.parametrize(
     "image",
     [
-        # Known failure: the DT2 proof writes no ww.summary.json since the runtime arena and package block moved to the
+        # Known failure: this image's proof writes no ww.summary.json since the runtime arena and package block moved to the
         # firmware heap (86d1a894a, 8fe53b26a); the write watch likely still covers the old static range. Not strict: a fix passes.
         pytest.param(
             "dt2-1.17",
             marks=pytest.mark.xfail(
-                reason="DT2 write watch writes no summary since the heap arena (86d1a894a)",
+                reason="write watch writes no summary since the heap arena (86d1a894a)",
                 strict=False,
             ),
         ),

@@ -178,6 +178,14 @@ description = "Default affected verification and merge gate against DIGI_GATE_BA
 run = "node tools/nx/gate.mjs --tier merge --explain"
 description = "Explain the default test selection (affected plan, then the area device selection with its skipped list); runs nothing. DIGI_GATE_BASE sets the shared comparison base"
 
+["test:ledger"]
+run = "node tools/nx/test-ledger.mjs"
+description = "Test ledger: every test case of the repo (Vitest, nextest, cargo test, pytest) with project, target and level. --out FILE writes it; --diff OLD NEW [--allow FILE] compares two and exits 1 on a removed case that is not allowed. Runs no test"
+
+["test:plans"]
+run = "node tools/nx/test-plans.mjs"
+description = "Gate plans of the last merge commits of origin/main (the selected tasks per sample, in detached worktrees) into out/test-ledger/plans; --diff OLD_DIR NEW_DIR compares two. Runs no test"
+
 ["test:subset"]
 run = "node tools/nx/test-subset.mjs"
 description = "Device tests of the named Nx projects and of the projects that name them (core/runtime-lfo-tests ...) and, with --base REF, of the projects that own the changed paths plus gate-device-smoke; gate-smoke and gate-pins when affected selects them: prints the Nx targets; add --run to run them (DIGI_EMU_SLOTS honoured)"
