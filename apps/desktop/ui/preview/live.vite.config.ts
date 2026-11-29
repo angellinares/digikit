@@ -131,6 +131,7 @@ export default defineConfig({
   resolve: {
     alias: [
       { find: '@tauri-apps/api/core', replacement: here('./live-tauri.ts') },
+      { find: '@tauri-apps/api/event', replacement: here('./tauri-event-mock.ts') },
       // the file dialogs and the samples folder have no live stand-in: the plain preview's fakes stay for the Samples mode
       { find: /^\.\/device-session$/, replacement: here('./samples-backend.mock.ts') },
       { find: /^\.\/source-files$/, replacement: here('./samples-source-files.mock.ts') },
