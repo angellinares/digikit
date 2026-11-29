@@ -1,9 +1,11 @@
 | The stock value classes are built at boot for stock codes only. Look up the
 | template for a reserved code and let the stock routine answer for it.
+| Two readers of the per-code table clamp their code the same way (FUN_4007ba2a and FUN_4007bbe2: `cmpi.l #0x1f9,D1`), so the routine is one macro with two entries.
     .text
     .equ TEMPLATE, 8            | params registry row: name, short, template
-    .globl pf_value_class
-pf_value_class:
+    .macro PF_VALUE_CLASS name, tail
+    .globl \name
+\name:
     move.l  %d0,-(%sp)
     move.l  %d1,%d0
     subi.l  #_pf_first,%d0
@@ -17,4 +19,8 @@ pf_value_class:
     move.l  TEMPLATE(%a0),%d1
     movea.l (%sp)+,%a0
 1:  move.l  (%sp)+,%d0
-    jmp     _pf_tail
+    jmp     \tail
+    .endm
+
+    PF_VALUE_CLASS pf_value_class, _pf_tail
+    PF_VALUE_CLASS pf_value_class_b, _pf_tail_b

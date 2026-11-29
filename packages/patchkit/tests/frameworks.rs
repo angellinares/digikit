@@ -9,6 +9,8 @@ use std::path::PathBuf;
 
 #[path = "frameworks/peer_machine_rows.rs"]
 mod peer_machine_rows;
+#[path = "frameworks/peer_param_rows.rs"]
+mod peer_param_rows;
 #[path = "frameworks/peer_rows.rs"]
 mod peer_rows;
 

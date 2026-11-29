@@ -301,8 +301,9 @@ devices = ["dn2"]
 
 # The slot is the knob position 0 .. 7; the table index (18 .. 23, 25, 26) is `[modules.frame]` of the peer-CPU device's file
 # (finding 173), the same as `rows_info` words 61 .. 63 and recipe code 0x109.
-# The peer-backed SYN preview uses only the audited slot, owner, range and
-# draw readers below. Other descriptor users, including stock edit paths, stay stock.
+# The copy is the whole table: 505 stock rows of 52 bytes (flash, 0x4022d83c, other data follows it, so it cannot grow) and `rows_b1` run-time rows (8 types of 8 parameters), in the expansion
+# region, which core/expansion's reset-path loader fills before the stock boot code (FUN_400a5ec4) and the first reader run. Every reader of the table is repointed and every clamp bound raised (the ops
+# at the value-class hooks of this device, from the sites of ports/fw/param.toml); the nine references that fix a later stock row stay on the flash table.
 [[section]]
 name = "pf_table"
 region = "cf.expansion"
@@ -333,11 +334,37 @@ _pf_count = "params.count"
 _pf_rows = "params.rows"
 _pf_rowsize = "params.row_size"
 _pf_tail = "hook.cf.param.fn.value_class.4.tail"
+_pf_tail_b = "hook.cf.param.fn.value_class_b.4.tail"
 
 [[op]]
 op = "hook"
 hook = "cf.param.hook.value_class"
 to = "pf_value_class"
+devices = ["st"]
+
+# the second reader of the per-code table (clamp at +4 of FUN_4007bbe2) maps a reserved code the same way
+[[op]]
+op = "hook"
+hook = "cf.param.hook.value_class_b"
+to = "pf_value_class_b"
+devices = ["st"]
+
+# The whole descriptor table is the copy: every reference into its first row (the table start or a field of row 0) points into it at the same offset, and every clamp bound grows by the reserved rows.
+# The sites that have the ops below are excluded by name from these two rules (ports/fw/param.toml); the nine references that fix a later stock row stay on the flash table.
+[[op]]
+op = "write"
+anchors = "cf.param.sites.descriptor_table.ref.*"
+offset = 0
+value = "pf_table + (image.u32(this) - cf.param.data.descriptor_table)"
+width = 4
+devices = ["st"]
+
+[[op]]
+op = "write"
+anchors = "cf.param.sites.descriptor_table.bound.*"
+offset = 2
+value = "image.u32(this + 2) + params.count"
+width = 4
 devices = ["st"]
 
 [[op]]
@@ -877,6 +904,29 @@ append = { registry = "machines", row = [
 path = "build/machine-ram-st.dko.json"
 sources = ["src/cf/st/machine-ram.s"]
 place = "cf.expansion"
+devices = ["st"]
+
+[[object]]
+path = "build/machine-hooks-st.dko.json"
+sources = ["src/cf/st/hooks.s"]
+place = "cf.expansion"
+devices = ["st"]
+
+[object.externs]
+_gn_stock = "machines.first"
+_gn_tail = "hook.cf.machine.site.gain_index.tail"
+_ts_return = "hook.cf.machine.site.track_type_store.return"
+
+[[op]]
+op = "hook"
+hook = "cf.machine.hook.gain_index"
+to = "mf_gain_index"
+devices = ["st"]
+
+[[op]]
+op = "hook"
+hook = "cf.machine.hook.track_type_store"
+to = "mf_track_type_store"
 devices = ["st"]
 
 # ---- the dispatch ---------------------------------------------------------------------------------------------------

@@ -3,7 +3,7 @@
     .equ DYN_TYPE_FIRST, 0x40    /* core/rows types.toml dynamic_first (0: no run-time machine types) */
     .equ DYN_TYPES, 0x8    /* run-time machine types; core/rows reserves one machine row and core/dyndsp one voice row for each */
     .equ ROWS_B1_OWNER, 0x1    /* [rows.block] (owner number, rows, template stock code) */
-    .equ ROWS_B1_ROWS, 0x8    /* [rows.block] (owner number, rows, template stock code) */
+    .equ ROWS_B1_ROWS, 0x40    /* [rows.block] (owner number, rows, template stock code) */
     .equ ROWS_B1_TEMPLATE, 0xd5    /* [rows.block] (owner number, rows, template stock code) */
     .equ ROWS_B2_OWNER, 0x2    /* [rows.block] (owner number, rows, template stock code) */
     .equ ROWS_B2_ROWS, 0x0    /* [rows.block] (owner number, rows, template stock code) */
@@ -11,7 +11,7 @@
     .equ ROWS_B3_OWNER, 0x3    /* [rows.block] (owner number, rows, template stock code) */
     .equ ROWS_B3_ROWS, 0x0    /* [rows.block] (owner number, rows, template stock code) */
     .equ ROWS_B3_TEMPLATE, 0x75    /* [rows.block] (owner number, rows, template stock code) */
-    .equ ROWS_RESERVED, 0x8    /* [rows.block] the rows of all blocks */
+    .equ ROWS_RESERVED, 0x40    /* [rows.block] the rows of all blocks */
     .equ ROWS_PARAM_BYTES, 0x34    /* [rows] parameter row width in bytes */
     .equ ROWS_RECIPE_0, 0x0    /* [rows] recipe (how word i of a row is made) */
     .equ ROWS_RECIPE_1, 0x109    /* [rows] recipe (how word i of a row is made) */
@@ -29,7 +29,7 @@
     .equ ROWS_RECIPE_13, 0x0    /* [rows] recipe (how word i of a row is made) */
     .equ ROWS_RECIPE_14, 0x0    /* [rows] recipe (how word i of a row is made) */
     .equ ROWS_CAP_0, 0x8    /* [rows] caps (the [limits] value of capacity word i) */
-    .equ ROWS_CAP_1, 0x8    /* [rows] caps (the [limits] value of capacity word i) */
+    .equ ROWS_CAP_1, 0x40    /* [rows] caps (the [limits] value of capacity word i) */
     .equ ROWS_CAP_2, 0x0    /* [rows] caps (the [limits] value of capacity word i) */
     .equ ROWS_CAP_3, 0x0    /* [rows] caps (the [limits] value of capacity word i) */
     .equ PROFILE_KNOBS, 0x8    /* [modules.knobs] count (knobs of a machine) */

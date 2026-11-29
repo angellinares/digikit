@@ -9,9 +9,9 @@ use std::collections::BTreeMap;
 
 const STOCK: &str = "Syntakt_OS1.42.syx";
 
-struct Memory<'a> {
-    image: &'a Main,
-    overlay: BTreeMap<u32, u8>,
+pub(super) struct Memory<'a> {
+    pub(super) image: &'a Main,
+    pub(super) overlay: BTreeMap<u32, u8>,
 }
 
 impl Bus for Memory<'_> {
@@ -51,13 +51,38 @@ impl Bus for Memory<'_> {
     }
 }
 
+/// The return address of a called routine: running to it ends a call.
+pub(super) const END: u32 = 0x4700_0000;
+
 impl Memory<'_> {
-    fn call(&mut self, entry: u32, arg: u32, a0: u32) -> u32 {
+    pub(super) fn call(&mut self, entry: u32, arg: u32, a0: u32) -> u32 {
         self.call_with_args(entry, &[arg], a0)
     }
 
     fn call_with_args(&mut self, entry: u32, args: &[u32], a0: u32) -> u32 {
-        const END: u32 = 0x4700_0000;
+        self.call_regs(entry, args, &[(0, a0)], &[]).d[0]
+    }
+
+    /// Run the code at ENTRY on the ColdFire core with ARGS on the stack and the registers `a` (address) and `d` (data) set, until it returns: the registers then.
+    pub(super) fn call_regs(
+        &mut self,
+        entry: u32,
+        args: &[u32],
+        a: &[(usize, u32)],
+        d: &[(usize, u32)],
+    ) -> Cpu {
+        self.run(entry, END, args, a, d)
+    }
+
+    /// Run from ENTRY until the pc is STOP (the stack holds ARGS above a return address of END).
+    pub(super) fn run(
+        &mut self,
+        entry: u32,
+        stop: u32,
+        args: &[u32],
+        a: &[(usize, u32)],
+        d: &[(usize, u32)],
+    ) -> Cpu {
         const STACK: u32 = END + 0x1000;
         self.write32(STACK, END).unwrap();
         for (i, &arg) in args.iter().enumerate() {
@@ -66,11 +91,16 @@ impl Memory<'_> {
         let mut cpu = Cpu::new();
         cpu.pc = entry;
         cpu.sr = 0x2700;
-        cpu.a[0] = a0;
+        for &(i, v) in a {
+            cpu.a[i] = v;
+        }
+        for &(i, v) in d {
+            cpu.d[i] = v;
+        }
         cpu.a[7] = STACK;
         for _ in 0..512 {
-            if cpu.pc == END {
-                return cpu.d[0];
+            if cpu.pc == stop {
+                return cpu;
             }
             let pc = cpu.pc;
             cpu.step(self).unwrap_or_else(|e| panic!("{pc:#x}: {e:?}"));
