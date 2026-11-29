@@ -131,6 +131,24 @@ fn a_machine_row_takes_the_clones_permission_so_the_type_is_offered_on_the_digit
 }
 
 #[test]
+fn a_run_time_types_permit_row_equals_its_clones_and_never_reaches_an_analog_track() {
+    let c = core();
+    unsafe {
+        let inf = dkrt_svc_rows::rows_info(&c);
+        fill(&c, inf, FIRST_DYN, CLONE, LONG, SHORT, &KNOBS);
+    }
+    let row = rd(&c, PERMIT + 4 * FIRST_DYN);
+    assert_eq!(row, rd(&c, PERMIT + 4 * CLONE), "the clone's whole row");
+    // finding 175: the low three bits are the analog classes, the digital machines' mask has none of them, so the stock setter refuses the type on tracks 9 to 12
+    assert_eq!(
+        row & 0x007,
+        0,
+        "no analog class: a widened row would let a run-time type onto an analog track"
+    );
+    assert_ne!(row & DIGITAL, 0, "offered on the digital tracks");
+}
+
+#[test]
 fn the_page_map_row_lists_the_clones_targets_with_the_machines_parameters_at_the_clones_slots() {
     let c = core();
     unsafe {

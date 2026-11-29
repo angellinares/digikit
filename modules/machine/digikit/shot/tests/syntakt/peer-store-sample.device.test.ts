@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { trackSetup, withViewObserver, type RuntimeEvents } from '@digi/dk-session';
+import { SetupRefused, trackSetup, withViewObserver, type RuntimeEvents } from '@digi/dk-session';
 import { Sample, prepareUpload } from '@digi/dk-session/dksample';
 import { buildCard } from '@digi/regression/runtime/card-store.ts';
 import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
@@ -34,6 +34,8 @@ const sampleHz = 440;
 const noteMs = 450;
 const SHOT_TRACK = 3;
 const SECOND_TRACK = 5;
+// Track 9 (index 8) is the first analog track: a run-time type is offered on the digital tracks 1 to 8 only.
+const ANALOG_TRACK = 9;
 // SHOT's default SMP word (shot_params.h): the note-on reads the sample index as frame word >> 8.
 const shotDefaultSmp = Number(/#define\s+SHOT_D_SMP\s+(\w+)/.exec(
   fs.readFileSync(path.join(repoRoot(), 'modules/machine/digikit/shot/src/shot_params.h'), 'utf8'),
@@ -202,6 +204,20 @@ describeOn('st', 'SHOT with a digikit store sample on the Syntakt', () => {
       await chooseShot(SECOND_TRACK);
       await expectShotNote('shot-track5', SECOND_TRACK);
       await expectShotNote('shot-track3-again', SHOT_TRACK);
+    });
+
+    test('SHOT is refused on the analog track 9 and its machine type stays', async () => {
+      // SHOT's default fill writes its SMP word into the sound object (chooseShot); an unchanged word shows the commit did not run
+      const typeAt = (track: number) => storedKnobWord(handle.runtime, device, track, profile.modules!.knobs!.param_slots![0]!);
+      const before = await typeAt(ANALOG_TRACK);
+      const refused = await setup.setMachine(ANALOG_TRACK - 1, shotType).then(
+        () => undefined,
+        (e: unknown) => e,
+      );
+      expect(refused, 'the machine permit refuses a run-time type on an analog track').toBeInstanceOf(SetupRefused);
+      expect((refused as SetupRefused).status, 'the firmware kept the old type').toBe(-53);
+      expect(await typeAt(ANALOG_TRACK), 'the sound object of track 9 is unchanged').toBe(before);
+      await handle.runtime.session.expectNoFault('SHOT refused on track 9');
     });
 
     test('the stock TUNE knob of track 3 moves the pitch of SHOT', async () => {
