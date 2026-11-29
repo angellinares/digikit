@@ -70,7 +70,7 @@ import {
 import { ProcessTransport } from '../../packages/dk-session/src/process-transport.ts';
 import { Sample, converterOf } from '../../packages/dk-session/src/dksample.ts';
 import { openSamples, samplesUseBulk, skipVerifyAfterBulk } from '../../packages/dk-session/src/samples.ts';
-import { loadDevices } from '../../packages/devices/src/node.ts';
+import { loadWorkbenchDevices } from '../../packages/workbench-core/src/node/workbench-devices.ts';
 import { eventText } from '../../packages/workbench-core/src/transfer/transfer-core.ts';
 import { createNodeHost } from '../../packages/workbench-core/src/node/node-host.ts';
 import { calibrateRun } from './wb_calibrate.mjs';
@@ -217,7 +217,7 @@ const host = createNodeHost({
       : undefined,
 });
 
-const devices = loadDevices(path.join(root, 'devices'));
+const devices = loadWorkbenchDevices(path.join(root, 'devices'));
 
 /** The `[storage]` of the device profile, as the desktop app reads it from the registry. An unknown device or a profile without `[storage]` stops the command. */
 function storageOf(id) {

@@ -62,34 +62,6 @@ export interface Acceptance {
   sampleCard: boolean;
 }
 
-/** The firmware state that a USB host reads to drive and check the stock project menus (finding 160). */
-export interface ProjectFlowFacts {
-  /** Two u32 words: both 0 when the transport is stopped. */
-  transportWords: readonly number[];
-  /** The address of the signed byte that holds the current project's slot (-1: none). */
-  currentSlotByte: number;
-  /** The address of the u32 that holds the address of the filesystem object. */
-  mmcfsPointer: number;
-  /** The slot table inside the filesystem object: byte 0 of an entry is the occupied flag. */
-  slotTable: { offset: number; count: number; stride: number; nameOffset: number; nameLength: number };
-  /** Items of the PROJECT submenu; it remembers its cursor and does not wrap, so this many UP presses reach the first item. */
-  projectMenuItems: number;
-  /** Offsets in a ConfirmWindow object of its two line strings (each member is a pointer to the characters; length at pointer - 0xc). */
-  confirmText: { line1: number; line2: number };
-  /** The kind byte of a project list view, at `offset` from the observer's object address: `load` (occupied slots only) or `saveAs` (all slots). */
-  listKind: { offset: number; load: number; saveAs: number };
-  /** The class word of each top view of the project menus. */
-  views: {
-    main: number;
-    settings: number;
-    project: number;
-    list: number;
-    nameEditor: number;
-    confirm: number;
-    progress: readonly number[];
-  };
-}
-
 export interface Firmware {
   version: string;
   sha256: string;
@@ -133,12 +105,6 @@ export interface DeviceRecord {
   midi?: MidiMap;
   /** Parameter kind to raw word mapping, by verified firmware port version. */
   parameterWatches?: Readonly<Record<string, Readonly<Record<string, ParameterWatchEntry>>>>;
-  /** `[project_flow."<version>"]`: where the stock project flow state lives on that firmware (PEEK words, slot table, view classes). */
-  projectFlow?: Readonly<Record<string, ProjectFlowFacts>>;
-  /** `[input.keys]`: the panel key code of each logical key name (`YES`, `SETTINGS`, ...); absent when the file has none. */
-  inputKeys?: Readonly<Record<string, number>>;
-  /** Track Sound indices reserved for sends by the FX adapter on the acceptance firmware. */
-  fxSendWords?: readonly number[];
   firmware: readonly Firmware[];
   /** `[patch_sets]`: the module ids of each named set (`device`, `emulator`); empty when the file has none. */
   patchSets: Readonly<Record<string, readonly string[]>>;
@@ -336,98 +302,6 @@ function acceptance(file: string, t: unknown, fw: readonly Firmware[]): Acceptan
   return out;
 }
 
-function inputKeys(file: string, v: unknown): Record<string, number> | undefined {
-  const keys = isTable(v) ? v.keys : undefined;
-  if (keys === undefined) return undefined;
-  const raw = need(file, '[input.keys]', keys, isTable);
-  const out: Record<string, number> = {};
-  for (const [name, code] of Object.entries(raw)) {
-    if (!isInt(code) || code < 0 || code > 255)
-      throw new Error(`devices/${file}: [input.keys] ${name} must be a panel code from 0 to 255`);
-    out[name] = code;
-  }
-  return out;
-}
-
-const isAddress = (v: unknown): v is number => isInt(v) && v >= 0 && v <= 0xffffffff;
-
-function projectFlow(file: string, v: unknown, firmware: readonly Firmware[]): DeviceRecord['projectFlow'] {
-  if (v === undefined) return undefined;
-  const byVersion = need(file, '[project_flow]', v, isTable);
-  const out: Record<string, ProjectFlowFacts> = {};
-  for (const [version, value] of Object.entries(byVersion)) {
-    const field = `[project_flow.${version}]`;
-    if (!firmware.some((f) => f.version === version))
-      throw new Error(`devices/${file}: ${field} requires a registered firmware version`);
-    const t = need(file, field, value, isTable);
-    const addr = (name: string, x: unknown) => {
-      if (!isAddress(x)) throw new Error(`devices/${file}: ${field} ${name} must be a 32-bit address`);
-      return x;
-    };
-    const words = t.transport_words;
-    if (!Array.isArray(words) || words.length === 0)
-      throw new Error(`devices/${file}: ${field} transport_words must list addresses`);
-    const table = need(file, `${field} slot_table`, t.slot_table, isTable);
-    const size = (name: string) => {
-      const x = table[name];
-      if (!isInt(x) || x < 0 || x > 0xffff) throw new Error(`devices/${file}: ${field} slot_table ${name} is invalid`);
-      return x;
-    };
-    const views = need(file, `${field} views`, t.views, isTable);
-    const view = (name: string) => addr(`views.${name}`, views[name]);
-    const progress = views.progress;
-    if (!Array.isArray(progress) || progress.length === 0)
-      throw new Error(`devices/${file}: ${field} views.progress must list class words`);
-    out[version] = {
-      transportWords: words.map((w) => addr('transport_words', w)),
-      currentSlotByte: addr('current_slot_byte', t.current_slot_byte),
-      mmcfsPointer: addr('mmcfs_pointer', t.mmcfs_pointer),
-      projectMenuItems: (() => {
-        const n = t.project_menu_items;
-        if (!isInt(n) || n < 1 || n > 16)
-          throw new Error(`devices/${file}: ${field} project_menu_items must be 1 to 16`);
-        return n;
-      })(),
-      confirmText: (() => {
-        const c = need(file, `${field} confirm_text`, t.confirm_text, isTable);
-        const at = (name: string) => {
-          const x = c[name];
-          if (!isInt(x) || x < 0 || x > 0xffff)
-            throw new Error(`devices/${file}: ${field} confirm_text ${name} is invalid`);
-          return x;
-        };
-        return { line1: at('line1'), line2: at('line2') };
-      })(),
-      listKind: (() => {
-        const c = need(file, `${field} list_kind`, t.list_kind, isTable);
-        const at = (name: string, max: number) => {
-          const x = c[name];
-          if (!isInt(x) || x < 0 || x > max) throw new Error(`devices/${file}: ${field} list_kind ${name} is invalid`);
-          return x;
-        };
-        return { offset: at('offset', 0xffff), load: at('load', 255), saveAs: at('save_as', 255) };
-      })(),
-      slotTable: {
-        offset: size('offset'),
-        count: size('count'),
-        stride: size('stride'),
-        nameOffset: size('name_offset'),
-        nameLength: size('name_length'),
-      },
-      views: {
-        main: view('main'),
-        settings: view('settings'),
-        project: view('project'),
-        list: view('list'),
-        nameEditor: view('name_editor'),
-        confirm: view('confirm'),
-        progress: progress.map((w) => addr('views.progress', w)),
-      },
-    };
-  }
-  return out;
-}
-
 function midiMap(file: string, v: unknown): MidiMap | undefined {
   if (v === undefined) return undefined;
   const m = need(file, '[midi]', v, isTable);
@@ -513,16 +387,6 @@ export function parse(files: Readonly<Record<string, string>>): Registry {
     if (d.syx_id !== undefined) rec.syxId = need(file, '[device] syx_id', d.syx_id, isInt);
     const acc = acceptance(file, doc.acceptance, fw);
     if (acc) rec.acceptance = acc;
-    if (isTable(doc.fx) && doc.fx.send_indices !== undefined) {
-      const words = doc.fx.send_indices;
-      if (!Array.isArray(words) || words.some((word) => !isInt(word) || word < 0 || word > 255))
-        throw new Error(`devices/${file}: [fx] send_indices must be Sound indices from 0 to 255`);
-      rec.fxSendWords = words as number[];
-    }
-    const keys = inputKeys(file, doc.input);
-    if (keys) rec.inputKeys = keys;
-    const flow = projectFlow(file, doc.project_flow, fw);
-    if (flow) rec.projectFlow = flow;
     const mm = midiMap(file, doc.midi);
     if (mm) rec.midi = mm;
     const watches = parameterWatches(file, doc.parameter_watches, fw);

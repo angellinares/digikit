@@ -1,7 +1,7 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { parse as parseToml } from 'smol-toml';
-import type { Registry } from '../../packages/devices/src/index.ts';
+import type { WorkbenchRegistry as Registry } from '../../packages/workbench-core/src/data/workbench-devices.ts';
 import type { FixturePanelSource } from '../../packages/workbench-core/src/audition/fixture-panel.ts';
 import { runHostFixture } from '../../packages/workbench-core/src/audition/host-fixture.ts';
 import type { Host } from '../../packages/workbench-core/src/host/host.ts';

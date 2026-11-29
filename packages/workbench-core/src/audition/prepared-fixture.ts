@@ -1,4 +1,4 @@
-import type { DeviceRecord, Registry } from '@digi/devices';
+import type { WorkbenchRecord as DeviceRecord, WorkbenchRegistry as Registry } from '../data/workbench-devices';
 import type { CheckTakes } from '../host/target-fixture.ts';
 import { RuntimeEvents, waitClock, type DkSession, type MidiSink } from '@digi/dk-session';
 import { sessionEffects } from '../calibration/effects.ts';

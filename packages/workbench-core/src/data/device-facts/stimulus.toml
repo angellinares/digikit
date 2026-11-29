@@ -1,0 +1,11 @@
+# MIDI parameters that only the Workbench target-test stimulus sends (packages/workbench-core/src/audition/stimulus.ts), merged into the
+# device's `[midi.params]` by workbench-devices.ts. `[<id>.params]`, the same shape as `[midi.params]` of the device file.
+# amp_hold 127 holds the voice until note-off in AHD mode only (docs/findings/115-dn2-stock-amp-envelope.md section 4); amp_decay: the AMP table of the MIDI appendix.
+
+[dt2.params]
+amp_hold = { cc = 80 }
+amp_decay = { cc = 81 }
+
+[dn2.params]
+amp_hold = { cc = 85 }
+amp_decay = { cc = 86 }

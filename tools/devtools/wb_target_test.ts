@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmdirSync, rmSync, wr
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parse as parseToml } from 'smol-toml';
-import type { Registry } from '../../packages/devices/src/index.ts';
+import type { WorkbenchRegistry as Registry } from '../../packages/workbench-core/src/data/workbench-devices.ts';
 import type { DkSession, EmuRpcCall } from '../../packages/dk-session/src/index.ts';
 import { parseWave } from '../../packages/sharc-rig-kit/src/wave.ts';
 import type { CaptureHost, CaptureSource } from '../../packages/workbench-core/src/audition/capture.ts';

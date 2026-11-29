@@ -13,7 +13,7 @@ import {
   type MidiSink,
   type ParameterKey,
 } from '@digi/dk-session';
-import type { Registry } from '@digi/devices';
+import type { WorkbenchRegistry as Registry } from '../data/workbench-devices';
 import type { CheckTakes } from '../host/target-fixture.ts';
 import { sessionEffects } from '../calibration/effects.ts';
 import type { TargetBinding } from '../transfer/target';

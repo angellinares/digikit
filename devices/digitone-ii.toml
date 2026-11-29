@@ -109,9 +109,6 @@ filter_reso = { cc = 17, nrpn = [1, 21] }
 filter_env_depth = { cc = 24, nrpn = [1, 26] }
 filter_base = { cc = 27, nrpn = [1, 24] }
 filter_width = { cc = 28, nrpn = [1, 25] }
-# amp_hold 127 holds the voice until note-off in AHD mode only (docs/findings/115-dn2-stock-amp-envelope.md section 4); amp_decay: the AMP table of the MIDI appendix.
-amp_hold = { cc = 85 }
-amp_decay = { cc = 86 }
 amp_release = { cc = 88, nrpn = [1, 34] }
 send_delay = { cc = 30, nrpn = [1, 36] }
 send_reverb = { cc = 31, nrpn = [1, 37] }
@@ -295,18 +292,6 @@ list_off = 0x14
 list_next_off = 0
 list_prev_off = 4
 node_view_off = 8
-
-# The stock project flow that the Workbench target test drives over USB (see devices/digitakt-ii.toml [project_flow] and finding 160). **[D]**, measured on the emulator.
-[project_flow."1.12"]
-transport_words = [0x42c5b918, 0x42c5b994]
-current_slot_byte = 0x405ce899
-mmcfs_pointer = 0x44648940
-slot_table = { offset = 0x10, count = 129, stride = 0x1c, name_offset = 8, name_length = 16 }
-# The PROJECT submenu (LOAD PROJECT, SAVE PROJECT AS, MANAGE PROJECTS) remembers its cursor and does not wrap: this many UP presses reach the first item from anywhere.
-project_menu_items = 3
-confirm_text = { line1 = 0x50, line2 = 0x54 }
-list_kind = { offset = 0x538, load = 0, save_as = 1 }
-views = { main = 0x402008e8, settings = 0x401ec864, project = 0x401ec718, list = 0x401ec284, name_editor = 0x40206f78, confirm = 0x4020671c, progress = [0x4020734c, 0x40207294] }
 
 # What patchkit needs of this device: the container and section limits of a port (written into ports/*.toml by
 # tools/patchkit/port_resolve.py; docs/findings/01 "NOR flash map") and the DSP L2 range the free-region search runs in.

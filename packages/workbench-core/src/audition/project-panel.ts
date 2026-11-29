@@ -15,7 +15,7 @@ import {
   type DkSession,
   type RuntimeEvent,
 } from '@digi/dk-session';
-import type { DeviceRecord, ProjectFlowFacts } from '@digi/devices';
+import type { ProjectFlowFacts, WorkbenchRecord as DeviceRecord } from '../data/workbench-devices';
 import { projectStateFor, type ProjectState, type SlotEntry } from './project-state.ts';
 
 const KEY_NAMES = ['FUNC', 'SETTINGS', 'YES', 'NO', 'UP', 'DOWN', 'STOP', 'AMP', 'FX'] as const;

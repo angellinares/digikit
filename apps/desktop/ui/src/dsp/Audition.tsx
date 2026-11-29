@@ -83,19 +83,32 @@ export function createAuditionState(target: AuditionTarget, module: string, [bus
 
 type AuditionState = ReturnType<typeof createAuditionState>;
 
-export default function Audition(props: { state: AuditionState; showEmulatorTest?: boolean }) {
-  const state = props.state;
-  const source = state.target.source;
-  if (source.kind === 'emulator')
-    return (
-      <Takes
-        state={state}
-        source={source}
-        sourceLabel="Emulator master PCM"
-        showEmulatorTest={props.showEmulatorTest}
-      />
-    );
+type EmulatorSource = Extract<AuditionTarget['source'], { kind: 'emulator' }>;
+type UsbSource = Extract<AuditionTarget['source'], { kind: 'usb' }>;
 
+export default function Audition(props: { state: AuditionState; showEmulatorTest?: boolean }) {
+  const source = props.state.target.source;
+  return (
+    <Show
+      when={source.kind === 'emulator' ? (source as EmulatorSource) : undefined}
+      keyed
+      fallback={<UsbTakes state={props.state} source={source as UsbSource} />}
+    >
+      {(emulator) => (
+        <Takes
+          state={props.state}
+          source={emulator}
+          sourceLabel="Emulator master PCM"
+          showEmulatorTest={props.showEmulatorTest}
+        />
+      )}
+    </Show>
+  );
+}
+
+function UsbTakes(props: { state: AuditionState; source: UsbSource }) {
+  const state = props.state;
+  const source = props.source;
   // One audio source per target: the footer's USB audio selection (Auto: the input matching the MIDI port) is what the test records.
   const monitored = createMemo(() => source.selected().input, undefined, { equals: (a, b) => a?.id === b?.id });
   createEffect(() => state.chooseInput(monitored()?.id ?? ''));

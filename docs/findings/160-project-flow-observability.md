@@ -84,7 +84,7 @@ These are still not observed directly: the exact cursor row (computed from the s
 
 ## In the flow (2026-11-29)
 
-The addresses above are the device files' `[project_flow."<version>"]` tables (`packages/devices` `projectFlow`; DN2 1.12 and DT2 1.17). The DT2 view
+The addresses above are the per-firmware tables of `packages/workbench-core/src/data/device-facts/project-flow.toml` (read by `withWorkbenchFacts` in `data/workbench-devices.ts` as `projectFlow`; DN2 1.12 and DT2 1.17). They are Workbench-only facts, kept out of `devices/*.toml` so they don't enter the device-test keys. The DT2 view
 classes were confirmed by the emulator rehearsal (`wb module fixture-test ... --project-flow`). Code: `project-state.ts` (PEEK and view reads),
 `project-panel.ts` (each key checked by the top view, list rows from the slot table, a confirm on LOAD or CREATE NEW never answered), `test-project.ts` (preflight,
 journal, restore). The top view is read from the observer's live snapshot (`DkSession.viewObserver`), not from `VIEW_CHANGED`.

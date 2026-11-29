@@ -108,9 +108,6 @@ filter_reso = { cc = 75, nrpn = [1, 21] }
 filter_env_depth = { cc = 77, nrpn = [1, 23] }
 filter_base = { cc = 26, nrpn = [1, 51] }
 filter_width = { cc = 27, nrpn = [1, 52] }
-# amp_hold 127 holds the voice until note-off in AHD mode only (docs/findings/115-dn2-stock-amp-envelope.md section 4); amp_decay: the AMP table of the MIDI appendix.
-amp_hold = { cc = 80 }
-amp_decay = { cc = 81 }
 amp_release = { cc = 83, nrpn = [1, 34] }
 send_delay = { cc = 84, nrpn = [1, 36] }
 send_reverb = { cc = 85, nrpn = [1, 37] }
@@ -124,21 +121,6 @@ send_chorus = { cc = 12, nrpn = [1, 35] }
 sampleSlot = { scope = "track", word = 28 }
 "delay.time" = { scope = "kit", word = 32 }
 "delay.feedback" = { scope = "kit", word = 35 }
-
-# The stock project flow that the Workbench target test drives over USB (finding 160), read with PEEK and the `ui.view` observer. All **[D]**: measured on the emulator, not yet second-checked against image bytes.
-# `transport_words`: two u32 words that read 0,0 when stopped, 1,1 playing. `current_slot_byte`: the current project's slot, a signed byte (-1: none). `mmcfs_pointer`: a u32 that holds the address of the filesystem object;
-# its slot table starts `offset` bytes in: `count` entries of `stride` bytes, byte 0 the occupied flag and `name_length` latin1 bytes of name at `name_offset`. `views`: the class word of each top view
-# (the first u32 of the view object): the main screen, SETTINGS, the PROJECT submenu, the LOAD and SAVE AS lists (one class), the name editor, the confirm dialog and the progress views.
-[project_flow."1.17"]
-transport_words = [0x43164f94, 0x43165010]
-current_slot_byte = 0x4099d5c5
-mmcfs_pointer = 0x44f37100
-slot_table = { offset = 0x10, count = 129, stride = 0x1c, name_offset = 8, name_length = 16 }
-# The PROJECT submenu (LOAD PROJECT, SAVE PROJECT AS, MANAGE PROJECTS) remembers its cursor and does not wrap: this many UP presses reach the first item from anywhere.
-project_menu_items = 3
-confirm_text = { line1 = 0x50, line2 = 0x54 }
-list_kind = { offset = 0x538, load = 0, save_as = 1 }
-views = { main = 0x40216f14, settings = 0x40203c74, project = 0x40203b28, list = 0x40203694, name_editor = 0x4021d5ac, confirm = 0x4021cd50, progress = [0x4021d980, 0x4021d8c8] }
 
 # The device's test cell: the firmware the acceptance tests run, the ready-snapshot directory and whether a sample card is
 # part of its inputs (tools/nx/device-inputs.mjs, packages/test-support/src/inputs.ts, tests/regression/runtime/devices.ts).

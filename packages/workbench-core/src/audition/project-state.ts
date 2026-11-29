@@ -8,7 +8,7 @@ import {
   type DkInfoFull,
   type FirmwareView,
 } from '@digi/dk-session';
-import type { ProjectFlowFacts } from '@digi/devices';
+import type { ProjectFlowFacts } from '../data/workbench-devices';
 
 export interface SlotEntry {
   /** 0-based firmware slot. */
