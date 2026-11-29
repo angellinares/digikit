@@ -19,8 +19,9 @@ conflicts = []
 # The functions the file exports to other modules are not listed here: they are the `provided = true` imports of the service in sdk/sdk.toml (`patchkit gen` writes
 # `dks/src/gen_exports.rs`, and `service!` takes `exports = gen_exports::exports()`).
 #
-# A hook (ports/fw/*.toml) for each device that has it: `entry` is the routine of `dks/src/hooks.rs`; without `devices` the hook is for every device. Each [[hook]]
-# is also an entry of the `hooks = [...]` list of `service!`, with the same device filter (`patchkit service-check` compares both per device).
+# A hook (ports/fw/*.toml) for each device that has it: `entry` is the routine of `dks/src/hooks.rs`; without `devices` the hook is for every device; `when = { sample_pool = "ddr" }` limits it to the devices whose `[capabilities]` key has the word, and
+# `optional = true` marks a hook only some firmwares have (it installs where the port declares its site). Each [[hook]]
+# is also an entry of the `hooks = [...]` list of `service!`, with the same filter (`patchkit service-check` compares both per device).
 #
 # [[hook]]
 # name = "cf.x.hook.y"

@@ -574,6 +574,43 @@ pub fn by_syx_id(id: u8) -> Option<&'static DeviceInfo> {
     all().iter().find(|d| d.syx_id == id)
 }
 
+/// The capability filter of a service entry (`when = { key = "word" }` in a `module.toml`, `key = "word"` in `service!`): the runtime-target devices whose
+/// `[capabilities]` `key` is `word`, as short names. An unknown key or word, and a filter no runtime device satisfies (its list would read as "every device"), are refused.
+pub fn devices_with(key: &str, word: &str) -> Result<Vec<String>> {
+    devices_with_in(all(), key, word)
+}
+
+fn devices_with_in(all: &[DeviceInfo], key: &str, word: &str) -> Result<Vec<String>> {
+    let (words, of): (&[&str], fn(&Capabilities) -> &str) = match key {
+        "dsp" => (&DSP_WORDS, |c| &c.dsp),
+        "seal" => (&SEAL_WORDS, |c| &c.seal),
+        "sample_pool" => (&SAMPLE_POOL_WORDS, |c| &c.sample_pool),
+        "card" => (&CARD_WORDS, |c| &c.card),
+        _ => {
+            return Err(err!(
+                "capability filter: {key:?} is not a [capabilities] key (dsp, seal, sample_pool, card)"
+            ));
+        }
+    };
+    if !words.contains(&word) {
+        return Err(err!(
+            "capability filter: {key} = {word:?} is not one of {}",
+            words.join(", ")
+        ));
+    }
+    let hit: Vec<String> = all
+        .iter()
+        .filter(|d| d.digikit_id.is_some() && of(&d.identity.capabilities) == word)
+        .map(|d| d.short.clone())
+        .collect();
+    if hit.is_empty() {
+        return Err(err!(
+            "capability filter: no runtime device has {key} = {word:?}"
+        ));
+    }
+    Ok(hit)
+}
+
 /// `dt2|dn2` for a usage text or an error.
 pub fn short_list() -> String {
     all()
@@ -586,6 +623,41 @@ pub fn short_list() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_capability_filter_names_the_runtime_devices_that_have_the_word() {
+        let runtime: Vec<&DeviceInfo> = all().iter().filter(|d| d.digikit_id.is_some()).collect();
+        for d in &runtime {
+            let word = &d.identity.capabilities.sample_pool;
+            let hit = devices_with("sample_pool", word).unwrap();
+            assert!(
+                hit.contains(&d.short),
+                "present: the device with the word is named"
+            );
+            for other in &runtime {
+                let has = other.identity.capabilities.sample_pool == *word;
+                assert_eq!(
+                    hit.contains(&other.short),
+                    has,
+                    "absent: a device without the word is skipped"
+                );
+            }
+        }
+        // the two runtime devices back their samples differently, so the filter tells them apart
+        let first = &runtime[0].identity.capabilities.sample_pool;
+        assert!(devices_with("sample_pool", first).unwrap().len() < runtime.len());
+    }
+
+    #[test]
+    fn an_unknown_capability_key_or_word_is_refused_at_pack_time() {
+        let e = devices_with("colour", "red").unwrap_err().to_string();
+        assert!(e.contains("not a [capabilities] key"), "{e}");
+        let e = devices_with("sample_pool", "swap").unwrap_err().to_string();
+        assert!(e.contains("not one of stock, ddr, none"), "{e}");
+        // a word of the set that no runtime device has would read as an empty list, which means every device
+        let e = devices_with("card", "unknown").unwrap_err().to_string();
+        assert!(e.contains("no runtime device has"), "{e}");
+    }
 
     #[test]
     fn profile_keys_are_integers_of_every_runtime_device_file() {

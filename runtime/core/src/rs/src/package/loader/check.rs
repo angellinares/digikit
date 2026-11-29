@@ -239,7 +239,9 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             Err(e) => return e,
         };
         if role == 1 {
-            role::filter_hooks(self, &mut c.keys);
+            if let Err(e) = role::filter_hooks(self, &mut c.keys) {
+                return e;
+            }
         }
         // the DSP section, if any
         let (dsp_off, dsp_size) = (rd32(f.add(H_DSP_OFF)), rd32(f.add(H_DSP_SIZE)));

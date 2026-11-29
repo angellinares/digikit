@@ -560,8 +560,10 @@ impl Images for Card {
                 if !dkneeds::keys::hook_for_device(d.b, self.device) {
                     continue;
                 }
+                let optional = dkneeds::keys::hook_is_optional(d.b);
                 d.b &= dkneeds::keys::HOOK_ENTRY_MASK;
-                if port.as_ref().is_some_and(|p| p.find_site(d.a).is_some_and(|x| x.flags & dkneeds::keys::FLAG_ABSENT != 0)) {
+                // only an `optional` hook is left out where the port lacks its site: a required one is declared (the load refuses it)
+                if optional && port.as_ref().is_some_and(|p| p.find_site(d.a).is_some_and(|x| x.flags & dkneeds::keys::FLAG_ABSENT != 0)) {
                     continue;
                 }
             }
@@ -1262,6 +1264,47 @@ fn an_lfo_init_that_declares_another_kind_handler_than_the_table_is_refused() {
         }
         let _ = clean_state();
     }
+}
+
+/// `wave_name3` is an `optional` hook of the lfo service (`module.toml`): the file's table lists it with no device mask, and it installs on a device exactly when that device's
+/// port file declares its site. The load takes the declaration of the hook on the device whose port lacks it (`declared_offsets` drops it with the table's item).
+#[test]
+fn the_optional_lfo_hook_installs_only_where_the_port_declares_its_site() {
+    let _g = clean();
+    let wave3 = name_hash("cf.lfo.hook.wave_name3");
+    let (mut with, mut without) = (0, 0);
+    let present: Vec<_> = DEVICES.iter().filter(|d| d.has_firmware()).collect();
+    if present.len() < DEVICES.len() {
+        // the case compares a device that has the site with one that has not: with a firmware missing it cannot, and the other cases cover each device alone
+        eprintln!("skipped: the firmware of {} of {} devices is missing", DEVICES.len() - present.len(), DEVICES.len());
+        return;
+    }
+    for dev in present {
+        let pf = port_file(*dev);
+        let pt = table_of(&pf);
+        let has = Keys::parse(&pt).unwrap().find_site(wave3).is_some_and(|s| s.flags & dkneeds::keys::FLAG_ABSENT == 0);
+        let file = service_file(*dev, "lfo", "core/services/lfo");
+        let t = table_of(&file);
+        let entry = (0..Keys::parse(&t).unwrap().count(tag::HOOKS)).map(|i| Keys::parse(&t).unwrap().words(tag::HOOKS, i).unwrap()).find(|w| w.0 == wave3).expect("the table lists the optional hook").1;
+        assert_eq!(entry >> dkneeds::keys::HOOK_DEVICES_SHIFT, 0, "{}: an optional hook has no device mask", dev.name);
+        assert!(dkneeds::keys::hook_is_optional(entry), "{}: the table marks the hook optional", dev.name);
+        let image = Image::read(*dev, "emulator");
+        unsafe {
+            let (mut l, plan) = planned(*dev, &image, &[], &[&LFO_SHAPE], &SERVICES);
+            let run = boot_run(&mut l, &plan, &[&LFO_SHAPE], true);
+            assert_eq!(run.verdict(0), Verdict::Accepted, "{}: lfo.dks loads with the hook declared on every device", dev.name);
+            let binds = binds_of(*dev, &l, &plan);
+            assert_eq!(binds.iter().any(|b| b.0 == wave3), has, "{}: installed exactly where the port has the site", dev.name);
+            assert_eq!(l.installer.count(), binds.len(), "{}: the installer holds the sites the table and the port give", dev.name);
+        }
+        if has {
+            with += 1;
+        } else {
+            without += 1;
+        }
+        let _ = clean_state();
+    }
+    assert!(with > 0 && without > 0, "one device of the set has the site and one has not");
 }
 
 /// Two `lfo_shape` modules with different keys are both accepted (the refusal of one key twice is `of_two_lfo_shapes_with_one_key_the_first_loads_and_the_second_is_refused_by_the_boot` in `manager_assembly_tests.rs`).
@@ -2096,12 +2139,6 @@ fn the_service_objects_and_files_carry_the_abi_word_of_the_package_object() {
 /// compared: a host function has no offset in the file (an entry is checked by its presence and its name hash).
 #[test]
 fn the_init_of_each_service_file_declares_what_its_header_table_carries() {
-    fn dt2() -> u32 {
-        profiles::DT2.id
-    }
-    fn dn2() -> u32 {
-        profiles::DN2.id
-    }
     // (tag, a, b) with the address words left out
     fn plain(tag: u16, a: u32, b: u32) -> (u16, u32, u32) {
         // a patch is a `HOOKS` item of the header table (the entry word names it as a patch)
@@ -2142,7 +2179,7 @@ fn the_init_of_each_service_file_declares_what_its_header_table_carries() {
                 .filter(|i| {
                     let d = header.items[*i];
                     // a slot fill of another device's image is skipped by the loader
-                    !(d.tag == Declare::HOOK && port.find_site(d.a).is_some_and(|x| x.flags & dkneeds::keys::FLAG_ABSENT != 0))
+                    !(d.tag == Declare::HOOK && dkneeds::keys::hook_is_optional(d.b) && port.find_site(d.a).is_some_and(|x| x.flags & dkneeds::keys::FLAG_ABSENT != 0))
                         && !(d.tag == Declare::HOOK && !dkneeds::keys::hook_for_device(d.b, dev.profile.id))
                         && !(d.tag == Declare::SLOT && !dkneeds::keys::slot_for_device(d.b, dev.profile.id))
                 })
@@ -2153,7 +2190,7 @@ fn the_init_of_each_service_file_declares_what_its_header_table_carries() {
                 let mut col = std::boxed::Box::new(crate::package::collect::Collect::new());
                 crate::package::collect::begin(&mut *col);
                 let ctx = crate::package::entry::bind(0) as *mut u8;
-                let r = declare(ctx, if dev.name == "dt2" { dt2 } else { dn2 });
+                let r = declare(ctx);
                 crate::package::collect::end();
                 crate::package::entry::unbind(0);
                 assert_eq!(r, OK, "{} {}: init refused its own declarations", dev.name, s.leaf);
@@ -2165,11 +2202,12 @@ fn the_init_of_each_service_file_declares_what_its_header_table_carries() {
                     }
                 }
             }
-            // a service may declare a hook plain that the table lists for another device only: the loader drops that declaration at the commit (`declared_offsets`), so it is not
-            // compared. Per name, as many declarations go as the table has items of other devices for it, never more than the file declared above the table's own.
+            // a service declares every hook and fill it has, plain: the loader drops the declaration of one that the table lists for another device only or that the port file lists
+            // as absent when it is `optional` (`declared_offsets`), so it is not compared; a required hook that the port lacks stays and is refused by the load. A fill of another device is dropped the same way. Per name, as many declarations go as the table has items of other devices for it, never more than the file declared above the table's own.
             for i in 0..header.n {
                 let h = header.items[i];
-                if h.tag == Declare::HOOK && !dkneeds::keys::hook_for_device(h.b, dev.profile.id) {
+                let absent = dkneeds::keys::hook_is_optional(h.b) && port.find_site(h.a).is_some_and(|x| x.flags & dkneeds::keys::FLAG_ABSENT != 0);
+                if h.tag == Declare::HOOK && (absent || !dkneeds::keys::hook_for_device(h.b, dev.profile.id)) {
                     let (g, w) = (got.iter().filter(|x| x.0 == Declare::HOOK && x.1 == h.a).count(), want.iter().filter(|x| x.0 == Declare::HOOK && x.1 == h.a).count());
                     if g > w {
                         let at = got.iter().position(|x| x.0 == Declare::HOOK && x.1 == h.a).unwrap();

@@ -1,4 +1,3 @@
-// device-literals: allow (the `service!` device filter is spelled with the device name, and the test checks it)
 use super::*;
 
 // the imports a service file makes are the runtime's; this test binary links none, so each answers OK
@@ -193,7 +192,8 @@ mod provided {
     }
 }
 
-/// A service with patches: the values come from the instance `start` made, the length is the entry's, an entry with a device name is declared only on that device.
+/// A service with patches: the values come from the instance `start` made, the length is the entry's, and an entry with a capability filter is declared like any other (the table
+/// of the file carries the filter as a device mask).
 mod patched {
     use dkrt_abi::provider::{Provider, Status};
 
@@ -227,42 +227,32 @@ mod patched {
         patches = [
             ("cf.test.patch.table", 4, S::table),
             ("cf.test.patch.count", 2, S::count),
-            ("cf.test.patch.only_dt2", 1, S::count, dt2)
+            ("cf.test.patch.only_ddr", 1, S::count, sample_pool = "ddr")
         ]
     );
-    static DEVICE: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
-    fn device() -> u32 {
-        DEVICE.load(core::sync::atomic::Ordering::SeqCst)
-    }
-    pub fn declare(id: u32) -> i32 {
-        DEVICE.store(id, core::sync::atomic::Ordering::SeqCst);
+    pub fn declare() -> i32 {
         let _ = dk_svc_start();
-        let r = unsafe { dk_svc_declare(core::ptr::null_mut(), device) };
+        let r = unsafe { dk_svc_declare(core::ptr::null_mut()) };
         dk_svc_stop();
         r
     }
 }
 
 #[test]
-fn the_patches_of_service_are_declared_with_the_values_start_computed_and_the_device_filter() {
-    use dkrt_abi::profiles::{DN2, DT2};
+fn the_patches_of_service_are_declared_with_the_values_start_computed_and_a_filtered_entry_like_any_other(
+) {
     let h = |n: &str| name_hash(n);
     let take = || std::mem::take(&mut *stubs::PATCHES.lock().unwrap());
     take();
-    assert_eq!(patched::declare(DT2.id), 0);
+    assert_eq!(patched::declare(), 0);
     assert_eq!(
         take(),
         [
             (h("cf.test.patch.table"), 0x4100_2000, 4),
             (h("cf.test.patch.count"), 0x4100_2000 >> 12, 2),
-            (h("cf.test.patch.only_dt2"), 0x4100_2000 >> 12, 1)
-        ]
-    );
-    assert_eq!(patched::declare(DN2.id), 0);
-    assert_eq!(
-        take().iter().map(|p| p.0).collect::<std::vec::Vec<_>>(),
-        [h("cf.test.patch.table"), h("cf.test.patch.count")],
-        "the dt2 entry is not declared on dn2"
+            (h("cf.test.patch.only_ddr"), 0x4100_2000 >> 12, 1)
+        ],
+        "the capability filter is the packer's: it becomes the device mask of the entry in the table, the commit drops what is not this device's"
     );
 }
 
@@ -368,8 +358,11 @@ mod exportless {
         "exportless",
         &[],
         parts = [],
-        hooks = [("cf.x.hook.a", hook), ("cf.x.hook.b", hook)],
-        fills = [("x_slot", fill)]
+        hooks = [
+            ("cf.x.hook.a", hook, optional),
+            ("cf.x.hook.b", hook, sample_pool = "ddr")
+        ],
+        fills = [("x_slot", fill, card = "slots")]
     );
     pub fn init(ctx: *mut u8) -> i32 {
         unsafe { dk_svc_init(ctx) }
@@ -377,12 +370,13 @@ mod exportless {
 }
 
 #[test]
-fn the_provider_form_without_exports_declares_the_hooks_and_fills_and_no_export() {
+fn the_provider_form_without_exports_declares_the_hooks_and_fills_with_their_filters_and_no_export()
+{
     use core::sync::atomic::Ordering::SeqCst;
     let before = [0, 1, 2].map(|i| stubs::COUNTS[i].load(SeqCst));
     assert_eq!(exportless::init(0x1234 as *mut u8), 0);
     let after = [0, 1, 2].map(|i| stubs::COUNTS[i].load(SeqCst));
-    assert_eq!(after[0] - before[0], 2, "hooks as declared");
+    assert_eq!(after[0] - before[0], 2, "hooks as declared: a filter is the packer's (the device mask of the table), not the file's");
     assert_eq!(after[1] - before[1], 1, "fills as declared");
     assert_eq!(after[2] - before[2], 0, "no export table");
 }
