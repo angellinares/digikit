@@ -6,6 +6,7 @@ import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { DEBUG_MODULE } from '@digi/regression/runtime/debug-module.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
 import { pollUntil } from '@digi/test-support';
+import { RuntimeEvents } from '@digi/dk-session';
 
 /**
  * Select over USB, restart, boot: the USB `SELECT` command (`dk.select`, what `dk run` and `wb transfer` use) writes the selection record, and the next boot loads exactly
@@ -19,13 +20,12 @@ import { pollUntil } from '@digi/test-support';
 const MODULES = ['test/c-demo'];
 const STABLE_BLOCKS = 300;
 
-cardRigs('USB select and restart', { dsp: 'zero', roots: RT, symbols: [...CARD_SYMBOLS] }, (h) => {
+cardRigs('USB select and restart', { dsp: 'zero', relaxFs: true, roots: RT, symbols: [...CARD_SYMBOLS] }, (h) => {
   test('SELECT over USB writes the selected modules as the record, and the next boot loads them', async () => {
     const debug = h.mod(DEBUG_MODULE);
     const set = MODULES.map((id) => h.mod(id));
     const paths = [debug, ...set].map((m) => m.name);
-    const rt = await h.boot(await h.card({ modules: [debug, ...set], selection: [debug.name], stableBlocks: STABLE_BLOCKS }));
-    await h.ready();
+    const rt = await h.load('select-usb', { modules: [debug, ...set], selection: [debug.name], stableBlocks: STABLE_BLOCKS });
     // the restart comes after the stable period: two short boots in a row start safe mode
     await pollUntil(rt.clock, () => bootInfo(rt.session, h.plan), (info) => info.stable === 1, {
       withinMs: 10_000,
@@ -37,8 +37,12 @@ cardRigs('USB select and restart', { dsp: 'zero', roots: RT, symbols: [...CARD_S
     expect(currentRecord(await h.records())?.paths, 'the USB SELECT wrote the selected paths to the record').toEqual(paths);
 
     const next = await h.restart(rt);
-    const events = await next.listen({ fromBoot: true });
-    await events.untilModulesActive(paths.length, { withinMs: 120_000, dsp: false });
+    // the new boot's log is read over the stepped protocol (the rig's daemon is paused)
+    await h.usb(next, async (dk) => {
+      const events = new RuntimeEvents(dk, dk.clock);
+      await events.listen({ fromBoot: true });
+      await events.untilModulesActive(paths.length, { withinMs: 120_000, dsp: false });
+    });
     expect(currentRecord(await h.records())?.paths, 'the boot kept the record').toEqual(paths);
   });
 });
