@@ -11,7 +11,7 @@ import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module
 import { liveOptions } from '@digi/regression/runtime/live-options.ts';
 import { machineHash, seedSettingsCard } from '@digi/regression/runtime/project-kit.ts';
 import { neededServices, portFile, servicePath } from '@digi/regression/runtime/service-files.ts';
-import { landOnPage, peerKnobWord, settledKnobWord, storedKnobWord, viewWatch } from '@digi/regression/runtime/machine-list.ts';
+import { landOnPage, peerKnobWord, storedKnobWord, viewWatch } from '@digi/regression/runtime/machine-list.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { dynamicRange } from '@digi/regression/runtime/synth.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
@@ -32,6 +32,10 @@ const sampleHz = 440;
 const noteMs = 450;
 const SHOT_TRACK = 3;
 const SECOND_TRACK = 5;
+// SHOT's default SMP word (shot_params.h): the note-on reads the sample index as frame word >> 8.
+const shotDefaultSmp = Number(/#define\s+SHOT_D_SMP\s+(\w+)/.exec(
+  fs.readFileSync(path.join(repoRoot(), 'modules/machine/digikit/shot/src/shot_params.h'), 'utf8'),
+)![1]);
 const tap = { holdMs: 40, until: { drained: true } } as const;
 
 describeOn('st', 'SHOT with a digikit store sample on the Syntakt', () => {
@@ -107,8 +111,18 @@ describeOn('st', 'SHOT with a digikit store sample on the Syntakt', () => {
     /** Choose SHOT on `track` (1 based) through the firmware's own machine commit; the call returns once the firmware has the type (SETUP_DONE, read back). */
     async function chooseShot(track: number) {
       await setup.setMachine(track - 1, shotType);
-      // MAIN slews the working copy of the frame from the previous machine's SMP word to SHOT's default: the first note waits until it is there.
-      await settledKnobWord(handle.runtime, device, track, profile.modules!.knobs!.param_slots![0]!);
+      // MAIN slews the working copy of the frame from the previous machine's SMP word toward SHOT's default and adds modulation, so the frame word need not equal
+      // the stored word: the first note waits until the frame word selects the sample the default selects (SHOT reads the index as word >> 8).
+      const position = profile.modules!.knobs!.param_slots![0]!;
+      const frameWord = () => peerKnobWord(handle.runtime, device, track, position);
+      await pollEmulated(
+        handle.runtime.session,
+        async () => ({ frame: await frameWord(), stored: await storedKnobWord(handle.runtime, device, track, position) }),
+        (w) => w.frame >> 8 === shotDefaultSmp >> 8,
+        { emulatedMs: 5000, message: `the SMP frame word of track ${track} selects the default sample (index ${shotDefaultSmp >> 8})` },
+      ).catch(async (e) => {
+        throw new Error(`${e.message}; frame word 0x${(await frameWord()).toString(16)}, stored word 0x${(await storedKnobWord(handle.runtime, device, track, position)).toString(16)}`);
+      });
     }
 
     /** One note of SHOT on `track` at the pitch of its TUNE word: a periodic signal, audible, with an onset, and no audio block missing. */
@@ -179,8 +193,19 @@ describeOn('st', 'SHOT with a digikit store sample on the Syntakt', () => {
       await pollEmulated(session, () => storedKnobWord(rt, device, SHOT_TRACK, 0), (n) => n !== before, {
         emulatedMs: 3000, message: 'the stored TUNE word of track 3 follows ENC A',
       });
-      // The frame word glides to the stored one: the pitch of the note is that of the settled word.
-      const after = await settledKnobWord(rt, device, SHOT_TRACK, 0);
+      // The frame word glides to the stored one and may carry modulation: the note waits until the frame word has left its old value and holds still (two reads 100 ms of emulated time apart).
+      let last = -1;
+      const after = await pollEmulated(
+        session,
+        async () => {
+          const now = await tuneWord(SHOT_TRACK);
+          const held = now === last && now !== before;
+          last = now;
+          return held ? now : undefined;
+        },
+        (w) => w !== undefined,
+        { emulatedMs: 5000, intervalMs: 100, message: 'the TUNE frame word of track 3 holds a value other than before' },
+      ) as number;
       const note = await playNote('shot-tuned', SHOT_TRACK);
       const text = `${JSON.stringify(note)} TUNE 0x${before.toString(16)} -> 0x${after.toString(16)} expects ${expectedHz(after).toFixed(2)} Hz`;
       expect(Math.abs(cents(note.hz, expectedHz(after))), `pitch within 5 cents; ${text}`).toBeLessThan(5);
