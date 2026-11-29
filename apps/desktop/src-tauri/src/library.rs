@@ -232,7 +232,10 @@ pub fn module_ids(root: &Path) -> Vec<String> {
         }
     }
     let mut out = vec![];
-    walk(&root.join("modules"), &mut out);
+    // the same roots the library packs from (patchkit's REPO_MODULE_ROOTS: modules, runtime, services, the test fixtures)
+    for r in patchkit::module::REPO_MODULE_ROOTS {
+        walk(&root.join(r), &mut out);
+    }
     out.sort();
     out.dedup();
     out
@@ -544,15 +547,19 @@ mod tests {
     }
 
     #[test]
-    fn module_ids_come_from_the_manifests_under_modules() {
+    fn module_ids_come_from_the_manifests_under_every_library_root() {
         let root = library("ids");
         let m = root.join("modules/machine/acme/synth");
         std::fs::create_dir_all(&m).unwrap();
         std::fs::write(m.join("module.toml"), "[module]\nid = \"acme/synth\"\n").unwrap();
+        // a test fixture is in the library too, so its id is known
+        let f = root.join("tests/fixtures/modules/c-demo");
+        std::fs::create_dir_all(&f).unwrap();
+        std::fs::write(f.join("module.toml"), "[module]\nid = \"test/c-demo\"\n").unwrap();
         let bad = root.join("modules/fx/acme/bad");
         std::fs::create_dir_all(&bad).unwrap();
         std::fs::write(bad.join("module.toml"), "not toml [").unwrap();
-        assert_eq!(module_ids(&root), vec!["acme/synth".to_string()]);
+        assert_eq!(module_ids(&root), vec!["acme/synth".to_string(), "test/c-demo".to_string()]);
     }
 
     #[test]
