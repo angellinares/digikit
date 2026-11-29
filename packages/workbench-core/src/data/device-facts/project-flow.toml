@@ -4,10 +4,18 @@
 # All **[D]**: measured on the emulator, not yet second-checked against image bytes.
 # `transport_words`: two u32 words that read 0,0 when stopped, 1,1 playing. `current_slot_byte`: the current project's slot, a signed byte (-1: none).
 # `mmcfs_pointer`: a u32 that holds the address of the filesystem object; its slot table starts `offset` bytes in: `count` entries of `stride`
-# bytes, byte 0 the occupied flag and `name_length` latin1 bytes of name at `name_offset`. `views`: the class word of each top view
-# (the first u32 of the view object): the main screen, SETTINGS, the PROJECT submenu, the LOAD and SAVE AS lists (one class), the name editor,
-# the confirm dialog and the progress views.
-# `project_menu_items`: the PROJECT submenu (LOAD PROJECT, SAVE PROJECT AS, MANAGE PROJECTS) remembers its cursor and does not wrap: this many UP presses reach the first item from anywhere.
+# bytes, byte 0 the occupied flag and `name_length` latin1 bytes of name at `name_offset`. `views`: the class word of each top view, which is the
+# vtable address of its class plus 8: the main screen (MainScreenView), the HelpBubbleView that counts as the main screen, SETTINGS, the PROJECT submenu,
+# the LOAD, SAVE AS and MANAGE PROJECTS lists (one class), the name editor, the confirm dialog, the PopupWindow of the result popups and the ProgressWindow views.
+# `list_kind`: the kind byte tells LOAD from SAVE AS; MANAGE PROJECTS has the SAVE AS kind and no callback, so its callback word at `callback_offset` reads 0.
+# The ids come from the static inventory; `callback_offset` of the second table is assumed equal to the first (the same constructor).
+# `project_menu_items`: the PROJECT submenu (LOAD PROJECT, SAVE PROJECT AS, MANAGE PROJECTS) has this many rows; the flow checks it before it moves the cursor.
+# `menu`: the Menu base class that SETTINGS, the PROJECT submenu and every vertical menu share (finding 71 section 4, finding 168 "Menu rows"): the Menu starts `view_offset` bytes
+# before the observer's object, `items_begin`/`items_end` are the item vector pointers (`entry_size` bytes per shared_ptr, item pointer first), `selected` the signed selected row,
+# `item_label` the MenuItem offset of its label std::function (data word -> block -> string pointer), `item_id` the offset of its row id (the slot index in a project list, -1 on CREATE NEW).
+
+# `popup_text`: a PopupWindow keeps its message as a vector of COW strings, one per line (PopupWindow::vfunc_19 splits the text at newlines): u32 begin and end pointers at these
+# offsets from the view object, a string pointer every 4 bytes. Same offsets on both devices (static, from the constructor and vfunc_19; [D] until read on hardware).
 
 [dt2."1.17"]
 transport_words = [0x43164f94, 0x43165010]
@@ -15,9 +23,11 @@ current_slot_byte = 0x4099d5c5
 mmcfs_pointer = 0x44f37100
 slot_table = { offset = 0x10, count = 129, stride = 0x1c, name_offset = 8, name_length = 16 }
 project_menu_items = 3
+menu = { view_offset = 0x38, items_begin = 4, items_end = 8, selected = 0x10, entry_size = 8, item_label = 0xc, item_id = 4 }
 confirm_text = { line1 = 0x50, line2 = 0x54 }
-list_kind = { offset = 0x538, load = 0, save_as = 1 }
-views = { main = 0x40216f14, settings = 0x40203c74, project = 0x40203b28, list = 0x40203694, name_editor = 0x4021d5ac, confirm = 0x4021cd50, progress = [0x4021d980, 0x4021d8c8] }
+popup_text = { lines_begin = 0x4c, lines_end = 0x50 }
+list_kind = { offset = 0x538, load = 0, save_as = 1, callback_offset = 0x544 }
+views = { main = 0x401f7ac0, help_bubble = 0x40216f14, popup = 0x4021d8c8, settings = 0x40203c74, project = 0x40203b28, list = 0x40203694, name_editor = 0x4021d5ac, confirm = 0x4021cd50, progress = [0x4021d980] }
 
 [dn2."1.12"]
 transport_words = [0x42c5b918, 0x42c5b994]
@@ -25,6 +35,8 @@ current_slot_byte = 0x405ce899
 mmcfs_pointer = 0x44648940
 slot_table = { offset = 0x10, count = 129, stride = 0x1c, name_offset = 8, name_length = 16 }
 project_menu_items = 3
+menu = { view_offset = 0x38, items_begin = 4, items_end = 8, selected = 0x10, entry_size = 8, item_label = 0xc, item_id = 4 }
 confirm_text = { line1 = 0x50, line2 = 0x54 }
-list_kind = { offset = 0x538, load = 0, save_as = 1 }
-views = { main = 0x402008e8, settings = 0x401ec864, project = 0x401ec718, list = 0x401ec284, name_editor = 0x40206f78, confirm = 0x4020671c, progress = [0x4020734c, 0x40207294] }
+popup_text = { lines_begin = 0x4c, lines_end = 0x50 }
+list_kind = { offset = 0x538, load = 0, save_as = 1, callback_offset = 0x544 }
+views = { main = 0x401e06f0, help_bubble = 0x402008e8, popup = 0x40207294, settings = 0x401ec864, project = 0x401ec718, list = 0x401ec284, name_editor = 0x40206f78, confirm = 0x4020671c, progress = [0x4020734c] }

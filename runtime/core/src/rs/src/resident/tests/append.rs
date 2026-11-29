@@ -109,6 +109,16 @@ fn a_table_with_several_grown_groups_is_read_at_the_package_layout() {
     assert_eq!(open(&t, RESIDENT_MINOR + 3).err().map(|r| r.reason), Some(Reason::Minor));
 }
 
+/// The heap row came with 2.6: a package built for it is refused by a 2.5 resident (no index past the older imports table), and a 2.5 package runs on a 2.6 one.
+#[test]
+fn a_package_needing_the_heap_row_is_refused_by_a_2_5_resident() {
+    assert!(RESIDENT_MINOR >= 6);
+    let mut resident_2_5 = copy();
+    resident_2_5.header.minor = 5;
+    assert_eq!(open(&resident_2_5, 6).err().map(|r| r.reason), Some(Reason::Minor));
+    assert!(open(&copy(), 5).is_ok());
+}
+
 /// A group one byte short of the package's layout is refused with its name and both sizes, for every group (the first and the last of the table included), and nothing
 /// is copied.
 #[test]
@@ -217,6 +227,7 @@ fn observer_imports_extend_the_resident_2_4_prefix() {
     assert_eq!(offset_of!(ImportRows, dk_debug_speed_flags), 36 * pointer);
     assert_eq!(offset_of!(ImportRows, dk_debug_top_view), 37 * pointer);
     assert_eq!(offset_of!(ImportRows, dk_debug_read_parameter), 38 * pointer);
+    assert_eq!(offset_of!(ImportRows, dk_debug_heap), 39 * pointer);
 
     assert!(open(&copy(), 5).is_ok());
     let mut old = copy();

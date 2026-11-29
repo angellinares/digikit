@@ -4,6 +4,20 @@
 import type { DeviceRecord, MidiParam, Registry } from '@digi/devices';
 import { parse as parseToml } from 'smol-toml';
 
+/** The Menu object, as offsets: the Menu sits `viewOffset` bytes before the observer's object (the View sub-object). */
+export interface MenuLayout {
+  viewOffset: number;
+  /** Menu offsets of the `begin` and `end` pointers of the item vector (8-byte `shared_ptr<MenuItem>` entries) and of the signed selected row. */
+  itemsBegin: number;
+  itemsEnd: number;
+  selected: number;
+  entrySize: number;
+  /** MenuItem offset of the label `std::function`, whose data word points at a block that holds the label's string pointer. */
+  itemLabel: number;
+  /** MenuItem offset of the row's id (a signed word): the slot index in a project list, -1 on its CREATE NEW row. */
+  itemId: number;
+}
+
 /** The firmware state that a USB host reads to drive and check the stock project menus (finding 168). */
 export interface ProjectFlowFacts {
   /** Two u32 words: both 0 when the transport is stopped. */
@@ -18,16 +32,29 @@ export interface ProjectFlowFacts {
   projectMenuItems: number;
   /** Offsets in a ConfirmWindow object of its two line strings (each member is a pointer to the characters; length at pointer - 0xc). */
   confirmText: { line1: number; line2: number };
-  /** The kind byte of a project list view, at `offset` from the observer's object address: `load` (occupied slots only) or `saveAs` (all slots). */
-  listKind: { offset: number; load: number; saveAs: number };
+  /** Offsets in a PopupWindow object of its line vector: u32 begin and end pointers, one COW string pointer (4 bytes) per line. */
+  popupText: { linesBegin: number; linesEnd: number };
+  /**
+   * The kind byte of a project list view, at `offset` from the observer's object address: `load` (occupied slots only) or `saveAs` (all slots).
+   * MANAGE PROJECTS is the same class with the SAVE AS kind byte; it is told apart by the callback word at `callbackOffset` (0: no callback, MANAGE).
+   */
+  listKind: { offset: number; load: number; saveAs: number; callbackOffset: number };
+  /** Where a Menu (the base of SETTINGS, the PROJECT submenu and every vertical menu) keeps its rows and its selected row. */
+  menu: MenuLayout;
   /** The class word of each top view of the project menus. */
   views: {
+    /** MainScreenView. */
     main: number;
+    /** HelpBubbleView: the bubble over the main screen counts as the main screen. */
+    helpBubble: number;
+    /** PopupWindow: the result popups (LOAD OK, SAVE ERROR, WRITE PROTECTED, ...). A key closes them; they are no progress view. */
+    popup: number;
     settings: number;
     project: number;
     list: number;
     nameEditor: number;
     confirm: number;
+    /** ProgressWindow (WAIT, LOADING, INITIALIZING PROJECT, SAVING): left on its own when the job ends. */
     progress: readonly number[];
   };
 }
@@ -116,10 +143,12 @@ function projectFlow(
     if (!Array.isArray(progress) || progress.length === 0)
       throw new Error(`${file}: ${field} views.progress must list class words`);
     const confirm = need(file, `${field} confirm_text`, t.confirm_text, isTable);
+    const popup = need(file, `${field} popup_text`, t.popup_text, isTable);
     const kind = need(file, `${field} list_kind`, t.list_kind, isTable);
     const menuItems = t.project_menu_items;
     if (!isInt(menuItems) || menuItems < 1 || menuItems > 16)
       throw new Error(`${file}: ${field} project_menu_items must be 1 to 16`);
+    const menu = need(file, `${field} menu`, t.menu, isTable);
     const view = (name: string) => addr(`views.${name}`, views[name]);
     out[version] = {
       transportWords: words.map((w) => addr('transport_words', w)),
@@ -127,10 +156,24 @@ function projectFlow(
       mmcfsPointer: addr('mmcfs_pointer', t.mmcfs_pointer),
       projectMenuItems: menuItems,
       confirmText: { line1: small('confirm_text', confirm, 'line1'), line2: small('confirm_text', confirm, 'line2') },
+      popupText: {
+        linesBegin: small('popup_text', popup, 'lines_begin'),
+        linesEnd: small('popup_text', popup, 'lines_end'),
+      },
       listKind: {
         offset: small('list_kind', kind, 'offset'),
         load: small('list_kind', kind, 'load', 255),
         saveAs: small('list_kind', kind, 'save_as', 255),
+        callbackOffset: small('list_kind', kind, 'callback_offset'),
+      },
+      menu: {
+        viewOffset: small('menu', menu, 'view_offset'),
+        itemsBegin: small('menu', menu, 'items_begin'),
+        itemsEnd: small('menu', menu, 'items_end'),
+        selected: small('menu', menu, 'selected'),
+        entrySize: small('menu', menu, 'entry_size'),
+        itemLabel: small('menu', menu, 'item_label'),
+        itemId: small('menu', menu, 'item_id'),
       },
       slotTable: {
         offset: small('slot_table', slots, 'offset'),
@@ -141,6 +184,8 @@ function projectFlow(
       },
       views: {
         main: view('main'),
+        helpBubble: view('help_bubble'),
+        popup: view('popup'),
         settings: view('settings'),
         project: view('project'),
         list: view('list'),
