@@ -5,7 +5,7 @@ import { withViewObserver, type RuntimeEvents } from '@digi/dk-session';
 import { Sample, prepareUpload } from '@digi/dk-session/dksample';
 import { buildCard } from '@digi/regression/runtime/card-store.ts';
 import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
-import { selectDevices, skipEmptyHalf } from '@digi/regression/runtime/devices.ts';
+import { describeOn } from '@digi/regression/runtime/devices.ts';
 import { sampleWav } from '@digi/regression/runtime/fixtures.ts';
 import { word } from '@digi/regression/runtime/guest-access.ts';
 import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
@@ -28,16 +28,15 @@ const debug = 'digikit/debug';
 const samplePath = 'peer-fixture';
 const sampleHz = 440;
 const noteMs = 450;
-const selected = selectDevices(['st'] as const);
-skipEmptyHalf(selected, 'SHOT with a store sample');
 /** The peer-owned word of PeerAudioWire (runtime/platform/peer-audio/src/wire.h): the installed voice types. */
 const PEER = { voiceTypes: 0x1f4 } as const;
 const SHOT_TRACK = 3;
 const tap = { holdMs: 40, until: { drained: true } } as const;
 
-for (const device of selected) {
+describeOn('st', 'SHOT with a digikit store sample on the Syntakt', () => {
+  const device = 'st' as const;
   const profile = deviceProfile(device);
-  describe('SHOT with a digikit store sample on the Syntakt', () => {
+  {
     let dir: string | undefined;
     afterAll(() => {
       if (dir) fs.rmSync(dir, { recursive: true, force: true });
@@ -190,5 +189,5 @@ for (const device of selected) {
       expect(loaded.peakDb).toBeGreaterThan(-55);
       expect(Math.abs(loaded.peakDb - stock.peakDb), `loaded ${JSON.stringify(loaded)} stock ${JSON.stringify(stock)}`).toBeLessThan(8);
     });
-  });
-}
+  }
+});

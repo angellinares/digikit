@@ -159,8 +159,10 @@ export async function openMachineList(
       const begin = await word(view + facts.itemsBeginOff);
       const lastItem = await word(begin + (rows - 1) * MACHINE_LIST_ROW_BYTES);
       if (rows < 1 || (await word(lastItem + MENU_ITEM_ID_OFF)) !== RUNTIME_ROW_ID)
-        throw new Error(`the machine list offers no digikit row (${rows} rows, the last is not item id ${RUNTIME_ROW_ID})`);
-      for (let at = (await state()).selected; at < rows - 1; ) {
+        throw new Error(
+          `the machine list offers no digikit row (${rows} rows, the last is not item id ${RUNTIME_ROW_ID})`,
+        );
+      for (let at = (await state()).selected; at < rows - 1;) {
         await rt.ui.tap(facts.nextKey, { until: { drained: true } });
         let now = at;
         await rt.ui.wait({
@@ -227,7 +229,11 @@ export async function waitPeerBind(rt: Rt, mailbox: number, type: number, track:
   await pollEmulated(
     rt.session,
     async () => {
-      const [command, bank, count] = [await read(PEER_WIRE.command), await read(PEER_WIRE.bank), await read(PEER_WIRE.count)];
+      const [command, bank, count] = [
+        await read(PEER_WIRE.command),
+        await read(PEER_WIRE.bank),
+        await read(PEER_WIRE.count),
+      ];
       last = `command ${command} type ${bank} track ${count}`;
       return command === PEER_VOICE_BIND && bank === type && count === track;
     },
