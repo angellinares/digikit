@@ -233,8 +233,11 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     tier && !explain && !process.env.NX_DEFAULT_OUTPUT_STYLE && !args.some((arg) => arg.startsWith('--output-style'))
       ? [...command, '--output-style=static-failures-only']
       : command;
+  // A CI runner has no shared cache server: the gate neither starts nor asks one (DIGI_NX_REMOTE=0 does the same by hand).
+  const noRemote = Boolean(process.env.CI) || process.env.DIGI_NX_REMOTE === '0';
+  if (noRemote) process.env.DIGI_NX_REMOTE = '0';
   const wrap = (command) =>
-    tier && !explain
+    tier && !explain && !noRemote
       ? ['node', ['tools/nx/remote-cache.mjs', 'exec', '--access', tier.access, '--', 'pnpm', 'nx:pilot', ...command]]
       : ['pnpm', ['nx:pilot', ...command]];
   const commands = [tier?.runMany ? ['run-many', ...args] : ['affected', ...args]];

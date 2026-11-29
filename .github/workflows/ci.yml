@@ -1,0 +1,44 @@
+name: CI
+
+# The level `test` (docs/TESTING.md "Test levels"): what a clean runner can run, with no firmware, out/ data, dist/ artifacts,
+# toolchains, emulator daemons or generated SHARC core. Affected against the base of the push or the pull request.
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      # no shared cache server and no other build on a runner: the gate neither asks the cache server nor takes the bench lock
+      DIGI_NX_REMOTE: '0'
+      BENCHLOCK: '0'
+    steps:
+      # fetch-depth 0: `nx affected` diffs against the base commit
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      # libasound2-dev: the audio crates; clang: the C that dkui-host compiles in its build script
+      - run: sudo apt-get update && sudo apt-get install -y libasound2-dev pkg-config clang
+      - uses: jdx/mise-action@v5.2.7
+        with:
+          install: false
+      - run: mise install rust node pnpm "github:nextest-rs/nextest" "pipx:clang-format"
+      - uses: astral-sh/setup-uv@v10.3.3
+      - name: Fetch Rust crates
+        run: cargo fetch --locked
+      - run: pnpm install --frozen-lockfile
+      - name: Level test
+        env:
+          DIGI_GATE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: mise run test

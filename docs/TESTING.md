@@ -36,6 +36,8 @@ execution requirements, not levels. A successful boot proves only what the run a
 
 A mocked UI test, a preview or a daemon scenario is not app E2E coverage.
 
+The `test` level (`mise run test`) runs on a clean Linux runner with no `firmware/`, no `out/` data, no `dist/` artifact, no toolchain, no emulator daemon and no generated SHARC core: `.github/workflows/ci.yml` runs it on every pull request and push to main (`DIGI_GATE_BASE` is the base commit; `DIGI_NX_REMOTE=0` and `BENCHLOCK=0` there, since no cache server or other build exists; `CI=true` makes the gate skip the cache server by itself). A test that needs one of those inputs is never in `test` behind a skip: it moves to an `integration` target (a Rust crate left out of `HERMETIC` in `tools/nx/cargo.mjs`, or its `ARTIFACT_TESTS` filter into `rust-tests-integration`; a Python test with `pytest.mark.integration`, run by `tools:python-tests-integration`; a Vitest file in a `*-integration` project of `vitest.host/`, run by `test-host-integration`). The level of every target is one table, `tools/nx/test-levels.mjs`.
+
 ## Which check for which change
 
 Use an explicit owner target or named test while iterating. Run `mise run test:all` once before merging;
