@@ -9,7 +9,7 @@ import { changedObjects, objectChangeMessage } from '../object-state.mjs';
 import { declaredUsers, portEntryUsers } from '../port-entries.mjs';
 import { areaSelection, checkComplete, classify, loadAreas, portAreaSelection } from '../runtime-areas.mjs';
 import { applyConfinement, confinedToSelection, isDocumentationFile } from '../selection-files.mjs';
-import { changedFiles, smokeSelected } from '../test-subset.mjs';
+import { changedFiles, FAN_OUT_LIMIT, smokeSelected } from '../test-subset.mjs';
 
 const areas = loadAreas();
 const [DEV] = deviceShorts();
@@ -400,5 +400,61 @@ describe('committed objects during a gate run', () => {
     const message = objectChangeMessage(['runtime/core/build/runtime.dko.json']);
     expect(message).toContain('runtime/core/build/runtime.dko.json');
     expect(message).toContain('rebuild and commit');
+  });
+});
+
+describe('hub files (imported by more than FAN_OUT_LIMIT device test files)', () => {
+  const many = (n) => Array.from({ length: n }, (_, i) => `t${i}`);
+  const hubProjects = [
+    { ...project('suite', 'tests/suite', many(FAN_OUT_LIMIT + 1)), subjects: [] },
+    { ...project('named', 'tests/named', ['named']), subjects: ['pkg/driver'] },
+    { name: 'pkg/driver', root: 'packages/driver', subjects: [], targets: [], metadata: {} },
+  ];
+  // Every test of `suite` imports packages/driver/src/a.ts; only `named` and the first suite test import b.ts.
+  const closureOf = (root, file) => [
+    'packages/driver/src/a.ts',
+    ...(root === 'tests/named' || file === 't0.device.test.ts' ? ['packages/driver/src/b.ts'] : []),
+  ];
+  const sel = (changed) => ownershipSelection(hubProjects, { changed, closureOf });
+
+  it('selects the tests naming the owner, not the importers, and reports the hub', () => {
+    const got = sel(['packages/driver/src/a.ts']);
+    expect(got.tests.map((t) => t.project)).toEqual(['named']);
+    expect(got.hubs.map((h) => [h.file, h.count, h.project])).toEqual([
+      ['packages/driver/src/a.ts', FAN_OUT_LIMIT + 2, 'pkg/driver'],
+    ]);
+    expect(got.hubNotes[0]).toMatch(
+      /a\.ts: imported by 27 device test files \(limit 25\), a hub: selects the smoke set/,
+    );
+  });
+
+  it('keeps the importers of a file below the limit', () => {
+    const got = sel(['packages/driver/src/b.ts']);
+    expect([...new Set(got.tests.map((t) => t.project))].sort()).toEqual(['named', 'suite']);
+    expect(got.hubs).toEqual([]);
+  });
+
+  it('treats a file imported by exactly the limit as no hub', () => {
+    const edge = [
+      { ...project('suite', 'tests/suite', many(FAN_OUT_LIMIT)), subjects: [] },
+      { name: 'pkg/driver', root: 'packages/driver', subjects: [], targets: [], metadata: {} },
+    ];
+    const got = ownershipSelection(edge, {
+      changed: ['packages/driver/src/a.ts'],
+      closureOf: () => ['packages/driver/src/a.ts'],
+    });
+    expect(got.hubs).toEqual([]);
+    expect(got.tests).toHaveLength(FAN_OUT_LIMIT);
+  });
+
+  it('makes a test-support or dk-session file a hub', () => {
+    const support = [
+      ...hubProjects,
+      { name: 'test-support', root: 'packages/test-support', subjects: [], targets: [], metadata: {} },
+    ];
+    for (const file of ['packages/test-support/src/session.ts', 'packages/dk-session/src/waits.ts']) {
+      const got = ownershipSelection(support, { changed: [file], closureOf: () => [file] });
+      expect(got.hubs.map((h) => h.file)).toEqual([file]);
+    }
   });
 });

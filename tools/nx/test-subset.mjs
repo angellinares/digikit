@@ -20,9 +20,9 @@ import { feedsOf, objectGated } from './object-feeds.mjs';
 import { areaSelection, portAreaSelection } from './runtime-areas.mjs';
 import { applyConfinement, confinedToSelection, isDocumentationFile } from './selection-files.mjs';
 import { narrowToPrimary, primaryDevice } from './primary-device.mjs';
-import { DEVICES, leavesOf, ownedConformance, ownershipSelection } from './device-owners.mjs';
+import { DEVICES, FAN_OUT_LIMIT, leavesOf, ownedConformance, ownershipSelection } from './device-owners.mjs';
 
-export { DEVICES };
+export { DEVICES, FAN_OUT_LIMIT };
 
 // Gate projects whose suites join a subset when `affected` selects them: the patchkit smoke matrix and the PCM pins.
 export const FIXED = [
@@ -33,9 +33,8 @@ export const FIXED = [
 // The fixed cross-service smoke set of the gate (tools/gate/device-smoke, docs/TESTING.md "Device smoke set").
 export const DEVICE_SMOKE = { project: 'gate-device-smoke', target: 'device' };
 
-// The most device test files one gate run selects before it asks for `--wide`. A shared input (a toolchain pin, a build recipe) can select
-// every device test; a run that wide is a decision, not an accident.
-export const FAN_OUT_LIMIT = 25;
+// FAN_OUT_LIMIT (device-owners.mjs): the most device test files one gate run selects before it asks for `--wide`. A shared input (a
+// toolchain pin, a build recipe) can select every device test; a run that wide is a decision, not an accident.
 
 // The fan-out decision: `{ count, limit, top }` when the selected device test files exceed `limit`, else undefined. `top` lists the
 // changed files that selected the most files, `[{ file, selects }]`, largest first (at most `shown`).
@@ -365,7 +364,9 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   const affected = base ? affectedTasks(base) : new Set();
   const fixed = gate ? [] : affectedFixed(base ?? process.env.DIGI_GATE_BASE ?? 'main');
   // The device smoke set runs whenever `affected` selects a device half.
-  const smoke = base && smokeSelected(selection.changed, affected) ? [DEVICE_SMOKE] : [];
+  // A hub file (imported by more than FAN_OUT_LIMIT device test files) selects the smoke set whatever `affected` says.
+  const hubSmoke = (selection.hubs ?? []).length > 0 && !confinedToSelection(selection.changed);
+  const smoke = base && (hubSmoke || smokeSelected(selection.changed, affected)) ? [DEVICE_SMOKE] : [];
   // A changed device file runs every device half `affected` selects of that device; the conformance tasks are those of
   // ownedConformance.
   const deviceHalvesOf = deviceFiles.length ? halvesOfDevices(deviceHalves(affected), deviceFiles) : [];
@@ -390,6 +391,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     console.log(`  ${docs[0]}${docs.length > 1 ? ` and ${docs.length - 1} more` : ''}: documentation selects none`);
   for (const { file, project } of (selection.metadataOnly ?? []).slice(0, 20))
     console.log(`  metadata only ${project}: ${file} selects none (tags, subjects or reasons changed)`);
+  for (const note of selection.hubNotes ?? []) console.log(`  hub ${note}`);
   for (const { file, project } of (selection.quiet ?? []).slice(0, 20))
     console.log(`  no test names ${project}: ${file} selects none (smoke and the full tier cover it)`);
   if (primary && !primary.allDevices)

@@ -10,8 +10,10 @@
 //      does not touch its project, it selects the tests that import it (rule 5).
 //   4. A touched project P selects the device tests of P itself, of every project whose authored `implicitDependencies` name P (a test
 //      project names its subject there) and of every record whose `modules` list P when P is a fixture project (tests/fixtures/modules/**); a loaded service or real module is not a subject.
-//   5. A changed TypeScript file (the driver packages only for DRIVER_SUBJECT_FILES, as the device keys do) selects the device test files whose import closure holds it (a harness or test-support helper),
-//      a changed test file or a file in a record's `sources` selects that record.
+//   5. A changed TypeScript file selects the device test files whose import closure holds it (a harness or test-support helper),
+//      unless more than FAN_OUT_LIMIT device test files import it: such a hub file (a dk-session, test-support or devices source) selects
+//      the fixed smoke set and the device tests whose project names the file's owning project in `implicitDependencies`, and the gate
+//      prints it (`hubs`). A changed test file or a file in a record's `sources` selects that record.
 //      A project.json edit is read as data (`projectJsonChange`): fields that cannot change what runs on the device (METADATA_FIELDS) are
 //      dropped from base and head; an edit that is equal after that selects nothing and is returned in `metadataOnly`; a changed record
 //      selects that record, any other difference (targets, unknown fields, a parse error) selects the whole project.
@@ -19,10 +21,13 @@
 //      for the gate to print.
 // Conformance (`ownedConformance`): the modules whose own source changed. Nothing here forces a wide selection; the full tier
 // (`--all-affected`, `test:full`) stays for that.
-import { DRIVER_ROOTS, DRIVER_SUBJECT_FILES } from './device-test-keys.mjs';
 import { isTestSource } from './test-source.mjs';
 
 export const DEVICES = ['dt2', 'dn2', 'st'];
+
+// The most device test files one gate run selects before it asks for `--wide`; also the most device test files that may import a changed
+// TypeScript file before it is a hub (rule 5).
+export const FAN_OUT_LIMIT = 25;
 
 export const stemOf = (file) =>
   file
@@ -180,10 +185,27 @@ export const ownershipSelection = (
     }
     if (isProduct(file, owner.root)) touch(owner.name, file);
   }
-  // The driver packages have host tests of their own and leave the device keys, except the protocol and log layout files.
-  const tsChanged = changed.filter(
-    (f) => f.endsWith('.ts') && (DRIVER_SUBJECT_FILES.includes(f) || !DRIVER_ROOTS.some((r) => f.startsWith(r))),
-  );
+  // A changed TypeScript source imported by more than FAN_OUT_LIMIT device test files is a hub: smoke and the tests naming its owner.
+  const tsAll = changed.filter((f) => f.endsWith('.ts') && !f.endsWith('.device.test.ts'));
+  const hubs = [];
+  const hubFiles = new Set();
+  if (closureOf && tsAll.length) {
+    const importers = new Map(tsAll.map((f) => [f, new Set()]));
+    for (const project of projects)
+      for (const rec of project.metadata?.runtimeAcceptance ?? [])
+        for (const f of rec.files ?? []) {
+          const closure = new Set(closureOf(project.root, f));
+          for (const c of tsAll) if (closure.has(c)) importers.get(c).add(`${project.name} ${f}`);
+        }
+    for (const [file, set] of importers) {
+      if (set.size <= FAN_OUT_LIMIT) continue;
+      const owner = ownerOf(file, projects);
+      const namers = owner ? projects.filter((p) => (p.subjects ?? []).includes(owner.name)) : [];
+      hubs.push({ file, count: set.size, project: owner?.name, namers: namers.map((p) => p.name) });
+      hubFiles.add(file);
+    }
+  }
+  const tsChanged = tsAll.filter((f) => !hubFiles.has(f));
   const covered = new Set();
   const tests = [];
   for (const project of projects) {
@@ -195,6 +217,7 @@ export const ownershipSelection = (
       if (edited?.records.has(recordKey(rec))) via.add(edited.file);
       const own = [...(rec.files ?? []).map((f) => `${root}/${f}`), ...(rec.sources ?? [])];
       changed.filter((f) => own.includes(f)).forEach((f) => via.add(f));
+      for (const hub of hubs) if (hub.namers.includes(name)) via.add(hub.file);
       if (closureOf && tsChanged.length)
         for (const f of rec.files ?? []) {
           const closure = new Set(closureOf(root, f));
@@ -222,7 +245,23 @@ export const ownershipSelection = (
   const quiet = [...touched].flatMap(([project, files]) =>
     files.filter((f) => !covered.has(f)).map((file) => ({ file, project })),
   );
-  return { tests, mapped, devices: [...devices], halfDevices: [...halfDevices], unowned, quiet, metadataOnly, covered };
+  hubs.forEach((h) => covered.add(h.file));
+  const hubNotes = hubs.map(
+    (h) =>
+      `${h.file}: imported by ${h.count} device test files (limit ${FAN_OUT_LIMIT}), a hub: selects the smoke set and the ${tests.filter((t) => t.changed.includes(h.file)).length} device test files of the projects naming ${h.project ?? 'no project'}`,
+  );
+  return {
+    tests,
+    mapped,
+    devices: [...devices],
+    halfDevices: [...halfDevices],
+    unowned,
+    quiet,
+    metadataOnly,
+    covered,
+    hubs,
+    hubNotes,
+  };
 };
 
 /** The `project:test-conformance` tasks among `affected` of the modules whose own source changed (deepest owner, product files). */
