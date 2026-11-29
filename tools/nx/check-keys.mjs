@@ -142,7 +142,7 @@ for (const file of testFiles) {
   }
   const rel = file.slice(dir.length + 1);
   const declared = (project?.metadata?.runtimeAcceptance ?? []).find((rec) => rec.files?.includes(rel))?.devices;
-  const declaredList = recordDevices(declared);
+  const declaredList = recordDevices(declared, root, file);
   const source = readFileSync(join(root, file), 'utf8');
   const pins = pinned(source);
   // a file whose source pins a device in only some tests, or several devices, is left on both

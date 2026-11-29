@@ -26,7 +26,7 @@ import { drainInputs, withPausedFxProtocol } from './fx-session.ts';
 import { refusePausedProtocol, RigMode } from './paused-protocol.ts';
 import { emulatorDk, pollEmulated } from './waits.ts';
 import { record } from './artifacts.ts';
-import { FIRMWARE, FULL_TIER, claimRunDir, selectDevices, skipEmptyHalf } from './devices.ts';
+import { FIRMWARE, FULL_TIER, claimRunDir, rigDsp, selectDevices, skipEmptyHalf } from './devices.ts';
 import { moduleArtifact, moduleStorePath } from './module-artifact.ts';
 import { neededServices, portFile, requireCoupledForServices, servicePath } from './service-files.ts';
 import { expectRuntimeUi } from './ready.ts';
@@ -167,7 +167,7 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
       runDirClaim: () => claimRunDir(device),
       protocolCall: (call) => refusePausedProtocol(call, mode),
       ...(o.stallMs !== undefined ? { stallMs: o.stallMs } : {}),
-      dsp: o.initial === 'small' ? 'cold' : o.dsp,
+      dsp: o.initial === 'small' ? 'cold' : rigDsp(device, o.dsp),
       startEmpty: o.startEmpty,
       env: async () => {
         artifacts = fs.mkdtempSync(
@@ -198,7 +198,7 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
           expect(startup.cf, 'no ColdFire runtime exists before the first baseline').toBeUndefined();
         }
         // A cold daemon (no firmware at spawn) has no emulator, so no watch summary, for its first epoch.
-        if (o.initial !== 'small' && o.dsp !== 'cold' && !o.startEmpty)
+        if (o.initial !== 'small' && rigDsp(device, o.dsp) !== 'cold' && !o.startEmpty)
           epochs.add((await session.status()).epoch as number);
         if (o.initial === 'small') {
           image = path.join(freshDir(session), 'small-card.img');

@@ -147,6 +147,9 @@ export function daemonBinary(device: Device): string {
 /** Full-tier scenarios run only under `DIGIKIT_TIER=full` (`verify --full`), as the Python tiers do. */
 export const FULL_TIER = process.env.DIGIKIT_TIER === 'full';
 
+/** The DSP mode a rig runs `device` in: a device without a SHARC DSP has no ready snapshot either, so it cold-boots whatever `dsp` was asked. */
+export const rigDsp = (device: Device, dsp: 'zero' | 'sharc' | 'cold' | undefined) => (hasDsp(device) ? dsp : 'cold');
+
 /** The emulator options of a device: its firmware image and daemon binary. */
 export function options(device: Device) {
   return { device, firmware: FIRMWARE[device], binary: daemonBinary(device), autoNo: true };

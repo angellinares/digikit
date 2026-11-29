@@ -204,9 +204,9 @@ const ALL_DEVICES = ['dt2', 'dn2'];
 const KNOWN_DEVICES = ['dt2', 'dn2', 'st'];
 // A record's `devices`: a list of device ids, or a capability selector `{ where: 'memory.runtime_buffers', is: 'heap' }` that names
 // the devices whose device data (devices/*.toml) has that value. The one place a selector becomes a list.
-export const recordDevices = (devices, workspaceRoot) =>
-  devices && !Array.isArray(devices) && typeof devices === 'object' && typeof devices.where === 'string'
-    ? deviceShortsWhere(devices.where, devices.is, workspaceRoot)
+export const recordDevices = (devices, workspaceRoot, owner) =>
+  devices && !Array.isArray(devices) && typeof devices === 'object' && 'where' in devices
+    ? deviceShortsWhere(devices.where, devices.is, workspaceRoot, owner)
     : devices;
 
 const unionDevices = (lists) => KNOWN_DEVICES.filter((d) => lists.some((list) => list.includes(d)));
@@ -218,7 +218,7 @@ export const fileDevices = (file, recs, projectDevices, workspaceRoot) => {
   const own = recs.filter((rec) => rec.files?.includes(file));
   const declared = own
     .filter((rec) => rec.devices !== undefined)
-    .map((rec) => ({ ...rec, devices: recordDevices(rec.devices, workspaceRoot) }));
+    .map((rec) => ({ ...rec, devices: recordDevices(rec.devices, workspaceRoot, file) }));
   for (const rec of declared)
     if (!Array.isArray(rec.devices) || !rec.devices.length || rec.devices.some((d) => !KNOWN_DEVICES.includes(d)))
       throw new Error(`metadata.runtimeAcceptance devices of ${file} must be a list of ${KNOWN_DEVICES.join(', ')}`);

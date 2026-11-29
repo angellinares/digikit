@@ -88,6 +88,20 @@ describe('capability-selected record devices', () => {
     expect(recordDevices(undefined)).toBeUndefined();
   });
 
+  it('refuses a malformed or empty selector, naming the record file and the selector', () => {
+    const bad = (devices) => () => fileDevices('rec.device.test.ts', [{ files: ['rec.device.test.ts'], devices }]);
+    expect(bad({ where: 'memory.runtime_buffers' })).toThrow(
+      /rec\.device\.test\.ts.*"where":"memory\.runtime_buffers".*string `is`/,
+    );
+    expect(bad({ where: 'memory.runtime_buffers', is: 3 })).toThrow(/string `is`/);
+    expect(bad({ where: 'memory.no_such_key', is: 'heap' })).toThrow(
+      /rec\.device\.test\.ts.*no_such_key.*no devices\/\*\.toml has/,
+    );
+    expect(bad({ where: 'memory.runtime_buffers', is: 'nowhere' })).toThrow(
+      /rec\.device\.test\.ts.*"is":"nowhere".*matches no device/,
+    );
+  });
+
   it('gives a selected record the halves of the devices that match, and the policy keeps them', () => {
     const recs = [{ files: ['a'], devices: selector }];
     const devs = fileDevices('a', recs);
