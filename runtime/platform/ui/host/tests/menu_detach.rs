@@ -1,4 +1,4 @@
-//! core/ui's detach of a module's menus on the real ui.c (tests/c/menu_detach.c includes it over counted fakes of the firmware): after the owner is gone, nothing that the
+//! core/ui's detach of a module's menus on the real menu files (tests/c/menu_detach.c includes them over counted fakes of the firmware): after the owner is gone, nothing that the
 //! firmware's items and views can still call on the menu reaches the module's callbacks, and the open menu was closed.
 use dkui_host::session;
 use std::ffi::c_int;

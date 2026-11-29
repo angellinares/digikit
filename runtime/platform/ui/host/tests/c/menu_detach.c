@@ -1,7 +1,7 @@
-/* Host test of the detach of a module's menus in core/ui: the owner table (menu_owners.c) running the real ui.c operations (`menu_ops_cut`, `menu_ops_unlink`) on real menu structs,
-   then the entry points a firmware view or a stale row can still reach (run_row, adjust_row, draw_row, refill, ui_open, list_key, list_paint). ui.c is included, so its statics are
+/* Host test of the detach of a module's menus in core/ui: the owner table (menu_owners.c) running the real operations of menu_unload.c (`menu_ops_cut`, `menu_ops_unlink`) on real menu structs,
+   then the entry points a firmware view or a stale row can still reach (run_row, adjust_row, draw_row, ui_menu_refill, ui_menu_open, list_key, list_paint). The menu files (menu.c, menu_rows.c, menu_list.c, menu_unload.c) are included, so their statics are
    called as they are; the firmware's functions (dk_fw_*) and the runtime's (dkrt_*) are counted fakes. Only the close of an open view is the test's own function in the ops table: it
-   goes through a vtable word of the firmware, which is 32 bits (menu_ops_close is one line over it). The exported names of ui.c are renamed, because the other tests of this library link the
+   goes through a vtable word of the firmware, which is 32 bits (menu_ops_close is one line over it). The exported names of those files are renamed, because the other tests of this library link the
    fake SDK of src/lib.rs under the same names. Menus are built by hand: building a firmware view needs the firmware's constructors. */
 #pragma GCC diagnostic ignored "-Wpointer-to-int-cast"
 #pragma GCC diagnostic ignored "-Wint-to-pointer-cast"
@@ -50,7 +50,19 @@
 #define dkrt_record_name det_record_name
 #define dkrt_unload_observer_add det_unload_observer_add
 
-#include "../../../src/ui.c"
+#include "../../../src/std_fn.c"
+#include "../../../src/fw_block.c"
+#include "../../../src/menu_unload.c"
+#include "../../../src/menu_rows.c"
+#include "../../../src/menu_list.c"
+#include "../../../src/menu.c"
+
+/* The owner handle of the core modules (owner_unload.c is not included: its unload observer reaches every owner of state of core/ui). */
+dk_ui *dk_ui_core_handle(void)
+{
+    static int token;
+    return (dk_ui *)&token;
+}
 
 static struct {
     int draw_boxes, clears, pushes, invalidates;
@@ -105,7 +117,7 @@ static void det_close(void *ctx, void *menu)
     det.closes++;
     is_open[i] = 0;
 }
-/* The real cut and unlink of ui.c; only the close is the test's. */
+/* The real cut and unlink of menu_unload.c; only the close is the test's. */
 static const ui_menu_ops det_ops = {0, det_close, menu_ops_cut, menu_ops_unlink, menu_ops_leaked};
 
 void dt_reset(void)
@@ -177,11 +189,11 @@ void dt_draw(int i, int row_)
 }
 void dt_refill(int i)
 {
-    refill(menus[i], 0);
+    ui_menu_refill(menus[i], 0);
 }
 int dt_ui_open(int i)
 {
-    return ui_open(menus[i]);
+    return ui_menu_open(menus[i]);
 }
 /* A key on the list view of menu `i`: `id` (index into the key table) and the release flag. */
 uint32_t dt_key(int i, int key_index, int release)
@@ -267,7 +279,7 @@ uint32_t dt_event(int i, int word)
     return det.events[i][word];
 }
 
-/* ---- fakes of what ui.c calls ------------------------------------------------------------------------------------------ */
+/* ---- fakes of what the menu files call ------------------------------------------------------------------------------------------ */
 const uint32_t det_view_keys[6] = {1, 2, 3, 4,
                                    0, 1}; /* YES, LEVEL_PUSH, NO, RIGHT, press bit, release bit */
 void det_log_event(uint32_t kind, uint32_t flags, const uint32_t *a)

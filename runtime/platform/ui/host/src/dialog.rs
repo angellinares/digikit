@@ -45,7 +45,7 @@ pub extern "C" fn dk_ui_confirm(
     })
 }
 
-/// An item keeps a tab as it is: the real service turns "NAME\tREST" into pixel padding (`choice_item` of ui.c, `<dk/platform/ui_text.h>`), which the fake does not model.
+/// An item keeps a tab as it is: the real service turns "NAME\tREST" into pixel padding (`choice_item` of dialog_windows.c, `<dk/platform/ui_text.h>`), which the fake does not model.
 ///
 /// # Safety
 /// `items` points at `n` valid C strings.

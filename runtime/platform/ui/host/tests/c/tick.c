@@ -1,4 +1,4 @@
-/* Host test of dk_ui_tick. Part 1 runs the timer table of core/ui (src/tick.h, the same header ui.c uses) with a clock the test moves.
+/* Host test of dk_ui_tick. Part 1 runs the timer table of core/ui (src/tick.h, the same header tick_timers.c uses) with a clock the test moves.
    Part 2 is a content module's use of the call through the fake <dk/platform/ui.h> (src/lib.rs): a screen that redraws while a "load" runs. */
 #include <stddef.h>
 #include <stdint.h>

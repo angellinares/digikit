@@ -1,4 +1,4 @@
-/* Host test of the key-release queue of core/ui (src/key_defer.h, the same source ui.c links). */
+/* Host test of the key-release queue of core/ui (src/key_defer.h, the same source core/ui links). */
 #include <stdint.h>
 #include <string.h>
 #include "../../../src/key_defer.h"

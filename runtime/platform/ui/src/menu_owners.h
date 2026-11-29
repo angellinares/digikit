@@ -1,5 +1,5 @@
 /* The owners of the menus that modules built (`dk_ui_menu_new`): one table that records which module owns which menu, and what happens to a module's menus when
-   the module unloads. No firmware here: everything that touches a menu object goes through `ui_menu_ops`, which ui.c implements and the host test fakes
+   the module unloads. No firmware here: everything that touches a menu object goes through `ui_menu_ops`, which menu_unload.c implements and the host test fakes
    (runtime/platform/ui/host/tests/menu_owners.rs).
 
    A menu is a firmware view and a shared_ptr that is never freed (the firmware heap is not given back: a later stage releases them), but what it holds of the module is
