@@ -66,16 +66,13 @@
         "files": [
           "heap-claim.device.test.ts"
         ],
-        "devices": [
-          "dt2"
-        ],
         "dsp": "zero",
         "modules": [
           "test/project-user",
           "core/services/project"
         ],
         "plusdrive": true,
-        "firmwareOnly": "on the heap device the runtime claims its arena and package block from the firmware's heap at boot (the heap is initialised and has a block at the hook), and the stock project load with a sample in the pool still works after the claim; the claim's logic is a unit test (memory/firmware_heap) and the package at the claimed base an assembly test",
+        "firmwareOnly": "the firmware's heap is initialised and has a block at the claim hook, and the sample pool and the project loader allocate from it after the runtime took its block: one firmware fact, shown on the devices whose [memory] runtime_buffers is heap (the file skips the others); the claim's logic is a unit test (memory/firmware_heap) and the package at the claimed base an assembly test",
         "incidental": [
           {
             "module": "test/project-user",
