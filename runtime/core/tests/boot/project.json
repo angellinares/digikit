@@ -77,12 +77,17 @@
         ],
         "dsp": "zero",
         "modules": [
+          "digikit/debug",
           "test/project-user",
           "core/services/project"
         ],
         "plusdrive": true,
         "firmwareOnly": "the firmware's own heap use completes beside the runtime's block: a sample upload to the pool (the sample loader's buffers) and a project save and load (the firmware's project copies); the sample is not referenced by the project and nothing about the project is asserted; shown on the devices whose [memory] runtime_buffers is heap",
         "incidental": [
+          {
+            "module": "digikit/debug",
+            "reason": "loaded for its log service, which the save and load waits read; its own behaviour is not asserted here"
+          },
           {
             "module": "test/project-user",
             "reason": "loaded so that the project service is on the card and its PROJECT_SAVED and PROJECT_LOADED events end the save and the load; the fixture's own behaviour is not asserted"

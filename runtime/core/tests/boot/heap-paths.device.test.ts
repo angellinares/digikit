@@ -14,11 +14,13 @@ import { loadPanelProject, ProjectLog, savePanelProject, type ProtocolRun } from
  * save and a project load through the panel, complete without fault. They exercise the firmware's allocations (the sample loader's buffers, the project copies of the save and the
  * load), which draw on the heap that the runtime's block was taken from. The sample is not referenced by the project; nothing is asserted about the project's content.
  *
- * The save and the load end on the project service's events (`test/project-user` brings the service onto the card). The uploads run inside `usb` (a card rig).
+ * The save and the load end on the project service's events (`test/project-user` brings the service onto the card, `digikit/debug` serves its log). The uploads run inside `usb` (a card rig).
  */
 const SLOT = 0;
 /** The fixture that needs the project service (whose events end the save and the load); nothing of it is asserted. */
 const USER = 'test/project-user';
+/** The debug module answers the log commands the save and the load wait on. */
+const DEBUG = 'digikit/debug';
 const SAMPLE_DIR = 'heap-paths';
 const ramp = (n: number) => Uint8Array.from({ length: n }, (_, i) => (i * 31 + 7) & 255);
 
@@ -38,7 +40,7 @@ cardRigs(
   },
   (h) => {
     test('a sample upload, a project save and a project load complete with the block claimed', async () => {
-      const rt = await h.load('heap-paths', { modules: [USER], selection: [h.mod(USER).name] });
+      const rt = await h.load('heap-paths', { modules: [DEBUG, USER], selection: [DEBUG, USER].map((id) => h.mod(id).name) });
       const { session } = rt;
       const usb: ProtocolRun = (f) => h.usb(rt, f);
       const claimed = await liveMemory(session, h.plan);
