@@ -1,0 +1,33 @@
+{
+  "$schema": "../../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "core/digikit-menu-memory-tests",
+  "tags": [
+    "test-only"
+  ],
+  "implicitDependencies": [
+    "core/runtime",
+    "core/digikit-menu"
+  ],
+  "metadata": {
+    "runtimeAcceptance": [
+      {
+        "files": [
+          "memory-page.device.test.ts"
+        ],
+        "dsp": "sharc",
+        "firmwareOnly": "the MEMORY page of the real menu shows the CAPACITY figures the runtime holds and the machine a boot loaded",
+        "modules": [
+          "test/sine",
+          "core/services/machines"
+        ],
+        "incidental": [
+          {
+            "module": "core/services/machines",
+            "reason": "loaded as the machine host test/sine needs; the machines service is not exercised here"
+          }
+        ],
+        "plusdrive": true
+      }
+    ]
+  }
+}
