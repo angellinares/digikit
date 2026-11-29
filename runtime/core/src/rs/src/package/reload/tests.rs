@@ -249,6 +249,7 @@ fn code(p: &FakePlatform, f: Facts) -> Option<i32> {
 fn all() -> Facts {
     Facts {
         safe_mode: true,
+        memory_damaged: true,
         upload_open: true,
         card_busy: true,
         menus: true,

@@ -415,6 +415,9 @@ impl Platform for RealPlatform {
     unsafe fn play_state(&self) -> Option<u32> {
         None
     }
+    fn memory_damaged(&self) -> bool {
+        crate::memory::runtime_memory().state() != crate::memory::MemoryState::Sound
+    }
     /// The stock key state byte. Returns false before the first channel-2 report.
     unsafe fn key_down(&self, key: u32) -> bool {
         dkfw::input::key_down(key) != 0

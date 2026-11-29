@@ -206,6 +206,12 @@ value = 128
 doc = "DkrtHealth.flags: the device has no DSP (DEV_HAS_DSP clear): the DSP figures and the DSP area are 0 and dsp_period is 0."
 
 [[const]]
+name = "HEALTH_MEMORY_DAMAGED"
+type = "u32"
+value = 256
+doc = "DkrtHealth.flags: the runtime's own memory is damaged (a guard of its arena or package block broke); live module jobs are refused until a restart."
+
+[[const]]
 name = "SEL_PATH"
 type = "usize"
 value = 56

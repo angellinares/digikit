@@ -21,6 +21,14 @@ use dkrt_sdk::{ARENA_BYTES, PACKAGE_BYTES};
 /// The bytes of the one block the runtime claims: the arena and the package block with their guards.
 pub(super) const CLAIM_BYTES: u32 = GuardedBlock::span(ARENA_BYTES as u32) + GuardedBlock::span(PACKAGE_BYTES as u32);
 
+/// Whether the runtime's blocks can be trusted. `Damaged` is entered when a guard check fails (the code is the first broken guard's `MemoryRefusal::code`) and left only by a restart:
+/// nothing resets it, because a write that ran off a block may have hit what lies beyond it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum MemoryState {
+    Sound,
+    Damaged(u32),
+}
+
 #[repr(C)]
 pub(crate) struct RuntimeMemory {
     arena: GuardedBlock,
@@ -95,6 +103,15 @@ impl RuntimeMemory {
     /// The code of the first broken guard `check_guards` found, 0 when none.
     pub(crate) fn broken(&self) -> u32 {
         self.broken
+    }
+
+    /// `Damaged` once a guard check has failed (the one word `broken` is the state); live module jobs are refused (`reload::Facts`), the health report says so.
+    pub(crate) fn state(&self) -> MemoryState {
+        if self.broken == 0 {
+            MemoryState::Sound
+        } else {
+            MemoryState::Damaged(self.broken)
+        }
     }
 
     unsafe fn find_broken(&self) -> Result<(), MemoryRefusal> {

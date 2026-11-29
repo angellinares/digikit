@@ -71,6 +71,8 @@
 #define DKRT_HEALTH_STORE 64
 /* DkrtHealth.flags: the device has no DSP (DEV_HAS_DSP clear): the DSP figures and the DSP area are 0 and dsp_period is 0. */
 #define DKRT_HEALTH_NO_DSP 128
+/* DkrtHealth.flags: the runtime's own memory is damaged (a guard of its arena or package block broke); live module jobs are refused until a restart. */
+#define DKRT_HEALTH_MEMORY_DAMAGED 256
 /* Bytes of one path of the selection, with the NUL: a store path has at most SEL_PATH - 1 characters. */
 #define DKRT_SEL_PATH 56
 /* Bytes of DkrtBootInfo.needs per selected module: the name of the missing module, 12 characters at most, NUL padded (with 12 there is no NUL). */
@@ -268,6 +270,7 @@
 #define DKRT_E_RELOAD_ROUTED (-85)       /* reload refused: a service cannot give back the module's state now */
 #define DKRT_E_RELOAD_KEYS (-86)         /* reload refused: the new file lacks a key of the file it replaces */
 #define DKRT_E_RELOAD_RETAINED (-87)     /* reload refused: the DSP loader holds a module it could not release; restart the device */
+#define DKRT_E_MEMORY_DAMAGED (-92)      /* the runtime's own memory is damaged (a guard of its arena or package block broke): no module is loaded, reloaded or unloaded until the device restarts */
 
 /* Module states (DkrtBootInfo.states), from [load.state] of sdk/sdk.toml. */
 #define DKRT_STATE_SELECTED 0            /* in the selection, not planned yet */

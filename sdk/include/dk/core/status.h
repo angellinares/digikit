@@ -63,6 +63,7 @@
 #define DK_E_RELOAD_ROUTED (-85) /* reload refused: a service cannot give back the module's state now */
 #define DK_E_RELOAD_KEYS (-86) /* reload refused: the new file lacks a key of the file it replaces */
 #define DK_E_RELOAD_RETAINED (-87) /* reload refused: the DSP loader holds a module it could not release; restart the device */
+#define DK_E_MEMORY_DAMAGED (-92) /* the runtime's own memory is damaged (a guard of its arena or package block broke): no module is loaded, reloaded or unloaded until the device restarts */
 
 /* Replies of the upload commands ([protocol.status]). */
 #define DK_E_MSG (-50) /* body too short or malformed */

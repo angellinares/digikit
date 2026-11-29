@@ -24,5 +24,5 @@ pub(crate) use audit::audit;
 pub(crate) use claim::claim_for_device;
 pub(crate) use firmware_heap::FirmwareHeap;
 pub(crate) use refusal::MemoryRefusal;
-pub(crate) use runtime_memory::runtime_memory;
+pub(crate) use runtime_memory::{runtime_memory, MemoryState};
 pub(crate) use static_reserve::StaticReserve;

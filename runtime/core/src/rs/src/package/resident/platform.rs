@@ -77,6 +77,10 @@ impl PackagePlatform for TablePlatform {
         (table().platform.write_word)(addr, value)
     }
     #[inline(always)]
+    fn memory_damaged(&self) -> bool {
+        (table().platform.memory_damaged)()
+    }
+    #[inline(always)]
     unsafe fn play_state(&self) -> Option<u32> {
         let mut v = 0u32;
         if (table().platform.play_state)(&mut v) == 0 {

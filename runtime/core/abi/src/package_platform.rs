@@ -35,6 +35,8 @@ pub trait PackagePlatform {
     unsafe fn write_word(&self, addr: u32, value: u32);
     /// The firmware's transport state; `None` when the platform cannot read it.
     unsafe fn play_state(&self) -> Option<u32>;
+    /// Is the runtime's own memory damaged (`MemoryState::Damaged`)? Live module jobs are refused then.
+    fn memory_damaged(&self) -> bool;
     /// The `[digikit] id` of the device.
     fn device_id(&self) -> u32;
     /// The longest path of a sample file of the device.
@@ -128,6 +130,10 @@ impl<P: Platform> PackagePlatform for P {
     #[inline(always)]
     unsafe fn play_state(&self) -> Option<u32> {
         Platform::play_state(self)
+    }
+    #[inline(always)]
+    fn memory_damaged(&self) -> bool {
+        Platform::memory_damaged(self)
     }
     #[inline(always)]
     fn device_id(&self) -> u32 {

@@ -66,6 +66,8 @@ pub const HEALTH_HEAP_BAD: u32 = 32;
 pub const HEALTH_STORE: u32 = 64;
 /// DkrtHealth.flags: the device has no DSP (DEV_HAS_DSP clear): the DSP figures and the DSP area are 0 and dsp_period is 0.
 pub const HEALTH_NO_DSP: u32 = 128;
+/// DkrtHealth.flags: the runtime's own memory is damaged (a guard of its arena or package block broke); live module jobs are refused until a restart.
+pub const HEALTH_MEMORY_DAMAGED: u32 = 256;
 /// Bytes of one path of the selection, with the NUL: a store path has at most SEL_PATH - 1 characters.
 pub const SEL_PATH: usize = 56;
 /// Bytes of DkrtBootInfo.needs per selected module: the name of the missing module, 12 characters at most, NUL padded (with 12 there is no NUL).

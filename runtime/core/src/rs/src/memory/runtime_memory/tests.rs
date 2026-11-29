@@ -92,6 +92,25 @@ fn a_write_past_either_end_of_either_block_is_named_by_the_guard_check() {
 }
 
 #[test]
+fn a_failed_guard_check_moves_the_memory_to_damaged_and_it_stays_there() {
+    let ram = ram();
+    ram.with(|| unsafe {
+        let mut memory = RuntimeMemory::unclaimed();
+        memory.claim(&mut FakeSource::giving(Some(ram.block()))).unwrap();
+        assert_eq!(memory.state(), MemoryState::Sound, "sound after the claim");
+        memory.check_guards().unwrap();
+        assert_eq!(memory.state(), MemoryState::Sound, "an intact check changes nothing");
+        write32(DevAddr::new(BASE + GUARD + ARENA_BYTES as u32), 0x1234_5678);
+        assert!(memory.check_guards().is_err());
+        assert_eq!(memory.state(), MemoryState::Damaged(MemoryRefusal::ArenaOverrun.code()));
+        // the guard written whole again does not heal it: only a restart clears the state
+        memory.arena.seal();
+        assert_eq!(memory.check_guards(), Ok(()));
+        assert_eq!(memory.state(), MemoryState::Damaged(MemoryRefusal::ArenaOverrun.code()), "the first broken guard is kept");
+    });
+}
+
+#[test]
 fn writes_inside_the_blocks_leave_the_guards_whole() {
     let ram = ram();
     ram.with(|| unsafe {

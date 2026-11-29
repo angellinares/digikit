@@ -226,6 +226,8 @@ pub trait Platform: Tasking + SamplePool + StagedWriter + crate::storage::Storag
     /// The firmware's transport state (`cf.project.fn.transport_state`): 0 stopped, 1 playing, 2 paused, 3 the two play words disagree. `None` when the
     /// platform cannot read it; a reload refuses then (docs/plans/extension-model.md E5).
     unsafe fn play_state(&self) -> Option<u32>;
+    /// Is the runtime's own memory damaged (a guard of its arena or package block broke)? Only a restart clears it.
+    fn memory_damaged(&self) -> bool;
     /// Is panel key `key` held?
     unsafe fn key_down(&self, key: u32) -> bool;
     fn soft_reset(&self) -> !;
