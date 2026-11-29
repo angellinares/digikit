@@ -30,6 +30,7 @@ test("the MAIN voice host streams, refuses, binds, retires and shares the mailbo
         join(peerAudio, "src/main/dsp_host.c"),
         join(peerAudio, "src/main/owner_map.c"),
         join(peerAudio, "src/main/sample_store.c"),
+        join(peerAudio, "src/main/stored_defaults.c"),
         "-o",
         binary,
       ],

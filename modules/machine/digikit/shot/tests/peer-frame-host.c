@@ -229,64 +229,6 @@ static void a_published_sample_is_audible_after_the_machine_is_chosen(void)
     assert(trigger_peak(TRACK) > 1000000);
 }
 
-/* A newly chosen digikit machine finds the knob words of the machine it replaced on the Syntakt (here: SMP far above the sample, the other words arbitrary). SHOT reads its own
- * defaults (SMP 0, the published sample) until a knob word differs from the word at bind, so the first note is audible. */
-static void stale_knobs(unsigned track)
-{
-    uint16_t *w = stock.voice[track].word;
-    w[0] = 0x40 << 8;
-    w[1] = PA_TUNE_CENTER;
-    w[KNOB_OF(0)] = 0x0f00; /* SMP 15: an empty entry */
-    w[KNOB_OF(1)] = 0x7f00; /* START at the end */
-    w[KNOB_OF(2)] = 0;      /* END at the start */
-    w[KNOB_OF(3)] = 0x1234; /* PLAY: no mode of SHOT */
-    w[KNOB_OF(4)] = 0;      /* PITCH two octaves down */
-    stock.note[track] = 60 << 16;
-    stock.velocity[track] = 100 << 8;
-}
-
-static void a_stray_knob_word_of_the_previous_machine_is_not_read(void)
-{
-    reset();
-    assert(install_shot(1, 0) == PEER_AUDIO_OK);
-    publish_sine(1, 0);
-    stale_knobs(TRACK);
-    assert(send(PEER_AUDIO_VOICE_BIND, 1, 0, 0, TRACK) == PEER_AUDIO_OK);
-    assert(trigger_peak(TRACK) > 1000000); /* SMP 0 plays, from START 0 to END 127, FWD */
-}
-
-/* The knob that is turned is read from then on: SMP to an empty entry is silent, and back to entry 0 audible again, whatever the word at bind was. */
-static void a_turned_knob_word_is_used_in_place_of_its_default(void)
-{
-    reset();
-    assert(install_shot(1, 0) == PEER_AUDIO_OK);
-    publish_sine(1, 0);
-    stale_knobs(TRACK);
-    assert(send(PEER_AUDIO_VOICE_BIND, 1, 0, 0, TRACK) == PEER_AUDIO_OK);
-    assert(trigger_peak(TRACK) > 1000000);
-    stock.voice[TRACK].word[KNOB_OF(0)] = 1 << 8; /* SMP 1 holds nothing */
-    assert(trigger_peak(TRACK) == 0);
-    stock.voice[TRACK].word[KNOB_OF(0)] = 0; /* SMP 0 */
-    assert(trigger_peak(TRACK) > 1000000);
-    stock.voice[TRACK].word[KNOB_OF(0)] =
-        0x0f00; /* back to the word at bind: still the knob's word */
-    assert(trigger_peak(TRACK) == 0);
-}
-
-/* A new bind of the track (the machine is chosen again, or MAIN rebinds after a reload) starts from the defaults again. */
-static void a_rebind_starts_from_the_defaults_again(void)
-{
-    reset();
-    assert(install_shot(1, 0) == PEER_AUDIO_OK);
-    publish_sine(1, 0);
-    stale_knobs(TRACK);
-    assert(send(PEER_AUDIO_VOICE_BIND, 1, 0, 0, TRACK) == PEER_AUDIO_OK);
-    stock.voice[TRACK].word[KNOB_OF(0)] = 1 << 8;
-    assert(trigger_peak(TRACK) == 0);
-    assert(send(PEER_AUDIO_VOICE_BIND, 1, 0, 0, TRACK) == PEER_AUDIO_OK);
-    assert(trigger_peak(TRACK) > 1000000); /* the word of SMP is the snapshot now: default 0 */
-}
-
 /* MAIN's takeover by the owner of the pool: the type is parked (retire, silent install) and taken over again after the sample was published. The pool belongs to the owner, so
  * MAIN keeps it across the retire and the install (offset 1): the published entry is still there, audible, without a new load. */
 static void a_takeover_by_the_same_owner_keeps_the_pool(void)
@@ -321,9 +263,6 @@ int main(void)
 {
     every_track_plays_in_its_own_lane();
     a_published_sample_is_audible_after_the_machine_is_chosen();
-    a_stray_knob_word_of_the_previous_machine_is_not_read();
-    a_turned_knob_word_is_used_in_place_of_its_default();
-    a_rebind_starts_from_the_defaults_again();
     a_takeover_by_the_same_owner_keeps_the_pool();
     a_takeover_by_another_owner_empties_the_pool();
     puts("ok");

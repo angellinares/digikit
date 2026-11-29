@@ -72,17 +72,12 @@ typedef struct PeerVoiceType {
     uint32_t window_faults;
     uint16_t range_min[PEER_AUDIO_VOICE_RANGES];
     uint16_t range_max[PEER_AUDIO_VOICE_RANGES];
-    uint32_t default_word
-        [PEER_VOICE_DEFAULTS]; /* the parameter defaults (payload.h): a value or PEER_VOICE_NO_DEFAULT */
 } PeerVoiceType;
 
 typedef struct PeerVoice {
     uint32_t running;
     uint32_t gate;
     uint32_t block; /* blocks since note_on */
-    /* The knob words of the track when it was bound, and the parameters whose word has differed since (bit n: parameter n is read from its knob word, not from the type's default). */
-    uint32_t turned;
-    uint16_t bound_word[PEER_VOICE_DEFAULTS];
 } PeerVoice;
 
 typedef struct PeerVoiceHost {
@@ -99,10 +94,9 @@ typedef struct PeerVoiceHost {
  * section that is copied to peer DDR, and a call between two translation units would be an absolute
  * jsr. It defines two functions, both inlined into peer_audio_frame:
  *
- *   peer_voice_command(host, pool, wire, arena, heap, stats, stock)  one voice command of the mailbox
+ *   peer_voice_command(host, pool, wire, arena, heap, stats)  one voice command of the mailbox
  *                                                 (PEER_AUDIO_VOICE_*): a PeerAudioReply;
- *                                                 `stock` is the frame (a bind snapshots the knob
- *                                                 words of its track); `arena` is the voice arena (PA_VOICE_BASE),
+ *                                                 `arena` is the voice arena (PA_VOICE_BASE),
  *                                                 `heap` the PCM memory; an install or retire
  *                                                 also resets the type's `pool` entries, unless
  *                                                 MAIN keeps the pool for the same owner's next

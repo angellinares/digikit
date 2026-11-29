@@ -2,6 +2,8 @@
 #include "../../../../../runtime/platform/peer-audio/src/main/voice_host.h"
 #include "../../../../../runtime/platform/peer-audio/src/main/owner_map.h"
 #include "../../../../../runtime/platform/peer-audio/src/main/sample_store.h"
+#include "../../../../../runtime/platform/peer-audio/src/main/stored_defaults.h"
+#include "dk_fw_param.h"
 #include <dk/core/status.h>
 #include <dk/sample/pool.h>
 #include <assert.h>
@@ -93,6 +95,27 @@ volatile const PeerAudioStats *const peer_audio_stats = &window;
 
 static VoiceHostState *const host = &voice_host_state;
 
+/* The firmware's setter of the stored parameters (cf.param.fn.set_stored) and the kit that MAIN reloads them from. */
+typedef struct Stored {
+    int32_t value;
+    uint32_t track, index;
+} Stored;
+static Stored stored[64];
+static unsigned stores;
+static uint8_t kit_memory[PA_KIT_SOUND_FIRST + PA_KIT_SOUND_STRIDE * PA_DIGITAL_TRACKS + 0x100];
+static bool kit_loaded;
+
+void dk_fw_param_set_stored(int32_t value, uint32_t track, uint32_t index)
+{
+    assert(stores < 64);
+    stored[stores++] = (Stored){value, track, index};
+}
+
+static uint8_t *fake_kit(void)
+{
+    return kit_loaded ? kit_memory : 0;
+}
+
 static void reset(void)
 {
     memset(&voice_host_state, 0, sizeof(voice_host_state));
@@ -104,6 +127,9 @@ static void reset(void)
     outstanding = abandoned_ticket = foreign_ticket = 0;
     peer_acks = false;
     reply = DK_OK;
+    stores = 0;
+    kit_loaded = false;
+    stored_defaults_kit = fake_kit;
 }
 
 /* A packed voice (peer/payload.h) of `code_bytes` bytes of code; its header is the only description of the voice. */
@@ -567,6 +593,49 @@ static void test_bind(void)
     assert(host->bound[2] == 0);
 }
 
+/* The parameter defaults of a voice (header words) are written into the stored parameters of a track when the track binds the type, through the firmware's setter at the table index of
+ * each knob position: nothing for a parameter without a default, no other track, no TUNE knob, no write for the stock machine or a rebind of an install, and the kit's copy gets them too. */
+static void test_a_bind_stores_the_defaults_of_the_voice_in_the_track(void)
+{
+    reset();
+    static Voice v;
+    make_voice(&v, 16, 4, 16);
+    put32(v.bytes + 4 * PEER_VOICE_W_N_PARAMS, 3);
+    put32(v.bytes + 4 * (PEER_VOICE_W_DEFAULT + 0), 0x2000);
+    put32(v.bytes + 4 * (PEER_VOICE_W_DEFAULT + 2), 0xffff);
+    assert(install_ok(&v, 0) == 1);
+    assert(stores == 0); /* an install writes nothing */
+    kit_loaded = true;
+    memset(kit_memory, 0x55, sizeof(kit_memory));
+
+    assert(until_done(voice_host_bind, 2, 1) == DK_OK);
+    /* parameter n sits at knob position PA_PARAM_FIRST + n ([modules.frame]): the TUNE position is not one */
+    assert(stores == 2);
+    const unsigned first = PA_PARAM_FIRST;
+    assert(first > PA_TUNE_SLOT);
+    assert(stored[0].value == 0x2000 && stored[0].track == 2 &&
+           stored[0].index == PA_MIRROR_BASE + first + (first / PA_KNOB_GROUP) * PA_KNOB_GAP);
+    const unsigned third = PA_PARAM_FIRST + 2;
+    assert(stored[1].value == -1 && stored[1].track == 2 &&
+           stored[1].index == PA_MIRROR_BASE + third + (third / PA_KNOB_GROUP) * PA_KNOB_GAP);
+    /* the sound that a reload copies from holds the same words, big-endian; its other words are untouched */
+    uint8_t *sound =
+        kit_memory + PA_KIT_SOUND_FIRST + PA_KIT_SOUND_STRIDE * 2 + PA_KIT_SOUND_PARAMS;
+    assert(sound[2 * (stored[0].index)] == 0x20 && sound[2 * stored[0].index + 1] == 0x00);
+    assert(sound[2 * stored[1].index] == 0xff && sound[2 * stored[1].index + 1] == 0xff);
+    assert(sound[2 * (stored[0].index + 1)] == 0x55);
+    assert(kit_memory[PA_KIT_SOUND_FIRST + PA_KIT_SOUND_STRIDE * 1 + PA_KIT_SOUND_PARAMS +
+                      2 * stored[0].index] == 0x55); /* another track's sound */
+
+    /* the stock machine gives nothing, and no kit loaded is no fault */
+    stores = 0;
+    assert(until_done(voice_host_bind, 2, 0) == DK_OK);
+    assert(stores == 0);
+    kit_loaded = false;
+    assert(until_done(voice_host_bind, 3, 1) == DK_OK);
+    assert(stores == 2 && stored[0].track == 3);
+}
+
 static void test_stats_and_counting(void)
 {
     reset();
@@ -987,6 +1056,7 @@ int main(int argc, char **argv)
     test_retire_is_loading_until_the_peer_answers_and_then_frees();
     test_the_dsp_host_offers_both_parts();
     test_bind();
+    test_a_bind_stores_the_defaults_of_the_voice_in_the_track();
     test_retire_gives_up_a_bind_nobody_repeats();
     test_stats_and_counting();
     test_a_busy_mailbox_answers_loading_and_leaves_the_other_ticket_alone();

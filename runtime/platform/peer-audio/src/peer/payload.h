@@ -18,13 +18,13 @@
  * patchkit packs them.
  *
  * Version 3 adds the parameter defaults: eight words (`PEER_VOICE_W_DEFAULT` + n for parameter n), each the
- * parameter's default as the peer reads a parameter (the value << 8 of the knob words, after MAIN's
- * inversion) or PEER_VOICE_NO_DEFAULT: that parameter always reads its knob word. A newly chosen
- * machine keeps the knob words of the stock machine it replaced on some devices; the peer reads a
- * parameter's default until the knob word differs from the word it had when the track was bound
- * (host.h, PeerVoice). The voice exports the values as the global const `<prefix>_defaults`
- * (`dk_voice_defaults`, <dk/host/voice_defaults.h>); patchkit packs them. A default is at most 0xffff,
- * a word past n_params is PEER_VOICE_NO_DEFAULT. ABI 2 payloads are refused: the header is 32 bytes longer. */
+ * parameter's default in the units of the frame's knob words (the value << 8, after MAIN's inversion) or
+ * PEER_VOICE_NO_DEFAULT. The peer does not read them: when a track binds the type, MAIN (stored_defaults.c) writes each default
+ * into the track's stored parameters through the firmware's setter, and the frame carries them like a stock machine's knobs.
+ * The voice exports the values as the global const `<prefix>_defaults` (`dk_voice_defaults`, <dk/host/voice_defaults.h>);
+ * patchkit packs them. A default is at most 0xffff, a word past n_params is PEER_VOICE_NO_DEFAULT. ABI 2 payloads are
+ * refused: the header is 32 bytes longer.
+ */
 enum {
     PEER_VOICE_MAGIC = 0x444b5056, /* DKPV */
     PEER_VOICE_ABI = 3,

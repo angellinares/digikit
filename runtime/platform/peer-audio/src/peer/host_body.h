@@ -72,8 +72,6 @@ static PEER_TEXT int32_t install(PeerVoiceHost *host, PeerPool *pool, volatile P
         t->state_bytes = t->state_clear_bytes = t->n_params = 0;
         t->pool_offset = t->pool_entries = 0;
         t->note_on = t->render = 0;
-        for (uint32_t i = 0; i < PEER_VOICE_DEFAULTS; ++i)
-            t->default_word[i] = PEER_VOICE_NO_DEFAULT;
         t->disabled = 0;
         t->window_start = 0;
         t->window_faults = 0;
@@ -143,8 +141,6 @@ static PEER_TEXT int32_t install(PeerVoiceHost *host, PeerPool *pool, volatile P
     t->n_params = n_params;
     t->pool_offset = pool_offset;
     t->pool_entries = pool_entries;
-    for (uint32_t i = 0; i < PEER_VOICE_DEFAULTS; ++i)
-        t->default_word[i] = peer_voice_word(words, PEER_VOICE_W_DEFAULT + i);
     t->disabled = 0;
     t->window_start = 0;
     t->window_faults = 0;
@@ -195,9 +191,9 @@ static PEER_TEXT int32_t retire(PeerVoiceHost *host, PeerPool *pool, volatile Pe
     return PEER_AUDIO_OK;
 }
 
-static inline __attribute__((always_inline)) int32_t peer_voice_command(
-    PeerVoiceHost *host, PeerPool *pool, volatile PeerAudioWire *wire, uint8_t *arena,
-    const uint8_t *heap, volatile PeerAudioStats *stats, const PeerFrame *stock)
+static inline __attribute__((always_inline)) int32_t
+peer_voice_command(PeerVoiceHost *host, PeerPool *pool, volatile PeerAudioWire *wire,
+                   uint8_t *arena, const uint8_t *heap, volatile PeerAudioStats *stats)
 {
     uint32_t op = wire->command;
     uint32_t type = wire->bank;
@@ -225,12 +221,6 @@ static inline __attribute__((always_inline)) int32_t peer_voice_command(
         host->bound[count] = (uint8_t)type;
         PeerVoice *v = &host->voice[count];
         v->running = 0;
-        /* The defaults of the type hold until a knob word differs from what it is now. */
-        v->turned = 0;
-        for (uint32_t n = 0; n < PEER_VOICE_DEFAULTS; ++n)
-            v->bound_word[n] = n < PA_PARAM_COUNT
-                                   ? stock->voice[count].word[PEER_KNOB_WORD(PA_PARAM_FIRST + n)]
-                                   : 0;
         if (type)
             host->bound_mask |= 1u << count;
         else
@@ -294,10 +284,10 @@ static PEER_TEXT void fault(PeerVoiceHost *host, volatile PeerAudioStats *stats,
     }
 }
 
-/* The machine's parameters (a parameter with a default in the type reads it until its knob word differs from the word at bind): parameter n is the frame halfword of knob position PA_PARAM_FIRST + n
+/* The machine's parameters: parameter n is the frame halfword of knob position PA_PARAM_FIRST + n
  * ([adapter.peer_audio], [modules.knobs] param_slots; the TUNE knob is no parameter), the one that
  * MAIN inverts turned back, then the declared range. Parameters past PA_PARAM_COUNT are 0. */
-static PEER_TEXT void read_params(const PeerVoiceType *t, PeerVoice *v, const PeerVoiceWords *words,
+static PEER_TEXT void read_params(const PeerVoiceType *t, const PeerVoiceWords *words,
                                   int32_t *params)
 {
     uint32_t machine = words->word[0] >> 8;
@@ -310,13 +300,8 @@ static PEER_TEXT void read_params(const PeerVoiceType *t, PeerVoice *v, const Pe
             uint32_t j = PA_PARAM_FIRST + n;
             uint32_t index = PEER_KNOB_WORD(j);
             value = words->word[index];
-            if (value != v->bound_word[n])
-                v->turned |= 1u << n;
             if (index == PA_KNOB_INVERT_WORD && !skip)
                 value = PA_KNOB_INVERT_TOP - value;
-            /* a parameter with a default reads it until its knob is turned */
-            if (t->default_word[n] != PEER_VOICE_NO_DEFAULT && !(v->turned & (1u << n)))
-                value = (int32_t)t->default_word[n];
         }
         if (value < t->range_min[n])
             value = t->range_min[n];
@@ -365,7 +350,7 @@ run_track(PeerVoiceHost *host, volatile PeerAudioWire *wire, const PeerFrame *st
     if (velocity > PEER_VOICE_VELOCITY_MAX)
         velocity = PEER_VOICE_VELOCITY_MAX;
     int32_t params[DK_MAX_PARAMS];
-    read_params(t, v, words, params);
+    read_params(t, words, params);
     VoiceBlock block;
     for (uint32_t i = 0; i < PEER_AUDIO_BLOCK_FRAMES; ++i)
         block.u[i] = 0;

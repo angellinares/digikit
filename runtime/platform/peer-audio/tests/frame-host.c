@@ -620,67 +620,6 @@ static void test_params(void)
     assert(seen_pitch == 0x3c00 + 0x80 && seen_params[0] == 0x100);
 }
 
-/* A parameter with a default reads it until its knob word differs from the word the track had at bind: a newly chosen machine does not start from the previous machine's knobs. */
-static void test_defaults_hold_until_the_knob_is_turned(void)
-{
-    const unsigned track = 1;
-    reset();
-    VoiceSpec spec = good_spec();
-    spec.defaults[0] = 0x2000;
-    spec.defaults[3] =
-        0x0300; /* the parameter whose word MAIN inverts: the default is the parameter's value */
-    assert(install(1, &spec) == PEER_AUDIO_OK);
-    assert(state.voices.type[0].default_word[0] == 0x2000 &&
-           state.voices.type[0].default_word[1] == PEER_VOICE_NO_DEFAULT);
-    PeerVoiceWords *w = &stock.voice[track];
-    w->word[0] = 0x20 << 8;
-    w->word[1] = PA_TUNE_CENTER + 0x40;
-    w->word[2] = 0x1234; /* parameter 0: left over from the previous machine */
-    w->word[3] = 0x2222; /* parameter 1 has no default */
-    w->word[5] = 0x7000; /* parameter 3 */
-    stock.note[track] = 60 << 16;
-    stock.velocity[track] = 100 << 8;
-    bind(track, 1);
-
-    start_with_words(track);
-    assert(seen_params[0] == 0x2000 && seen_params[1] == 0x2222 && seen_params[3] == 0x0300);
-    assert(seen_pitch == 0x3c00 + 0x40); /* the TUNE slot is not a parameter */
-    stock_frame();
-    assert(seen_params[0] == 0x2000); /* the render of the next block, still untouched */
-
-    /* turning the knob: its word is read, also after it returns to the word at bind */
-    w->word[2] = 0x3333;
-    stock_frame();
-    assert(seen_params[0] == 0x3333);
-    w->word[2] = 0x1234;
-    stock_frame();
-    assert(seen_params[0] == 0x1234);
-    /* parameter 3 turns on its own word, inverted as always */
-    w->word[5] = 0x7001;
-    start_with_words(track);
-    assert(seen_params[3] == 0x7f00 - 0x7001 && seen_params[1] == 0x2222);
-
-    /* a rebind starts from the defaults again: the words are the new snapshot */
-    w->word[2] = 0x3333;
-    bind(track, 1);
-    start_with_words(track);
-    assert(seen_params[0] == 0x2000 && seen_params[3] == 0x0300);
-    /* the word of an idle track that is turned before the first note counts at that note */
-    bind(track, 1);
-    w->word[2] = 0x4444;
-    start_with_words(track);
-    assert(seen_params[0] == 0x4444);
-
-    /* a type without defaults reads its words from the start; another track keeps its own snapshot */
-    spec = good_spec();
-    assert(send(PEER_AUDIO_VOICE_RETIRE, 1, 0, 0, 0) == PEER_AUDIO_OK);
-    assert(install(1, &spec) == PEER_AUDIO_OK);
-    bind(track, 1);
-    w->word[2] = 0x5555;
-    start_with_words(track);
-    assert(seen_params[0] == 0x5555);
-}
-
 /* A default is a value a knob word holds, and only a parameter of the machine has one. */
 static void test_defaults_are_checked_at_install(void)
 {
@@ -1427,7 +1366,6 @@ int main(void)
     test_silent_type_reserves_parks_and_is_taken_over();
     test_start_release_and_kill();
     test_params();
-    test_defaults_hold_until_the_knob_is_turned();
     test_defaults_are_checked_at_install();
     test_bind_is_bounded_by_the_voices_of_the_type();
     test_pitch_and_velocity();
