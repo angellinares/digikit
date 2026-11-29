@@ -29,7 +29,7 @@ fn a_report_without_heap_figures_gives_nothing() {
 fn the_import_answers_not_found_without_core_health_and_leaves_out_alone() {
     // the host fixture has no core/health (its links answer nothing)
     let _g = crate::fake_platform::test_arena::TestArena::lock();
-    let mut profile = dkrt_abi::profiles::DT2;
+    let mut profile = crate::platform::profile();
     profile.has_store = false; // the fixture has no store area for the report's store total
     let mut out = [0xdead_beefu32; 3];
     let r = crate::platform::with_profile(profile, || unsafe { debug_heap(out.as_mut_ptr()) });
