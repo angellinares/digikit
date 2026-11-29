@@ -4,7 +4,7 @@ import { soundWord, viewChanged, type ViewWatch } from './machine-list.ts';
 import type { FirmwareView } from '@digi/dk-session';
 
 /**
- * A known starting sound for the Syntakt tests that play a machine on a track: the stock INIT TRACK SOUND of the SOUND menu (manual 8.6.8; `[ui.sound_menu]` of the device
+ * A known starting sound for the tests of a device with a sound menu that play a machine on a track: the stock INIT TRACK SOUND of the SOUND menu (manual 8.6.8; `[ui.sound_menu]` of the device
  * file). The factory project's sounds carry LFOs that nobody turned off (a random LFO on the first machine knob moves a SHOT sample index every ~250 ms, a second one the
  * third knob), and a machine change resets only the machine's own parameters, so a test that wants a quiet, repeatable track inits it first. Every step waits on the view
  * stack or on the sound object, never on time. `base` is the main screen's view (the `withViewObserver` callback's first argument).

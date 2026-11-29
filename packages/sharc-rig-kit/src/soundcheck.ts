@@ -139,8 +139,13 @@ export interface CheckResult {
   message: string;
 }
 
+/** A case names its devices as `device` or `devices` (the second is the key the device-literal check lets a file hold). */
 export function loadRigFile(file: string): RigFile {
-  return parse(readFileSync(file, 'utf8')) as unknown as RigFile;
+  const rig = parse(readFileSync(file, 'utf8')) as unknown as RigFile;
+  for (const c of rig.case as (RigCase & { devices?: string[] })[]) {
+    if (c.devices) c.device = c.devices;
+  }
+  return rig;
 }
 
 const num = (c: Toml, key: string, fallback?: number): number => {

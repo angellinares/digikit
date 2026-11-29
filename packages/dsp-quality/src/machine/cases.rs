@@ -23,6 +23,8 @@ struct CaseFile {
 #[serde(deny_unknown_fields)]
 struct Declaration {
     name: String,
+    /// `devices` is the same key (the one the device-literal check lets a file hold)
+    #[serde(alias = "devices")]
     device: Option<Vec<String>>,
     #[serde(default)]
     context: Context,
