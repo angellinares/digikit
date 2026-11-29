@@ -1,7 +1,6 @@
-import { withViewObserver, type DkSession, type FirmwareView, type RuntimeEvent, type RuntimeEvents } from '@digi/dk-session';
+import { type DkSession, type FirmwareView, type RuntimeEvent } from '@digi/dk-session';
 import {
   confirming,
-  scheduledTurns,
   emulatorRead,
   MACHINE_LIST_ROW_BYTES,
   machineListFacts,
@@ -19,7 +18,7 @@ import { pollEmulated } from './waits.ts';
 /**
  * Panel navigation that waits on the firmware's view stack instead of time: the steps of a test that picks a machine in the machine list (the SRC or SYN page chooser) or
  * lands on a page before it turns a knob. Everything device-specific is the device file's `[ui.machine_list]` table (keys by name, object offsets, the list's class); the code
- * never names a device. Needs the debug module's view observer (`withViewObserver`); a device whose file has no table throws before any key is sent.
+ * never names a device. Needs the debug module's view observer; a device whose file has no table throws before any key is sent.
  */
 
 /** An armed view observer: the generation of its VIEW_CHANGED events and its current snapshot. */
@@ -283,24 +282,4 @@ export async function peerKnobWord(rt: Rt, device: Device, track: number, positi
   const frame = profile.modules!.frame!;
   const at = pa.main_frame + 2 * (frame.base + frame.stride * (track - 1) + position + frame.gap * Math.floor(position / frame.group));
   return ((await word(rt.session, (at & ~3) >>> 0)) >>> ((at & 2) ? 0 : 16)) & 0xffff;
-}
-
-/**
- * Turn SHOT's SMP knob (position 1, ENC B on the SYN page) of `track` (1 based) down to the first pool entry, as a user does: the panel wire (finding 70) takes the first encoder
- * message after a page change as a display only, and the stock encoder accelerates by event rate, so one message is followed by fast downward bursts until the track's SMP frame word reads entry 0.
- */
-export async function turnSmpToFirstSample(rt: Rt & { dk: DkSession }, events: RuntimeEvents, device: Device, track: number): Promise<void> {
-  await withViewObserver(rt.dk, events, async (base, generation) => {
-    await landOnPage(rt, viewWatch(rt.dk, generation), 'SYN', base);
-  });
-  const turns = scheduledTurns(rt.session, rt.clock);
-  const read = () => peerKnobWord(rt, device, track, 1);
-  const trace = [await read()];
-  await turns.burst('ENC B', 1, -1);
-  // The frame word is the stock knob value (0 .. 127 << 8) and the peer maps it onto the pool: a word below one entry step is entry 0. A burst of ten messages 20 ms apart moves it by thousands.
-  for (let bursts = 0; trace.at(-1)! > 0x7f && bursts < 12; bursts++) {
-    await turns.burst('ENC B', 10, -4, 20);
-    trace.push(await pollEmulated(rt.session, read, (n) => n !== trace.at(-1), { emulatedMs: 1000, message: `the SMP word of track ${track} follows ENC B; trace ${trace.map((n) => n.toString(16))}` }).catch(() => read()));
-  }
-  if (trace.at(-1)! > 0x7f) throw new Error(`the SMP word of track ${track} did not reach entry 0: ${trace.map((n) => n.toString(16))}`);
 }

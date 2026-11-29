@@ -12,7 +12,7 @@ import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module
 import { liveOptions } from '@digi/regression/runtime/live-options.ts';
 import { machineHash, seedSettingsCard } from '@digi/regression/runtime/project-kit.ts';
 import { neededServices, portFile, servicePath } from '@digi/regression/runtime/service-files.ts';
-import { landOnPage, openMachineList, peerKnobWord, turnSmpToFirstSample, viewWatch, waitPeerBind, waitPeerSlot } from '@digi/regression/runtime/machine-list.ts';
+import { landOnPage, openMachineList, peerKnobWord, viewWatch, waitPeerBind, waitPeerSlot } from '@digi/regression/runtime/machine-list.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
 import { withPatchedSession } from '@digi/regression/patched-session.ts';
@@ -60,7 +60,7 @@ describeOn('st', 'SHOT with a digikit store sample on the Syntakt', () => {
           modules: [portFile(device), ...services, shotPack, debugPack, { name: `samples/${samplePath}`, file: native }],
           selection: [shotPack.name, debugPack.name],
         });
-        // The pool entry the SMP knob selects by default (entry 0) holds the store sample.
+        // The pool entry that SHOT's SMP default selects (entry 0) holds the store sample: the peer starts a newly chosen SHOT from its defaults (DKPV 3).
         seedSettingsCard(card, device, [[`${shot}/pool.0`, Buffer.from(samplePath).toString('hex')]]);
         return card;
       },
@@ -144,8 +144,6 @@ describeOn('st', 'SHOT with a digikit store sample on the Syntakt', () => {
       });
       // The digikit row binds the lane without a stock machine change: the peer answers VOICE_BIND of SHOT on track 3.
       await waitPeerBind(rt, mailbox(), shotSlot, SHOT_TRACK - 1);
-      // On the Syntakt a digikit machine choice does not reset the track's knobs to the machine's defaults (open item), so the test selects the sample.
-      await turnSmpToFirstSample(rt, events, device, SHOT_TRACK);
 
       const note = await playNote('shot-track3', SHOT_TRACK);
       const tune = await tuneWord(SHOT_TRACK);
