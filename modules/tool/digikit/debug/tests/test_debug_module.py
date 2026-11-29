@@ -1266,7 +1266,17 @@ def heap_unit(tmp_path_factory):
     (d / "u.c").write_text(UNIT)
     exe = d / "u"
     subprocess.run(
-        [cc, "-std=c11", "-Wall", "-Werror", "-I", str(MOD / "src/c"), str(d / "u.c"), "-o", str(exe)],
+        [
+            cc,
+            "-std=c11",
+            "-Wall",
+            "-Werror",
+            "-I",
+            str(MOD / "src/c"),
+            str(d / "u.c"),
+            "-o",
+            str(exe),
+        ],
         check=True,
         capture_output=True,
     )
@@ -1351,7 +1361,9 @@ def test_heap_monitor_logs_again_after_off_and_on_and_stops_while_off(heap_unit)
     ]
 
 
-def test_heap_monitor_retries_a_failed_read_at_the_next_interval_without_an_event(heap_unit):
+def test_heap_monitor_retries_a_failed_read_at_the_next_interval_without_an_event(
+    heap_unit,
+):
     out = run(
         heap_unit,
         [
