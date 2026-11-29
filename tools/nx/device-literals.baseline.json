@@ -444,7 +444,6 @@
   "runtime/core/tests/fixtures/project.json": 1,
   "runtime/core/tests/lfo/goldens.json": 6,
   "runtime/core/tests/lfo/lfo-report.manual.device.test.ts": 2,
-  "runtime/core/tests/live.device.test.ts": 15,
   "runtime/core/tests/machines/equiv.device.test.ts": 12,
   "runtime/core/tests/machines/machines-kit.ts": 10,
   "runtime/core/tests/machines/project.json": 7,
