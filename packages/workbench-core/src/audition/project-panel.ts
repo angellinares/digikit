@@ -2,7 +2,9 @@
 // (finding 168): the top view after each key, the transport, the current slot and the slot table by PEEK, and the runtime event that ends each flow.
 // The key codes come from the device file (`[input.keys]`), the addresses from its `[project_flow]`.
 // Menu layout: LOAD PROJECT lists the occupied slots in slot order, then CREATE NEW, and opens on the current slot's row, or the first row for a new project (the lists do not wrap);
-// SAVE PROJECT AS lists all slots and opens on the current slot (slot 0 when none is current). The list cursor is not readable: its row follows from the slot table.
+// SAVE PROJECT AS lists all slots and opens on the current slot (slot 0 when none is current). The list cursor is not read: its row follows from the slot table.
+// SETTINGS and the PROJECT submenu are Menus whose rows and selected row are read by PEEK (`menu-reader.ts`): `MenuNavigator` moves to the row labelled PROJECT (the digikit entry
+// sits among the stock rows) and to the submenu row, checking after every key.
 // Every flow starts by returning to the main screen. A confirm dialog on LOAD or CREATE NEW ("Save '<name>' before loading", "Any changes will be lost, proceed?") is never answered, except the discard of the project the run created (`load` with `discardCreated`): the flow
 // presses nothing and fails, naming the operation, so the user resolves it on the device. NO is only sent where it means cancel (SAVE AS onto an occupied slot).
 // Nothing is pressed again after a missing event.
@@ -16,6 +18,8 @@ import {
   type RuntimeEvent,
 } from '@digi/dk-session';
 import type { ProjectFlowFacts, WorkbenchRecord as DeviceRecord } from '../data/workbench-devices';
+import { MenuNavigator } from './menu-navigator.ts';
+import { menuReaderFor, type MenuReader } from './menu-reader.ts';
 import { projectStateFor, type ProjectState, type SlotEntry } from './project-state.ts';
 
 const KEY_NAMES = ['FUNC', 'SETTINGS', 'YES', 'NO', 'UP', 'DOWN', 'STOP', 'AMP', 'FX'] as const;
@@ -41,7 +45,9 @@ export interface ProjectPanelDeps {
   keys: PanelKeys;
   state: ProjectState;
   views: ProjectFlowFacts['views'];
-  /** Items of the PROJECT submenu (`[project_flow] project_menu_items`). */
+  /** The rows and selected row of the menu on top. */
+  menu: MenuReader;
+  /** Rows of the PROJECT submenu (`[project_flow] project_menu_items`). */
   projectMenuItems: number;
   signal?: AbortSignal;
 }
@@ -105,9 +111,15 @@ export interface ProjectSnapshot {
 
 export class ProjectPanel {
   private readonly deps: ProjectPanelDeps;
+  private readonly menus: MenuNavigator;
 
   constructor(deps: ProjectPanelDeps) {
     this.deps = deps;
+    this.menus = new MenuNavigator({
+      menu: deps.menu,
+      press: (key) => this.tap(deps.keys[key], MENU_MS),
+      clock: deps.clock,
+    });
   }
 
   /** The same panel with another abort signal (a restore that a cancelled run must still be able to make). */
@@ -282,19 +294,19 @@ export class ProjectPanel {
   }
 
   /**
-   * The main screen, then SETTINGS, PROJECT, then item 0 (LOAD PROJECT) or 1 (SAVE PROJECT AS). The PROJECT submenu keeps its cursor and does not wrap (finding 168),
-   * and its cursor is not readable, so the navigation is absolute: UP two more times than it has items (a press lost during the menu's animation still leaves the
-   * cursor on item 0), then DOWN to the item. LOAD and SAVE AS open the same view class, so a wrong item shows only on the list that opens (`load` stops on the name editor).
+   * The main screen, then SETTINGS, PROJECT, then item 0 (LOAD PROJECT) or 1 (SAVE PROJECT AS). SETTINGS opens on the row it was left on and carries rows of its own on a
+   * patched device, so the row labelled PROJECT is selected by its text; the PROJECT submenu keeps its cursor and does not wrap, and its labels are not stored as text, so
+   * its row is selected by position from the read cursor. LOAD and SAVE AS open the same view class, so the list's kind byte tells them apart before any YES.
    */
   private async openItem(item: 0 | 1): Promise<void> {
     const { keys, views, projectMenuItems, state } = this.deps;
     await this.toMain();
     await this.tap(keys.SETTINGS, SETTLE_MS);
     await this.expectView([views.settings], 'SETTINGS');
+    await this.menus.select('SETTINGS', 'PROJECT');
     await this.tap(keys.YES, SETTLE_MS);
     await this.expectView([views.project], 'SETTINGS > PROJECT');
-    for (let i = 0; i < projectMenuItems + 2; i++) await this.tap(keys.UP, MENU_MS);
-    for (let i = 0; i < item; i++) await this.tap(keys.DOWN, MENU_MS);
+    await this.menus.selectRow('SETTINGS > PROJECT', item, projectMenuItems);
     await this.tap(keys.YES, SETTLE_MS);
     const what = item === 0 ? 'LOAD PROJECT' : 'SAVE PROJECT AS';
     await this.expectView([views.list], what);
@@ -501,6 +513,7 @@ export async function projectPanelFor(
     keys: panelKeys(device),
     state,
     views: facts.views,
+    menu: menuReaderFor(session, facts.menu),
     projectMenuItems: facts.projectMenuItems,
     signal,
   });

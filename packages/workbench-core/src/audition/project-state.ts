@@ -9,6 +9,7 @@ import {
   type FirmwareView,
 } from '@digi/dk-session';
 import type { ProjectFlowFacts } from '../data/workbench-devices';
+import { readCowString, u32 } from './cow-string.ts';
 
 export interface SlotEntry {
   /** 0-based firmware slot. */
@@ -36,11 +37,6 @@ export interface ProjectState {
 type StateSession = Pick<DkSession, 'peek' | 'clock' | 'viewObserver' | 'setViewObserver'> & {
   info(): Promise<Pick<DkInfoFull, 'port' | 'log_sink'>>;
 };
-
-/** The longest confirm line the firmware keeps. */
-const CONFIRM_LINE_MAX = 0x50;
-
-const u32 = (bytes: Uint8Array): number => new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(0);
 
 /** The slot table entries that are flagged occupied; the name is the entry's latin1 text up to its first NUL. */
 export function parseSlotTable(bytes: Uint8Array, table: ProjectFlowFacts['slotTable']): SlotEntry[] {
@@ -73,14 +69,9 @@ export async function projectStateFor(session: StateSession, facts: ProjectFlowF
     return snapshot;
   };
   const topView = async (): Promise<number> => (await topSnapshot()).classId;
-  /** A std::string member of the old copy-on-write layout: a pointer to the characters, the length at pointer - 0xc, at most 0x50 characters read. */
-  const text = async (object: number, offset: number): Promise<string> => {
-    const pointer = u32(await session.peek(object + offset, 4));
-    if (!pointer) return '';
-    const length = Math.min(u32(await session.peek(pointer - 0xc, 4)), CONFIRM_LINE_MAX);
-    if (!length) return '';
-    return String.fromCharCode(...(await session.peek(pointer, length)));
-  };
+  /** A std::string member of the object: a pointer at `offset`, read as a copy-on-write string. */
+  const text = async (object: number, offset: number): Promise<string> =>
+    readCowString(session, u32(await session.peek(object + offset, 4)));
   try {
     await poll(
       session.clock,

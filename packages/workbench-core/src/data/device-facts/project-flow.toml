@@ -7,7 +7,10 @@
 # bytes, byte 0 the occupied flag and `name_length` latin1 bytes of name at `name_offset`. `views`: the class word of each top view
 # (the first u32 of the view object): the main screen, SETTINGS, the PROJECT submenu, the LOAD and SAVE AS lists (one class), the name editor,
 # the confirm dialog and the progress views.
-# `project_menu_items`: the PROJECT submenu (LOAD PROJECT, SAVE PROJECT AS, MANAGE PROJECTS) remembers its cursor and does not wrap: this many UP presses reach the first item from anywhere.
+# `project_menu_items`: the PROJECT submenu (LOAD PROJECT, SAVE PROJECT AS, MANAGE PROJECTS) has this many rows; the flow checks it before it moves the cursor.
+# `menu`: the Menu base class that SETTINGS, the PROJECT submenu and every vertical menu share (finding 71 section 4, finding 168 "Menu rows"): the Menu starts `view_offset` bytes
+# before the observer's object, `items_begin`/`items_end` are the item vector pointers (`entry_size` bytes per shared_ptr, item pointer first), `selected` the signed selected row,
+# `item_label` the MenuItem offset of its label std::function (data word -> block -> string pointer).
 
 [dt2."1.17"]
 transport_words = [0x43164f94, 0x43165010]
@@ -15,6 +18,7 @@ current_slot_byte = 0x4099d5c5
 mmcfs_pointer = 0x44f37100
 slot_table = { offset = 0x10, count = 129, stride = 0x1c, name_offset = 8, name_length = 16 }
 project_menu_items = 3
+menu = { view_offset = 0x38, items_begin = 4, items_end = 8, selected = 0x10, entry_size = 8, item_label = 0xc }
 confirm_text = { line1 = 0x50, line2 = 0x54 }
 list_kind = { offset = 0x538, load = 0, save_as = 1 }
 views = { main = 0x40216f14, settings = 0x40203c74, project = 0x40203b28, list = 0x40203694, name_editor = 0x4021d5ac, confirm = 0x4021cd50, progress = [0x4021d980, 0x4021d8c8] }
@@ -25,6 +29,7 @@ current_slot_byte = 0x405ce899
 mmcfs_pointer = 0x44648940
 slot_table = { offset = 0x10, count = 129, stride = 0x1c, name_offset = 8, name_length = 16 }
 project_menu_items = 3
+menu = { view_offset = 0x38, items_begin = 4, items_end = 8, selected = 0x10, entry_size = 8, item_label = 0xc }
 confirm_text = { line1 = 0x50, line2 = 0x54 }
 list_kind = { offset = 0x538, load = 0, save_as = 1 }
 views = { main = 0x402008e8, settings = 0x401ec864, project = 0x401ec718, list = 0x401ec284, name_editor = 0x40206f78, confirm = 0x4020671c, progress = [0x4020734c, 0x40207294] }

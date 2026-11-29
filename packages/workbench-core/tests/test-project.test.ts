@@ -223,8 +223,11 @@ function device(options: {
   dropEvents?: boolean;
   /** Where the PROJECT submenu's remembered cursor is. */
   menuItem?: number;
+  /** The rows of SETTINGS (a patched device carries rows of its own) and the row it was left on. */
+  settingsRows?: string[];
+  settingsCursor?: number;
 }) {
-  const V = { main: 1, settings: 2, project: 3, list: 4, nameEditor: 5, confirm: 6, progress: 7 };
+  const V = { main: 1, settings: 2, project: 3, list: 4, nameEditor: 5, confirm: 6, progress: 7, other: 8 };
   const keys = {
     FUNC: 19,
     SETTINGS: 11,
@@ -236,6 +239,7 @@ function device(options: {
     AMP: 17,
     FX: 18,
   } as PanelKeys;
+  const settingsRows = options.settingsRows ?? ['PROJECT', 'SONG', 'PATTERN'];
   const stack = [V.main];
   const pressed: string[] = [];
   const queue: RuntimeEvent[] = [];
@@ -243,6 +247,7 @@ function device(options: {
     current: options.current,
     slots: [...options.slots],
     item: options.menuItem ?? 0,
+    settingsCursor: options.settingsCursor ?? 0,
     cursor: 0,
     mode: '',
     pending: undefined as number | undefined,
@@ -274,12 +279,15 @@ function device(options: {
     if (name === 'SETTINGS' && top() === V.main) return void stack.push(V.settings);
     if (name === 'UP' || name === 'DOWN') {
       const step = name === 'UP' ? -1 : 1;
+      if (top() === V.settings)
+        state.settingsCursor = Math.min(settingsRows.length - 1, Math.max(0, state.settingsCursor + step));
       if (top() === V.project) state.item = Math.min(2, Math.max(0, state.item + step));
       if (top() === V.list) state.cursor = Math.max(0, state.cursor + step);
       return;
     }
     if (name !== 'YES') return;
-    if (top() === V.settings) return void stack.push(V.project);
+    if (top() === V.settings)
+      return void stack.push(settingsRows[state.settingsCursor] === 'PROJECT' ? V.project : V.other);
     if (top() === V.project) {
       state.mode = state.item === 0 ? 'load' : 'save';
       state.cursor = state.mode === 'load' ? Math.max(rows().indexOf(state.current), 0) : Math.max(state.current, 0);
@@ -318,6 +326,12 @@ function device(options: {
       confirm: V.confirm,
       progress: [V.progress],
     },
+    menu: {
+      read: async () =>
+        top() === V.settings
+          ? { view: V.settings, labels: settingsRows, selected: state.settingsCursor }
+          : { view: top(), labels: [undefined, undefined, undefined], selected: state.item },
+    },
     projectMenuItems: 3,
     session: { remoteKey: async (code: number, down: boolean) => void (down && press(code)) },
     clock: { now: async () => t, pause: async (ms) => void (t += ms) },
@@ -350,11 +364,26 @@ describe('ProjectPanel', () => {
     const d = device({ slots: [0, 3, 7], current: 7, menuItem: 2 });
     const loaded = await d.panel.load(3);
     expect(slotOf(loaded)).toBe(3);
-    // The submenu's cursor was left on its last item: five UP presses reach LOAD PROJECT, and the list opens on slot 7's row (2), so one more UP reaches slot 3's row.
+    // The submenu's cursor was left on its last item: two UP presses (each checked against the read cursor) reach LOAD PROJECT, and the list opens on slot 7's row (2), so one more UP reaches slot 3's row.
     expect(d.state.mode).toBe('load');
-    expect(d.pressed.filter((key) => key === 'UP')).toHaveLength(6);
+    expect(d.pressed.filter((key) => key === 'UP')).toHaveLength(3);
     expect(d.pressed.filter((key) => key === 'DOWN')).toHaveLength(0);
     expect(d.state.current).toBe(3);
+  });
+
+  it('finds PROJECT by its label below an inserted row and with the cursor left elsewhere', async () => {
+    const d = device({ slots: [0, 3], current: 0, settingsRows: ['DIGIKIT', 'SONG', 'PROJECT'], settingsCursor: 1 });
+    expect(slotOf(await d.panel.load(3))).toBe(3);
+    // SETTINGS opened on SONG: one DOWN to PROJECT, never a YES on the DIGIKIT row.
+    expect(d.pressed.slice(0, 4)).toEqual(['SETTINGS', 'DOWN', 'YES', 'YES']);
+  });
+
+  it('presses no YES in SETTINGS when no row is labelled PROJECT', async () => {
+    const d = device({ slots: [0], current: 0, settingsRows: ['DIGIKIT', 'SONG'] });
+    await expect(d.panel.load(0)).rejects.toThrow(
+      /SETTINGS: no row is labelled "PROJECT"; the menu shows \[>DIGIKIT, SONG\]/,
+    );
+    expect(d.pressed).toEqual(['SETTINGS']);
   });
 
   it('creates a new project on the row after the occupied slots', async () => {

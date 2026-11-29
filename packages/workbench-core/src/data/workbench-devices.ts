@@ -4,6 +4,18 @@
 import type { DeviceRecord, MidiParam, Registry } from '@digi/devices';
 import { parse as parseToml } from 'smol-toml';
 
+/** The Menu object, as offsets: the Menu sits `viewOffset` bytes before the observer's object (the View sub-object). */
+export interface MenuLayout {
+  viewOffset: number;
+  /** Menu offsets of the `begin` and `end` pointers of the item vector (8-byte `shared_ptr<MenuItem>` entries) and of the signed selected row. */
+  itemsBegin: number;
+  itemsEnd: number;
+  selected: number;
+  entrySize: number;
+  /** MenuItem offset of the label `std::function`, whose data word points at a block that holds the label's string pointer. */
+  itemLabel: number;
+}
+
 /** The firmware state that a USB host reads to drive and check the stock project menus (finding 168). */
 export interface ProjectFlowFacts {
   /** Two u32 words: both 0 when the transport is stopped. */
@@ -20,6 +32,8 @@ export interface ProjectFlowFacts {
   confirmText: { line1: number; line2: number };
   /** The kind byte of a project list view, at `offset` from the observer's object address: `load` (occupied slots only) or `saveAs` (all slots). */
   listKind: { offset: number; load: number; saveAs: number };
+  /** Where a Menu (the base of SETTINGS, the PROJECT submenu and every vertical menu) keeps its rows and its selected row. */
+  menu: MenuLayout;
   /** The class word of each top view of the project menus. */
   views: {
     main: number;
@@ -120,6 +134,7 @@ function projectFlow(
     const menuItems = t.project_menu_items;
     if (!isInt(menuItems) || menuItems < 1 || menuItems > 16)
       throw new Error(`${file}: ${field} project_menu_items must be 1 to 16`);
+    const menu = need(file, `${field} menu`, t.menu, isTable);
     const view = (name: string) => addr(`views.${name}`, views[name]);
     out[version] = {
       transportWords: words.map((w) => addr('transport_words', w)),
@@ -131,6 +146,14 @@ function projectFlow(
         offset: small('list_kind', kind, 'offset'),
         load: small('list_kind', kind, 'load', 255),
         saveAs: small('list_kind', kind, 'save_as', 255),
+      },
+      menu: {
+        viewOffset: small('menu', menu, 'view_offset'),
+        itemsBegin: small('menu', menu, 'items_begin'),
+        itemsEnd: small('menu', menu, 'items_end'),
+        selected: small('menu', menu, 'selected'),
+        entrySize: small('menu', menu, 'entry_size'),
+        itemLabel: small('menu', menu, 'item_label'),
       },
       slotTable: {
         offset: small('slot_table', slots, 'offset'),
