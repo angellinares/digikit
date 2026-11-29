@@ -5,7 +5,7 @@
     "device-literals": {
       "executor": "nx:run-commands",
       "cache": false,
-      "inputs": ["{workspaceRoot}/**/*", "{workspaceRoot}/devices/*.toml"],
+      "inputs": ["{workspaceRoot}/**/*", "{workspaceRoot}/devices/*.toml", { "runtime": "git ls-files" }],
       "outputs": [],
       "options": {
         "command": "node tools/nx/device-literals.mjs",

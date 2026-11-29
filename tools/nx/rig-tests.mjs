@@ -8,6 +8,7 @@ import {
   negativeVariantsOf,
 } from '../../packages/sharc-rig-kit/src/conformance-manifest.mjs';
 import { ALL_MANIFESTS, SHARED_SDK_INPUTS } from './module-build.mjs';
+import { NOT_DOCS_OR_CONFIG, NOT_PROJECT_DOCS_OR_CONFIG } from './not-build-inputs.mjs';
 import { packDevices, read } from './module-manifests.mjs';
 import { sourceIncludeInputs } from './pack-inputs.mjs';
 
@@ -220,6 +221,7 @@ export const rigTarget = (root, moduleInputs, moduleId) => {
     inputs: [
       'jsToolchain',
       ...(moduleInputs ?? ['{projectRoot}/**/*']),
+      ...NOT_PROJECT_DOCS_OR_CONFIG,
       '{projectRoot}/tests/**/*',
       'dspTestTooling',
       '{workspaceRoot}/packages/sharc-rig-kit/package.json',
@@ -229,6 +231,7 @@ export const rigTarget = (root, moduleInputs, moduleId) => {
       ...fxAdapters,
       ...(root === STEREO_PROOF_ROOT ? ['{workspaceRoot}/tests/fixtures/dsp/stereo-*shadow-replay.s'] : []),
       '{workspaceRoot}/sdk/dsp/**/*',
+      ...NOT_DOCS_OR_CONFIG,
       '{workspaceRoot}/sdk/sdk.toml',
       '{workspaceRoot}/sdk/include/**/*',
       '{workspaceRoot}/devices/*.toml',

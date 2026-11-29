@@ -5,7 +5,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join, normalize } from 'node:path';
 import { DependencyType } from '@nx/devkit';
-import { testSourceGlobs } from './test-source.mjs';
+import { BUILD_SOURCES, NOT_BUILD_INPUTS, buildSourcesInput } from './not-build-inputs.mjs';
 import { RUST_PIN } from './toolchain-pins.mjs';
 import { read } from './toml.mjs';
 
@@ -16,10 +16,10 @@ const NEEDS_PACKS = JSON.parse(
 
 const KINDS = ['dependencies', 'dev-dependencies', 'build-dependencies'];
 
-// The Nx project files of the crates are no build input: a target edit changes the task's own hash, never a binary. Without this
-// exclusion a `project.json` edit of a linked crate (patchkit, an emulator crate) selects every suite that consumes a build.
-// emud_key.py leaves the same files out of the daemon key.
-export const NOT_COMPILED = '!{workspaceRoot}/packages/**/project.json';
+// Files no build reads: test sources, Markdown and the Nx project files (tools/nx/not-build-inputs.mjs). A `project.json` edit changes
+// the task's own hash, never a binary. Without this exclusion an edit of a test file or a README selects every suite that consumes a build.
+// emud_key.py (`is_not_build_input`) leaves the same files out of the daemon key.
+export const NOT_COMPILED = NOT_BUILD_INPUTS;
 
 // CLI builds into dist/ (gitignored). Copy then rename: a running process keeps the old file.
 const CLI = {
@@ -30,17 +30,18 @@ const CLI = {
     key: 'node tools/nx/patchkit-key.mjs', // dist/bytes/patchkit-test-<device>.key, the key of live device tests
     // The test-source rule is compiled into patchkit (include_str!) and read by the key script.
     inputs: [
-      'default',
-      '^default',
+      BUILD_SOURCES,
+      `^${BUILD_SOURCES}`,
       '{workspaceRoot}/config/test-source-patterns.json',
       '{workspaceRoot}/tools/nx/test-source.mjs',
-      NOT_COMPILED,
+      ...NOT_COMPILED,
     ],
   },
   'plusdrive-format': {
     build: 'cargo build -p plusdrive-format --bin plusdrive --release --locked --offline --target-dir dist/cargo',
     bin: 'plusdrive',
     dir: 'plusdrive',
+    inputs: [BUILD_SOURCES, `^${BUILD_SOURCES}`, ...NOT_COMPILED],
   },
 };
 // The build of a CLI compiles the normal and build dependencies of its crates, never their dev-dependencies (test-support crates):
@@ -51,9 +52,9 @@ const NO_NPM = { externalDependencies: [] };
 const RUST_ENV_NPM = { externalDependencies: ['smol-toml'] };
 const BUILT_KINDS = ['dependencies', 'build-dependencies'];
 const builtInputs = (workspaceRoot, crateRoot, inputs) => [
-  ...(inputs ?? ['default', '^default']).map((i) =>
-    i === '^default'
-      ? { input: 'default', projects: pathDepNames(workspaceRoot, crateRoot, new Set(), BUILT_KINDS) }
+  ...(inputs ?? [BUILD_SOURCES, `^${BUILD_SOURCES}`, ...NOT_COMPILED]).map((i) =>
+    i === `^${BUILD_SOURCES}`
+      ? { input: BUILD_SOURCES, projects: pathDepNames(workspaceRoot, crateRoot, new Set(), BUILT_KINDS) }
       : i,
   ),
   NO_NPM,
@@ -192,12 +193,10 @@ const DAEMON_BUILD_SOURCES = [
   '{workspaceRoot}/packages/dksample/**/*',
   '{workspaceRoot}/packages/dkupload/**/*',
   '{workspaceRoot}/packages/patchkit/**/*',
-  NOT_COMPILED,
+  ...NOT_COMPILED,
   '{workspaceRoot}/runtime/core/abi/{Cargo.toml,src/**/*}',
   '{workspaceRoot}/runtime/core/fit/{Cargo.toml,build.rs,src/**/*}',
   '{workspaceRoot}/runtime/core/sdk/{Cargo.toml,build.rs,src/**/*}',
-  // Test sources (config/test-source-patterns.json): `#[cfg(test)]` modules that the release build does not compile.
-  ...testSourceGlobs('{workspaceRoot}/{packages,modules,runtime,services,ports/bindings}', '.rs'),
   '{workspaceRoot}/devices/**/*',
   '{workspaceRoot}/ports/*.toml',
   '{workspaceRoot}/ports/fw/**/*',
@@ -217,7 +216,6 @@ export const DAEMON_NODSP_EXTRA = [
   '{workspaceRoot}/rust-toolchain*',
   '{workspaceRoot}/.cargo/**/*',
   '{workspaceRoot}/tools/nx/toolchain-pins.mjs',
-  '{workspaceRoot}/tools/nx/cargo.mjs',
   '{workspaceRoot}/tools/nx/rust-env.mjs',
   '{workspaceRoot}/devices/**/*',
   '{workspaceRoot}/ports/*.toml',
@@ -269,7 +267,7 @@ const GATE = {
       parallelism: true,
       description:
         'Builds digi-emud without a SHARC core (the daemon of the devices with `[capabilities] dsp = "none"`, which boot cold) into dist/bin/digi-emud-nodsp: the binary the daemons target builds for them.',
-      inputs: ['default', '^default', RUST_ENV_NPM, ...DAEMON_NODSP_EXTRA, RUST_PIN],
+      inputs: [BUILD_SOURCES, `^${BUILD_SOURCES}`, RUST_ENV_NPM, ...DAEMON_NODSP_EXTRA, ...NOT_COMPILED, RUST_PIN],
       // the binary and its hash: the key of the device tests of the no-DSP halves (device-test-keys.mjs, instead of daemon-test-<device>.key)
       outputs: ['{workspaceRoot}/dist/bin/digi-emud-nodsp', '{workspaceRoot}/dist/bytes/daemon-nodsp.sha256'],
       options: {
@@ -288,7 +286,7 @@ const GATE = {
     build: {
       executor: 'nx:run-commands',
       cache: false,
-      inputs: ['default', '^default', NOT_COMPILED],
+      inputs: [BUILD_SOURCES, `^${BUILD_SOURCES}`, ...NOT_COMPILED],
       parallelism: true, // cargo jobs are capped by CARGO_BUILD_JOBS so it can build beside device tests
       // dist/coupled-dn2.json holds the sha256 of the built binary: the cache key of the targets that run it.
       outputs: ['{workspaceRoot}/dist/coupled-dn2.json'],
@@ -301,7 +299,7 @@ const GATE = {
     'build-dt2': {
       executor: 'nx:run-commands',
       cache: false,
-      inputs: ['default', '^default', NOT_COMPILED],
+      inputs: [BUILD_SOURCES, `^${BUILD_SOURCES}`, ...NOT_COMPILED],
       parallelism: true,
       outputs: ['{workspaceRoot}/dist/coupled-dt2.json'],
       options: {
@@ -593,6 +591,7 @@ export const createNodesV2 = [
         projects[root] = {
           name,
           root,
+          ...buildSourcesInput,
           tags: ['rust', ...(name in HERMETIC || name in LIB_TESTS ? ['rust-cached'] : [])],
           targets: {
             ...(!NO_TESTS.has(name) && { 'rust-tests': rustTests(name) }),
