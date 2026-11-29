@@ -261,7 +261,7 @@ fn a_fact_that_devices_disagree_on_becomes_data_of_the_device_object() {
     assert_eq!(keys, ["0x13", "0x14"]);
 }
 
-/// `[memory] runtime_buffers` is the capability the runtime reads: the word of each device object follows its file, the committed files are all "static", and a word that is
+/// `[memory] runtime_buffers` is the capability the runtime reads: the word of each device object follows its file (the Digitakt II file says "heap", the Digitone II file "static"), and a word that is
 /// neither "static" nor "heap", or a runtime target without the table, is refused at gen time.
 #[test]
 fn runtime_buffers_is_a_known_word_and_reaches_the_device_object() {
@@ -292,15 +292,22 @@ fn runtime_buffers_is_a_known_word_and_reaches_the_device_object() {
     };
     assert_eq!(
         words(&first, &second),
-        ["0x0", "0x0"],
-        "the committed files keep the runtime's bss"
+        ["0x0", "0x1"],
+        "one committed device on the heap, the other on the runtime's bss"
     );
     let heap = second.replace("runtime_buffers = \"static\"", "runtime_buffers = \"heap\"");
     assert_ne!(heap, second);
     assert_eq!(
         words(&first, &heap),
-        ["0x0", "0x1"],
-        "one device on the heap, the other not"
+        ["0x1", "0x1"],
+        "both devices on the heap"
+    );
+    let bss = first.replace("runtime_buffers = \"heap\"", "runtime_buffers = \"static\"");
+    assert_ne!(bss, first);
+    assert_eq!(
+        words(&bss, &second),
+        ["0x0", "0x0"],
+        "both devices on the runtime's bss"
     );
 
     for (what, bad) in [
