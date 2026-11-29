@@ -36,3 +36,5 @@ All **[V]**, static, except the rows marked otherwise.
 ## Use
 
 The digikit per-track parameter block goes at window 0x1000..0x10ff (MAIN 0x10001000, peer 0x1000). Before this scan nothing in the repo showed 0x600..0x7ff free. This scan is the first evidence.
+
+**[C]** Finding 178: the frame words are the working copy of a knob (slewed, plus mod matrix and LFOs, every tick), not the stored knob value; the stored value is in the sound object.

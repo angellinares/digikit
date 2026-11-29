@@ -1,5 +1,7 @@
 # Syntakt peer DSP: handover
 
+**Superseded by [HANDOVER-2026-11-30-syntakt-machine-rows.md](HANDOVER-2026-11-30-syntakt-machine-rows.md).** Steps 2 and 3 and the picker and knob-default items below are done or obsolete (registration replaced the picker, finding 177).
+
 ## Resume here
 
 Branch `syntakt/peer-dsp` in `/private/tmp/digi-wb-recipe-review` (not pushed). Plan: [docs/plans/syntakt-peer-dsp.md](../plans/syntakt-peer-dsp.md). Parked work: `syntakt/shot-store-test-wip` (`3bf2a0858`, the st SHOT store-sample test). Previous handover: `HANDOVER-2026-11-28-syntakt-peer-dsp.md` (its step 1 is done).
