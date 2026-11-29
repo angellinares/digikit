@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, test } from 'vitest';
-import { cardCacheRoot, hasDsp, noDspDaemon, repoRoot, type Device } from '@digi/test-support';
+import { cardCacheRoot, hasDsp, hasReadyDir, noDspDaemon, repoRoot, type Device } from '@digi/test-support';
 import { claimDir, newestFirst, pruneKeyDirs, type RunDirClaim } from './run-claim.ts';
 
 /** What a file without `devices` runs on: the devices with a ready snapshot. A device with a cold boot only (`st`) is named by the file. */
@@ -149,6 +149,9 @@ export const FULL_TIER = process.env.DIGIKIT_TIER === 'full';
 
 /** The DSP mode a rig runs `device` in: a device without a SHARC DSP has no ready snapshot either, so it cold-boots whatever `dsp` was asked. */
 export const rigDsp = (device: Device, dsp: 'zero' | 'sharc' | 'cold' | undefined) => (hasDsp(device) ? dsp : 'cold');
+
+/** Whether patchkit:device-images patched this device's images ahead (a device with an acceptance cell); any other builds its image at test time. */
+export const hasPrebuiltImages = hasReadyDir;
 
 /** The emulator options of a device: its firmware image and daemon binary. */
 export function options(device: Device) {

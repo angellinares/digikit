@@ -26,12 +26,13 @@ import { drainInputs, withPausedFxProtocol } from './fx-session.ts';
 import { refusePausedProtocol, RigMode } from './paused-protocol.ts';
 import { emulatorDk, pollEmulated } from './waits.ts';
 import { record } from './artifacts.ts';
-import { FIRMWARE, FULL_TIER, claimRunDir, rigDsp, selectDevices, skipEmptyHalf } from './devices.ts';
+import { FIRMWARE, FULL_TIER, claimRunDir, hasPrebuiltImages, rigDsp, selectDevices, skipEmptyHalf } from './devices.ts';
 import { moduleArtifact, moduleStorePath } from './module-artifact.ts';
 import { neededServices, portFile, requireCoupledForServices, servicePath } from './service-files.ts';
 import { expectRuntimeUi } from './ready.ts';
 import {
   planSymbol,
+  prepareOfflineWith,
   prepareRuntimePlanListedOffline,
   prepareRuntimePlanOffline,
   validateRuntimePlan,
@@ -100,8 +101,10 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
   const claimed = new Map<string, [number, number]>();
   const symbols = [...(o.plain ? [] : ['DKRT_BOOT', 'DKRT_HOST_DIR']), ...(o.symbols ?? [])];
 
+  // a device with prebuilt images copies the listed roots' image; any other builds the emulator patch set image with `o.patchExec`
+  const listed = o.roots !== undefined && hasPrebuiltImages(device);
   const baseline = (cardImage: string, deliverExceptions = o.deliverExceptions): RuntimeBaseline => {
-    if (o.roots && !prepared.preparedImage)
+    if (listed && !prepared.preparedImage)
       throw new Error('the explicit runtime plan lacks a prepared image identity');
     const boot = o.plain ? 0 : planSymbol(prepared.plan, 'DKRT_BOOT');
     return {
@@ -175,7 +178,11 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
         );
         console.info('card scenario artifacts:', artifacts);
         const target = { device, firmware: FIRMWARE[device] };
-        prepared = o.roots
+        if (!hasPrebuiltImages(device) && !o.patchExec)
+          throw new Error(`${device} has no prebuilt images: the rig needs patchExec to build its image`);
+        prepared = !hasPrebuiltImages(device)
+          ? await prepareOfflineWith(o.patchExec!, target, artifacts, artifacts, symbols)
+          : o.roots
           ? await prepareRuntimePlanListedOffline(target, artifacts, artifacts, symbols, { modules: o.roots })
           : await prepareRuntimePlanOffline(target, artifacts, artifacts, symbols);
         watchOutput = path.join(artifacts, 'writewatch.jsonl');

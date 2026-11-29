@@ -16,7 +16,7 @@ export type Device = 'dt2' | 'dn2' | 'st';
 // (device, version) -> base .syx and ready dir. The ready dirs are `[acceptance] ready_dir` of the device files,
 // like FIRMWARE in tools/patchkit/pk_harness.py.
 // Override the ready dir with DIGI_PK_READY_<DEV>_<VER> (version without the dot).
-function firmwareTable(): Record<string, { syx: string; ready: string }> {
+function readyDirs(): Map<string, string> {
   // `[acceptance] ready_dir` of each device file
   const dir = path.join(repoRoot(), 'devices');
   const readyDirs = new Map<string, string>();
@@ -27,7 +27,15 @@ function firmwareTable(): Record<string, { syx: string; ready: string }> {
     };
     if (t.device?.short && t.acceptance?.ready_dir) readyDirs.set(t.device.short, t.acceptance.ready_dir);
   }
-  const ready = (device: Device) => readyDirs.get(device) ?? '';
+  return readyDirs;
+}
+
+/** Whether the device has an `[acceptance]` ready directory: the devices of the acceptance cells, whose images patchkit:device-images patches ahead. */
+export const hasReadyDir = (device: Device): boolean => readyDirs().has(device);
+
+function firmwareTable(): Record<string, { syx: string; ready: string }> {
+  const dirs = readyDirs();
+  const ready = (device: Device) => dirs.get(device) ?? '';
   return {
     'dt2 1.17': { syx: stockSyx('dt2'), ready: ready('dt2') },
     'dn2 1.12': { syx: stockSyx('dn2'), ready: ready('dn2') },
