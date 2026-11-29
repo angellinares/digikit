@@ -8,6 +8,7 @@ import { levelNameOf } from './test-levels.mjs';
 
 const MERGE_TARGETS = [
   'lint',
+  'workbench-ts-check',
   'fmt-check',
   'rust-fmt',
   'rust-clippy',

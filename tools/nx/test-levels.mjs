@@ -32,6 +32,10 @@ export const TARGET_LEVELS = {
   'catalog-check': { level: 'integration', note: 'catalog against the module sources: needs the patchkit build' },
   'repo-check': { level: 'integration', note: 'repository checks that run patchkit' },
   // integration: real built artifacts or the rig, no firmware boot
+  'workbench-ts-check': {
+    level: 'integration',
+    note: 'type-checks the TypeScript patchkit generates from a module Workbench declaration (needs the patchkit build)',
+  },
   'test-assembly': { level: 'integration', note: 'host assembly tests of the runtime (cargo test assembly_tests)' },
   'test-host-integration': {
     level: 'integration',

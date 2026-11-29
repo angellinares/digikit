@@ -167,12 +167,12 @@ export const createNodesV2 = [
       const hasQueries =
         existsSync(join(ctx.workspaceRoot, root, 'workbench')) &&
         readdirSync(join(ctx.workspaceRoot, root, 'workbench')).some((f) => f.endsWith('.proto'));
-      // The lint dependencies of the module's own checks: `lint` of a module with a Workbench declaration carries the generated-file check,
-      // and that of a module with a page builds its page bundle (the bundle command fails when two builds differ).
+      // The lint dependencies of the module's own checks: `lint` of a module with a page builds its page bundle (the bundle command fails
+      // when two builds differ). The generated-file check of a Workbench declaration (workbench-ts-check) needs the patchkit build, so it is
+      // level integration (tools/nx/test-levels.mjs) and a merge gate target, not a lint dependency.
       const lintDeps = [];
       if (existsSync(join(ctx.workspaceRoot, root, 'workbench.toml')) || hasQueries) {
         targets['workbench-ts-check'] = workbenchTsCheckTarget(root);
-        lintDeps.push('workbench-ts-check');
       }
       const hasPage = existsSync(join(ctx.workspaceRoot, root, 'workbench/index.tsx'));
       if (hasPage) {
@@ -188,7 +188,7 @@ export const createNodesV2 = [
           for (const dep of lintDeps)
             if (!own.dependsOn?.includes(dep))
               throw new Error(
-                `${root}/project.json: its lint target must list ${dep} in dependsOn (the module has ${dep === 'page-bundle' ? 'workbench/index.tsx' : 'a workbench.toml or a workbench/*.proto'})`,
+                `${root}/project.json: its lint target must list ${dep} in dependsOn (the module has workbench/index.tsx)`,
               );
       }
       const aliasesTarget = packAliasesTarget(ctx.workspaceRoot, byId, recs);
