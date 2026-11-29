@@ -8,6 +8,7 @@ import { isUploadable, mergeTests, manifestClosure, read, records } from './modu
 import {
   DEVICE_INPUTS,
   VITEST_SETUP,
+  declaredArtifacts,
   serviceIds,
   deviceInputs,
   forDevice,
@@ -100,6 +101,9 @@ export const deviceTarget = (
         DIGI_PATCHKIT_LIVE: (!opts.narrow && !opts.merge) || patchkitLive ? '1' : '',
         // the DSP mode of the files (the records' `dsp`): emu-slot.mjs takes the cores of the task from it
         DIGI_EMU_DSP: taskMode(tests, recs),
+        // the packs and port files the key holds (`*`: all of them): the readers of dist/ artifacts throw on any other (declared-artifacts.ts)
+        DIGI_DECLARED_ARTIFACTS: declaredArtifacts(recs, uploadable, opts),
+        DIGI_DECLARED_RECORD: `the runtimeAcceptance record of ${root}/project.json for ${tests.join(', ')}`,
         // the `-all` twins run the full tier: `full: true` tests (tests/regression/runtime/devices.ts FULL_TIER) run too
         ...(opts.fullTier ? { DIGIKIT_TIER: 'full' } : {}),
       },

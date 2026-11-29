@@ -205,6 +205,27 @@ export const packOutputs = (ids, services) =>
       transitive: true,
     })),
   );
+// The module ids whose packs a narrow key holds: the project's own module (when uploadable), the records' modules and their alias packs.
+export const declaredPackIds = (recs, uploadable, opts = {}) => [
+  ...(uploadable && opts.moduleId ? [opts.moduleId] : []),
+  ...recs.flatMap((r) => [...(r.modules ?? []), ...Object.keys(r.aliases ?? {})]),
+];
+// A narrow key holds the port files (dist/ports, dist/ports-test) when a record loads a service.
+export const declaresPorts = (recs, opts = {}) =>
+  recs.some((r) => (r.modules ?? []).some((id) => opts.services?.has(id.split('/').at(-1))));
+// The artifacts a task may load, for tests/regression/runtime/declared-artifacts.ts (DIGI_DECLARED_ARTIFACTS): `*` when the key holds every
+// pack and port file (full and merge keys), else the packs, subject packs and ports of the narrow key. Keep in step with `deviceInputs`.
+export const declaredArtifacts = (recs, uploadable, opts = {}) => {
+  if (!opts.narrow) return '*';
+  const ids = [
+    ...declaredPackIds(recs, uploadable, opts),
+    ...(opts.subjects ?? []).filter((id) => opts.subjectRoots?.[id]?.pack),
+  ];
+  const leaves = [...new Set(ids.map((id) => id.split('/').at(-1)))].sort();
+  return [...leaves.map((leaf) => `pack:${leaf}`), ...(declaresPorts(recs, opts) ? ['port', 'port-test'] : [])].join(
+    ',',
+  );
+};
 // Directories of a module project that its objects are built from (see the pack and image outputs).
 export const builtSourceExclusions = (root, base = '.') =>
   ['src', 'include', 'fit', 'sdk']
@@ -388,17 +409,11 @@ export const deviceInputs = (
           ...TEST_READS,
           // the packs the test loads, not every pack output
           // (the own module, the records' modules and their alias packs)
-          ...packOutputs(
-            [
-              ...(uploadable && opts.moduleId ? [opts.moduleId] : []),
-              ...recs.flatMap((r) => [...(r.modules ?? []), ...Object.keys(r.aliases ?? {})]),
-            ],
-            opts.services,
-          ),
+          ...packOutputs(declaredPackIds(recs, uploadable, opts), opts.services),
           // the image hashes and the daemon key of the half
           ...outputFiles(MERGE_BYTES),
           // the port files that go on the card with a service (the fixture service takes the port file of the test image)
-          ...(recs.some((r) => (r.modules ?? []).some((id) => opts.services?.has(id.split('/').at(-1))))
+          ...(declaresPorts(recs, opts)
             ? [
                 { dependentTasksOutputFiles: 'dist/ports/*.dkport', transitive: true },
                 { dependentTasksOutputFiles: 'dist/ports-test/*.dkport', transitive: true },
