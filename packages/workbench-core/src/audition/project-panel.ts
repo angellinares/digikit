@@ -11,8 +11,9 @@
 // LOADING?", answered YES (that one also appears alone when the target is the current slot of a dirty project); the screen after each answer is read, and an unexpected dialog stops the flow.
 // "OVERWRITE '<name>'?" (SAVE AS onto an occupied slot) is answered YES only when the policy owns that project (`overwriteIf`). Any other dialog (SAVE ALL PATTERNS outside SAVE PROJECT,
 // MANAGE's) presses nothing: the flow fails, naming the operation, so the user resolves it on the device. NO is otherwise only sent where it means cancel, or to close a popup.
-// Progress windows (WAIT, LOADING, INITIALIZING PROJECT, SAVING) are waited out on the view observer. A result popup (PopupWindow) is closed with NO; its text is not readable over USB,
-// so a success popup is told from LOAD ERROR, SAVE ERROR, ERROR and WRITE PROTECTED by whether the flow's runtime event follows.
+// Progress windows (WAIT, LOADING, INITIALIZING PROJECT, SAVING) are waited out on the view observer. A result popup (PopupWindow) is read by PEEK (its line vector, `[project_flow] popup_text`)
+// and closed with NO: LOAD OK, SAVE OK and SUCCESS end the flow (the runtime event is preferred when it follows; with `acceptPopupOk` a flow also ends on the popup text alone, returning no event),
+// any other text (LOAD ERROR, SAVE ERROR, ERROR, WRITE PROTECTED) stops the flow with that text. Every popup and dialog text read is passed to `onScreen`.
 // Nothing is pressed again after a missing event.
 import {
   PollTimeout,
@@ -59,6 +60,10 @@ export interface ProjectPanelDeps {
   /** Rows of the slot table (`[project_flow] slot_table` count). */
   slotCount: number;
   signal?: AbortSignal;
+  /** A flow may end on a success popup (LOAD OK, SAVE OK, SUCCESS) when no runtime event follows: it then returns no event (the caller verifies by the slot byte and table). */
+  acceptPopupOk?: boolean;
+  /** Called with the text of every popup and confirm dialog the panel reads. */
+  onScreen?: (kind: 'popup' | 'dialog', text: string) => void;
 }
 
 const HOLD_MS = 40;
@@ -87,6 +92,15 @@ const SAVE_BEFORE_LOADING = /^SAVE (?:'.*'|ACTIVE PROJECT) BEFORE LOADING/;
 const CHANGES_LOST = /^ANY CHANGES WILL BE LOST/;
 /** C3 "OVERWRITE '<name>'? Y/N". */
 const OVERWRITE = /^OVERWRITE '/;
+/** The result popups that mean the operation worked: LOAD OK, SAVE OK and SUCCESS (CREATE NEW). */
+const POPUP_OK = /^(?:LOAD OK|SAVE OK|SUCCESS)$/;
+
+/** The end of a flow that needs a slot of it: the runtime event, or none after an accepted success popup. */
+export function endEvent(event: RuntimeEvent | undefined): RuntimeEvent {
+  if (!event) throw new Error('The flow ended on a success popup and no runtime event.');
+  return event;
+}
+
 /** C4, the confirm of SAVE PROJECT. */
 const SAVE_CONFIRM = /^SAVE ALL PATTERNS/;
 
@@ -163,7 +177,7 @@ export class ProjectPanel {
     const { state, views } = this.deps;
     const top = await state.topView();
     if (top === views.confirm) return `confirm dialog ${await this.dialogText()}`;
-    if (top === views.popup) return `result popup (text not readable) ${hex(top)}`;
+    if (top === views.popup) return `result popup ${await this.popupText()}`;
     if (this.isProgress(top)) return `progress window ${hex(top)}`;
     return `view ${hex(top)}`;
   }
@@ -209,9 +223,22 @@ export class ProjectPanel {
     return view === this.deps.views.main || view === this.deps.views.helpBubble;
   }
 
-  /** Closes the result popup on top with NO. Its text is not readable, so the caller decides what it meant from the runtime events. */
-  private async closePopup(): Promise<void> {
+  /** The text of the popup on top, reported to `onScreen`; a read that fails is reported as such. */
+  private async popupText(): Promise<string> {
+    let text: string;
+    try {
+      text = JSON.stringify(await this.deps.state.popupText());
+    } catch (error) {
+      return `(unreadable: ${error instanceof Error ? error.message : String(error)})`;
+    }
+    this.deps.onScreen?.('popup', JSON.parse(text));
+    return text;
+  }
+
+  /** Reads the result popup on top, then closes it with NO. Returns its text (or the reason it could not be read). */
+  private async closePopup(): Promise<string> {
     const { state, clock, keys, views } = this.deps;
+    const shown = await this.popupText();
     await this.tap(keys.NO, SETTLE_MS);
     await poll(
       clock,
@@ -219,6 +246,7 @@ export class ProjectPanel {
       (view) => view !== views.popup,
       { withinMs: VIEW_MS, message: 'The popup stayed open after NO', retry: false },
     );
+    return shown.startsWith('(unreadable') ? shown : (JSON.parse(shown) as string);
   }
 
   /** Waits until no progress view is on top (a load or save in flight). */
@@ -238,7 +266,9 @@ export class ProjectPanel {
   /** The text of the confirm dialog on top, for an error (a read that fails is reported as such). */
   private async dialogText(): Promise<string> {
     try {
-      return JSON.stringify(await this.deps.state.confirmText());
+      const text = await this.deps.state.confirmText();
+      this.deps.onScreen?.('dialog', text);
+      return JSON.stringify(text);
     } catch (error) {
       return `(unreadable: ${error instanceof Error ? error.message : String(error)})`;
     }
@@ -265,6 +295,7 @@ export class ProjectPanel {
   private async answerDiscard(policy: ConfirmPolicy | undefined, what: string): Promise<void> {
     const { state, clock, keys, views } = this.deps;
     const before = await state.confirmText();
+    this.deps.onScreen?.('dialog', before);
     const answer = await this.policyAnswer(policy, before);
     if (!answer) return await this.asking(what);
     await this.tap(keys[answer.key], SETTLE_MS);
@@ -338,10 +369,8 @@ export class ProjectPanel {
       );
       if (accept.includes(view)) return view;
       if (view === views.popup) {
-        await this.closePopup();
-        throw new Error(
-          `${what}: a result popup came up instead (WRITE PROTECTED or an error; its text is not readable over USB). It was closed with NO.`,
-        );
+        const text = await this.closePopup();
+        throw new Error(`${what}: a result popup came up instead: ${JSON.stringify(text)}. It was closed with NO.`);
       }
       if (onConfirm === 'cancel') return await this.cancelConfirm(what);
       if (onConfirm === 'stop') return await this.asking(what);
@@ -368,6 +397,10 @@ export class ProjectPanel {
       if (this.isMain(top)) return;
       if (top === views.confirm) {
         await this.answerDiscard(policy, what);
+        continue;
+      }
+      if (top === views.popup) {
+        await this.closePopup();
         continue;
       }
       if (presses >= BACK_PRESSES)
@@ -443,7 +476,7 @@ export class ProjectPanel {
     kind: 'PROJECT_LOADED' | 'PROJECT_SAVED',
     what: string,
     { withinMs = EVENT_MS, policy = undefined as ConfirmPolicy | undefined } = {},
-  ): Promise<RuntimeEvent> {
+  ): Promise<RuntimeEvent | undefined> {
     const { events, state, clock, views, keys, signal } = this.deps;
     const start = await clock.now();
     for (;;) {
@@ -452,12 +485,13 @@ export class ProjectPanel {
       if (hit) return hit;
       const top = await state.topView();
       if (top === views.popup) {
-        // a result popup: LOAD OK, SAVE OK, SUCCESS (the event follows) or LOAD ERROR, SAVE ERROR, ERROR, WRITE PROTECTED (it does not). Its text is not readable.
-        await this.closePopup();
+        // a result popup: LOAD OK, SAVE OK, SUCCESS (the event follows, or the popup alone ends the flow with `acceptPopupOk`); any other text is a failure
+        const text = await this.closePopup();
         const late = await events.tryUntil(kind, () => true, { withinMs: SLICE_MS });
         if (late) return late;
+        if (this.deps.acceptPopupOk && POPUP_OK.test(text)) return undefined;
         throw new Error(
-          `${what}: a result popup came up with no ${kind} (LOAD ERROR, SAVE ERROR, ERROR or WRITE PROTECTED; its text is not readable over USB). It was closed with NO.`,
+          `${what}: a result popup ${JSON.stringify(text)} came up with no ${kind}. It was closed with NO.`,
         );
       }
       if (kind === 'PROJECT_LOADED' && top === views.nameEditor) {
@@ -491,7 +525,7 @@ export class ProjectPanel {
   }
 
   /** LOAD PROJECT > the "--- CREATE NEW" row (id -1, selected by its id); confirmed by PROJECT_LOADED of no slot (-1) and the current slot byte. */
-  async createNew({ policy }: { policy?: ConfirmPolicy } = {}): Promise<RuntimeEvent> {
+  async createNew({ policy }: { policy?: ConfirmPolicy } = {}): Promise<RuntimeEvent | undefined> {
     const { keys } = this.deps;
     await this.drain();
     const first = await this.snapshot();
@@ -501,7 +535,7 @@ export class ProjectPanel {
     await this.lists.selectId('LOAD PROJECT', -1);
     await this.tap(keys.YES, SETTLE_MS);
     const loaded = await this.awaitEvent('PROJECT_LOADED', what, { policy });
-    if (slotOf(loaded) !== -1) throw new Error(`CREATE NEW loaded slot ${slotOf(loaded) + 1}, not a new project.`);
+    if (loaded && slotOf(loaded) !== -1) throw new Error(`CREATE NEW loaded slot ${slotOf(loaded!) + 1}, not a new project.`);
     await this.verifyCurrent(-1, 'CREATE NEW');
     await this.toMain(what, policy);
     return loaded;
@@ -530,8 +564,8 @@ export class ProjectPanel {
       return await this.asking(what, ' (expected "SAVE ALL PATTERNS")');
     await this.tap(keys.YES, SETTLE_MS);
     const saved = await this.awaitEvent('PROJECT_SAVED', what);
-    if (slotOf(saved) !== current)
-      throw new Error(`${what}: the device saved slot ${slotOf(saved) + 1} instead of slot ${current + 1}.`);
+    if (saved && slotOf(saved) !== current)
+      throw new Error(`${what}: the device saved slot ${slotOf(saved!) + 1} instead of slot ${current + 1}.`);
     const after = (await this.deps.state.occupied()).find((entry) => entry.slot === current);
     if (after?.name !== before.name)
       throw new Error(
@@ -545,7 +579,7 @@ export class ProjectPanel {
    * SAVE PROJECT AS `slot`, which the slot table must show free (checked before any key); the name editor must open after YES on it, and YES there saves.
    * Confirmed by PROJECT_SAVED of the slot and the slot table.
    */
-  async saveAs(slot: number, { policy }: { policy?: ConfirmPolicy } = {}): Promise<RuntimeEvent> {
+  async saveAs(slot: number, { policy }: { policy?: ConfirmPolicy } = {}): Promise<RuntimeEvent | undefined> {
     const { keys, views, state } = this.deps;
     const before = await this.snapshot();
     const taken = before.slots.find((entry) => entry.slot === slot);
@@ -560,7 +594,7 @@ export class ProjectPanel {
     });
     await this.tap(keys.YES, SETTLE_MS);
     const saved = await this.awaitEvent('PROJECT_SAVED', `Saving slot ${slot + 1}`);
-    if (slotOf(saved) !== slot) throw new SavedElsewhereError(slotOf(saved), slot);
+    if (saved && slotOf(saved) !== slot) throw new SavedElsewhereError(slotOf(saved), slot);
     if (!(await state.occupied()).some((entry) => entry.slot === slot))
       throw new Error(`Slot ${slot + 1} is not in the device's slot table after the save.`);
     await this.toMain();
@@ -575,7 +609,7 @@ export class ProjectPanel {
   async load(
     target: number,
     { discardCreated = false, policy }: { discardCreated?: boolean; policy?: ConfirmPolicy } = {},
-  ): Promise<RuntimeEvent> {
+  ): Promise<RuntimeEvent | undefined> {
     const allowed = policy ?? (discardCreated ? DISCARD_NEW : undefined);
     const { keys } = this.deps;
     const { current: from, slots } = await this.snapshot();
@@ -588,8 +622,8 @@ export class ProjectPanel {
     await this.lists.selectId('LOAD PROJECT', target);
     await this.tap(keys.YES, SETTLE_MS);
     const loaded = await this.awaitEvent('PROJECT_LOADED', what, { policy: allowed });
-    if (slotOf(loaded) !== target)
-      throw new Error(`LOAD PROJECT loaded slot ${slotOf(loaded) + 1}, not slot ${target + 1}.`);
+    if (loaded && slotOf(loaded) !== target)
+      throw new Error(`LOAD PROJECT loaded slot ${slotOf(loaded!) + 1}, not slot ${target + 1}.`);
     await this.verifyCurrent(target, `LOAD PROJECT slot ${target + 1}`);
     await this.toMain(what, allowed);
     return loaded;
@@ -622,6 +656,7 @@ export async function projectPanelFor(
   session: DkSession,
   device: PanelDevice,
   signal?: AbortSignal,
+  options: Pick<ProjectPanelDeps, 'acceptPopupOk' | 'onScreen'> = {},
 ): Promise<ProjectPanel> {
   const { fw_id } = await session.info();
   const version = device.firmware.find((f) => fw_id && f.sha256.startsWith(fw_id))?.version;
@@ -644,5 +679,6 @@ export async function projectPanelFor(
     projectMenuItems: facts.projectMenuItems,
     slotCount: facts.slotTable.count,
     signal,
+    ...options,
   });
 }

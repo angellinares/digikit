@@ -17,6 +17,8 @@ node tools/devtools/wb.mjs --port SUB heavy-load [--mib N] [--seed N] [--force-u
 ## Needs
 
 - `digikit/remote` and `digikit/debug` loaded (`wb transfer install digikit/remote digikit/debug --restart`). The command refuses and names the missing module otherwise.
+- The project service running: a selected module that needs it (the library's carrier). The command checks the loaded modules and, when none is a carrier, stops and names the one to install (`wb transfer install <id> --restart`). Without it no PROJECT_LOADED or PROJECT_SAVED comes.
+- Popups and dialogs: their text is read by PEEK, printed (`popup: "LOAD OK"`) and listed in `report.json` under the step that met them (`screens`). LOAD OK, SAVE OK and SUCCESS end a flow; any other popup text stops the run with that text.
 - A debug module that has the heap monitor (`HEAP_CHANGED`). The monitor is switched on for the run and put back after (it is transient).
 - A device file with `[project_flow]` for the running firmware, a sample store with folders (`DT2`, `DN2`), and at least one saved project besides a free slot to save into.
 - `apps/web/public/dksample.wasm` (`mise run wasm:dksample`) and the `dkmidi` / `dkbulk` binaries, as for `wb samples`.

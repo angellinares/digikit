@@ -912,6 +912,7 @@ if (SPANS) {
     const backend = uploadBackend(session, kind, storage, sample, bulk?.session);
     status = await heavyLoadCommand({
       session,
+      host,
       device: devices.get(id),
       backend,
       spec,

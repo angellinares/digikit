@@ -32,6 +32,8 @@ export interface ProjectFlowFacts {
   projectMenuItems: number;
   /** Offsets in a ConfirmWindow object of its two line strings (each member is a pointer to the characters; length at pointer - 0xc). */
   confirmText: { line1: number; line2: number };
+  /** Offsets in a PopupWindow object of its line vector: u32 begin and end pointers, one COW string pointer (4 bytes) per line. */
+  popupText: { linesBegin: number; linesEnd: number };
   /**
    * The kind byte of a project list view, at `offset` from the observer's object address: `load` (occupied slots only) or `saveAs` (all slots).
    * MANAGE PROJECTS is the same class with the SAVE AS kind byte; it is told apart by the callback word at `callbackOffset` (0: no callback, MANAGE).
@@ -141,6 +143,7 @@ function projectFlow(
     if (!Array.isArray(progress) || progress.length === 0)
       throw new Error(`${file}: ${field} views.progress must list class words`);
     const confirm = need(file, `${field} confirm_text`, t.confirm_text, isTable);
+    const popup = need(file, `${field} popup_text`, t.popup_text, isTable);
     const kind = need(file, `${field} list_kind`, t.list_kind, isTable);
     const menuItems = t.project_menu_items;
     if (!isInt(menuItems) || menuItems < 1 || menuItems > 16)
@@ -153,6 +156,10 @@ function projectFlow(
       mmcfsPointer: addr('mmcfs_pointer', t.mmcfs_pointer),
       projectMenuItems: menuItems,
       confirmText: { line1: small('confirm_text', confirm, 'line1'), line2: small('confirm_text', confirm, 'line2') },
+      popupText: {
+        linesBegin: small('popup_text', popup, 'lines_begin'),
+        linesEnd: small('popup_text', popup, 'lines_end'),
+      },
       listKind: {
         offset: small('list_kind', kind, 'offset'),
         load: small('list_kind', kind, 'load', 255),

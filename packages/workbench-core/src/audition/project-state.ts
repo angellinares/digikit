@@ -33,6 +33,8 @@ export interface ProjectState {
   listKind(): Promise<'load' | 'saveAs' | 'manage' | 'other'>;
   /** The text of the confirm dialog on top: its two lines, read by PEEK (an empty line is ''). */
   confirmText(): Promise<string>;
+  /** The text of the PopupWindow on top: its lines joined by a space. */
+  popupText(): Promise<string>;
   /** Releases the view observer when this state armed it. */
   close(): Promise<void>;
 }
@@ -40,6 +42,9 @@ export interface ProjectState {
 type StateSession = Pick<DkSession, 'peek' | 'clock' | 'viewObserver' | 'setViewObserver'> & {
   info(): Promise<Pick<DkInfoFull, 'port' | 'log_sink'>>;
 };
+
+const POPUP_MAX_LINES = 8;
+const hexWord = (value: number) => '0x' + (value >>> 0).toString(16);
 
 /** The slot table entries that are flagged occupied; the name is the entry's latin1 text up to its first NUL. */
 export function parseSlotTable(bytes: Uint8Array, table: ProjectFlowFacts['slotTable']): SlotEntry[] {
@@ -114,6 +119,19 @@ export async function projectStateFor(session: StateSession, facts: ProjectFlowF
     async confirmText() {
       const { object } = await topSnapshot();
       const lines = [await text(object, facts.confirmText.line1), await text(object, facts.confirmText.line2)];
+      return lines.filter(Boolean).join(' ');
+    },
+    async popupText() {
+      const { object } = await topSnapshot();
+      const begin = u32(await session.peek(object + facts.popupText.linesBegin, 4));
+      const end = u32(await session.peek(object + facts.popupText.linesEnd, 4));
+      const count = (end - begin) / 4;
+      if (!begin || !Number.isInteger(count) || count < 0 || count > POPUP_MAX_LINES)
+        throw new Error(`the popup line vector ${hexWord(begin)}..${hexWord(end)} is not readable`);
+      const pointers = count ? await session.peek(begin, count * 4) : new Uint8Array();
+      const lines: string[] = [];
+      for (let i = 0; i < count; i++)
+        lines.push(await readCowString(session, u32(pointers.subarray(i * 4, i * 4 + 4))));
       return lines.filter(Boolean).join(' ');
     },
     async close() {

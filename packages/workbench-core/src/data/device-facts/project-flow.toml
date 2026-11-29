@@ -14,6 +14,9 @@
 # before the observer's object, `items_begin`/`items_end` are the item vector pointers (`entry_size` bytes per shared_ptr, item pointer first), `selected` the signed selected row,
 # `item_label` the MenuItem offset of its label std::function (data word -> block -> string pointer), `item_id` the offset of its row id (the slot index in a project list, -1 on CREATE NEW).
 
+# `popup_text`: a PopupWindow keeps its message as a vector of COW strings, one per line (PopupWindow::vfunc_19 splits the text at newlines): u32 begin and end pointers at these
+# offsets from the view object, a string pointer every 4 bytes. Same offsets on both devices (static, from the constructor and vfunc_19; [D] until read on hardware).
+
 [dt2."1.17"]
 transport_words = [0x43164f94, 0x43165010]
 current_slot_byte = 0x4099d5c5
@@ -22,6 +25,7 @@ slot_table = { offset = 0x10, count = 129, stride = 0x1c, name_offset = 8, name_
 project_menu_items = 3
 menu = { view_offset = 0x38, items_begin = 4, items_end = 8, selected = 0x10, entry_size = 8, item_label = 0xc, item_id = 4 }
 confirm_text = { line1 = 0x50, line2 = 0x54 }
+popup_text = { lines_begin = 0x4c, lines_end = 0x50 }
 list_kind = { offset = 0x538, load = 0, save_as = 1, callback_offset = 0x544 }
 views = { main = 0x401f7ac0, help_bubble = 0x40216f14, popup = 0x4021d8c8, settings = 0x40203c74, project = 0x40203b28, list = 0x40203694, name_editor = 0x4021d5ac, confirm = 0x4021cd50, progress = [0x4021d980] }
 
@@ -33,5 +37,6 @@ slot_table = { offset = 0x10, count = 129, stride = 0x1c, name_offset = 8, name_
 project_menu_items = 3
 menu = { view_offset = 0x38, items_begin = 4, items_end = 8, selected = 0x10, entry_size = 8, item_label = 0xc, item_id = 4 }
 confirm_text = { line1 = 0x50, line2 = 0x54 }
+popup_text = { lines_begin = 0x4c, lines_end = 0x50 }
 list_kind = { offset = 0x538, load = 0, save_as = 1, callback_offset = 0x544 }
 views = { main = 0x401e06f0, help_bubble = 0x402008e8, popup = 0x40207294, settings = 0x401ec864, project = 0x401ec718, list = 0x401ec284, name_editor = 0x40206f78, confirm = 0x4020671c, progress = [0x4020734c] }

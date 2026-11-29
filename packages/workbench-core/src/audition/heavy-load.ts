@@ -16,6 +16,8 @@ export interface HeavyStepResult {
   error?: string;
   /** The lowest free heap the monitor reported during the step; null when it reported none. */
   heapMinFree: number | null;
+  /** The popups and dialogs the device showed during the step, as `popup: "LOAD OK"`. */
+  screens?: string[];
 }
 
 export interface HeavyStep {
@@ -57,6 +59,8 @@ export interface HeavyLoadDeps {
   heap: HeapWatch;
   /** Called as each step starts and ends (progress for a person watching). */
   onProgress?: (line: string) => void;
+  /** Takes the popup and dialog texts seen since the last call. */
+  screens?: () => string[];
 }
 
 export class HeavyLoad {
@@ -102,11 +106,13 @@ export class HeavyLoad {
     const ms = (await clock.now()) - start;
     // a step that ended on a lost link has no heap to read: the read's own failure must not hide the step's
     const heapMinFree = await heap.collect().catch(() => null);
+    const screens = this.deps.screens?.() ?? [];
     const result: HeavyStepResult = {
       name: step.name,
       outcome,
       ms,
       heapMinFree,
+      ...(screens.length && { screens }),
       ...(detail && { detail }),
       ...(error && { error }),
     };

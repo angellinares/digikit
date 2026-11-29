@@ -42,6 +42,16 @@ export const REQUIRED_MODULES = ['digikit/remote', 'digikit/debug'] as const;
 export const missingModules = (loaded: readonly { name: string }[]): string[] =>
   REQUIRED_MODULES.filter((name) => !loaded.some((m) => m.name === name));
 
+/**
+ * The project service runs only when a selected module needs it (`projectCarrier`, provision.ts): without it no PROJECT_LOADED or PROJECT_SAVED comes. Returns the sentence that
+ * tells what to load, or undefined when a loaded module is a carrier. `carriers` are the library's module ids that need the service, best first.
+ */
+export function projectServiceProblem(loaded: readonly { name: string }[], carriers: readonly string[]): string | undefined {
+  if (carriers.some((id) => loaded.some((m) => m.name === id))) return undefined;
+  if (carriers.length === 0) return 'the project service is not running and no module in the library brings it in';
+  return `the project service is not running: load ${carriers[0]}, which brings it in (wb transfer install ${carriers[0]} --restart)`;
+}
+
 /** The longest a project flow may take (the panel waits up to 30 s for its event, the menus take time, and SAVE AS the scratch slot presses DOWN once per slot, each checked). */
 const FLOW_MS = 180_000;
 /** Upload time bound: a slow SysEx link moves about 20 KB/s; a bulk link far more. */

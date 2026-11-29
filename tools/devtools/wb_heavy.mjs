@@ -7,8 +7,11 @@ import { RuntimeEvents, withHeapMonitor } from '../../packages/dk-session/src/in
 import { HEAVY_DEFAULT, planBytes, heavyPlan } from '../../packages/workbench-core/src/audition/heavy-samples.ts';
 import { drainHeap, HeapWatch } from '../../packages/workbench-core/src/audition/heavy-heap.ts';
 import { HeavyLoad } from '../../packages/workbench-core/src/audition/heavy-load.ts';
-import { heavySteps, missingModules } from '../../packages/workbench-core/src/audition/heavy-scenario.ts';
+import { heavySteps, missingModules, projectServiceProblem } from '../../packages/workbench-core/src/audition/heavy-scenario.ts';
 import { uploadHeavySet } from '../../packages/workbench-core/src/audition/heavy-upload.ts';
+import { libraryModule } from '../../packages/workbench-core/src/modules/dktransfer.ts';
+import { PROJECT_SERVICE } from '../../packages/workbench-core/src/audition/provision.ts';
+import { nameHash, readNeeds } from '../../packages/workbench-core/src/modules/services.ts';
 import { projectPanelFor } from '../../packages/workbench-core/src/audition/project-panel.ts';
 
 /** The scratch project's record, kept between runs (not in the run's own folder). */
@@ -48,6 +51,21 @@ export function heavyOptions(opts, fail) {
   };
 }
 
+/** The library's modules that hard-need the project service (the carriers), tool modules first, then by id: the order `projectCarrier` uses. */
+async function projectCarriers(host, device) {
+  const project = nameHash(PROJECT_SERVICE);
+  const found = [];
+  for (const f of await host.library.scan(device)) {
+    if (!f.path.endsWith('.dkm')) continue;
+    const bytes = new Uint8Array(await host.library.read(device, f.path));
+    const m = await libraryModule(bytes);
+    if (m && m.group !== 'Services' && readNeeds(bytes).some((n) => n.hard && n.hash32 === project)) found.push(m);
+  }
+  return found
+    .sort((a, b) => Number(a.group !== 'Tools') - Number(b.group !== 'Tools') || (a.id < b.id ? -1 : 1))
+    .map((m) => m.id);
+}
+
 /** The runtime facts INFO gives about memory. The runtime does not report which memory source it took, so that field is null and says why. */
 function runtimeFacts(info) {
   return {
@@ -66,6 +84,7 @@ function runtimeFacts(info) {
  */
 export async function heavyLoadCommand({
   session,
+  host,
   device,
   backend,
   spec,
@@ -84,6 +103,8 @@ export async function heavyLoadCommand({
       1,
     );
   const info = await session.info();
+  const noService = projectServiceProblem(loaded, await projectCarriers(host, info.port));
+  if (noService) fail(noService, 1);
   const clock = session.clock;
   const heapEvents = new RuntimeEvents(session, clock);
   const heap = new HeapWatch(drainHeap(heapEvents));
@@ -91,11 +112,20 @@ export async function heavyLoadCommand({
   log(`${plan.length} samples, ${(planBytes(plan) / (1 << 20)).toFixed(1)} MiB of audio, seed ${spec.seed}`);
   let report;
   let screen;
-  const panel = await projectPanelFor(session, device);
+  // every popup and dialog text the panel reads: printed now, and put into the step that met it
+  const seen = [];
+  const panel = await projectPanelFor(session, device, undefined, {
+    acceptPopupOk: true,
+    onScreen: (kind, text) => {
+      const line = `${kind}: ${JSON.stringify(text)}`;
+      seen.push(line);
+      log(line);
+    },
+  });
   try {
     report = await withHeapMonitor(session, heapEvents, async (first) => {
       heap.note(first);
-      const runner = new HeavyLoad({ clock, heap, onProgress: log });
+      const runner = new HeavyLoad({ clock, heap, onProgress: log, screens: () => seen.splice(0) });
       return runner.run(
         heavySteps({
           panel,
