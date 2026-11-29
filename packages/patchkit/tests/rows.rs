@@ -475,6 +475,7 @@ fn value_class_hook_only_remaps_codes_inside_its_reservation() {
         ("_pf_rows", ROWS as u64),
         ("_pf_rowsize", ROW_SIZE as u64),
         ("_pf_tail", TAIL as u64),
+        ("_pf_tail_b", TAIL as u64),
     ]
     .into_iter()
     .map(|(k, v)| (k.to_string(), v))

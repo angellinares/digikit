@@ -374,8 +374,8 @@ fn a_device_without_a_dsp_takes_its_run_time_types_from_the_rows_reservation() {
     assert!(inc.contains(".long 0x8    /* dyn_types"), "{inc}");
     // a different number of reserved rows disagrees with types.toml
     let bad = st.replace(
-        "machine_rows = 8, param_rows = 8",
-        "machine_rows = 7, param_rows = 8",
+        "machine_rows = 8, param_rows = 64",
+        "machine_rows = 7, param_rows = 64",
     );
     assert_ne!(bad, st);
     let facts = Facts::from_texts([first.as_str(), second.as_str(), bad.as_str()]).unwrap();
