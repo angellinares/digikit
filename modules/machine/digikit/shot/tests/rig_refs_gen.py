@@ -215,21 +215,50 @@ def generate(check: bool) -> None:
             checks,
         )
 
-    # an empty or out-of-range entry is silent
-    for smp in (7, 15, 16, 127):
+    # an unpublished SMP plays the nearest published entry below it, else above (entries 2 and 5 are published)
+    for device in ("dt2", "dn2"):
+        e = 0 if device == "dt2" else 1
+        pools = [
+            pool_text(index=2),
+            pool_text(
+                index=5,
+                token=t.TOKEN + 1,
+                planes="ref/pcm-3-4.i16",
+                extra="plane_l = 0x200F4000\nplane_r = 0x200FC000\n",
+            ),
+        ]
+        picks = [(4 << 8, "first"), (6 << 8, "second"), (1 << 8, "first"), (0x7F00, "second"), (0x13C9, "second")]
         case(
-            f"an empty or out-of-range entry is silent: SMP {smp}",
+            f"an unpublished SMP plays the nearest published entry below it, else above ({device})",
+            [device],
+            pools,
+            [
+                {"note": 60, "vel": 100, "params": {**DEF, "sample": w}, "blocks": 8 + e}
+                for w, _ in picks
+            ],
+            [
+                f'kind = "matches-table"\nfile = "ref/two-records-{device}-{which}.f32"\nblocks = [{(8 + e) * k + e}, {(8 + e) * k + e + 8}]\natol = 0'
+                for k, (_, which) in enumerate(picks)
+            ],
+        )
+
+    # an unpublished or out-of-range SMP (also a modulated word) plays the nearest published entry: entry 0 here, the same output as the default case
+    for smp, label in (
+        (7 << 8, "SMP 7"),
+        (15 << 8, "SMP 15"),
+        (16 << 8, "SMP 16"),
+        (0x13C9, "modulated 0x13c9"),
+        (0x7F00, "modulated 0x7f00"),
+    ):
+        case(
+            f"an unpublished or out-of-range SMP plays the nearest published entry: {label}",
             ["dt2"],
             [pool_text()],
+            [{"note": 60, "vel": 100, "params": {**DEF, "sample": smp}, "blocks": 8}],
             [
-                {
-                    "note": 60,
-                    "vel": 100,
-                    "params": {**DEF, "sample": smp << 8},
-                    "blocks": 2,
-                }
+                'kind = "matches-table"\nfile = "ref/default-dt2-l.f32"\natol = 0',
+                'kind = "matches-table"\nfile = "ref/default-dt2-r.f32"\nchannel = "right"\natol = 0',
             ],
-            ['kind = "peak"\nmax = 0', 'kind = "peak"\nchannel = "right"\nmax = 0'],
             right=True,
         )
     case(

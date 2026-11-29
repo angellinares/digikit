@@ -4,7 +4,7 @@
 // R12 = the five parameter words SMP, START, END, PLAY, PITCH (unit << 8: 0 .. 0x7f00 = UI 0 .. 127; SMP is 0 .. 15, 0 .. 0x0f00).
 //
 // The sample is a pool entry's `dk_sample_pool_entry` record (<dk/sample/pool.h>), written by the runtime into `_shot_sample_rec` (16 records of 8 words, one for
-// each pool index; the control sets of 4 words are in `_shot_sample_ctl`). `note_on` takes the pool index from the SMP word (word >> 8, so a p-lock of
+// each pool index; the control sets of 4 words are in `_shot_sample_ctl`). `note_on` takes the pool index from the SMP word (word >> 8 clamped to 15, then the nearest published entry; a p-lock of
 // SMP picks the entry of that step) and, in one masked scope, checks the admission (the record
 // is ready, not closed, count in range), latches the epoch (the record's token) in the voice and acquires the track. It copies the plane
 // bases, the frame count, the channels and the source rate, releases the track and sets up the cursor. Every `render` checks the admission and
@@ -12,7 +12,8 @@
 // stock reset) makes the block silent and ends the voice with DK_DONE; the PCM is not touched. The status always carries DK_STEREO.
 //
 // Parameters, as in the stock one-shot (latched at note-on: SMP and the first cursor; read every block: START, END, PLAY, PITCH):
-//   SMP          pool index 0 .. 15 (the word is index << 8). An empty or closed entry is silent: the voice ends. A word above 15 << 8 is silent too.
+//   SMP          pool index 0 .. 15 (the word is index << 8). A word above 15 << 8 (a modulated SMP) selects slot 15. An empty entry plays the nearest
+//                published one below it, else above; with none published, or a closed or unplayable entry, the voice ends.
 //   START, END   frame = round(frames * word / 0x7f00), clamped to 0 .. frames: 0 .. 127 spread over the sample. END <= START plays nothing.
 //                FWD reads [0, END) from the cursor, so START only sets the first frame; REV reads [START, END).
 //                A cursor outside the range (END moved behind it, or START above it in REV) ends the voice in that block with the end ramp.
@@ -153,8 +154,7 @@ _shot_render:
     R1 = PASS R1;
     IF NE R0 = -R0;
     DM(SHOT_ST_RATE, I3) = R0;
-    R0 = DM(SHOT_P_SMP, I4);              // SMP:the adapter retains its trigger snapshot
-    R0 = LSHIFT R0 BY -8;                 // pool index; the bound metadata and epoch stay in voice state
+    R0 = DM(SHOT_ST_POOL, I3);            // the pool index latched at note-on (SMP clamped to 15, then the fallback to a published entry)
     SHOT_TRACK_PTRS;
     NOP; NOP; NOP;
     DK_SAMPLE_BANK_LOCK(R13);
@@ -314,11 +314,38 @@ _shot_note_on:
     NOP; NOP; NOP;
     R0 = 1;
     DM(SHOT_ST_DONE, I3) = R0;            // done until the sample is bound and acquired
-    R0 = DM(SHOT_P_SMP, I4);              // SMP word: pool index << 8
+    R0 = DM(SHOT_P_SMP, I4);              // SMP word: pool index << 8, or a modulated word anywhere in 0 .. 0x7f00
+    R1 = 0;
+    R0 = MAX(R0, R1);                     // a negative word selects slot 0
     R0 = LSHIFT R0 BY -8;
     R1 = 15;
-    COMP(R0, R1);
-    IF GT JUMP _shot_note_return;        // not an entry of the pool: no epoch, render ends the voice
+    R5 = MIN(R0, R1);                     // the selected slot, clamped to the last one
+    // The entry that plays: the nearest published (ready) one at or below the slot, else the nearest above. The admission below stays the check.
+    R6 = PASS R5;
+_shot_note_below:
+    R0 = PASS R6;
+    SHOT_TRACK_PTRS;
+    NOP; NOP; NOP;
+    R0 = DM(DK_SAMPLE_POOL_W_READY, I5);
+    R0 = PASS R0;
+    IF NE JUMP _shot_note_picked;
+    R6 = R6 - 1;
+    IF GE JUMP _shot_note_below;
+    R6 = R5 + 1;
+_shot_note_above:
+    R1 = 16;
+    COMP(R6, R1);
+    IF GE JUMP _shot_note_return;        // no published entry: no epoch, render ends the voice
+    R0 = PASS R6;
+    SHOT_TRACK_PTRS;
+    NOP; NOP; NOP;
+    R0 = DM(DK_SAMPLE_POOL_W_READY, I5);
+    R0 = PASS R0;
+    IF NE JUMP _shot_note_picked;
+    R6 = R6 + 1;
+    JUMP _shot_note_above;
+_shot_note_picked:
+    R0 = PASS R6;
     DM(SHOT_ST_POOL, I3) = R0;
     SHOT_TRACK_PTRS;
     NOP; NOP; NOP;

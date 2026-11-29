@@ -117,17 +117,33 @@ INLINE uint32_t gain_q32(uint32_t bits)
     return mant << (32 - 23 - down);
 }
 
+/* The pool entry that plays for an SMP word: the word's unit (0 .. 127, so a modulated word anywhere in 0 .. 0x7f00 selects) clamped to the last slot,
+   then the nearest published entry at or below it, else the nearest above; SHOT_POOL_ENTRIES when none is published. */
+INLINE uint32_t shot_select(const shot_state *s, int32_t word)
+{
+    uint32_t sel = word <= 0 ? 0 : (uint32_t)word >> 8, i;
+    if (sel >= SHOT_POOL_ENTRIES)
+        sel = SHOT_POOL_ENTRIES - 1;
+    for (i = sel + 1; i-- > 0;)
+        if (s->pool[i].ready)
+            return i;
+    for (i = sel + 1; i < SHOT_POOL_ENTRIES; ++i)
+        if (s->pool[i].ready)
+            return i;
+    return SHOT_POOL_ENTRIES;
+}
+
 SHOT_TEXT int32_t shot_note_on(void *state, const dk_voice_in *in, const int32_t *params)
 {
     shot_state *s = state;
-    uint32_t index = (uint32_t)params[SHOT_P_SMP] >> 8;
+    uint32_t index = shot_select(s, params[SHOT_P_SMP]);
     const volatile dk_sample_pool_entry *e;
     uint32_t frames, start, end, mode;
     (void)in;
     s->token = 0;
     s->done = 1;
     if (index >= SHOT_POOL_ENTRIES)
-        return 0; /* not an entry of the pool: render ends the voice */
+        return 0; /* no published entry: render ends the voice */
     e = &s->pool[index];
     if (!e->ready || e->fmt != DK_SAMPLE_POOL_FMT_PCM16 || !e->frames)
         return 0;
