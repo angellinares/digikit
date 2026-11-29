@@ -24,6 +24,7 @@ use dkrt_sdk::*;
 mod api;
 mod arena;
 mod dev;
+mod memory;
 pub mod storage;
 pub(crate) use storage::storage_adapter;
 pub use storage::card::{block_write, block_write_with};
@@ -112,7 +113,7 @@ pub(crate) unsafe extern "C" fn debug_selected_params(out: *mut i16, n: u32) -> 
 }
 
 // The system package (docs/plans/resident-core-and-system-package.md) is its own artifact: the second object of this crate, built with `--features package-image` and packed
-// by `patchkit syspkg build` into digikit/system.dksp. Its entry is `package/image.rs`. The resident object holds no package code; stage 1 places the card file in the package block (`DKRT_PKG`).
+// by `patchkit syspkg build` into digikit/system.dksp. Its entry is `package/image.rs`. The resident object holds no package code; stage 1 places the card file in the package block (`RuntimeMemory::package`).
 // Host tests compile the package into their binary.
 #[cfg(any(test, feature = "package-image"))]
 mod package;

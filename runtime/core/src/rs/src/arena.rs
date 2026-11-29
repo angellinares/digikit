@@ -5,9 +5,9 @@
 //! words through `DevAddr::ptr` and `of_ptr` (plain, not `mem::read32`: the arena is ordinary RAM that only this module
 //! touches, and a volatile read would keep the compiler from combining the free list's reads).
 
-use crate::{platform::st, state::DKRT_ARENA};
+use crate::{memory::runtime_memory, platform::st};
 use dkrt_sdk::ARENA_BYTES;
-use core::ptr::{addr_of_mut, null_mut};
+use core::ptr::null_mut;
 use dkrt_abi::dev_addr::DevAddr;
 
 const HDR: u32 = dkneeds::ARENA_HDR;
@@ -25,13 +25,18 @@ unsafe fn addr(b: *mut u32) -> u32 {
     DevAddr::of_ptr(b).get()
 }
 
+/// Set up the free list over the arena `RuntimeMemory` claimed: one free block. Without a claim the arena is empty and `alloc` finds nothing.
 pub unsafe fn init() {
     let s = st();
-    let base = DevAddr::of_ptr(addr_of_mut!(DKRT_ARENA)).get();
-    let lo = (base + 15) & !15;
-    let hi = (base + ARENA_BYTES as u32) & !15;
+    let (base, len) = runtime_memory().arena();
+    let lo = (base.get() + 15) & !15;
+    let hi = if base.is_null() { 0 } else { (base.get() + len) & !15 };
     s.arena.lo = lo;
     s.arena.hi = hi;
+    if base.is_null() {
+        s.arena.free_head = 0;
+        return;
+    }
     let b = block(lo);
     *b = hi - lo;
     *b.add(1) = 0;

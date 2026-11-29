@@ -19,7 +19,7 @@ extern "C" fn size() -> u32 {
     s.arena.hi - s.arena.lo
 }
 extern "C" fn base() -> u32 {
-    core::ptr::addr_of!(crate::state::DKRT_ARENA) as usize as u32
+    crate::memory::runtime_memory().arena().0.get()
 }
 
 pub(super) static FNS: Group<ArenaFns> = Group::new(ArenaFns { alloc, free, stats, size, base });

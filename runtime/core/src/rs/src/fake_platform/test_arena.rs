@@ -8,8 +8,8 @@ use dkrt_abi::dev_addr::SpaceGuard;
 use std::boxed::Box;
 use std::sync::MutexGuard;
 
-/// A map of the arena installed as the address space of this thread. Dropping it uninstalls the map and clears the arena words of the state (0, as when the runtime has
-/// not run `init`).
+/// A map of the runtime's memory installed as the address space of this thread, with the memory claimed from the static reserve. Dropping it releases the claim, uninstalls
+/// the map and clears the arena words of the state (0, as when the runtime has not run `init`).
 pub(crate) struct ArenaMap {
     // the guard borrows `map`; it is dropped first (`Drop`), the box never moves
     space: Option<SpaceGuard<'static>>,
@@ -20,10 +20,13 @@ impl ArenaMap {
     /// Map the arena and install the map on this thread.
     pub(crate) fn install() -> ArenaMap {
         let map = Box::new(AddressMap::new());
-        map.map_arena();
-        map.map_package();
+        map.map_runtime_memory();
         // SAFETY: the box is owned by the returned value and outlives the guard, which `drop` releases first.
         let space = unsafe { core::mem::transmute::<SpaceGuard<'_>, SpaceGuard<'static>>(map.install()) };
+        // the boot's claim over the static reserve (a device whose profile says "static")
+        let memory = crate::memory::runtime_memory();
+        memory.release();
+        unsafe { memory.claim(&mut crate::memory::StaticReserve::new()).expect("the static reserve has the runtime's block") };
         ArenaMap { space: Some(space), map }
     }
 }
@@ -36,6 +39,7 @@ impl Drop for ArenaMap {
             s.arena.hi = 0;
             s.arena.free_head = 0;
         }
+        crate::memory::runtime_memory().release();
         self.space.take();
         let _ = &self.map;
     }

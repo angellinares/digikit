@@ -15,7 +15,7 @@
 
 use crate::platform::st;
 use crate::boot_env::{BootEnv, RealBootEnv};
-use crate::level::{decide, CoreOnlyReason, Inputs, Level, SafeReason};
+use crate::level::{decide, CoreOnlyReason, Inputs, Level, PackageStatus, SafeReason};
 use crate::safe_mode::{key_held_with, DKRT_STABLE_BLOCKS, KEEP_COUNTER, LATE_FLOOR};
 use crate::selection::{current_with, update_with, Choice, REC, REC_COPY, REC_VALID};
 use crate::{card, fault, dlog, store};
@@ -144,6 +144,11 @@ pub(crate) unsafe fn run<E: BootEnv>(env: &E) {
     };
     let valid = rec.is_some();
     let mut r = rec.unwrap_or(Record::empty());
+    // the runtime's own memory, before stage 1 needs the package block. A refusal is reported and leaves the blocks empty: stage 1 finds no room (a damaged package) and the boot runs core-only
+    let memory = env.claim_memory();
+    if let Err(refusal) = memory {
+        crate::state::log_at(logk::L_ERROR as u32, b"memory refused\0".as_ptr(), refusal.code());
+    }
     dlog::ev(logk::BOOT_START, dlog::INFO, [RUNTIME_VERSION, crate::platform::device(), r.stable_blocks, r.seq, r.boot_counter]);
     // the card's area: ours, blank or neither (read-only), before anything is written
     card::check_with(env.platform());
@@ -180,7 +185,8 @@ pub(crate) unsafe fn run<E: BootEnv>(env: &E) {
         dsp_hang_seen: fault::seen().hang != 0,
         panic_seen: fault::seen().panic != 0,
         boot_counter: r.boot_counter,
-        package: env.load_package(),
+        // no block, no package: the status stage 1 gives a package that has no room
+        package: if memory.is_ok() { env.load_package() } else { PackageStatus::Damaged },
     });
     dlog::ev(
         logk::BOOT_RECORD,
@@ -276,6 +282,8 @@ pub(crate) unsafe fn run<E: BootEnv>(env: &E) {
     // the package manager orders the selection and the services it needs by the package graph, refuses what the graph or the rules of the core refuse, loads the rest (services
     // first), reports each module in selection order and the providers in the log
     env.load(&r);
+    // module code has run: the guards of the arena and the package block
+    crate::memory::audit();
     // core/introblank: no module took the intro, so the black intro has nothing to wait for
     crate::intro::end_blank();
 }

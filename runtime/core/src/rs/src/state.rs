@@ -19,17 +19,9 @@ pub use dkrt_abi::REC_MAX;
 pub use dkrt_abi::runtime_state::{LogEntry, State, LOG_ENTRIES, STATE_MAGIC};
 
 #[repr(C, align(16))]
-pub struct Arena(pub [u8; ARENA_BYTES]);
-#[repr(C, align(16))]
-pub struct PackageBlock(pub [u8; PACKAGE_BYTES]);
-#[repr(C, align(16))]
 pub struct Stage(pub [u8; STAGE_BYTES]);
 
-#[no_mangle]
-pub static mut DKRT_ARENA: Arena = Arena([0; ARENA_BYTES]);
-/// The block of the system package (`stage1`'s placer relocates the package where it lies); the module arena does not hold it.
-#[no_mangle]
-pub static mut DKRT_PKG: PackageBlock = PackageBlock([0; PACKAGE_BYTES]);
+/// The arena and the system package block are `RuntimeMemory`'s (`memory.rs`), claimed at boot; the staging buffer stays static: the recovery path reads it.
 #[no_mangle]
 pub static mut DKRT_STAGE: Stage = Stage([0; STAGE_BYTES]);
 
@@ -46,9 +38,9 @@ pub static mut DKRT_MENUS: [u32; MAX_MODULES] = [0; MAX_MODULES];
 #[no_mangle]
 pub static mut DKRT_MENU_OBJS: [u8; MAX_MODULES] = [0; MAX_MODULES];
 
-/// The package block: its device address and its size in bytes.
+/// The package block: its device address and its size in bytes (null and 0 while `RuntimeMemory` has no block: stage 1 then finds no room).
 pub(crate) fn package_block() -> (dkrt_abi::dev_addr::DevAddr, u32) {
-    (dkrt_abi::dev_addr::DevAddr::of_ptr(core::ptr::addr_of_mut!(DKRT_PKG)), PACKAGE_BYTES as u32)
+    crate::memory::runtime_memory().package()
 }
 
 /// Was a menu object built for module record `rec` (`dkrt_menu_built`)?
@@ -111,14 +103,13 @@ pub unsafe fn log_at(level: u32, msg: *const u8, value: u32) {
     );
 }
 
-/// First-use setup: arena free list, magic.
+/// First-use setup: magic. The arena's free list is set up by the boot, once `RuntimeMemory` has claimed its block (`RealBootEnv::claim_memory`).
 pub unsafe extern "C" fn init_once() {
     let s = st();
     if s.magic == STATE_MAGIC {
         return;
     }
     crate::dev::valid(); // checks and keeps the device object's validity (an invalid object has no capability)
-    arena::init();
     // the package is attached later, by `boot::run`, once the level of the boot is known: a core-only boot runs none of its code
     s.runtime = RUNTIME_VERSION;
     s.magic = STATE_MAGIC;

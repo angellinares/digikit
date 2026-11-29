@@ -5,6 +5,7 @@ use crate::platform::RealPlatform;
 use crate::fault;
 use crate::level::PackageStatus;
 use crate::hooks;
+use crate::memory::MemoryRefusal;
 use crate::stage1::{self, PackagePlacer, Placer, Stage1, StoreSource, PACKAGE_PATH};
 use crate::state::DKRT_STAGE;
 use core::cell::{Cell, RefCell};
@@ -26,6 +27,8 @@ pub(crate) trait BootEnv {
     unsafe fn keep_probe(&self);
     /// The keep area's crash record of the boot before: logged and cleared; true when there was one.
     unsafe fn crash_at_boot(&self) -> bool;
+    /// Claim the runtime's memory (the module arena and the system package block) and set up the arena. An `Err` leaves both empty: stage 1 then has no room, and the boot is core-only.
+    unsafe fn claim_memory(&self) -> Result<(), MemoryRefusal>;
     /// Stage 1: find the system package on the card, place it in the package block and check that the resident table fits it. What it found is the one input of the level
     /// decision that is not read from the record, the key or the crash records. A package that is not `Ok` is not left placed.
     unsafe fn load_package(&self) -> PackageStatus;
@@ -74,6 +77,11 @@ impl BootEnv for RealBootEnv {
     }
     unsafe fn crash_at_boot(&self) -> bool {
         fault::at_boot()
+    }
+    unsafe fn claim_memory(&self) -> Result<(), MemoryRefusal> {
+        crate::memory::claim_for_device()?;
+        crate::arena::init();
+        Ok(())
     }
     unsafe fn load_package(&self) -> PackageStatus {
         let chunk = &mut (*addr_of_mut!(DKRT_STAGE)).0;

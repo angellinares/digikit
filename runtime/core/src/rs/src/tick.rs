@@ -67,6 +67,8 @@ pub unsafe extern "C" fn dkrt_tick() {
     safe_mode::ui_pass();
     admin_cmds::restart_poll();
     hooks::tick(tick_phase::POLL_JOB);
+    // a module load or unload runs in that phase: the guards of the runtime's blocks
+    crate::memory::audit();
     crate::storage::backends::plusdrive::tick();
     store_writer::tick();
     crate::storage::card_guard::tick();
