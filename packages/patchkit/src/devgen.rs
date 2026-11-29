@@ -36,6 +36,7 @@ struct Doc {
     board: Option<Board>,
     digikit: Option<Digikit>,
     capabilities: Option<Capabilities>,
+    memory: Option<MemoryDoc>,
     card: Option<Card>,
     limits: Option<Limits>,
     adapter: Option<AdapterDoc>,
@@ -246,6 +247,13 @@ struct Board {
 struct Capabilities {
     dsp: String,
     card: String,
+}
+/// `[memory]`: where the runtime's own buffers (the module arena and the system package block) come from. `runtime_buffers` is `static` (the runtime's bss) or
+/// `heap` (one block of the firmware's heap, claimed once at boot); the runtime asks the capability (the device object's `dkrt_runtime_buffers` word, read by `dev.rs`), never a device id.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MemoryDoc {
+    runtime_buffers: String,
 }
 #[derive(Deserialize)]
 struct Digikit {
@@ -589,6 +597,8 @@ struct DigikitF {
     keep_bytes: u64,
     sample_path_max: u64,
     samples_in_store: bool,
+    /// `[memory] runtime_buffers = "heap"`.
+    runtime_heap: bool,
     peek: Vec<[u64; 2]>,
     tracks: u64,
     span_clock: u64,
@@ -677,6 +687,20 @@ impl Facts {
                     ));
                 }
             };
+            let runtime_heap = match d.memory.as_ref().map(|m| m.runtime_buffers.as_str()) {
+                Some("static") => false,
+                Some("heap") => true,
+                Some(other) => {
+                    return Err(err!(
+                        "{short}: [memory] runtime_buffers = {other:?}: \"static\" (the runtime's bss) or \"heap\" (a block of the firmware's heap)"
+                    ));
+                }
+                None => {
+                    return Err(err!(
+                        "{short}: [digikit] needs [memory] runtime_buffers (\"static\" or \"heap\")"
+                    ));
+                }
+            };
             if k.sample_path_max == 0 || k.sample_path_max > 254 {
                 return Err(err!("{short}: [digikit] sample_path_max is 1 to 254"));
             }
@@ -745,6 +769,7 @@ impl Facts {
                             keep_bytes: k.keep_bytes,
                             sample_path_max: k.sample_path_max,
                             samples_in_store,
+                            runtime_heap,
                             peek: k.peek,
                             tracks: k.tracks,
                             span_clock: k.span_clock,
@@ -1733,6 +1758,11 @@ fn constants(lib: &Library, dev: &str, e: &Entry) -> Result<Vec<C>> {
             "SAMPLES_IN_STORE",
             k.samples_in_store as u64,
             "[capabilities] card = \"slots\": the samples are files of the digikit store",
+        ),
+        c(
+            "RUNTIME_BUFFERS",
+            k.runtime_heap as u64,
+            "[memory] runtime_buffers: 0 \"static\" (the arena and the package block are the runtime's bss), 1 \"heap\" (one block of the firmware's heap)",
         ),
         c(
             "SAMPLE_PATH_MAX",

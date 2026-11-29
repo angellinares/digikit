@@ -16,6 +16,8 @@ pub enum PackageStatus {
     Damaged,
     /// The card could not be read for the package (a read error that stayed, or a store that stayed busy). The card may be fine on the next boot.
     Unreadable,
+    /// The runtime's own memory was refused, so the package has no block to be read into. Not a fault of the file.
+    MemoryRefused,
 }
 
 /// What the boot found out before it decides.
@@ -55,6 +57,10 @@ impl SafeReason {
     }
 }
 
+/// `DkrtBootInfo.core_cause` of a refused memory claim: the runtime's own memory could not be claimed, so no package block exists; the next boot claims again. Runtime-private, after
+/// `CORE_UNREADABLE` (no host tool reads this cause by name; it is logged and shown on the core-only screen).
+pub(crate) const CORE_MEMORY: u32 = CORE_UNREADABLE + 1;
+
 /// Why a boot runs the resident core only. The discriminant is the `CORE_*` value of `DkrtBootInfo.core_cause` (`code`).
 #[repr(u32)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -63,6 +69,8 @@ pub enum CoreOnlyReason {
     PackageIncompatible = CORE_INCOMPATIBLE,
     PackageDamaged = CORE_DAMAGED,
     PackageUnreadable = CORE_UNREADABLE,
+    /// The runtime's memory claim was refused: no package block exists.
+    MemoryUnavailable = CORE_MEMORY,
     /// The counter reached `CORE_ONLY_AFTER`: crashes went on in safe mode.
     Crashes = CORE_CRASHES,
 }
@@ -118,6 +126,9 @@ pub fn counter_is_core_only(boot_counter: u32) -> bool {
 /// Decide the level. Core-only comes first: a package that cannot run leaves no menu for safe mode, and a counter past the second threshold says
 /// that safe mode itself keeps crashing. Then the safe triggers, in the order of the boot's old if-chain (the first one found is the reason).
 pub fn decide(i: &Inputs) -> Level {
+    if i.package == PackageStatus::MemoryRefused {
+        return Level::CoreOnly(CoreOnlyReason::MemoryUnavailable);
+    }
     if i.package == PackageStatus::Missing {
         return Level::CoreOnly(CoreOnlyReason::PackageMissing);
     }

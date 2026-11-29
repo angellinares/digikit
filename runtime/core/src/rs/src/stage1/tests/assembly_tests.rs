@@ -159,6 +159,48 @@ mod package_block {
         }
     }
 
+    /// The same stage 1 over the block a heap source claimed: the package lies where the claim put its block, 16-byte aligned, and the arena is whole in the same claim.
+    #[test]
+    fn a_package_is_placed_at_the_block_a_heap_source_claimed() {
+        use crate::memory::fake_source::{fake_heap, Ram};
+        use crate::test_lock::LOCK;
+        let f = artifact();
+        let h = BodyHeader::decode(&f[HEADER_BYTES..]).unwrap();
+        let _lock = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+        // a 1 MiB buddy block of the firmware's heap, whose address is not 16-byte aligned
+        let heap = Ram::at(0x5000_0000, 1 << 20);
+        let card = card_with(&f);
+        let mut chunk = vec![0u8; BASE_CHUNK];
+        heap.with(|| unsafe {
+            crate::memory::test_claim::claim_from_source(&mut fake_heap(0x5000_0004)).expect("the heap has the block");
+            let (block, bytes) = crate::state::package_block();
+            assert!(block.get() >= 0x5000_0010 && block.get() + bytes < 0x5000_0000 + (1 << 20), "the package block lies inside the claimed heap block");
+            arena::init();
+            assert_eq!(arena::stats(), whole_arena(), "the arena is the claimed one");
+            let mut s = Stage1::new(StorageSource::new(&card), PackagePlacer::new(), &mut chunk);
+            assert_eq!(s.load(), PackageStatus::Ok);
+            let (entry, _) = s.placed().expect("a placed package has its entry");
+            assert_eq!(entry.get() - h.entry - dkrt_sdk::syspkg::body::HEADER_BYTES as u32, block.get(), "the package starts at the claimed block");
+            s.abandon();
+            crate::memory::test_claim::release();
+        });
+    }
+
+    /// The boot with no block: stage 1 has no room, which is the damaged package of the existing core-only level.
+    #[test]
+    fn with_no_claimed_block_stage_1_has_no_room() {
+        let f = artifact();
+        let _arena = TestArena::lock();
+        crate::memory::test_claim::release();
+        let card = card_with(&f);
+        let mut chunk = vec![0u8; BASE_CHUNK];
+        unsafe {
+            let mut s = Stage1::new(StorageSource::new(&card), PackagePlacer::new(), &mut chunk);
+            assert_eq!(s.load(), PackageStatus::Damaged);
+            assert!(s.placed().is_none());
+        }
+    }
+
     #[test]
     fn a_package_larger_than_the_package_block_is_damaged_and_a_full_block_is_accepted() {
         // placed bytes: 32 header + image + the larger of bss and relocation table

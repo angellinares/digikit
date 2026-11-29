@@ -5,12 +5,15 @@
 use crate::boot_env::BootEnv;
 use crate::fake_platform::FakePlatform;
 use crate::level::PackageStatus;
+use crate::memory::MemoryRefusal;
 use dkrt_sdk::sel::Record;
 use std::cell::{Cell, RefCell};
 use std::vec::Vec;
 
 pub(crate) struct FakeBootEnv<'a> {
     p: &'a FakePlatform,
+    /// What the claim of the runtime's memory answers.
+    pub memory: Cell<Result<(), MemoryRefusal>>,
     /// What stage 1 found of the package.
     pub package: Cell<PackageStatus>,
     /// The boot before crashed after its stable period (a crash record with `stable`).
@@ -34,6 +37,7 @@ impl<'a> FakeBootEnv<'a> {
     pub(crate) fn new(p: &'a FakePlatform) -> FakeBootEnv<'a> {
         FakeBootEnv {
             p,
+            memory: Cell::new(Ok(())),
             package: Cell::new(PackageStatus::Ok),
             late_crash: Cell::new(false),
             hang: Cell::new(false),
@@ -61,6 +65,11 @@ impl BootEnv for FakeBootEnv<'_> {
 
     fn platform(&self) -> &FakePlatform {
         self.p
+    }
+    /// Nothing to claim on the host: a test that wants a refusal sets `memory`.
+    unsafe fn claim_memory(&self) -> Result<(), MemoryRefusal> {
+        self.note("memory");
+        self.memory.get()
     }
     unsafe fn load_package(&self) -> PackageStatus {
         self.note("stage1");

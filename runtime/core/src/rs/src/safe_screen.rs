@@ -124,11 +124,12 @@ pub fn reason_text(reason: u32) -> &'static str {
 
 /// The second line of the core-only screen: why this boot runs the resident core only. A list, not a `match` (see `GLYPHS`).
 pub fn core_only_text(reason: CoreOnlyReason) -> &'static str {
-    static REASONS: [(CoreOnlyReason, &str); 5] = [
+    static REASONS: [(CoreOnlyReason, &str); 6] = [
         (CoreOnlyReason::PackageMissing, "PACKAGE MISSING"),
         (CoreOnlyReason::PackageIncompatible, "PACKAGE INCOMPATIBLE"),
         (CoreOnlyReason::PackageDamaged, "PACKAGE DAMAGED"),
         (CoreOnlyReason::PackageUnreadable, "CARD UNREADABLE"),
+        (CoreOnlyReason::MemoryUnavailable, "MEMORY UNAVAILABLE"),
         (CoreOnlyReason::Crashes, "REPEATED CRASHES"),
     ];
     let mut i = 0;
@@ -240,6 +241,7 @@ mod tests {
             CoreOnlyReason::PackageIncompatible,
             CoreOnlyReason::PackageDamaged,
             CoreOnlyReason::PackageUnreadable,
+            CoreOnlyReason::MemoryUnavailable,
             CoreOnlyReason::Crashes,
         ];
         let mut frames = Vec::new();
@@ -255,7 +257,7 @@ mod tests {
         assert_ne!(frames[0], frame(SAFE_KEY));
         for x in 0..WIDTH {
             for y in (0..32).chain(40..64) {
-                assert_eq!(lit(&frames[0], x, y), lit(&frames[4], x, y), "({x},{y})");
+                assert_eq!(lit(&frames[0], x, y), lit(&frames[5], x, y), "({x},{y})");
             }
         }
     }

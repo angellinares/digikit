@@ -16,6 +16,10 @@ dkrt_device_name:
     .globl dkrt_samples_in_store
 dkrt_samples_in_store:
     .long SAMPLES_IN_STORE
+    /* [memory] runtime_buffers: 0 the arena and the package block are the runtime's bss, 1 one block of the firmware's heap */
+    .globl dkrt_runtime_buffers
+dkrt_runtime_buffers:
+    .long RUNTIME_BUFFERS
     .globl dkrt_sample_path_max
 dkrt_sample_path_max:
     .long SAMPLE_PATH_MAX

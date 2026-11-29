@@ -66,6 +66,8 @@ pub const HEALTH_HEAP_BAD: u32 = 32;
 pub const HEALTH_STORE: u32 = 64;
 /// DkrtHealth.flags: the device has no DSP (DEV_HAS_DSP clear): the DSP figures and the DSP area are 0 and dsp_period is 0.
 pub const HEALTH_NO_DSP: u32 = 128;
+/// DkrtHealth.flags: the runtime's own memory is damaged (a guard of its arena or package block broke); live module jobs are refused until a restart.
+pub const HEALTH_MEMORY_DAMAGED: u32 = 256;
 /// Bytes of one path of the selection, with the NUL: a store path has at most SEL_PATH - 1 characters.
 pub const SEL_PATH: usize = 56;
 /// Bytes of DkrtBootInfo.needs per selected module: the name of the missing module, 12 characters at most, NUL padded (with 12 there is no NUL).
@@ -600,8 +602,10 @@ pub struct DkrtBootInfo {
     pub unloads: u32,
     /// reloads that finished since the boot; the machine list is rebuilt after each, so a list that a host or a menu read before is out of date when it changes
     pub reloads: u32,
+    /// 1 once the runtime memory guard audit found a broken guard (`MemoryState::Damaged`); only a restart clears it. RuntimeMemory is the only writer; live module jobs are refused with E_MEMORY_DAMAGED
+    pub memory_damaged: u32,
 }
-const _: () = assert!(size_of::<DkrtBootInfo>() == 256, "DkrtBootInfo size");
+const _: () = assert!(size_of::<DkrtBootInfo>() == 260, "DkrtBootInfo size");
 const _: () = assert!(offset_of!(DkrtBootInfo, magic) == 0, "DkrtBootInfo.magic");
 const _: () = assert!(offset_of!(DkrtBootInfo, version) == 4, "DkrtBootInfo.version");
 const _: () = assert!(offset_of!(DkrtBootInfo, safe) == 8, "DkrtBootInfo.safe");
@@ -620,6 +624,7 @@ const _: () = assert!(offset_of!(DkrtBootInfo, states) == 176, "DkrtBootInfo.sta
 const _: () = assert!(offset_of!(DkrtBootInfo, detail) == 184, "DkrtBootInfo.detail");
 const _: () = assert!(offset_of!(DkrtBootInfo, unloads) == 248, "DkrtBootInfo.unloads");
 const _: () = assert!(offset_of!(DkrtBootInfo, reloads) == 252, "DkrtBootInfo.reloads");
+const _: () = assert!(offset_of!(DkrtBootInfo, memory_damaged) == 256, "DkrtBootInfo.memory_damaged");
 
 /// dkrt_diag result (finding 46): what the debug log and the card check found. The caller owns the memory; the layout only grows at the end.
 #[repr(C)]

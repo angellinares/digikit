@@ -1,5 +1,6 @@
 //! The boot counter, the level of a boot and the stable period, over the real boot (`boot::run` over `FakeBootEnv`) and the real UI-loop pass (`ui_pass_with`) on a fake card.
 use super::*;
+use crate::level::CORE_MEMORY;
 use crate::boot::{self, info};
 use crate::fake_boot_env::FakeBootEnv;
 use crate::fake_platform::FakePlatform;
@@ -446,6 +447,7 @@ fn every_way_a_package_is_refused_is_a_core_only_boot_with_its_own_cause() {
             (PackageStatus::Incompatible, CORE_INCOMPATIBLE),
             (PackageStatus::Damaged, CORE_DAMAGED),
             (PackageStatus::Unreadable, CORE_UNREADABLE),
+            (PackageStatus::MemoryRefused, CORE_MEMORY),
         ] {
             let f = fresh_card();
             hooks::without_package(|| {
@@ -455,6 +457,22 @@ fn every_way_a_package_is_refused_is_a_core_only_boot_with_its_own_cause() {
                 assert_eq!((b.safe, b.core_only, b.reason, b.cause, b.loaded), (true, true, SAFE_CORE_ONLY, cause, false), "{status:?}");
             });
         }
+    }
+}
+
+#[test]
+fn a_refused_claim_of_the_runtimes_memory_is_a_core_only_boot_that_never_reads_the_package() {
+    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    unsafe {
+        let f = fresh_card();
+        hooks::without_package(|| {
+            let env = FakeBootEnv::new(&f);
+            env.memory.set(Err(crate::memory::MemoryRefusal::NoBlock));
+            let b = boot_with(&f, &env, End::Early);
+            assert_eq!((b.safe, b.core_only, b.reason, b.cause, b.loaded), (true, true, SAFE_CORE_ONLY, CORE_MEMORY, false), "a refused claim is its own cause, not a damaged package");
+            let steps = env.steps.borrow().clone();
+            assert!(steps.contains(&"memory") && !steps.contains(&"stage1") && !steps.contains(&"package"), "{steps:?}");
+        });
     }
 }
 

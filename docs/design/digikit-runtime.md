@@ -14,14 +14,20 @@ like any static object:
 | --- | --- | --- |
 | code and read-only data | 10 054 code (+ about 1 KiB data) | loader, store reader, allocator, SHA-256, API |
 | `DKRT_STAGE` (bss) | 65 536 | staging buffer for the store directory and one module file |
-| `DKRT_ARENA` (bss) | 524 288 | the module arena, 16-byte aligned blocks |
+| `DKRT_RESERVE` (bss; the arena and the package block come from `RuntimeMemory`, see below) | 851 968 + 64 | the module arena (524 288, 16-byte aligned blocks), the system package block (327 680) and four guard lines |
 | `DKRT_STATE`, `DKRT_MAILBOX` (bss) | 904 + 108 | module records, log ring; the host mailbox |
 | trampoline, device id | 78 + 4 | `src/cf/tramp.s`, `src/cf/<dev>/device.s` |
 
 Total 602 324 bytes of the 1 396 736 in `cf.expansion` on DT2 1.16 (794 412 left for other modules); 26 MB regions on DN2. The
 arena is the object's bss, so patchkit reserves it with the code and no static object of any module can overlap it; the reset-path
-loader zeroes it before the firmware runs. Other statics are exported by name (`DKRT_STATE`, `DKRT_MAILBOX`, `DKRT_ARENA`,
+loader zeroes it before the firmware runs. Other statics are exported by name (`DKRT_STATE`, `DKRT_MAILBOX`, `DKRT_RESERVE`,
 `DKRT_STAGE` in `plan.json` symbols).
+
+**Runtime memory.** The arena and the system package block are not named statics: `RuntimeMemory` (`src/rs/src/memory/`) claims one block for both, once, at the start of the boot, from a
+`MemorySource` that the device file picks (`[memory] runtime_buffers`: `static` is `StaticReserve` over `DKRT_RESERVE`, today's bss; `heap` is `FirmwareHeap`, one never-freed block of the
+firmware's heap, 16-byte aligned, never asked for 0 bytes). A guard line before and after each block is checked after the boot's loads and once per UI pass; the first broken one is logged
+and kept. A refused claim leaves both blocks empty, so stage 1 finds no room and the boot is core-only (cause: its own `MEMORY UNAVAILABLE`, not a damaged package). `DKRT_MEM` (layout: `runtime/core/memory.toml`) is the cell host tools read: the
+arena's base and length, the package block's base and length, `broken` (words, device addresses). The staging buffer, the upload buffer and the recovery path stay static.
 
 ## Hook
 

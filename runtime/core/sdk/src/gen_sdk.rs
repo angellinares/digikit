@@ -565,6 +565,7 @@ pub mod load {
     pub const E_RELOAD_ROUTED: i32 = -85;
     pub const E_RELOAD_KEYS: i32 = -86;
     pub const E_RELOAD_RETAINED: i32 = -87;
+    pub const E_MEMORY_DAMAGED: i32 = -92;
     pub const STATE_SELECTED: u8 = 0;
     pub const STATE_PLANNED: u8 = 1;
     pub const STATE_REFUSED: u8 = 2;

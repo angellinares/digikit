@@ -11,10 +11,17 @@ use dkrt_sdk::{DkrtDevice, DEV_HAS_DSP, DEV_HAS_SAFE_KEY, DEV_HAS_SDHC, DEV_HAS_
 
 extern "C" {
     static dkrt_dev: DkrtDevice;
+    /// `[memory] runtime_buffers` (`device.s`): a word beside the device object, read only by the memory seam (a runtime-private fact: no `DeviceProfile` field, no service sees it).
+    static dkrt_runtime_buffers: u32;
 }
 
 fn d() -> &'static DkrtDevice {
     unsafe { &*addr_of!(dkrt_dev) }
+}
+
+/// The word of `[memory] runtime_buffers`: 0 the runtime's bss, 1 the firmware's heap (`memory::RuntimeBuffers::from_word`).
+pub fn runtime_buffers() -> u32 {
+    unsafe { core::ptr::read_volatile(addr_of!(dkrt_runtime_buffers)) }
 }
 
 /// The capability bits of the object.

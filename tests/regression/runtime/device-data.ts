@@ -15,6 +15,8 @@ export interface DeviceProfile {
   midi?: { track_channels: number[] };
   capabilities: { card: 'path-fs' | 'slots' | 'none' | 'unknown' } & Record<string, string>;
   storage?: { samples?: string };
+  /** `[memory] runtime_buffers`: where the runtime's arena and package block come from, `static` (its bss) or `heap` (one block of the firmware's heap). */
+  memory?: { runtime_buffers: 'static' | 'heap' };
   card: {
     regions?: { role: string; sector: number }[];
     store: {

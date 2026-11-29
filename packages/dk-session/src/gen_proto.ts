@@ -229,6 +229,11 @@ export const LOAD_STATUS: [number, string, string][] = [
   [-85, 'E_RELOAD_ROUTED', "reload refused: a service cannot give back the module's state now"],
   [-86, 'E_RELOAD_KEYS', 'reload refused: the new file lacks a key of the file it replaces'],
   [-87, 'E_RELOAD_RETAINED', 'reload refused: the DSP loader holds a module it could not release; restart the device'],
+  [
+    -92,
+    'E_MEMORY_DAMAGED',
+    "the runtime's own memory is damaged (a guard of its arena or package block broke): no module is loaded, reloaded or unloaded until the device restarts",
+  ],
 ];
 
 /** The state of a module of the boot selection (LOADS v2): [code, name, text] */

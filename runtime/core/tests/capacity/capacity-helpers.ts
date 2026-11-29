@@ -3,6 +3,7 @@ import { bootInfo, E_LOADING } from '@digi/regression/runtime/guest-mailbox.ts';
 import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
 import { type CardRig } from '@digi/regression/runtime/card-rig-api.ts';
 import { word } from '@digi/regression/runtime/guest-access.ts';
+import { liveMemory } from '@digi/regression/runtime/memory-cell.ts';
 import { ringEvents } from '@digi/regression/runtime/runtime-menu.ts';
 import { packageSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import { LOADED, type Geometry, type Want } from '@digi/regression/runtime/synth.ts';
@@ -16,7 +17,7 @@ export interface Entry {
   want: Want;
 }
 
-export const SYMBOLS = [...CARD_SYMBOLS, 'DKRT_ARENA', '_dl_area', 'DKRT_HOST_DIR'];
+export const SYMBOLS = [...CARD_SYMBOLS, 'DKRT_MEM', '_dl_area', 'DKRT_HOST_DIR'];
 export const popcount = (n: number) => n.toString(2).replace(/0/g, '').length;
 const resultOk = (got: number, want: Want) => (want === LOADED ? got === 0 || got === E_LOADING : got === want);
 
@@ -70,11 +71,12 @@ export async function expectBoot(
     mods.map((m) => m.name),
     'MODULES lists exactly the loaded modules, in order',
   ).toEqual(loaded);
+  const arena = await liveMemory(rt.session, rig.plan);
   expect(
     rangesOk(
       mods.map((m) => [m.cf_base, m.cf_size]),
-      g.arenaLo,
-      g.arenaHi,
+      arena.arenaBase,
+      arena.arenaBase + arena.arenaLen,
     ),
     'ColdFire blocks lie in the arena and do not overlap',
   ).toBe(true);

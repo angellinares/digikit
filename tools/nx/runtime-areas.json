@@ -118,6 +118,17 @@
         "core/runtime-tests:reload-menus.device.test.ts"
       ]
     },
+    "runtime-memory": {
+      "globs": [
+        "runtime/core/memory.toml",
+        "runtime/core/src/rs/src/memory.rs",
+        "runtime/core/src/rs/src/memory/**"
+      ],
+      "tests": [
+        "core/runtime-fixture-tests:*",
+        "core/runtime-boot-tests:*"
+      ]
+    },
     "boot": {
       "globs": [
         "runtime/core/src/rs/src/{boot,boot_env,stage1,safe_mode,safe_screen,intro,health,dlog,fault,tick,report,selection}.rs",

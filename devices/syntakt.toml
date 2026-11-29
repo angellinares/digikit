@@ -43,6 +43,11 @@ seal = "none"
 sample_pool = "none"
 card = "slots"
 
+# Where the runtime's own buffers (the module arena and the system package block) come from: "static" is the runtime's bss in cf.expansion, "heap" one block of the
+# firmware's heap claimed once at boot (docs/findings/162-memory-layout-options.md). The runtime reads the capability, never a device id; `patchkit gen` refuses another word.
+[memory]
+runtime_buffers = "static"
+
 # Container section roles. Section 1 holds the FPGA bitstream, 6 and 7 the peer CPU: none of them is ever written.
 # repack: section 7 is stored raw (383,760 bytes) and the image is 32 KB over the container limit without a change. A module that unpacks it in MAIN
 # before the peer thread streams it (core/peer-image, `[[repack]]` of its module.toml) may store it packed (264,194 bytes). Its decoded bytes stay stock.
