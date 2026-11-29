@@ -596,6 +596,37 @@ reuses a fixture before it adds one. Layers: **host** (Vitest or pytest, no devi
 | `rust-demo` | *Patch-time.* A Rust crate in `cf.expansion` | assembly |
 | `registry-demo` | *Patch-time.* The generic primitives: a registry, a section copied from the image with appended rows, a counting hook | assembly, host |
 
+## Coverage
+
+One command reports the line coverage of the `test` level (or `integration`) per project over Rust, TypeScript and Python. It is a
+report: no gate, no Nx target, never cached. It shows gaps and proves that logic moved out of a device test is covered by a lower level.
+
+```sh
+mise run coverage -- [--level test|integration] [--lang rust,ts,py] [--project NAME...]
+mise run coverage -- --lang rust --project dkupload      # one crate: about 15 s
+mise run coverage -- --lang ts --project dk-session      # one Vitest project: about 35 s
+mise run coverage -- --lang py --project tests/devtools  # the test files whose path contains the fragment: about 55 s
+```
+
+Without `--project` it runs everything of the level, which takes as long as the level's tests plus instrumented builds: do not start
+it while a gate runs. Output in `out/coverage/` (ignored): `rust.lcov`, `ts.lcov`, `py.lcov` and `summary.md`, which has per
+project one line `NAME: covered/total lines P%` and the ten largest uncovered source files per language, plain text.
+
+- Rust: `cargo llvm-cov nextest --no-report` per crate, then one `cargo llvm-cov report --lcov`. The `test` crates are the `HERMETIC`
+  list of `tools/nx/cargo.mjs` without their `ARTIFACT_TESTS`; `--level integration` runs those artifact tests (other crates by `--project`).
+  The tools are pinned in `mise.toml` (`cargo-llvm-cov`, nextest; the toolchain has `llvm-tools-preview`: `rustup component add
+  llvm-tools-preview`). The summary counts a crate's own files only, not the workspace crates its tests also run.
+- TypeScript: each host project of the level (`vitest.host/*.json`, level of its Nx target in `tools/nx/test-levels.mjs`) with
+  `@vitest/coverage-v8` (same version as vitest; not in package.json, because listing it re-keys vitest in the lockfile and so 42
+  `test-device` tasks: install it with `pnpm add -w -D @vitest/coverage-v8@<vitest version>` when the lockfile change is wanted; the
+  command skips TypeScript without it); sources are the project's own `**/*.ts(x)` outside tests.
+- Python: the tracked `test_*.py` files outside `tests/regression`, one pytest process with `-m "not integration"` (`test`) or
+  `-m integration`, `--cov=tools --cov=modules` through `uv run --with coverage --with pytest-cov` (no change to pyproject or uv.lock).
+
+Not covered: the C host harness (`dkui-host` and the C unit tests; a follow-up with `gcov` or `llvm-cov` on the C build), the `e2e`
+level, Rust crates that link the generated SHARC core, and code that runs only in a daemon or on the device. Coverage of an
+`integration` run needs its artifacts (`out/`, `dist/`) as the tests do.
+
 ## Test ledger
 
 The ledger lists every test case of the repository with its runner, Nx project, target and level, so a refactor of targets, helpers or
