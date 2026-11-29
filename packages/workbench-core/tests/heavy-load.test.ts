@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PollTimeout, type Clock, type HeapSample, type RuntimeEvent } from '@digi/dk-session';
 import { drainHeap, HeapWatch } from '../src/audition/heavy-heap.ts';
 import { HeavyLoad, type HeavyStep } from '../src/audition/heavy-load.ts';
-import { heavySteps, highestFreeSlot, type ScenarioPanel } from '../src/audition/heavy-scenario.ts';
+import { heavySteps, highestFreeSlot, missingModules, type ScenarioPanel } from '../src/audition/heavy-scenario.ts';
 import { uploadHeavySet } from '../src/audition/heavy-upload.ts';
 import { heavyPlan, type HeavySpec } from '../src/audition/heavy-samples.ts';
 
@@ -200,6 +200,11 @@ describe('heavy scenario steps', () => {
     );
     expect(report.stoppedAt).toBe('prepare: main screen, no late load');
     expect(calls).toEqual([]);
+  });
+
+  it('names the required modules the device lacks', () => {
+    expect(missingModules([{ name: 'digikit/debug' }])).toEqual(['digikit/remote']);
+    expect(missingModules([{ name: 'digikit/remote' }, { name: 'digikit/debug' }])).toEqual([]);
   });
 
   it('finds the highest free slot', () => {

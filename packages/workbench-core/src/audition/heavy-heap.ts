@@ -54,17 +54,22 @@ export class HeapWatch {
     this.drain = drain;
   }
 
+  /** A sample read elsewhere (the first one `withHeapMonitor` waits for). */
+  note(sample: HeapSample): void {
+    this.count++;
+    this.cut ||= sample.cut;
+    this.bad ||= sample.bad;
+    this.minFree = this.minFree === null ? sample.free : Math.min(this.minFree, sample.free);
+    this.minLargest = this.minLargest === null ? sample.largest : Math.min(this.minLargest, sample.largest);
+  }
+
   /** Takes the samples that arrived since the last collection; returns the lowest free heap among them (null when none came). */
   async collect(): Promise<number | null> {
     const { samples, lost } = await this.drain();
     this.lost ||= lost;
     let low: number | null = null;
     for (const sample of samples) {
-      this.count++;
-      this.cut ||= sample.cut;
-      this.bad ||= sample.bad;
-      this.minFree = this.minFree === null ? sample.free : Math.min(this.minFree, sample.free);
-      this.minLargest = this.minLargest === null ? sample.largest : Math.min(this.minLargest, sample.largest);
+      this.note(sample);
       low = low === null ? sample.free : Math.min(low, sample.free);
     }
     return low;

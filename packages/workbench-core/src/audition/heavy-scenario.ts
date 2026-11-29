@@ -11,6 +11,13 @@ export type ScenarioPanel = Pick<
   'snapshot' | 'quiesce' | 'createNew' | 'saveAs' | 'saveCurrent' | 'load'
 >;
 
+/** The modules the scenario drives the panel and watches the heap through. */
+export const REQUIRED_MODULES = ['digikit/remote', 'digikit/debug'] as const;
+
+/** The required modules that the device has not loaded. */
+export const missingModules = (loaded: readonly { name: string }[]): string[] =>
+  REQUIRED_MODULES.filter((name) => !loaded.some((m) => m.name === name));
+
 export const PROJECT_SLOTS = 128;
 /** The longest a project flow may take (the panel waits up to 30 s for its event, and the menus take time). */
 const FLOW_MS = 90_000;
