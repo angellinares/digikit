@@ -500,9 +500,18 @@ def proof(
           f"magic {be32(s0, 0):#x}, ticks {be32(s0, ST_TICKS)}")  # fmt: skip
     mem = raw("memory")
     arena = be32(mem, MEM_ARENA_BASE)
-    check("runtime memory claimed: the arena and the package block in the reserve",
+    heap_device = pk_device.load(device)["memory"]["runtime_buffers"] == "heap"
+    lo, hi = rt["reserve"]
+    package = be32(mem, MEM_PACKAGE_BASE)
+    # a static device claims inside its reserve; a heap device claims one block of the firmware's heap, so neither block is in the reserve and the package follows the arena
+    where = (
+        not (lo <= arena < hi) and not (lo <= package < hi) and package >= arena + ARENA_BYTES
+        if heap_device
+        else lo <= arena and package + PACKAGE_BYTES <= hi
+    )
+    check(f"runtime memory claimed: the arena and the package block in the {'firmware heap' if heap_device else 'reserve'}",
           arena != 0 and be32(mem, MEM_ARENA_LEN) == ARENA_BYTES and be32(mem, MEM_PACKAGE_LEN) == PACKAGE_BYTES
-          and rt["reserve"][0] <= arena and be32(mem, MEM_PACKAGE_BASE) + PACKAGE_BYTES <= rt["reserve"][1] and be32(mem, MEM_BROKEN) == 0,
+          and where and be32(mem, MEM_BROKEN) == 0,
           f"cell {mem.hex()}")  # fmt: skip
     arena_lo, arena_hi = arena, arena + be32(mem, MEM_ARENA_LEN)
     check("arena set up: the free list lies in the claimed arena", arena_lo <= be32(s0, ST_FREE) < arena_hi,
