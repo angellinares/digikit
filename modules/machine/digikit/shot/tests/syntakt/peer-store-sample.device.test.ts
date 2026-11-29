@@ -11,6 +11,7 @@ import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module
 import { liveOptions } from '@digi/regression/runtime/live-options.ts';
 import { machineHash, seedSettingsCard } from '@digi/regression/runtime/project-kit.ts';
 import { neededServices, portFile, servicePath } from '@digi/regression/runtime/service-files.ts';
+import { initTrackSounds } from '@digi/regression/runtime/sound-init.ts';
 import { landOnPage, peerKnobWord, storedKnobWord, viewWatch } from '@digi/regression/runtime/machine-list.ts';
 import { word } from '@digi/regression/runtime/guest-access.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
@@ -175,6 +176,11 @@ describeOn('st', 'SHOT with a digikit store sample on the Syntakt', () => {
       setup = trackSetup(dk, events, {
         ready: { clock: rt.clock, withinMs: 30_000 },
         runTime: { first: dynamicRange(device)[0], modules: () => dk.modules() },
+      });
+      // A known starting sound on the tracks that play SHOT: the factory project's sounds carry random LFOs on machine knobs (track 3: LFO1 on the SMP word, track 5: LFO2 on
+      // the third knob), which move the SMP index of the voice every ~250 ms. INIT TRACK SOUND (manual 8.6.8) clears them; the machine change below then sets SHOT's defaults.
+      await withViewObserver(dk, events, async (base, generation) => {
+        await initTrackSounds(rt, device, viewWatch(dk, generation), base, [SHOT_TRACK, SECOND_TRACK]);
       });
       // The peer audio path starts with the first transport run.
       await ui.tap('TRIG 1', tap);

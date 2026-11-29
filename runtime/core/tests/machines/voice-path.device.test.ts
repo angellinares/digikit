@@ -2,14 +2,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { MS, deviceIds, emulatorClock, waitClock, type Device, type Session } from '@digi/test-support';
-import { trackSetup, type RuntimeEvents } from '@digi/dk-session';
+import { trackSetup, withViewObserver, type RuntimeEvents } from '@digi/dk-session';
 import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
 import { selectDevices, skipEmptyHalf } from '@digi/regression/runtime/devices.ts';
 import { word } from '@digi/regression/runtime/guest-access.ts';
 import { installWithDebug } from '@digi/regression/runtime/debug-install.ts';
 import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { liveOptions } from '@digi/regression/runtime/live-options.ts';
+import { viewWatch } from '@digi/regression/runtime/machine-list.ts';
 import { pickSine } from '@digi/regression/runtime/panel-waits.ts';
+import { initTrackSounds } from '@digi/regression/runtime/sound-init.ts';
 import { machineHash } from '@digi/regression/runtime/project-kit.ts';
 import { dynamicRange } from '@digi/regression/runtime/synth.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
@@ -165,6 +167,10 @@ for (const device of selected) {
         setup = trackSetup(dk, events, {
           ready: { clock: handle.runtime.clock, withinMs: 30_000 },
           runTime: { first: dynamicRange(device)[0], modules: () => dk.modules() },
+        });
+        // A known starting sound on track 1 (the stock INIT TRACK SOUND, so no LFO of the factory project reaches the fixture's track); the machine commit below follows it.
+        await withViewObserver(dk, events, async (base, generation) => {
+          await initTrackSounds(handle.runtime, device, viewWatch(dk, generation), base, [1]);
         });
       }
       await chooseMachine();

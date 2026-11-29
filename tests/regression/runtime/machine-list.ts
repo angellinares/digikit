@@ -203,16 +203,12 @@ export async function peerKnobWord(rt: Rt, device: Device, track: number, positi
 }
 
 /**
- * A knob halfword as the track's sound object stores it: `sound + 0x14 + 2 * index` (index = `mirror_base + position + gap * floor(position / group)`,
- * [modules.frame]), written by the firmware's setter and by the default fill of a machine change. The audio-side block and the frame follow it only at a trig and
- * by gliding, so this is the value to compare a default or an edit against. The sound object of track t is `*(kit + 0x6c + 0x3c0 * t0 + 0x10)` (finding 150, 175);
- * the kit is the active-kit getter's offset from the Project, whose pointer the singleton getter reads: both addresses are decoded from the port's anchors
- * (`move.l`/`tst.l` operand of the singleton, `addi.l` operand of the getter), so no firmware address is a literal here.
+ * The address of the sound object of `track` (1 based): `*(kit + 0x6c + 0x3c0 * t0 + 0x10)` (finding 150, 175); the kit is the active-kit getter's offset from the
+ * Project, whose pointer the singleton getter reads: both addresses are decoded from the port's anchors (`move.l`/`tst.l` operand of the singleton, `addi.l` operand
+ * of the getter), so no firmware address is a literal here.
  */
-export async function storedKnobWord(rt: Rt, device: Device, track: number, position: number): Promise<number> {
-  const frame = deviceProfile(device).modules!.frame!;
+export async function soundObjectAddress(rt: Rt, device: Device, track: number): Promise<number> {
   const firmware = FIRMWARE[device];
-  const index = frame.mirror_base + position + frame.gap * Math.floor(position / frame.group);
   const singleton = portAnchorAddress(device, firmware, 'cf.project.fn.singleton');
   const getter = portAnchorAddress(device, firmware, 'cf.project.fn.active_kit');
   // `tst.l (abs).l` after the prologue (4e56 .... 2f0a 2f02), and `addi.l #imm,D0` after `move.l 4(SP),D0`; the halfword operands are read from aligned words
@@ -224,7 +220,22 @@ export async function storedKnobWord(rt: Rt, device: Device, track: number, posi
   const holderAddr = await split(singleton + 8, 0x4ab9);
   const kitOff = await split(getter + 4, 0x0680);
   const kit = (await word(rt.session, holderAddr)) + kitOff;
-  const sound = await word(rt.session, kit + 0x6c + 0x3c0 * (track - 1) + 0x10);
-  const at = sound + 0x14 + 2 * index;
+  return word(rt.session, kit + 0x6c + 0x3c0 * (track - 1) + 0x10);
+}
+
+/** A sound parameter halfword of the track's sound object: `sound + 0x14 + 2 * index` (`index` is the parameter's mirror index, finding 173). */
+export async function soundWord(rt: Rt, device: Device, track: number, index: number): Promise<number> {
+  const at = (await soundObjectAddress(rt, device, track)) + 0x14 + 2 * index;
   return ((await word(rt.session, (at & ~3) >>> 0)) >>> (at & 2 ? 0 : 16)) & 0xffff;
+}
+
+/**
+ * A knob halfword as the track's sound object stores it: `sound + 0x14 + 2 * index` (index = `mirror_base + position + gap * floor(position / group)`,
+ * [modules.frame]), written by the firmware's setter and by the default fill of a machine change. The audio-side block and the frame follow it only at a trig and
+ * by gliding, so this is the value to compare a default or an edit against.
+ */
+export async function storedKnobWord(rt: Rt, device: Device, track: number, position: number): Promise<number> {
+  const frame = deviceProfile(device).modules!.frame!;
+  const index = frame.mirror_base + position + frame.gap * Math.floor(position / frame.group);
+  return soundWord(rt, device, track, index);
 }
