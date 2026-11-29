@@ -4,18 +4,18 @@
 //!
 //! `RealCore` is a zero-sized type that delegates to the core functions, so a call through it costs what the direct call cost. A function that a host test must
 //! drive takes a generic `C: CoreApi` (no `dyn`: the runtime has no allocator and no vtables); everything else calls the `REAL_CORE` constant.
+use crate::package::registry;
 use crate::package::resident::{dlog, settings, worker};
-use crate::package::{registry};
-use dkrt_abi::link::{LinkResult, Owner, Sequence, Slot, Stream, Ticket};
 use dkrt_abi::dsp::DspState;
+use dkrt_abi::link::{LinkResult, Owner, Sequence, Slot, Stream, Ticket};
 use dkrt_sdk::api::{JobDoneFn, JobStepFn};
 
 pub use dkrt_abi::core_api::{CoreApi, JOB_E_CANCELLED, LOG_INFO};
 
 // The platform facts a service may read (the device profile, the interrupt mask, the sample-pool provider): the only platform names a service has.
 pub(crate) use crate::package::resident::platform::PLATFORM;
-pub use dkrt_abi::platform::SamplePool;
 use dkrt_abi::package_platform::PackagePlatform;
+pub use dkrt_abi::platform::SamplePool;
 
 /// What the services' host tests use of the core's job queue.
 #[cfg(test)]
@@ -60,7 +60,9 @@ impl CoreApi for RealCore {
         PLATFORM.device_id()
     }
     unsafe fn module_name(&self, owner: u8) -> *const u8 {
-        crate::package::resident::state::st().modules[owner as usize - 1].name.as_ptr()
+        crate::package::resident::state::st().modules[owner as usize - 1]
+            .name
+            .as_ptr()
     }
     unsafe fn module_of(&self, ctx: *const u8) -> u8 {
         match crate::package::entry::own_rec(ctx as *mut u8) {
@@ -71,7 +73,12 @@ impl CoreApi for RealCore {
     unsafe fn storage_stat(&self, root: u32, path: &[u8]) -> Result<dkrt_abi::storage::Stat, i32> {
         PLATFORM.stat(root, path)
     }
-    unsafe fn storage_stat_head(&self, root: u32, path: &[u8], head: &mut [u8; 64]) -> Result<(dkrt_abi::storage::Stat, usize), i32> {
+    unsafe fn storage_stat_head(
+        &self,
+        root: u32,
+        path: &[u8],
+        head: &mut [u8; 64],
+    ) -> Result<(dkrt_abi::storage::Stat, usize), i32> {
         PLATFORM.stat_head(root, path, head)
     }
     fn irq_mask(&self) -> u32 {
@@ -118,7 +125,13 @@ impl CoreApi for RealCore {
     fn current_source(&self) -> u8 {
         dlog::current_source()
     }
-    unsafe fn job_post(&self, owner: u8, step: Option<JobStepFn>, done: Option<JobDoneFn>, ctx: *mut u8) -> i32 {
+    unsafe fn job_post(
+        &self,
+        owner: u8,
+        step: Option<JobStepFn>,
+        done: Option<JobDoneFn>,
+        ctx: *mut u8,
+    ) -> i32 {
         worker::post(owner, step, done, ctx)
     }
     unsafe fn job_cancel(&self, owner: u8, id: u32) -> i32 {

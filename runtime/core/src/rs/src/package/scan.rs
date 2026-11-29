@@ -5,10 +5,10 @@
 use crate::package::resident::platform::{device, PLATFORM};
 use crate::package::resident::state::{init_once, paths, st};
 use crate::package::resident::store;
-use dkrt_abi::MAX_MODULES;
-use dkrt_abi::package_platform::PackagePlatform;
 use core::ptr::{addr_of, addr_of_mut, write_volatile};
-use dkneeds::{Bytes, needs_of};
+use dkneeds::{needs_of, Bytes};
+use dkrt_abi::package_platform::PackagePlatform;
+use dkrt_abi::MAX_MODULES;
 use dkrt_fit as fit;
 use dkrt_sdk::*;
 
@@ -53,7 +53,10 @@ pub unsafe fn module_header(first: u32, out: *mut DkrtModuleHeader) -> i32 {
     }
     let rd = |off: usize| -> u32 {
         let p = sect().add(off);
-        ((*p as u32) << 24) | ((*p.add(1) as u32) << 16) | ((*p.add(2) as u32) << 8) | (*p.add(3) as u32)
+        ((*p as u32) << 24)
+            | ((*p.add(1) as u32) << 16)
+            | ((*p.add(2) as u32) << 8)
+            | (*p.add(3) as u32)
     };
     if rd(dkneeds::H_MAGIC as usize) != DKM_MAGIC {
         return E_FORMAT;
@@ -73,7 +76,10 @@ unsafe fn compatible(first: u32, device: u32) -> bool {
     if !file_word(first, dkneeds::H_RUNTIME).is_none_or(dkrt_abi::runtime_state::runtime_accepts) {
         return false;
     }
-    let (Some(off), Some(size)) = (file_word(first, dkneeds::H_DSP_OFF), file_word(first, dkneeds::H_DSP_SIZE)) else {
+    let (Some(off), Some(size)) = (
+        file_word(first, dkneeds::H_DSP_OFF),
+        file_word(first, dkneeds::H_DSP_SIZE),
+    ) else {
         return true;
     };
     if size == 0 {
@@ -87,7 +93,8 @@ unsafe fn compatible(first: u32, device: u32) -> bool {
 
 /// Is the file at store sector `first` a `.dkm` packed with `--trace` (bit 31 of the word at 0x30, which the loader ignores)?
 unsafe fn traced(first: u32) -> bool {
-    file_word(first, dkneeds::H_MAGIC) == Some(DKM_MAGIC) && file_word(first, dkneeds::H_RUNTIME).is_some_and(|w| w >> 31 != 0)
+    file_word(first, dkneeds::H_MAGIC) == Some(DKM_MAGIC)
+        && file_word(first, dkneeds::H_RUNTIME).is_some_and(|w| w >> 31 != 0)
 }
 
 /// A card file as the needs reader's byte source: the store's sector reads, one sector cached (the file is never staged).
@@ -284,7 +291,9 @@ mod find_tests {
 
     #[test]
     fn only_a_module_record_that_is_in_use_has_a_path() {
-        let _g = crate::test_lock::LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+        let _g = crate::test_lock::LOCK
+            .lock_with_package()
+            .unwrap_or_else(|e| e.into_inner());
         unsafe {
             let saved = *addr_of!(DKRT_PATHS);
             (&mut (*addr_of_mut!(DKRT_PATHS))[1])[..9].copy_from_slice(b"modules/a");
@@ -295,12 +304,17 @@ mod find_tests {
             assert!(!p.is_null());
             assert_eq!(core::slice::from_raw_parts(p, 9), b"modules/a");
             st().modules[1].used = 2;
-            assert!(!module_path(2).is_null(), "a module whose DSP part still loads is loaded");
+            assert!(
+                !module_path(2).is_null(),
+                "a module whose DSP part still loads is loaded"
+            );
             assert!(module_path(0).is_null(), "owner 0 is no record");
-            assert!(module_path((MAX_MODULES + 1) as u8).is_null(), "a service file's record is no content module");
+            assert!(
+                module_path((MAX_MODULES + 1) as u8).is_null(),
+                "a service file's record is no content module"
+            );
             st().modules[1].used = 0;
             *addr_of_mut!(DKRT_PATHS) = saved;
         }
     }
-
 }

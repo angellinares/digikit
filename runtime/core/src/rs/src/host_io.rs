@@ -39,7 +39,15 @@ pub(crate) struct CardGuard;
 
 impl CardGuard {
     pub(crate) fn install() -> CardGuard {
-        *grab(&CARD) = Some(HostCard { sectors: BTreeMap::new(), fill: 0xff, total: 1 << 20, reads: 0, writes: 0, bad_reads: Vec::new(), log: Vec::new() });
+        *grab(&CARD) = Some(HostCard {
+            sectors: BTreeMap::new(),
+            fill: 0xff,
+            total: 1 << 20,
+            reads: 0,
+            writes: 0,
+            bad_reads: Vec::new(),
+            log: Vec::new(),
+        });
         CardGuard
     }
 }
@@ -69,11 +77,17 @@ pub(crate) fn card_read(sector: u32, bytes: u32, buf: *mut u8) -> Option<i32> {
     let c = g.as_mut()?;
     c.reads += 1;
     let n = bytes / 512;
-    if sector as u64 + n as u64 > c.total as u64 || (0..n).any(|i| c.bad_reads.contains(&(sector + i))) {
+    if sector as u64 + n as u64 > c.total as u64
+        || (0..n).any(|i| c.bad_reads.contains(&(sector + i)))
+    {
         return Some(-1);
     }
     for i in 0..n {
-        let s = c.sectors.get(&(sector + i)).copied().unwrap_or([c.fill; 512]);
+        let s = c
+            .sectors
+            .get(&(sector + i))
+            .copied()
+            .unwrap_or([c.fill; 512]);
         unsafe { core::ptr::copy_nonoverlapping(s.as_ptr(), buf.add(i as usize * 512), 512) };
     }
     Some(0)
@@ -120,7 +134,12 @@ pub(crate) struct Pdw {
     staged: Option<Staged>,
 }
 
-static PDW: Mutex<Pdw> = Mutex::new(Pdw { present: false, files: BTreeMap::new(), calls: Vec::new(), staged: None });
+static PDW: Mutex<Pdw> = Mutex::new(Pdw {
+    present: false,
+    files: BTreeMap::new(),
+    calls: Vec::new(),
+    staged: None,
+});
 
 pub(crate) fn pdw<R>(f: impl FnOnce(&mut Pdw) -> R) -> R {
     f(&mut grab(&PDW))
@@ -132,7 +151,12 @@ pub(crate) struct PdwGuard;
 impl PdwGuard {
     pub(crate) fn install() -> PdwGuard {
         pdw(|p| {
-            *p = Pdw { present: true, files: BTreeMap::new(), calls: Vec::new(), staged: None };
+            *p = Pdw {
+                present: true,
+                files: BTreeMap::new(),
+                calls: Vec::new(),
+                staged: None,
+            };
         });
         crate::platform::test_forget_staged_writer();
         PdwGuard
@@ -141,7 +165,14 @@ impl PdwGuard {
 
 impl Drop for PdwGuard {
     fn drop(&mut self) {
-        pdw(|p| *p = Pdw { present: false, files: BTreeMap::new(), calls: Vec::new(), staged: None });
+        pdw(|p| {
+            *p = Pdw {
+                present: false,
+                files: BTreeMap::new(),
+                calls: Vec::new(),
+                staged: None,
+            }
+        });
         crate::platform::test_forget_staged_writer();
     }
 }
@@ -174,9 +205,23 @@ pub(crate) fn pdw_begin(path: *const u8, size: u32, hash4: *const u8, flags: u32
             return ABSENT;
         }
         let path = cstr(path);
-        g.calls.push(std::format!("begin {} {} {}", String::from_utf8_lossy(&path), size, flags));
-        let hash4 = if hash4.is_null() { None } else { Some([*hash4, *hash4.add(1), *hash4.add(2), *hash4.add(3)]) };
-        g.staged = Some(Staged { path, size, hash4, data: Vec::new() });
+        g.calls.push(std::format!(
+            "begin {} {} {}",
+            String::from_utf8_lossy(&path),
+            size,
+            flags
+        ));
+        let hash4 = if hash4.is_null() {
+            None
+        } else {
+            Some([*hash4, *hash4.add(1), *hash4.add(2), *hash4.add(3)])
+        };
+        g.staged = Some(Staged {
+            path,
+            size,
+            hash4,
+            data: Vec::new(),
+        });
         0
     }
 }
@@ -189,7 +234,8 @@ pub(crate) fn pdw_write(buf: *const u8, len: u32) -> i32 {
     g.calls.push(std::format!("write {len}"));
     match g.staged.as_mut() {
         Some(s) => {
-            s.data.extend_from_slice(unsafe { core::slice::from_raw_parts(buf, len as usize) });
+            s.data
+                .extend_from_slice(unsafe { core::slice::from_raw_parts(buf, len as usize) });
             0
         }
         None => dkrt_sdk::proto::E_STATE,
@@ -202,7 +248,9 @@ pub(crate) fn pdw_close(out: *mut u8) -> i32 {
         return ABSENT;
     }
     g.calls.push(String::from("close"));
-    let Some(s) = g.staged.take() else { return dkrt_sdk::proto::E_STATE };
+    let Some(s) = g.staged.take() else {
+        return dkrt_sdk::proto::E_STATE;
+    };
     if s.data.len() as u32 != s.size {
         return dkrt_sdk::proto::E_LENGTH;
     }
@@ -232,7 +280,8 @@ pub(crate) fn pdw_delete(path: *const u8) -> i32 {
             return ABSENT;
         }
         let path = cstr(path);
-        g.calls.push(std::format!("delete {}", String::from_utf8_lossy(&path)));
+        g.calls
+            .push(std::format!("delete {}", String::from_utf8_lossy(&path)));
         if g.files.remove(&path).is_some() {
             0
         } else {
@@ -269,7 +318,11 @@ pub(crate) struct HostFs {
     handles: Vec<(Vec<u8>, usize)>,
 }
 
-static FS: Mutex<HostFs> = Mutex::new(HostFs { files: BTreeMap::new(), opens: Vec::new(), handles: Vec::new() });
+static FS: Mutex<HostFs> = Mutex::new(HostFs {
+    files: BTreeMap::new(),
+    opens: Vec::new(),
+    handles: Vec::new(),
+});
 
 pub(crate) fn fs<R>(f: impl FnOnce(&mut HostFs) -> R) -> R {
     f(&mut grab(&FS))
@@ -328,11 +381,20 @@ pub(crate) struct FsGuard;
 impl FsGuard {
     pub(crate) fn install(files: &[(&str, &[u8])]) -> FsGuard {
         fs(|f| {
-            f.files = files.iter().map(|(p, d)| (p.as_bytes().to_vec(), d.to_vec())).collect();
+            f.files = files
+                .iter()
+                .map(|(p, d)| (p.as_bytes().to_vec(), d.to_vec()))
+                .collect();
             f.opens.clear();
             f.handles.clear();
         });
-        crate::storage::backends::fwfs::test_install_fs(fs_open, fs_read, fs_close, fs_size, Some(fs_meta));
+        crate::storage::backends::fwfs::test_install_fs(
+            fs_open,
+            fs_read,
+            fs_close,
+            fs_size,
+            Some(fs_meta),
+        );
         FsGuard
     }
 }

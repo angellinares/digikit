@@ -3,8 +3,8 @@
 //! services number the keys again before the first consumer starts (`ProviderHost::services_up`), and nothing here has a rollback: a failure after the take-down leaves the
 //! closure down (the job reports it as torn).
 use super::codes::code_of;
-use super::service_copy::ServiceCopy;
 use super::rt::Rt;
+use super::service_copy::ServiceCopy;
 use crate::package::admission::Admission;
 use crate::package::loader::records::is_service_rec;
 use crate::package::loader::{records, Images, PhaseKind, Registry, TABLE_MAX};
@@ -35,7 +35,9 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
     pub unsafe fn closure_has_dsp(&self, rec: usize) -> bool {
         let mut members = [0usize; REC_MAX];
         let n = self.closure(rec, &mut members);
-        members[..n].iter().any(|&r| crate::package::dsp::ds().mod_len[r] != 0)
+        members[..n]
+            .iter()
+            .any(|&r| crate::package::dsp::ds().mod_len[r] != 0)
     }
 
     /// Was a menu object built for a module of the closure of record `rec` (it points into the module's code)?
@@ -46,7 +48,9 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         }
         let mut members = [0usize; REC_MAX];
         let n = self.closure(rec, &mut members);
-        members[..n].iter().any(|&r| !is_service_rec(r) && crate::package::resident::state::menus_held(r))
+        members[..n]
+            .iter()
+            .any(|&r| !is_service_rec(r) && crate::package::resident::state::menus_held(r))
     }
 
     /// The refusals of a reload of service record `rec` that the system facts do not hold: the menu of a consumer, a DSP part in the closure (`E_BOOT_ONLY`: the closure reload has
@@ -105,7 +109,9 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         };
         let mut members = [0usize; REC_MAX];
         let n = self.closure(rec, &mut members);
-        members[..n].iter().any(|&r| m.state_of(PackageId(r as u8)) == Some(State::Attaching))
+        members[..n]
+            .iter()
+            .any(|&r| m.state_of(PackageId(r as u8)) == Some(State::Attaching))
     }
 
     /// A reload of service record `rec` cannot go on: every member gets its tick back (`Loader::reload_abort`). False when the reload went on (a member is down, or a restore of the
@@ -141,16 +147,30 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
     /// `OK`; `E_BUSY` while a restore waits for a task to park (nothing is lost, the job asks again and the same call finishes it); or the refusal in the loader's codes. A refusal
     /// before the take-down leaves everything as it was (`reload_torn()` false); after it the closure is down.
     pub unsafe fn reload_closure(&mut self, rec: usize, path: *const u8) -> i32 {
-        let mut caps = [DkrtCap { kind: 0, limit: 0, used: 0, largest: 0 }; CAP_MAX];
+        let mut caps = [DkrtCap {
+            kind: 0,
+            limit: 0,
+            used: 0,
+            largest: 0,
+        }; CAP_MAX];
         let mut members = [0usize; REC_MAX];
         let n = self.closure(rec, &mut members);
         let own = self.loader().closure_own(&members[..n]);
-        let k = crate::package::loader::live_capacity(&mut caps, own, crate::package::loader::dkrt_capacity_into);
+        let k = crate::package::loader::live_capacity(
+            &mut caps,
+            own,
+            crate::package::loader::dkrt_capacity_into,
+        );
         self.reload_closure_with(rec, path, &caps[..k])
     }
 
     /// `reload_closure` against the live capacity `caps` (the members' own blocks counted as given back): the host tests give the capacity of the device they boot.
-    pub unsafe fn reload_closure_with(&mut self, rec: usize, path: *const u8, caps: &[DkrtCap]) -> i32 {
+    pub unsafe fn reload_closure_with(
+        &mut self,
+        rec: usize,
+        path: *const u8,
+        caps: &[DkrtCap],
+    ) -> i32 {
         let id = PackageId(rec as u8);
         let Some(m) = self.mgr() else {
             return E_NOT_FOUND;
@@ -198,7 +218,12 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
             return carry;
         }
         self.reload.call();
-        let mut live = [DkrtCap { kind: 0, limit: 0, used: 0, largest: 0 }; CAP_MAX];
+        let mut live = [DkrtCap {
+            kind: 0,
+            limit: 0,
+            used: 0,
+            largest: 0,
+        }; CAP_MAX];
         let k = caps.len().min(CAP_MAX);
         live[..k].copy_from_slice(&caps[..k]);
         // the blocks stay taken until the new copies are up: they are not part of what the reload gives back
@@ -226,7 +251,10 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
             }
             Err(e) => Err(e),
         };
-        let down = members.iter().any(|&r| !m.live().contains(PackageId(r as u8))) || m.restore_pending().is_some();
+        let down = members
+            .iter()
+            .any(|&r| !m.live().contains(PackageId(r as u8)))
+            || m.restore_pending().is_some();
         let held = out.is_ok() && !down && self.closure_retained(rec);
         if held || (out.is_ok() && !down && self.closure_attaching(rec)) {
             // up again, but an old copy's memory is not back yet, or a member still attaches its payloads: the job asks again
@@ -256,7 +284,12 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
             }
             let l = self.loader();
             if let Some(j) = r.checked_sub(MAX_MODULES) {
-                crate::package::resident::boot::report_provider(l.provider_file(j), code, l.provided_hash(j), 0);
+                crate::package::resident::boot::report_provider(
+                    l.provider_file(j),
+                    code,
+                    l.provided_hash(j),
+                    0,
+                );
             } else {
                 let k = l.sel_index(r);
                 if k != u8::MAX {
@@ -267,7 +300,12 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
     }
 
     /// The end of one call of the reload: the code, and whether a restore keeps the rest pending.
-    unsafe fn reload_end(&mut self, out: Result<Report, LifecycleError>, root: usize, members: &[usize]) -> i32 {
+    unsafe fn reload_end(
+        &mut self,
+        out: Result<Report, LifecycleError>,
+        root: usize,
+        members: &[usize],
+    ) -> i32 {
         let Some(m) = self.mgr() else {
             return E_NOT_FOUND;
         };
@@ -286,9 +324,18 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
                 OK
             }
             Err(e) => {
-                let down = (!members.is_empty()).then(|| members.iter().any(|&r| !m.live().contains(PackageId(r as u8))));
+                let down = (!members.is_empty()).then(|| {
+                    members
+                        .iter()
+                        .any(|&r| !m.live().contains(PackageId(r as u8)))
+                });
                 let l = self.loader();
-                self.reload.failed(m.restore_pending().is_some(), down, &mut self.session.carried, l);
+                self.reload.failed(
+                    m.restore_pending().is_some(),
+                    down,
+                    &mut self.session.carried,
+                    l,
+                );
                 let code = code_of(&e);
                 if self.reload.is_torn() && !self.reload.is_waiting() {
                     self.report_closure_down(members, code);

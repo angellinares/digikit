@@ -1,13 +1,14 @@
 use super::*;
+use crate::fake_platform::{Call, FakePlatform};
 use crate::package::core_api::{RealCore, REAL_CORE};
 use crate::package::fixture_provider::Nothing;
 use dkrt_abi::core_api::CoreApi;
+use dkrt_abi::profiles;
 use dkrt_abi::provider::{
-    name_hash, LifecycleV1, PartRef, Provider, Records, RecordsV1, TickV1, Ticker, LIFECYCLE_NEWEST, PART_LIFECYCLE, PART_RECORDS, PART_TICK, RECORDS_NEWEST, TICK_NEWEST,
+    name_hash, LifecycleV1, PartRef, Provider, Records, RecordsV1, TickV1, Ticker,
+    LIFECYCLE_NEWEST, PART_LIFECYCLE, PART_RECORDS, PART_TICK, RECORDS_NEWEST, TICK_NEWEST,
 };
 use dkrt_sdk::E_SVC_ABI;
-use crate::fake_platform::{Call, FakePlatform};
-use dkrt_abi::profiles;
 use std::sync::Mutex;
 use std::vec::Vec;
 
@@ -68,7 +69,14 @@ fn the_explicit_maximum_precedes_an_unordered_service() {
 #[test]
 fn the_six_shipped_rows_keep_their_order_for_every_load_order() {
     // the callback order of each manifest (`callback_order` of the service's module.toml): samples, machines, fx, lfo, shortcuts, project
-    const SHIPPED: [(&str, u32); 6] = [("samples", 100), ("machines", 200), ("fx", 300), ("lfo", 400), ("shortcuts", 500), ("project", 600)];
+    const SHIPPED: [(&str, u32); 6] = [
+        ("samples", 100),
+        ("machines", 200),
+        ("fx", 300),
+        ("lfo", 400),
+        ("shortcuts", 500),
+        ("project", 600),
+    ];
 
     fn check(load_order: &mut [usize; 6], at: usize) {
         if at != load_order.len() {
@@ -93,7 +101,10 @@ fn the_six_shipped_rows_keep_their_order_for_every_load_order() {
             };
             assert_eq!(unsafe { r.add(&mut t, i, source, Some(order)) }, OK);
         }
-        assert_eq!(order(&t, r.len()), hashes(&["samples", "machines", "fx", "lfo", "shortcuts", "project"]));
+        assert_eq!(
+            order(&t, r.len()),
+            hashes(&["samples", "machines", "fx", "lfo", "shortcuts", "project"])
+        );
     }
 
     check(&mut [0, 1, 2, 3, 4, 5], 0);
@@ -131,7 +142,16 @@ fn a_name_that_has_an_owner_or_does_not_fit_is_refused() {
         assert_eq!(r.add(&mut t, 1, row!("b"), None), E_PLAN_OWNER);
         assert_eq!(r.len(), 1);
         // the room is PROVIDER_MAX
-        let names = [row!("c"), row!("d"), row!("e"), row!("f"), row!("g"), row!("h"), row!("i"), row!("j")];
+        let names = [
+            row!("c"),
+            row!("d"),
+            row!("e"),
+            row!("f"),
+            row!("g"),
+            row!("h"),
+            row!("i"),
+            row!("j"),
+        ];
         let mut owner = 2;
         for name in names {
             if r.len() == PROVIDER_MAX {
@@ -149,7 +169,9 @@ fn a_name_that_has_an_owner_or_does_not_fit_is_refused() {
 
 static SEEN: Mutex<Vec<(&'static str, &'static str)>> = Mutex::new(Vec::new());
 fn seen(who: &'static str, what: &'static str) {
-    SEEN.lock().unwrap_or_else(|e| e.into_inner()).push((who, what));
+    SEEN.lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .push((who, what));
 }
 fn take_seen() -> Vec<(&'static str, &'static str)> {
     std::mem::take(&mut *SEEN.lock().unwrap_or_else(|e| e.into_inner()))
@@ -169,7 +191,12 @@ macro_rules! provider_logging {
             fn begin(&mut self, _: &C, _: usize) {
                 seen($name, "begin");
             }
-            fn commit(&mut self, _: &C, _: usize, _: &dkrt_abi::service::ModuleCommitCtx) -> Result<(), i32> {
+            fn commit(
+                &mut self,
+                _: &C,
+                _: usize,
+                _: &dkrt_abi::service::ModuleCommitCtx,
+            ) -> Result<(), i32> {
                 seen($name, "commit");
                 match $commit {
                     OK => Ok(()),
@@ -186,7 +213,11 @@ macro_rules! provider_logging {
         static REC: RecordsV1 = RecordsV1::of::<$ty, RealCore>(&[]);
         static TICK: TickV1 = TickV1::of::<$ty, RealCore>();
         static PARTS: [PartRef; 3] = [
-            PartRef::new(PART_LIFECYCLE, LIFECYCLE_NEWEST, &LIFE as *const _ as *const ()),
+            PartRef::new(
+                PART_LIFECYCLE,
+                LIFECYCLE_NEWEST,
+                &LIFE as *const _ as *const (),
+            ),
             PartRef::new(PART_RECORDS, RECORDS_NEWEST, &REC as *const _ as *const ()),
             PartRef::new(PART_TICK, TICK_NEWEST, &TICK as *const _ as *const ()),
         ];
@@ -197,7 +228,11 @@ macro_rules! provider_logging {
 
 /// The source of a provider row: its instance is a leaked box and the extent the whole address space (a host test's statics are in no package image).
 fn provider_source(row: &'static ProviderRow) -> RowSource<'static> {
-    RowSource { row, instance: std::boxed::Box::leak(std::boxed::Box::new([0u8; 8])).as_mut_ptr(), extent: 0..usize::MAX }
+    RowSource {
+        row,
+        instance: std::boxed::Box::leak(std::boxed::Box::new([0u8; 8])).as_mut_ptr(),
+        extent: 0..usize::MAX,
+    }
 }
 
 /// A provider that adopts the lifecycle part alone.
@@ -211,7 +246,8 @@ fn services_over(rows: &'static [ProviderHandle]) -> ServiceTable {
 
 /// A table filled through `Rows::add` (so the order is the table's own), leaked for the walk.
 fn table_of(adds: Vec<(RowSource<'static>, Option<u32>)>) -> &'static [ProviderHandle] {
-    let t: &'static mut [ProviderHandle] = std::boxed::Box::leak(std::vec![empty(); PROVIDER_MAX].into_boxed_slice());
+    let t: &'static mut [ProviderHandle] =
+        std::boxed::Box::leak(std::vec![empty(); PROVIDER_MAX].into_boxed_slice());
     let mut r = Rows::new();
     for (i, (row, order)) in adds.into_iter().enumerate() {
         assert_eq!(unsafe { r.add(t, i, row, order) }, OK);
@@ -219,13 +255,24 @@ fn table_of(adds: Vec<(RowSource<'static>, Option<u32>)>) -> &'static [ProviderH
     &t[..r.len()]
 }
 
-fn commit_ctx<'a>(keys: &'a dkrt_abi::keys::KeysCopy, sink: &'a mut dkrt_abi::service::RecordSink) -> dkrt_abi::service::ModuleCommitCtx<'a> {
-    dkrt_abi::service::ModuleCommitCtx { phase: dkrt_abi::service::commit_phase::PREPARE, base: 0x1000, image_size: 32, keys, sink }
+fn commit_ctx<'a>(
+    keys: &'a dkrt_abi::keys::KeysCopy,
+    sink: &'a mut dkrt_abi::service::RecordSink,
+) -> dkrt_abi::service::ModuleCommitCtx<'a> {
+    dkrt_abi::service::ModuleCommitCtx {
+        phase: dkrt_abi::service::commit_phase::PREPARE,
+        base: 0x1000,
+        image_size: 32,
+        keys,
+        sink,
+    }
 }
 
 #[test]
 fn rows_walk_in_callback_order_whatever_the_load_order() {
-    let _g = crate::test_lock::LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = crate::test_lock::LOCK
+        .lock_with_package()
+        .unwrap_or_else(|e| e.into_inner());
     // the adds come in another order than the callback orders
     let t = table_of(std::vec![
         (provider_logging!(P300, "p300", OK), Some(300)),
@@ -243,16 +290,25 @@ fn rows_walk_in_callback_order_whatever_the_load_order() {
         assert_eq!(table.module_commit(3, &ctx), OK);
         table.tick(0);
     }
-    let walked: Vec<&str> = take_seen().into_iter().filter(|s| s.1 == "begin").map(|s| s.0).collect();
+    let walked: Vec<&str> = take_seen()
+        .into_iter()
+        .filter(|s| s.1 == "begin")
+        .map(|s| s.0)
+        .collect();
     assert_eq!(walked, ["p100", "p200", "p300", "p400"]);
 }
 
 #[test]
 fn the_first_refused_commit_stops_the_walk() {
-    let _g = crate::test_lock::LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    let _g = crate::test_lock::LOCK
+        .lock_with_package()
+        .unwrap_or_else(|e| e.into_inner());
     let t = table_of(std::vec![
         (provider_logging!(Pf, "first", OK), Some(100)),
-        (provider_logging!(Pr, "refuses", dkrt_sdk::E_TYPE_USED), Some(200)),
+        (
+            provider_logging!(Pr, "refuses", dkrt_sdk::E_TYPE_USED),
+            Some(200)
+        ),
         (provider_logging!(Pl, "last", OK), Some(300)),
     ]);
     take_seen();
@@ -261,19 +317,33 @@ fn the_first_refused_commit_stops_the_walk() {
     let ctx = commit_ctx(&keys, &mut sink);
     unsafe {
         services_over(t).module_begin(3);
-        assert_eq!(services_over(t).module_commit(3, &ctx), dkrt_sdk::E_TYPE_USED);
+        assert_eq!(
+            services_over(t).module_commit(3, &ctx),
+            dkrt_sdk::E_TYPE_USED
+        );
     }
     assert_eq!(
         take_seen(),
-        [("first", "begin"), ("refuses", "begin"), ("last", "begin"), ("first", "commit"), ("refuses", "commit")],
+        [
+            ("first", "begin"),
+            ("refuses", "begin"),
+            ("last", "begin"),
+            ("first", "commit"),
+            ("refuses", "commit")
+        ],
         "every row hears begin; the refusal stops the commit before the last row"
     );
 }
 
 #[test]
 fn a_part_the_provider_did_not_adopt_is_skipped() {
-    let _g = crate::test_lock::LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
-    let t = table_of(std::vec![(bare_provider("bare"), Some(100)), (provider_logging!(Pb, "after", OK), Some(200))]);
+    let _g = crate::test_lock::LOCK
+        .lock_with_package()
+        .unwrap_or_else(|e| e.into_inner());
+    let t = table_of(std::vec![
+        (bare_provider("bare"), Some(100)),
+        (provider_logging!(Pb, "after", OK), Some(200))
+    ]);
     take_seen();
     let keys = dkrt_abi::keys::KeysCopy::empty();
     let mut sink = dkrt_abi::service::RecordSink::measure();
@@ -286,7 +356,10 @@ fn a_part_the_provider_did_not_adopt_is_skipped() {
         assert_eq!(table.cap(1), None);
         assert!(table.dsp_clear(3));
     }
-    assert_eq!(take_seen(), [("after", "begin"), ("after", "commit"), ("after", "tick")]);
+    assert_eq!(
+        take_seen(),
+        [("after", "begin"), ("after", "commit"), ("after", "tick")]
+    );
 }
 
 #[test]
@@ -304,7 +377,11 @@ fn a_part_version_newer_than_the_core_knows_is_refused_at_add_and_changes_nothin
         fn tick(&mut self, _: &C, _: u32) {}
     }
     static PARTS: [PartRef; 2] = [
-        PartRef::new(PART_LIFECYCLE, LIFECYCLE_NEWEST, &LIFE as *const _ as *const ()),
+        PartRef::new(
+            PART_LIFECYCLE,
+            LIFECYCLE_NEWEST,
+            &LIFE as *const _ as *const (),
+        ),
         PartRef::new(PART_TICK, TICK_NEWEST + 1, &TICK as *const _ as *const ()),
     ];
     static ROW: ProviderRow = ProviderRow::new(name_hash("newer"), &PARTS);
@@ -350,13 +427,23 @@ fn the_shift_of_an_add_and_of_a_remove_is_made_under_one_mask() {
         assert_eq!(order(&t, r.len()), hashes(&["a", "b"]));
         f.calls.borrow_mut().clear();
         // a name that has an owner is refused: nothing shifted, so no mask
-        assert_eq!(r.add_masked(&f, &mut t, 3, row!("a"), Some(1)), E_PLAN_OWNER);
+        assert_eq!(
+            r.add_masked(&f, &mut t, 3, row!("a"), Some(1)),
+            E_PLAN_OWNER
+        );
         assert!(f.calls.borrow().is_empty());
     }
     r.remove_masked(&f, &mut t, 2);
     assert_eq!(*f.calls.borrow(), masked());
-    assert_eq!((order(&t, r.len()), t[r.len()].name(), f.depth.get()), (hashes(&["b"]), 0, 0), "the gap closed and the mask is given back");
+    assert_eq!(
+        (order(&t, r.len()), t[r.len()].name(), f.depth.get()),
+        (hashes(&["b"]), 0, 0),
+        "the gap closed and the mask is given back"
+    );
     f.calls.borrow_mut().clear();
     r.remove_masked(&f, &mut t, 2);
-    assert!(f.calls.borrow().is_empty(), "a row that is not there is no change");
+    assert!(
+        f.calls.borrow().is_empty(),
+        "a row that is not there is no change"
+    );
 }

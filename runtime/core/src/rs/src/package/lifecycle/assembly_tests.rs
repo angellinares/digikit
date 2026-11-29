@@ -43,27 +43,49 @@ fn up(g: &PackageGraph, roots: &[u8], l: &[u8]) -> Result<Vec<PackageId>, Refusa
 }
 
 fn down(g: &PackageGraph, target: u8, l: &[u8]) -> Vec<PackageId> {
-    g.take_down_order(id(target), &live(l)).into_iter().collect()
+    g.take_down_order(id(target), &live(l))
+        .into_iter()
+        .collect()
 }
 
 #[test]
 fn the_packed_local_ping_fixtures_give_the_orders_of_a_shared_service() {
     for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
-        let tables = |leaf: &str, ext: &str| table_of(&packed(*dev, leaf, ext, &std::format!("test/{leaf}")));
+        let tables = |leaf: &str, ext: &str| {
+            table_of(&packed(*dev, leaf, ext, &std::format!("test/{leaf}")))
+        };
         let service = tables("local-ping", "dks");
         let user = tables("local-ping-user", "dkm");
         let user_b = tables("local-ping-user-b", "dkm");
         let old_user = tables("local-ping-old-user", "dkm");
 
         let g = graph(&[(SERVICE, &service), (USER, &user), (USER_B, &user_b)]).unwrap();
-        assert_eq!(up(&g, &[USER, USER_B], &[]).unwrap(), ids(&[SERVICE, USER, USER_B]), "{}: the service comes up before both users", dev.name);
-        assert_eq!(down(&g, USER, &[SERVICE, USER, USER_B]), ids(&[USER]), "{}: user A goes, the service stays for B", dev.name);
-        assert_eq!(down(&g, USER_B, &[SERVICE, USER_B]), ids(&[USER_B, SERVICE]), "{}: the last user takes the orphaned service down", dev.name);
+        assert_eq!(
+            up(&g, &[USER, USER_B], &[]).unwrap(),
+            ids(&[SERVICE, USER, USER_B]),
+            "{}: the service comes up before both users",
+            dev.name
+        );
+        assert_eq!(
+            down(&g, USER, &[SERVICE, USER, USER_B]),
+            ids(&[USER]),
+            "{}: user A goes, the service stays for B",
+            dev.name
+        );
+        assert_eq!(
+            down(&g, USER_B, &[SERVICE, USER_B]),
+            ids(&[USER_B, SERVICE]),
+            "{}: the last user takes the orphaned service down",
+            dev.name
+        );
 
         let g = graph(&[(SERVICE, &service), (OLD_USER, &old_user)]).unwrap();
         assert_eq!(
             up(&g, &[OLD_USER], &[]),
-            Err(Refusal::Incompatible { package: id(OLD_USER), service: name_hash("local-ping") }),
+            Err(Refusal::Incompatible {
+                package: id(OLD_USER),
+                service: name_hash("local-ping")
+            }),
             "{}: a need on major 2 of a service at major 1",
             dev.name
         );

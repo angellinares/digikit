@@ -15,10 +15,15 @@ impl TestLock {
     pub(crate) fn lock_with_package(&'static self) -> LockResult<MutexGuard<'static, ()>> {
         let guard = self.0.lock();
         // SAFETY: the lock is held, so no other test reads or swaps the installed table.
-        let _ = crate::platform::TEST_INFO.set(|h| unsafe { crate::package::cleanup_tests::test_info(h) });
+        let _ = crate::platform::TEST_INFO
+            .set(|h| unsafe { crate::package::cleanup_tests::test_info(h) });
         unsafe {
-            crate::package::resident::install(&crate::resident::TABLE).expect("the resident table fits the package");
-            crate::hooks::install(&crate::package::hooks::HOOKS, dkrt_abi::resident::RESIDENT_MINOR);
+            crate::package::resident::install(&crate::resident::TABLE)
+                .expect("the resident table fits the package");
+            crate::hooks::install(
+                &crate::package::hooks::HOOKS,
+                dkrt_abi::resident::RESIDENT_MINOR,
+            );
         }
         guard
     }

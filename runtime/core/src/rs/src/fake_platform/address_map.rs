@@ -3,8 +3,8 @@
 //! `map(range, host_ptr)` says that the device addresses of `range` are the bytes at `host_ptr`; `intern_fn` gives a host function a device address in a code range that no memory
 //! mapping covers. An address that nothing covers is an error of the test, not of the code under test: every lookup answers `None` and `DevAddr` panics with the address.
 
-use core::cell::{Cell, RefCell};
 use crate::memory::StaticReserve;
+use core::cell::{Cell, RefCell};
 use core::ops::Range;
 use core::ptr::addr_of_mut;
 use dkrt_abi::dev_addr::{install, with_space, AddressSpace, SpaceGuard};
@@ -39,10 +39,16 @@ impl AddressMap {
     /// The device addresses of `range` are the bytes from `host`, which stay valid while the map is installed.
     pub fn map(&self, range: Range<u32>, host: *mut u8) {
         assert!(range.start < range.end, "an empty device range");
-        assert!(range.end <= FN_BASE, "device range {:#x}..{:#x} overlaps the function range from {FN_BASE:#x}", range.start, range.end);
+        assert!(
+            range.end <= FN_BASE,
+            "device range {:#x}..{:#x} overlaps the function range from {FN_BASE:#x}",
+            range.start,
+            range.end
+        );
         let mut maps = self.maps.borrow_mut();
         assert!(
-            maps.iter().all(|m| range.end <= m.range.start || m.range.end <= range.start),
+            maps.iter()
+                .all(|m| range.end <= m.range.start || m.range.end <= range.start),
             "device range {:#x}..{:#x} overlaps a mapped one",
             range.start,
             range.end
@@ -65,7 +71,8 @@ impl AddressMap {
             return a;
         }
         let start = PLACE_BASE + self.placed.get();
-        self.placed.set(self.placed.get() + ((len as u32 + 15) & !15).max(16));
+        self.placed
+            .set(self.placed.get() + ((len as u32 + 15) & !15).max(16));
         self.map(start..start + len as u32, host);
         start
     }

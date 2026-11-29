@@ -32,14 +32,29 @@ pub struct State {
 pub fn state() -> State {
     let j = job();
     // a job that finished is its own last finished job
-    let (done_serial, done_result) = if j.phase == 2 { (j.serial, j.result) } else { (j.done_serial, j.done_result) };
-    State { phase: j.phase, result: j.result, step: j.step, torn: j.torn, op: j.op, serial: j.serial, done_serial, done_result }
+    let (done_serial, done_result) = if j.phase == 2 {
+        (j.serial, j.result)
+    } else {
+        (j.done_serial, j.done_result)
+    };
+    State {
+        phase: j.phase,
+        result: j.result,
+        step: j.step,
+        torn: j.torn,
+        op: j.op,
+        serial: j.serial,
+        done_serial,
+        done_result,
+    }
 }
 
 /// `dkrt_live(op, path)`: queue a live job from the DIGIKIT menu (the UI task). The same refusals as the SysEx commands: an open upload or a store write in flight is `E_STATE`.
 pub unsafe extern "C" fn dkrt_live(op: u32, path: *const u8) -> i32 {
     crate::package::resident::state::init_once();
-    if crate::package::resident::store_writer::is_open() || crate::package::resident::store_writer::is_locked() {
+    if crate::package::resident::store_writer::is_open()
+        || crate::package::resident::store_writer::is_locked()
+    {
         return dkrt_sdk::proto::E_STATE;
     }
     cmd_queue(op, path)
@@ -48,7 +63,16 @@ pub unsafe extern "C" fn dkrt_live(op: u32, path: *const u8) -> i32 {
 /// `dkrt_live_state(out)`: the phase, result, step and teardown flag of the live job.
 pub unsafe extern "C" fn dkrt_live_state(out: *mut DkrtLive) {
     let s = state();
-    *out = DkrtLive { phase: s.phase as u32, result: s.result, step: s.step as u32, unloaded: s.torn as u32, op: s.op as u32, serial: s.serial, done_serial: s.done_serial, done_result: s.done_result };
+    *out = DkrtLive {
+        phase: s.phase as u32,
+        result: s.result,
+        step: s.step as u32,
+        unloaded: s.torn as u32,
+        op: s.op as u32,
+        serial: s.serial,
+        done_serial: s.done_serial,
+        done_result: s.done_result,
+    };
 }
 
 /// One step of the job, once per UI pass (`dkrt_tick`).
@@ -80,7 +104,8 @@ impl Target {
 impl Ops for RealOps {
     unsafe fn find(&mut self, path: *const u8) -> Option<(usize, usize)> {
         // a service has no selection index: the record says it is one (`>= MAX_MODULES`)
-        crate::package::loader::rec_of_path(path).or_else(|| crate::package::loader::provider_of_path(path).map(|rec| (rec, usize::MAX)))
+        crate::package::loader::rec_of_path(path)
+            .or_else(|| crate::package::loader::provider_of_path(path).map(|rec| (rec, usize::MAX)))
     }
     unsafe fn is_service(&mut self, path: *const u8) -> bool {
         crate::package::loader::is_provider_path(path)
@@ -93,9 +118,12 @@ impl Ops for RealOps {
         let card_busy = crate::package::resident::api::card_busy();
         match rec.map(Target::of) {
             // a service record has no menus of its own and no module's facts: the generic refusals, then those of its closure
-            Some(Target::Service(r)) => refusal_for(platform, None, card_busy, |_| None).or_else(|| crate::package::lifecycle::get().and_then(|rt| rt.closure_refusal(r))),
+            Some(Target::Service(r)) => refusal_for(platform, None, card_busy, |_| None)
+                .or_else(|| crate::package::lifecycle::get().and_then(|rt| rt.closure_refusal(r))),
             // the service-specific refusals come from `can_stop` of the manager (every service's `can_stop`)
-            _ => refusal_for(platform, rec, card_busy, |r| crate::package::lifecycle::get().and_then(|rt| rt.refusal(r))),
+            _ => refusal_for(platform, rec, card_busy, |r| {
+                crate::package::lifecycle::get().and_then(|rt| rt.refusal(r))
+            }),
         }
     }
     unsafe fn check(&mut self, op: u32, rec: usize, k: usize, path: *const u8) -> i32 {
@@ -118,24 +146,30 @@ impl Ops for RealOps {
     }
     unsafe fn quiesce(&mut self, rec: usize) -> i32 {
         match Target::of(rec) {
-            Target::Service(rec) => crate::package::lifecycle::get().map_or(dkrt_sdk::E_NOT_FOUND, |rt| rt.closure_quiesce(rec)),
+            Target::Service(rec) => crate::package::lifecycle::get()
+                .map_or(dkrt_sdk::E_NOT_FOUND, |rt| rt.closure_quiesce(rec)),
             Target::Module(rec) => crate::package::loader::reload_quiesce(rec),
         }
     }
     unsafe fn abort(&mut self, rec: usize) -> bool {
         match Target::of(rec) {
-            Target::Service(rec) => crate::package::lifecycle::get().is_none_or(|rt| rt.closure_abort(rec)),
+            Target::Service(rec) => {
+                crate::package::lifecycle::get().is_none_or(|rt| rt.closure_abort(rec))
+            }
             Target::Module(rec) => crate::package::loader::reload_abort(rec),
         }
     }
     unsafe fn menu_built(&mut self, rec: usize) -> bool {
         match Target::of(rec) {
-            Target::Service(rec) => crate::package::lifecycle::get().is_some_and(|rt| rt.closure_menu_built(rec)),
+            Target::Service(rec) => {
+                crate::package::lifecycle::get().is_some_and(|rt| rt.closure_menu_built(rec))
+            }
             Target::Module(rec) => crate::package::resident::state::menus_held(rec),
         }
     }
     unsafe fn reload_service(&mut self, rec: usize, path: *const u8) -> i32 {
-        crate::package::lifecycle::get().map_or(dkrt_sdk::E_NOT_FOUND, |rt| rt.reload_closure(rec, path))
+        crate::package::lifecycle::get()
+            .map_or(dkrt_sdk::E_NOT_FOUND, |rt| rt.reload_closure(rec, path))
     }
     unsafe fn unload(&mut self, rec: usize) -> i32 {
         match crate::package::lifecycle::get() {
@@ -158,7 +192,13 @@ impl Ops for RealOps {
             Some(rt) => rt.reload_load(rec, path),
             None => dkrt_sdk::E_NOT_FOUND,
         };
-        crate::package::resident::boot::account_load(k, path, r, crate::package::loader::missing(), &crate::package::loader::last_name());
+        crate::package::resident::boot::account_load(
+            k,
+            path,
+            r,
+            crate::package::loader::missing(),
+            &crate::package::loader::last_name(),
+        );
         r
     }
     unsafe fn unloaded(&mut self, k: usize) {

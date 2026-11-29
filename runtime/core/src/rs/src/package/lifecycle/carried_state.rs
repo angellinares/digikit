@@ -48,7 +48,11 @@ pub(crate) enum Outcome {
     /// The bytes of `len` and layout `version` went to the new copy.
     Carried { version: u16, len: u32 },
     /// The bytes of `len` and layout `version` were dropped.
-    Dropped { why: Dropped, version: u16, len: u32 },
+    Dropped {
+        why: Dropped,
+        version: u16,
+        len: u32,
+    },
 }
 
 /// One service's place in the carry: its phases are the states of the slot.
@@ -56,9 +60,18 @@ pub(crate) enum Outcome {
 enum Slot {
     Empty,
     /// The block is taken, the old copy has not written into it.
-    Reserved { block: Block, cap: u32 },
+    Reserved {
+        block: Block,
+        cap: u32,
+    },
     /// The old copy wrote `len` bytes of layout `version` and name `name`.
-    Exported { block: Block, cap: u32, len: u32, version: u16, name: u32 },
+    Exported {
+        block: Block,
+        cap: u32,
+        len: u32,
+        version: u16,
+        name: u32,
+    },
 }
 
 pub(crate) struct CarriedState {
@@ -70,11 +83,18 @@ fn slot_of(rec: usize) -> Option<usize> {
 }
 
 impl CarriedState {
-    pub(crate) const NEW: CarriedState = CarriedState { slots: [Slot::Empty; PROVIDER_MAX] };
+    pub(crate) const NEW: CarriedState = CarriedState {
+        slots: [Slot::Empty; PROVIDER_MAX],
+    };
 
     /// Take the blocks of the service records among `members`, one for each service that has the part and asks for room: `donor_of(rec)` is its running copy. All or
     /// nothing: `E_NOMEM` (a service asks for more than `CAP`, or the arena has no block) frees what was taken, and nothing has changed.
-    pub(crate) unsafe fn reserve<D: Donor>(&mut self, members: &[usize], donor_of: impl Fn(usize) -> Option<D>, arena: &mut impl Blocks) -> i32 {
+    pub(crate) unsafe fn reserve<D: Donor>(
+        &mut self,
+        members: &[usize],
+        donor_of: impl Fn(usize) -> Option<D>,
+        arena: &mut impl Blocks,
+    ) -> i32 {
         for &rec in members {
             let (Some(j), Some(donor)) = (slot_of(rec), donor_of(rec)) else {
                 continue;
@@ -86,12 +106,19 @@ impl CarriedState {
             if want == 0 {
                 continue;
             }
-            let block = if want > CAP { None } else { arena.alloc(want as u32) };
+            let block = if want > CAP {
+                None
+            } else {
+                arena.alloc(want as u32)
+            };
             let Some(block) = block else {
                 self.release_all(arena);
                 return E_NOMEM;
             };
-            self.slots[j] = Slot::Reserved { block, cap: want as u32 };
+            self.slots[j] = Slot::Reserved {
+                block,
+                cap: want as u32,
+            };
         }
         OK
     }
@@ -116,7 +143,13 @@ impl CarriedState {
             let out = core::slice::from_raw_parts_mut(block.ptr, cap as usize);
             let len = donor.export(out).min(cap as usize) as u32;
             let version = donor.versions().map_or(0, |v| v.0);
-            self.slots[j] = Slot::Exported { block, cap, len, version, name: donor.name() };
+            self.slots[j] = Slot::Exported {
+                block,
+                cap,
+                len,
+                version,
+                name: donor.name(),
+            };
         }
     }
 
@@ -124,14 +157,34 @@ impl CarriedState {
     /// and what happened.
     pub(crate) unsafe fn import<D: Donor>(&mut self, rec: usize, donor: &D) -> (i32, Outcome) {
         let held = match slot_of(rec).map(|j| self.slots[j]) {
-            Some(Slot::Exported { block, len, version, name, .. }) if len > 0 => Some((block, len, version, name)),
+            Some(Slot::Exported {
+                block,
+                len,
+                version,
+                name,
+                ..
+            }) if len > 0 => Some((block, len, version, name)),
             _ => None,
         };
         let Some((block, len, version, name)) = held else {
-            return (if donor.versions().is_some() { donor.import(None) } else { OK }, Outcome::Fresh);
+            return (
+                if donor.versions().is_some() {
+                    donor.import(None)
+                } else {
+                    OK
+                },
+                Outcome::Fresh,
+            );
         };
         let Some((newest, from)) = donor.versions().map(|(v, f)| (v, f)) else {
-            return (OK, Outcome::Dropped { why: Dropped::NoPart, version, len });
+            return (
+                OK,
+                Outcome::Dropped {
+                    why: Dropped::NoPart,
+                    version,
+                    len,
+                },
+            );
         };
         let why = if donor.name() != name {
             Some(Dropped::Name)
@@ -144,7 +197,10 @@ impl CarriedState {
             Some(why) => (donor.import(None), Outcome::Dropped { why, version, len }),
             None => {
                 let bytes = core::slice::from_raw_parts(block.ptr as *const u8, len as usize);
-                (donor.import(Some((version, bytes))), Outcome::Carried { version, len })
+                (
+                    donor.import(Some((version, bytes))),
+                    Outcome::Carried { version, len },
+                )
             }
         }
     }
@@ -153,7 +209,9 @@ impl CarriedState {
     pub(crate) unsafe fn release_all(&mut self, arena: &mut impl Blocks) {
         for s in self.slots.iter_mut() {
             match *s {
-                Slot::Reserved { block, .. } | Slot::Exported { block, .. } => arena.free(block.addr),
+                Slot::Reserved { block, .. } | Slot::Exported { block, .. } => {
+                    arena.free(block.addr)
+                }
                 Slot::Empty => {}
             }
             *s = Slot::Empty;

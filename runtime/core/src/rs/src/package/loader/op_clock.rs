@@ -14,7 +14,11 @@ pub(crate) struct OpClock {
 
 impl OpClock {
     pub(crate) const fn new() -> Self {
-        OpClock { last: 0, current: 0, quiet: false }
+        OpClock {
+            last: 0,
+            current: 0,
+            quiet: false,
+        }
     }
 
     /// Number a new operation. It does not run until it enters.

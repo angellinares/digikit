@@ -123,30 +123,28 @@ mod package;
 use package::loader;
 
 #[cfg(test)]
-mod test_lock;
-#[cfg(test)]
-mod fake_platform;
+mod contract_tests;
 #[cfg(test)]
 mod fake_boot_env;
 #[cfg(test)]
-mod spans_tests;
-#[cfg(test)]
-mod contract_tests;
-#[cfg(test)]
-mod provider_ping_tests;
-#[cfg(test)]
-mod provider_step_assembly_tests;
-#[cfg(test)]
-mod svc_contract_tests;
+mod fake_platform;
 #[cfg(test)]
 mod fake_storage;
 #[cfg(test)]
 mod host_io;
 #[cfg(test)]
-mod store_tests;
-#[cfg(test)]
 mod package_counter_tests;
 #[cfg(test)]
+mod provider_ping_tests;
+#[cfg(test)]
+mod provider_step_assembly_tests;
+#[cfg(test)]
 mod settings_tests;
-
-
+#[cfg(test)]
+mod spans_tests;
+#[cfg(test)]
+mod store_tests;
+#[cfg(test)]
+mod svc_contract_tests;
+#[cfg(test)]
+mod test_lock;

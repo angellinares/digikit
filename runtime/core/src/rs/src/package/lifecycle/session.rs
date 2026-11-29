@@ -1,15 +1,15 @@
 use super::carried_state::CarriedState;
 use super::{RtColdFire, RtHost, RtInstallers, RtLinker, RtPlacer, RtSharc};
+use crate::package::admission::Admission;
 use crate::package::loader::discover::PATH_CAP;
 use crate::package::loader::package::{Entries, Flight};
 use crate::package::loader::PayloadWalk;
 use crate::package::loader::{Images, Loader, Registry};
-use dkrt_abi::module::LOG_NAME;
-use crate::package::admission::Admission;
 use core::ptr::addr_of_mut;
+use dkrt_abi::module::LOG_NAME;
 use dkrt_abi::package::PackageId;
-use dkrt_abi::plan::{Reason, Verdict};
 use dkrt_abi::package_platform::PackagePlatform;
+use dkrt_abi::plan::{Reason, Verdict};
 use dkrt_abi::provider::Status;
 use dkrt_abi::REC_MAX;
 use dkrt_lifecycle::{Installers, LiveSet, PackageGraph};
@@ -27,7 +27,12 @@ pub struct Outcome {
 }
 
 impl Outcome {
-    pub const NONE: Outcome = Outcome { missing: [0; NEEDS_LEN], decl_diff: (0, 0), import_hash: 0, name: [0; LOG_NAME] };
+    pub const NONE: Outcome = Outcome {
+        missing: [0; NEEDS_LEN],
+        decl_diff: (0, 0),
+        import_hash: 0,
+        name: [0; LOG_NAME],
+    };
 }
 
 /// The session of one package manager, what its seams share: the loader they drive, the file of the package that is being brought up (the staged bytes stay valid from its place to
@@ -66,7 +71,9 @@ pub struct Session<P: PackagePlatform, M: Images, R: Registry> {
 }
 
 /// A pointer to a [`Session`], held by each seam.
-pub(super) struct Handle<P: PackagePlatform, M: Images, R: Registry>(pub(super) *mut Session<P, M, R>);
+pub(super) struct Handle<P: PackagePlatform, M: Images, R: Registry>(
+    pub(super) *mut Session<P, M, R>,
+);
 
 impl<P: PackagePlatform, M: Images, R: Registry> Clone for Handle<P, M, R> {
     fn clone(&self) -> Self {
@@ -88,7 +95,10 @@ impl<P: PackagePlatform, M: Images, R: Registry> Session<P, M, R> {
     /// The state for `loader`, with the store paths of the selected modules by selection index (`None`: no module there). By value, for host tests: the session is 4.4 KB, so the
     /// device builds it in place (`Session::init`).
     #[cfg(test)]
-    pub fn new(loader: *mut Loader<P, M, R>, modules: [Option<*const u8>; dkrt_abi::MAX_MODULES]) -> Self {
+    pub fn new(
+        loader: *mut Loader<P, M, R>,
+        modules: [Option<*const u8>; dkrt_abi::MAX_MODULES],
+    ) -> Self {
         let mut at = core::mem::MaybeUninit::<Self>::uninit();
         unsafe {
             Self::init(at.as_mut_ptr(), loader);
@@ -128,16 +138,37 @@ impl<P: PackagePlatform, M: Images, R: Registry> Session<P, M, R> {
     }
 
     /// The placer, linker, host and installers of one manager (the manifest is built beside them, `RtManifest::of`).
-    pub fn seams(&mut self) -> (RtPlacer<P, M, R>, RtLinker<P, M, R>, RtInstallers<P, M, R>, RtHost<P, M, R>) {
+    pub fn seams(
+        &mut self,
+    ) -> (
+        RtPlacer<P, M, R>,
+        RtLinker<P, M, R>,
+        RtInstallers<P, M, R>,
+        RtHost<P, M, R>,
+    ) {
         let h = Handle(self as *mut Self);
-        (RtPlacer::new(h), RtLinker::new(h), Installers::new(RtColdFire::new(h), RtSharc::new(h)), RtHost::new(h))
+        (
+            RtPlacer::new(h),
+            RtLinker::new(h),
+            Installers::new(RtColdFire::new(h), RtSharc::new(h)),
+            RtHost::new(h),
+        )
     }
 
     /// Keep what the loader holds about the step of `package` that just failed, for its report, and pass the result on.
-    pub(super) unsafe fn track<T>(&mut self, package: PackageId, r: Result<T, i32>) -> Result<T, i32> {
+    pub(super) unsafe fn track<T>(
+        &mut self,
+        package: PackageId,
+        r: Result<T, i32>,
+    ) -> Result<T, i32> {
         if r.is_err() {
             let d = (*self.loader).failure_detail();
-            self.outcome[package.0 as usize] = Outcome { missing: d.missing, decl_diff: d.decl_diff, import_hash: d.import_hash, name: d.name };
+            self.outcome[package.0 as usize] = Outcome {
+                missing: d.missing,
+                decl_diff: d.decl_diff,
+                import_hash: d.import_hash,
+                name: d.name,
+            };
         }
         r
     }
@@ -213,7 +244,11 @@ impl<P: PackagePlatform, M: Images, R: Registry> Session<P, M, R> {
     }
 
     /// The path of `package` into `buf` (NUL terminated) and a pointer to it: the module's selection path, or the provider the search found.
-    pub(super) unsafe fn path_of(&self, package: PackageId, buf: &mut [u8; PATH_CAP + 1]) -> Option<*const u8> {
+    pub(super) unsafe fn path_of(
+        &self,
+        package: PackageId,
+        buf: &mut [u8; PATH_CAP + 1],
+    ) -> Option<*const u8> {
         let rec = package.0 as usize;
         if rec < dkrt_abi::MAX_MODULES {
             let p = self.modules[rec];

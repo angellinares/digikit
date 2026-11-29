@@ -3,12 +3,22 @@ use super::table;
 
 #[inline(always)]
 pub(crate) unsafe fn get(key: &[u8], out: &mut [u8]) -> i32 {
-    (table().settings.get)(key.as_ptr(), key.len() as u32, out.as_mut_ptr(), out.len() as u32)
+    (table().settings.get)(
+        key.as_ptr(),
+        key.len() as u32,
+        out.as_mut_ptr(),
+        out.len() as u32,
+    )
 }
 
 #[inline(always)]
 pub(crate) unsafe fn put(key: &[u8], value: &[u8]) -> i32 {
-    (table().settings.put)(key.as_ptr(), key.len() as u32, value.as_ptr(), value.len() as u32)
+    (table().settings.put)(
+        key.as_ptr(),
+        key.len() as u32,
+        value.as_ptr(),
+        value.len() as u32,
+    )
 }
 
 #[inline(always)]

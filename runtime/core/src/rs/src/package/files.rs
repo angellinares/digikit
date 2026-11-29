@@ -53,9 +53,7 @@ static mut INIT_SCOPE: usize = usize::MAX;
 static mut TICKING: bool = false;
 static mut SCHED_ERROR: i32 = 0;
 
-unsafe fn locked<T>(
-    f: impl FnOnce(&mut Broker<OWNERS, Request, FileEntry>) -> T,
-) -> T {
+unsafe fn locked<T>(f: impl FnOnce(&mut Broker<OWNERS, Request, FileEntry>) -> T) -> T {
     let sr = crate::package::resident::platform::irq_mask();
     let result = f(&mut *addr_of_mut!(JOBS));
     crate::package::resident::platform::irq_restore(sr);
@@ -128,7 +126,11 @@ pub unsafe fn client() -> i32 {
 }
 /// Is a path of `n` bytes too long for `root`? The store's limit is the store path (159 bytes); the samples root's is the device's own
 /// (`DeviceProfile::sample_path_max`, from the device file). The empty path is the root itself.
-pub(crate) fn path_too_big<P: dkrt_abi::package_platform::PackagePlatform>(p: &P, root: u32, n: usize) -> bool {
+pub(crate) fn path_too_big<P: dkrt_abi::package_platform::PackagePlatform>(
+    p: &P,
+    root: u32,
+    n: usize,
+) -> bool {
     (root == STORE && n > 159) || (root == SAMPLES && n != 0 && n > p.sample_path_max() as usize)
 }
 
@@ -139,7 +141,14 @@ pub unsafe fn list(
     notify: Option<FilesEventFn>,
     context: *mut u8,
 ) -> i32 {
-    list_with(&crate::package::resident::platform::PLATFORM, client, root, path, notify, context)
+    list_with(
+        &crate::package::resident::platform::PLATFORM,
+        client,
+        root,
+        path,
+        notify,
+        context,
+    )
 }
 
 /// Most listings at once, across all modules.
@@ -187,7 +196,8 @@ unsafe fn take(bytes: usize) -> *mut u8 {
     if TEST_NOMEM || TEST_LIVE >= TEST_CAP {
         return null_mut();
     }
-    let base = std::alloc::alloc_zeroed(std::alloc::Layout::from_size_align(bytes + 16, 16).unwrap());
+    let base =
+        std::alloc::alloc_zeroed(std::alloc::Layout::from_size_align(bytes + 16, 16).unwrap());
     *(base as *mut usize) = bytes + 16;
     TEST_LIVE += 1;
     base.add(16)
@@ -195,7 +205,10 @@ unsafe fn take(bytes: usize) -> *mut u8 {
 #[cfg(test)]
 unsafe fn give(p: *mut u8) {
     let base = p.sub(16);
-    std::alloc::dealloc(base, std::alloc::Layout::from_size_align(*(base as *mut usize), 16).unwrap());
+    std::alloc::dealloc(
+        base,
+        std::alloc::Layout::from_size_align(*(base as *mut usize), 16).unwrap(),
+    );
     TEST_LIVE -= 1;
 }
 
@@ -306,9 +319,21 @@ pub unsafe fn list_with<P: PackagePlatform>(
     })
 }
 pub unsafe fn poll(client: u32, ticket: u32, out: *mut u8, capacity: u32) -> i32 {
-    poll_with(&crate::package::resident::platform::PLATFORM, client, ticket, out, capacity)
+    poll_with(
+        &crate::package::resident::platform::PLATFORM,
+        client,
+        ticket,
+        out,
+        capacity,
+    )
 }
-pub(crate) unsafe fn poll_with<P: PackagePlatform>(p: &P, client: u32, ticket: u32, out: *mut u8, capacity: u32) -> i32 {
+pub(crate) unsafe fn poll_with<P: PackagePlatform>(
+    p: &P,
+    client: u32,
+    ticket: u32,
+    out: *mut u8,
+    capacity: u32,
+) -> i32 {
     // Validate before consuming even if no row is currently available.
     if out.is_null()
         || capacity < core::mem::size_of::<FileEntry>() as u32
@@ -319,7 +344,11 @@ pub(crate) unsafe fn poll_with<P: PackagePlatform>(p: &P, client: u32, ticket: u
     let result = locked(|jobs| {
         // An abandoned listing (freed by `tick`) answers its ticket with `E_LOST`.
         if INFO_ROWS.iter().any(|row| {
-            row.expired && row.handle == client && client != 0 && row.ticket == ticket && ticket != 0
+            row.expired
+                && row.handle == client
+                && client != 0
+                && row.ticket == ticket
+                && ticket != 0
         }) {
             return Err(E_LOST);
         }
@@ -365,9 +394,16 @@ pub unsafe fn cancel(client: u32, ticket: u32) -> i32 {
     locked(|jobs| {
         // The request of an abandoned listing is already cancelled: this clears the expired state.
         if let Some(row) = INFO_ROWS.iter_mut().find(|row| {
-            row.expired && row.handle == client && client != 0 && row.ticket == ticket && ticket != 0
+            row.expired
+                && row.handle == client
+                && client != 0
+                && row.ticket == ticket
+                && ticket != 0
         }) {
-            *row = ClientInfo { handle: client, ..INFO };
+            *row = ClientInfo {
+                handle: client,
+                ..INFO
+            };
             return OK;
         }
         match jobs.cancel(Handle::from_id(client), Ticket::from_id(ticket)) {
@@ -482,7 +518,10 @@ pub(crate) unsafe fn tick_with<P: PackagePlatform>(p: &P) {
                 if now.map_or(false, |now| now.wrapping_sub((*l).seen) >= EXPIRE_BLOCKS) {
                     let owner = (*l).owner as usize;
                     let ticket = (*l).ticket;
-                    let _ = jobs.cancel(Handle::from_id(INFO_ROWS[owner].handle), Ticket::from_id(ticket));
+                    let _ = jobs.cancel(
+                        Handle::from_id(INFO_ROWS[owner].handle),
+                        Ticket::from_id(ticket),
+                    );
                     INFO_ROWS[owner].expired = true;
                     INFO_ROWS[owner].notify = None;
                     INFO_ROWS[owner].context = null_mut();
@@ -569,7 +608,10 @@ pub(crate) unsafe fn tick_with<P: PackagePlatform>(p: &P) {
                     EventState::Done => 2,
                     EventState::Error(error) => error,
                 };
-                let prev = crate::package::resident::dlog::enter_module(lease.owner, crate::package::resident::dlog::PHASE_CALLBACK);
+                let prev = crate::package::resident::dlog::enter_module(
+                    lease.owner,
+                    crate::package::resident::dlog::PHASE_CALLBACK,
+                );
                 call(lease.handle.id(), lease.ticket.id(), state, context);
                 crate::package::resident::dlog::leave_module(prev);
             }
@@ -597,9 +639,9 @@ pub(crate) unsafe fn tick_with<P: PackagePlatform>(p: &P) {
 mod tests {
     use super::*;
     use crate::fake_platform::FakePlatform;
+    use crate::test_lock::LOCK;
     use dkrt_abi::profiles;
     use dkrt_abi::storage::{HASH_ELEKTRON32 as FAKE_K32, HASH_NONE as FAKE_NONE};
-    use crate::test_lock::LOCK;
     use std::vec::Vec;
 
     const H: [u8; 32] = [7; 32];
@@ -646,7 +688,14 @@ mod tests {
         }
         panic!("the listing did not end")
     }
-    fn row(path: &[u8], kind: u32, flags: u32, size: u32, hash_kind: u32, hash: [u8; 32]) -> FileEntry {
+    fn row(
+        path: &[u8],
+        kind: u32,
+        flags: u32,
+        size: u32,
+        hash_kind: u32,
+        hash: [u8; 32],
+    ) -> FileEntry {
         let mut r = FileEntry::empty();
         r.path[..path.len()].copy_from_slice(path);
         r.kind = kind;
@@ -659,22 +708,39 @@ mod tests {
     fn fixture(profile: dkrt_abi::platform::DeviceProfile) -> FakePlatform {
         let f = FakePlatform::new(profile);
         f.storage.add_dir(SAMPLES, b"KICKS");
-        f.storage.add_file(SAMPLES, b"KICKS/K1", b"0123456789", FAKE_K32, H);
-        f.storage.add_file(SAMPLES, b"KICKS/K2", &[9u8; 100], FAKE_NONE, [0; 32]);
+        f.storage
+            .add_file(SAMPLES, b"KICKS/K1", b"0123456789", FAKE_K32, H);
+        f.storage
+            .add_file(SAMPLES, b"KICKS/K2", &[9u8; 100], FAKE_NONE, [0; 32]);
         f.storage.add_dir(SAMPLES, b"KICKS/SUB");
         f.storage.add_dir(STORE, b"modules");
-        f.storage.add_file(STORE, b"modules/a.dkm", b"abc", FAKE_K32, H);
+        f.storage
+            .add_file(STORE, b"modules/a.dkm", b"abc", FAKE_K32, H);
         f
     }
     fn kicks() -> Vec<FileEntry> {
         std::vec![
-            row(b"KICKS/K1", FILE, SIZE_VALID | HASH_VALID, 10, HASH_ELEKTRON32, H),
+            row(
+                b"KICKS/K1",
+                FILE,
+                SIZE_VALID | HASH_VALID,
+                10,
+                HASH_ELEKTRON32,
+                H
+            ),
             row(b"KICKS/K2", FILE, SIZE_VALID, 100, HASH_NONE, [0; 32]),
             row(b"KICKS/SUB", DIRECTORY, 0, 0, HASH_NONE, [0; 32]),
         ]
     }
     fn modules() -> Vec<FileEntry> {
-        std::vec![row(b"modules/a.dkm", FILE, SIZE_VALID | HASH_VALID, 3, HASH_ELEKTRON32, H)]
+        std::vec![row(
+            b"modules/a.dkm",
+            FILE,
+            SIZE_VALID | HASH_VALID,
+            3,
+            HASH_ELEKTRON32,
+            H
+        )]
     }
 
     #[test]
@@ -707,7 +773,11 @@ mod tests {
             let ctx = crate::package::entry::bind(rec) as *mut u8;
             crate::dlog::set_source_for_test(rec as u8 + 1);
             let mut out: *mut u8 = null_mut();
-            assert_eq!(crate::package::entry::dk_files_open(ctx, &mut out), E_NOT_FOUND, "not before the scope of its init");
+            assert_eq!(
+                crate::package::entry::dk_files_open(ctx, &mut out),
+                E_NOT_FOUND,
+                "not before the scope of its init"
+            );
             init_begin(rec);
             assert!(in_init(rec));
             assert_eq!(crate::package::entry::dk_files_open(ctx, &mut out), OK);
@@ -716,7 +786,11 @@ mod tests {
             ready(rec);
             assert!(!in_init(rec));
             let mut again: *mut u8 = null_mut();
-            assert_eq!(crate::package::entry::dk_files_open(ctx, &mut again), E_NOT_FOUND, "not after its init");
+            assert_eq!(
+                crate::package::entry::dk_files_open(ctx, &mut again),
+                E_NOT_FOUND,
+                "not after its init"
+            );
             let t = start(&f, h, STORE, b"modules");
             assert!(t > 0);
             assert_eq!(rows(&f, h, t), modules());
@@ -787,7 +861,10 @@ mod tests {
             let second = start(&f, h, STORE, b"modules");
             assert_eq!(TEST_LIVE, 1);
             let mut e = FileEntry::empty();
-            assert_eq!(poll(h, first as u32, addr_of_mut!(e) as *mut u8, 304), E_NOT_FOUND);
+            assert_eq!(
+                poll(h, first as u32, addr_of_mut!(e) as *mut u8, 304),
+                E_NOT_FOUND
+            );
             assert_eq!(rows(&f, h, second), modules());
             assert_eq!(TEST_LIVE, 0);
             // no block: E_NOMEM, and no request was made
@@ -812,7 +889,10 @@ mod tests {
             assert!(second > 0);
             assert_eq!(TEST_LIVE, 1);
             let mut e = FileEntry::empty();
-            assert_eq!(poll(h, first as u32, addr_of_mut!(e) as *mut u8, 304), E_NOT_FOUND);
+            assert_eq!(
+                poll(h, first as u32, addr_of_mut!(e) as *mut u8, 304),
+                E_NOT_FOUND
+            );
             assert_eq!(rows(&f, h, second), modules());
             assert_eq!(TEST_LIVE, 0);
         }
@@ -829,21 +909,35 @@ mod tests {
             let t = start(&f, h, SAMPLES, b"KICKS");
             assert!(t > 0);
             tick_with(&f); // a row waits for the consumer
-            // a poll restarts the 10 s
+                           // a poll restarts the 10 s
             f.clock.set(Some(1000 + EXPIRE_BLOCKS - 1000));
             let mut e = FileEntry::empty();
-            assert_eq!(poll_with(&f, h, t as u32, addr_of_mut!(e) as *mut u8, 304), 1);
+            assert_eq!(
+                poll_with(&f, h, t as u32, addr_of_mut!(e) as *mut u8, 304),
+                1
+            );
             tick_with(&f);
-            f.clock.set(Some(1000 + EXPIRE_BLOCKS - 1000 + EXPIRE_BLOCKS - 1));
+            f.clock
+                .set(Some(1000 + EXPIRE_BLOCKS - 1000 + EXPIRE_BLOCKS - 1));
             tick_with(&f);
             assert_eq!(TEST_LIVE, 1, "not yet 10 s without a poll");
-            f.clock.set(Some(1000 + EXPIRE_BLOCKS - 1000 + EXPIRE_BLOCKS));
+            f.clock
+                .set(Some(1000 + EXPIRE_BLOCKS - 1000 + EXPIRE_BLOCKS));
             tick_with(&f);
             assert_eq!(TEST_LIVE, 0);
-            assert_eq!(poll_with(&f, h, t as u32, addr_of_mut!(e) as *mut u8, 304), E_LOST);
-            assert_eq!(poll_with(&f, h, t as u32, addr_of_mut!(e) as *mut u8, 304), E_LOST);
+            assert_eq!(
+                poll_with(&f, h, t as u32, addr_of_mut!(e) as *mut u8, 304),
+                E_LOST
+            );
+            assert_eq!(
+                poll_with(&f, h, t as u32, addr_of_mut!(e) as *mut u8, 304),
+                E_LOST
+            );
             assert_eq!(cancel(h, t as u32), OK);
-            assert_eq!(poll_with(&f, h, t as u32, addr_of_mut!(e) as *mut u8, 304), E_NOT_FOUND);
+            assert_eq!(
+                poll_with(&f, h, t as u32, addr_of_mut!(e) as *mut u8, 304),
+                E_NOT_FOUND
+            );
             // a new request works again
             let t = start(&f, h, STORE, b"modules");
             assert!(t > 0);
@@ -862,7 +956,10 @@ mod tests {
             assert!(t > 0);
             tick_with(&f);
             let mut e = FileEntry::empty();
-            assert_eq!(poll(h, t as u32, addr_of_mut!(e) as *mut u8, 304), E_NOT_FOUND);
+            assert_eq!(
+                poll(h, t as u32, addr_of_mut!(e) as *mut u8, 304),
+                E_NOT_FOUND
+            );
             assert_eq!(TEST_LIVE, 0);
         }
     }

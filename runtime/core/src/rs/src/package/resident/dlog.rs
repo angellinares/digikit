@@ -1,7 +1,7 @@
 //! The resident log: events, the source of the running module code, the sinks.
 use super::table;
-use dkrt_abi::module::Ctx;
 pub(crate) use dkrt_abi::log::{INFO, PHASE_CALLBACK, PHASE_INIT, PHASE_TICK, SINK_LOG};
+use dkrt_abi::module::Ctx;
 
 /// Append an event.
 #[inline(always)]
@@ -28,7 +28,11 @@ pub(crate) fn leave_module(prev: u16) {
 
 /// Call a module's `init` (record `idx`, context `ctx`) with its source set.
 #[inline(always)]
-pub(crate) unsafe fn call_init(idx: usize, f: unsafe extern "C" fn(*const Ctx) -> i32, ctx: *const Ctx) -> i32 {
+pub(crate) unsafe fn call_init(
+    idx: usize,
+    f: unsafe extern "C" fn(*const Ctx) -> i32,
+    ctx: *const Ctx,
+) -> i32 {
     (table().dlog.call_init)(idx as u32, f, ctx)
 }
 

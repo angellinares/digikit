@@ -39,6 +39,24 @@ fn the_refusals_come_in_the_documented_order() {
 #[test]
 fn damaged_runtime_memory_refuses_a_load_a_reload_and_an_unload_and_intact_memory_does_not() {
     let p = FakePlatform::new(dkrt_abi::profiles::ALL[0]);
-    assert_eq!(code(&p, Facts { memory_damaged: true, ..Facts::default() }), Some(E_MEMORY_DAMAGED));
-    assert_eq!(code(&p, Facts { memory_damaged: false, ..Facts::default() }), None);
+    assert_eq!(
+        code(
+            &p,
+            Facts {
+                memory_damaged: true,
+                ..Facts::default()
+            }
+        ),
+        Some(E_MEMORY_DAMAGED)
+    );
+    assert_eq!(
+        code(
+            &p,
+            Facts {
+                memory_damaged: false,
+                ..Facts::default()
+            }
+        ),
+        None
+    );
 }

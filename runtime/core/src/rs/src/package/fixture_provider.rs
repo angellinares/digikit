@@ -4,8 +4,10 @@
 use crate::package::core_api::{RealCore, REAL_CORE};
 use crate::package::provider_rows::RowSource;
 use dkrt_abi::provider::{
-    name_hash, Describe, DescribeV1, DspPart, DspV1, LifecycleV1, PartRef, Payloads, PayloadsV1, Provider, ProviderHandle, ProviderRow, Records, RecordsV1, TickV1, Ticker, DESCRIBE_NEWEST,
-    DSP_NEWEST, LIFECYCLE_NEWEST, PART_DESCRIBE, PART_DSP, PART_LIFECYCLE, PART_PAYLOADS, PART_RECORDS, PART_TICK, PAYLOADS_NEWEST, RECORDS_NEWEST, TICK_NEWEST,
+    name_hash, Describe, DescribeV1, DspPart, DspV1, LifecycleV1, PartRef, Payloads, PayloadsV1,
+    Provider, ProviderHandle, ProviderRow, Records, RecordsV1, TickV1, Ticker, DESCRIBE_NEWEST,
+    DSP_NEWEST, LIFECYCLE_NEWEST, PART_DESCRIBE, PART_DSP, PART_LIFECYCLE, PART_PAYLOADS,
+    PART_RECORDS, PART_TICK, PAYLOADS_NEWEST, RECORDS_NEWEST, TICK_NEWEST,
 };
 use std::boxed::Box;
 use std::vec::Vec;
@@ -20,37 +22,67 @@ impl Fixture {
     /// A service called `name` over owner type `P` with the lifecycle part alone.
     pub(crate) fn of<P: Provider<RealCore>>(name: &'static str) -> Fixture {
         let life: &'static LifecycleV1 = Box::leak(Box::new(LifecycleV1::of::<P, RealCore>()));
-        Fixture { name, parts: std::vec![PartRef::new(PART_LIFECYCLE, LIFECYCLE_NEWEST, life as *const _ as *const ())] }
+        Fixture {
+            name,
+            parts: std::vec![PartRef::new(
+                PART_LIFECYCLE,
+                LIFECYCLE_NEWEST,
+                life as *const _ as *const ()
+            )],
+        }
     }
 
     /// The records part, owning `kinds` (kind, whole record length).
-    pub(crate) fn records<P: Provider<RealCore> + Records<RealCore>>(mut self, kinds: &'static [(u32, u32)]) -> Fixture {
+    pub(crate) fn records<P: Provider<RealCore> + Records<RealCore>>(
+        mut self,
+        kinds: &'static [(u32, u32)],
+    ) -> Fixture {
         let t: &'static RecordsV1 = Box::leak(Box::new(RecordsV1::of::<P, RealCore>(kinds)));
-        self.parts.push(PartRef::new(PART_RECORDS, RECORDS_NEWEST, t as *const _ as *const ()));
+        self.parts.push(PartRef::new(
+            PART_RECORDS,
+            RECORDS_NEWEST,
+            t as *const _ as *const (),
+        ));
         self
     }
 
     pub(crate) fn dsp<P: Provider<RealCore> + DspPart<RealCore>>(mut self) -> Fixture {
         let t: &'static DspV1 = Box::leak(Box::new(DspV1::of::<P, RealCore>()));
-        self.parts.push(PartRef::new(PART_DSP, DSP_NEWEST, t as *const _ as *const ()));
+        self.parts.push(PartRef::new(
+            PART_DSP,
+            DSP_NEWEST,
+            t as *const _ as *const (),
+        ));
         self
     }
 
     pub(crate) fn payloads<P: Provider<RealCore> + Payloads<RealCore>>(mut self) -> Fixture {
         let t: &'static PayloadsV1 = Box::leak(Box::new(PayloadsV1::of::<P, RealCore>()));
-        self.parts.push(PartRef::new(PART_PAYLOADS, PAYLOADS_NEWEST, t as *const _ as *const ()));
+        self.parts.push(PartRef::new(
+            PART_PAYLOADS,
+            PAYLOADS_NEWEST,
+            t as *const _ as *const (),
+        ));
         self
     }
 
     pub(crate) fn tick<P: Provider<RealCore> + Ticker<RealCore>>(mut self) -> Fixture {
         let t: &'static TickV1 = Box::leak(Box::new(TickV1::of::<P, RealCore>()));
-        self.parts.push(PartRef::new(PART_TICK, TICK_NEWEST, t as *const _ as *const ()));
+        self.parts.push(PartRef::new(
+            PART_TICK,
+            TICK_NEWEST,
+            t as *const _ as *const (),
+        ));
         self
     }
 
     pub(crate) fn describe<P: Provider<RealCore> + Describe<RealCore>>(mut self) -> Fixture {
         let t: &'static DescribeV1 = Box::leak(Box::new(DescribeV1::of::<P, RealCore>()));
-        self.parts.push(PartRef::new(PART_DESCRIBE, DESCRIBE_NEWEST, t as *const _ as *const ()));
+        self.parts.push(PartRef::new(
+            PART_DESCRIBE,
+            DESCRIBE_NEWEST,
+            t as *const _ as *const (),
+        ));
         self
     }
 
@@ -62,7 +94,11 @@ impl Fixture {
 
     /// The row as the registry takes it: the extent is the whole address space (a host test's statics are in no package image).
     pub(crate) fn source(self) -> RowSource<'static> {
-        RowSource { row: self.row(), instance: instance(), extent: 0..usize::MAX }
+        RowSource {
+            row: self.row(),
+            instance: instance(),
+            extent: 0..usize::MAX,
+        }
     }
 
     /// The row resolved for a walk of its own (`ServiceTable::new(&[handle], ..)`).

@@ -94,7 +94,8 @@ impl<P: PackagePlatform, M: Images, R: Registry> ProviderHost for RtHost<P, M, R
     fn can_stop(&mut self, package: PackageId) -> Result<(), Status> {
         if package.0 as usize >= dkrt_abi::MAX_MODULES {
             // a service answers for itself: `E_BUSY` is work in flight, which the live job asks again (a service that adopted no answer says OK)
-            return match ServiceCopy::of(package.0 as usize).map_or(OK, |c| unsafe { c.can_stop() }) {
+            return match ServiceCopy::of(package.0 as usize).map_or(OK, |c| unsafe { c.can_stop() })
+            {
                 OK => Ok(()),
                 status => Err(status),
             };

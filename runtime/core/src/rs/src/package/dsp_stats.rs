@@ -5,9 +5,9 @@
 //! - `dk_dsp_stats_read(out, max)`: the newest complete sweep of the mirror, for the debug module.
 use crate::package::resident::dlog;
 use crate::package::resident::platform::PLATFORM;
-use dkrt_abi::package_platform::PackagePlatform;
 use core::ptr::addr_of_mut;
 use dkrt_abi::link::{STATS_CLEAR, STATS_ON, STATS_PERIOD};
+use dkrt_abi::package_platform::PackagePlatform;
 use dkrt_link::stats::{Mirror, WINDOW_WORDS};
 use dkrt_sdk::{E_BUSY, E_CONTEXT, OK};
 
@@ -63,7 +63,11 @@ pub unsafe extern "C" fn dk_dsp_stats_ctl(on: u32, clear: u32) -> i32 {
         mirror().reset_for(clear as u8);
         crate::package::resident::platform::irq_restore(sr);
     }
-    set_hook(if on & 1 != 0 { dkrt_dsp_stats_feed as usize } else { 0 });
+    set_hook(if on & 1 != 0 {
+        dkrt_dsp_stats_feed as usize
+    } else {
+        0
+    });
     let l = crate::package::link::lk();
     l.set_stats_ctl(STATS_ON, on & 1);
     l.set_stats_ctl(STATS_CLEAR, clear);
@@ -93,7 +97,11 @@ unsafe fn publish_event(m: &Mirror) {
     }
     if let Some((sweep, generation, blocks)) = m.published() {
         let src = (owner as u16) << dkrt_sdk::logk::SOURCE_SHIFT;
-        dlog::ev(dkrt_sdk::logk::DSP_SWEEP, dlog::INFO | src, [sweep, generation as u32, blocks, 0, 0]);
+        dlog::ev(
+            dkrt_sdk::logk::DSP_SWEEP,
+            dlog::INFO | src,
+            [sweep, generation as u32, blocks, 0, 0],
+        );
     }
 }
 
@@ -132,7 +140,8 @@ mod tests {
         ARMED = false;
         crate::package::cleanup_tests::STATS_HOOK.store(0, core::sync::atomic::Ordering::SeqCst);
         dlog::test_reset_sinks();
-        *crate::package::link::lk() = crate::package::link::Link::new(crate::package::link::DspTransport);
+        *crate::package::link::lk() =
+            crate::package::link::Link::new(crate::package::link::DspTransport);
         *mirror() = Mirror::new();
     }
 
@@ -151,9 +160,23 @@ mod tests {
         unsafe {
             reset();
             assert_eq!(dk_dsp_stats_ctl(1, 3), E_CONTEXT, "no module code running");
-            assert_eq!(in_module(0, || dk_dsp_stats_ctl(1, 3)), E_BUSY, "nobody owns the channel");
-            assert_eq!(in_module(1, || dlog::dk_span_sink_set(emit as usize as *mut u8, 1usize as *mut u8)), OK);
-            assert_eq!(in_module(0, || dk_dsp_stats_ctl(1, 3)), E_BUSY, "another module owns it");
+            assert_eq!(
+                in_module(0, || dk_dsp_stats_ctl(1, 3)),
+                E_BUSY,
+                "nobody owns the channel"
+            );
+            assert_eq!(
+                in_module(1, || dlog::dk_span_sink_set(
+                    emit as usize as *mut u8,
+                    1usize as *mut u8
+                )),
+                OK
+            );
+            assert_eq!(
+                in_module(0, || dk_dsp_stats_ctl(1, 3)),
+                E_BUSY,
+                "another module owns it"
+            );
             assert!(!crate::package::link::lk().dirty(Slot::new(3, 0)));
             assert_eq!(in_module(1, || dk_dsp_stats_ctl(1, 3)), OK);
             assert!(
@@ -175,13 +198,21 @@ mod tests {
             for p in 0..PAGES as u8 {
                 assert_eq!(dkrt_dsp_stats_feed(tag(1, p), p as u32, 7), 1);
             }
-            assert_eq!(dkrt_dsp_stats_feed(0xA5D1, 0, 0), 0, "an acknowledgement is not a page");
+            assert_eq!(
+                dkrt_dsp_stats_feed(0xA5D1, 0, 0),
+                0,
+                "an acknowledgement is not a page"
+            );
             assert_eq!(dk_dsp_stats_read(out.as_mut_ptr(), 4), 1);
             assert_eq!(&out[..4], &[0, 7, 1, 7]);
             assert_eq!(out[4], 0, "only `max` words are copied");
             let mut all = [0u32; 103];
             assert_eq!(dk_dsp_stats_read(all.as_mut_ptr(), 103), 1);
-            assert_eq!(&all[100..], &[1, 0, 1], "sweeps, gaps and ignored records follow the window");
+            assert_eq!(
+                &all[100..],
+                &[1, 0, 1],
+                "sweeps, gaps and ignored records follow the window"
+            );
             reset();
         }
     }
@@ -191,17 +222,31 @@ mod tests {
         let _g = LOCK.lock_with_package().unwrap();
         unsafe {
             reset();
-            in_module(1, || dlog::dk_span_sink_set(emit as usize as *mut u8, 1usize as *mut u8));
-            assert_eq!(in_module(1, || dk_dsp_stats_ctl(1, 0)), OK, "the first start arms the mirror for generation 0");
+            in_module(1, || {
+                dlog::dk_span_sink_set(emit as usize as *mut u8, 1usize as *mut u8)
+            });
+            assert_eq!(
+                in_module(1, || dk_dsp_stats_ctl(1, 0)),
+                OK,
+                "the first start arms the mirror for generation 0"
+            );
             for p in 0..PAGES as u8 {
                 dkrt_dsp_stats_feed(tag(0, p), p as u32, 7);
             }
             let mut out = [0u32; 103];
             assert_eq!(dk_dsp_stats_read(out.as_mut_ptr(), 103), 1);
-            assert_eq!(in_module(1, || dk_dsp_stats_ctl(1, 0)), OK, "the same generation keeps the sweep");
+            assert_eq!(
+                in_module(1, || dk_dsp_stats_ctl(1, 0)),
+                OK,
+                "the same generation keeps the sweep"
+            );
             assert_eq!(dk_dsp_stats_read(out.as_mut_ptr(), 103), 1);
             assert_eq!(in_module(1, || dk_dsp_stats_ctl(1, 1)), OK);
-            assert_eq!(dk_dsp_stats_read(out.as_mut_ptr(), 103), 0, "a new generation: no sweep until the DSP sends one");
+            assert_eq!(
+                dk_dsp_stats_read(out.as_mut_ptr(), 103),
+                0,
+                "a new generation: no sweep until the DSP sends one"
+            );
             assert_eq!(&out[100..], &[0, 0, 0]);
             reset();
         }
@@ -212,17 +257,28 @@ mod tests {
     }
 
     #[test]
-    fn the_feed_is_hooked_only_while_the_counters_run_and_a_page_of_another_generation_is_ignored() {
+    fn the_feed_is_hooked_only_while_the_counters_run_and_a_page_of_another_generation_is_ignored()
+    {
         let _g = LOCK.lock_with_package().unwrap();
         unsafe {
             reset();
-            in_module(1, || dlog::dk_span_sink_set(emit as usize as *mut u8, 1usize as *mut u8));
+            in_module(1, || {
+                dlog::dk_span_sink_set(emit as usize as *mut u8, 1usize as *mut u8)
+            });
             assert_eq!(in_module(1, || dk_dsp_stats_ctl(1, 5)), OK);
             assert_ne!(hook(), 0, "on: dl_tick feeds the mirror");
             assert_eq!(dkrt_dsp_stats_feed(tag(5, 0), 1, 2), 1);
-            assert_eq!(dkrt_dsp_stats_feed(tag(6, 1), 1, 2), 0, "another generation: stock data that carries the magic");
+            assert_eq!(
+                dkrt_dsp_stats_feed(tag(6, 1), 1, 2),
+                0,
+                "another generation: stock data that carries the magic"
+            );
             assert_eq!(in_module(1, || dk_dsp_stats_ctl(0, 5)), OK);
-            assert_eq!(hook(), 0, "off: the slot holds stock data and dl_tick does not look at it");
+            assert_eq!(
+                hook(),
+                0,
+                "off: the slot holds stock data and dl_tick does not look at it"
+            );
             reset();
         }
     }
@@ -232,7 +288,9 @@ mod tests {
         let _g = LOCK.lock_with_package().unwrap();
         unsafe {
             reset();
-            in_module(1, || dlog::dk_span_sink_set(emit as usize as *mut u8, 1usize as *mut u8));
+            in_module(1, || {
+                dlog::dk_span_sink_set(emit as usize as *mut u8, 1usize as *mut u8)
+            });
             assert_eq!(in_module(1, || dk_dsp_stats_ctl(1, 0)), OK);
             assert_ne!(hook(), 0);
             dlog::release_sinks(1);
@@ -258,7 +316,9 @@ mod tests {
         let _g = LOCK.lock_with_package().unwrap();
         unsafe {
             reset();
-            in_module(1, || dlog::dk_span_sink_set(emit as usize as *mut u8, 1usize as *mut u8));
+            in_module(1, || {
+                dlog::dk_span_sink_set(emit as usize as *mut u8, 1usize as *mut u8)
+            });
             dlog::dk_debug_log_sink_set(log_sink as usize as *mut u8, core::ptr::null_mut());
             SEEN_N = 0; // the replay of the small ring (kept before the first UI frame) brought events of earlier tests
             assert_eq!(in_module(1, || dk_dsp_stats_ctl(1, 4)), OK);
@@ -266,13 +326,31 @@ mod tests {
             for p in 0..PAGES as u8 - 1 {
                 dkrt_dsp_stats_feed(tag(4, p), 1234, 7);
             }
-            assert_eq!(events(dkrt_sdk::logk::DSP_SWEEP), 0, "no event before the sweep is complete");
+            assert_eq!(
+                events(dkrt_sdk::logk::DSP_SWEEP),
+                0,
+                "no event before the sweep is complete"
+            );
             dkrt_dsp_stats_feed(tag(4, PAGES as u8 - 1), 1, 7);
-            assert_eq!(events(dkrt_sdk::logk::DSP_SWEEP), 1, "one event when it completes");
-            let at = (0..SEEN_N).find(|&i| SEEN[i].0 == dkrt_sdk::logk::DSP_SWEEP).unwrap();
+            assert_eq!(
+                events(dkrt_sdk::logk::DSP_SWEEP),
+                1,
+                "one event when it completes"
+            );
+            let at = (0..SEEN_N)
+                .find(|&i| SEEN[i].0 == dkrt_sdk::logk::DSP_SWEEP)
+                .unwrap();
             let (_, flags, a) = SEEN[at];
-            assert_eq!(&a[..3], &[1, 4, 1234], "sweep number, generation and the blocks of the header");
-            assert_eq!(flags >> dkrt_sdk::logk::SOURCE_SHIFT, 2, "the source is the owner of the span channel (record 1 is source 2)");
+            assert_eq!(
+                &a[..3],
+                &[1, 4, 1234],
+                "sweep number, generation and the blocks of the header"
+            );
+            assert_eq!(
+                flags >> dkrt_sdk::logk::SOURCE_SHIFT,
+                2,
+                "the source is the owner of the span channel (record 1 is source 2)"
+            );
             // a repeated page or a page of the next sweep that is not complete adds none
             dkrt_dsp_stats_feed(tag(4, 0), 1, 7);
             assert_eq!(events(dkrt_sdk::logk::DSP_SWEEP), 1);

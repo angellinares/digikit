@@ -1,7 +1,7 @@
-use super::pending_watch::PendingWatch;
-use super::session::Handle;
 use super::codes::code_of;
+use super::pending_watch::PendingWatch;
 use super::reload_state::ReloadState;
+use super::session::Handle;
 use super::RtTrace;
 use super::{RtHost, RtInstallers, RtLinker, RtManifest, RtPlacer, Session};
 use crate::package::admission::Admission;
@@ -554,7 +554,11 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         };
         if let Some(note) = self.watch.observe(package, status, task) {
             if super::trace_on() {
-                let step = if note.waiting() { Step::ParkWait } else { Step::Restore };
+                let step = if note.waiting() {
+                    Step::ParkWait
+                } else {
+                    Step::Restore
+                };
                 super::trace_emit(op, Phase::Note, step, package, name, note.status, note.task);
             }
         }

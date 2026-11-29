@@ -14,7 +14,15 @@ pub(super) struct JobTrace {
 }
 
 /// The log's step of each job step, by `RELOAD_STATE` number (a table, not a `match`: the ColdFire code check reads a compiler's jump table as illegal code).
-const STEPS: [Option<Step>; 7] = [None, Some(Step::JobCheck), Some(Step::JobQuiesce), Some(Step::JobUnload), Some(Step::JobLoad), Some(Step::JobDsp), Some(Step::JobDone)];
+const STEPS: [Option<Step>; 7] = [
+    None,
+    Some(Step::JobCheck),
+    Some(Step::JobQuiesce),
+    Some(Step::JobUnload),
+    Some(Step::JobLoad),
+    Some(Step::JobDsp),
+    Some(Step::JobDone),
+];
 
 fn step_of(s: u8) -> Option<Step> {
     STEPS.get(s as usize).copied().flatten()
@@ -29,12 +37,19 @@ pub(super) struct Plan {
 }
 
 impl Plan {
-    const NONE: Plan = Plan { end: None, begin: None, note: false };
+    const NONE: Plan = Plan {
+        end: None,
+        begin: None,
+        note: false,
+    };
 }
 
 impl JobTrace {
     pub(super) const fn new() -> JobTrace {
-        JobTrace { open: step::IDLE, op: 0 }
+        JobTrace {
+            open: step::IDLE,
+            op: 0,
+        }
     }
 
     /// A job was queued: the next events are its own.
@@ -60,8 +75,18 @@ impl JobTrace {
         }
         let end = step_of(self.open).filter(|_| self.open != step::DONE);
         let begin = if finished { None } else { step_of(at) };
-        self.open = if finished { step::IDLE } else if begin.is_some() { at } else { step::IDLE };
-        Plan { end, begin, note: finished }
+        self.open = if finished {
+            step::IDLE
+        } else if begin.is_some() {
+            at
+        } else {
+            step::IDLE
+        };
+        Plan {
+            end,
+            begin,
+            note: finished,
+        }
     }
 
     /// The job is at `job.step`: log the plan for it.
@@ -75,10 +100,26 @@ impl JobTrace {
         unsafe {
             let (package, hash) = (package_of(job), stem_hash(job.path.as_ptr()));
             if let Some(s) = plan.end {
-                trace_emit(self.op, Phase::End, s, package, hash, if finished { job.result } else { 0 }, 0);
+                trace_emit(
+                    self.op,
+                    Phase::End,
+                    s,
+                    package,
+                    hash,
+                    if finished { job.result } else { 0 },
+                    0,
+                );
             }
             if plan.note {
-                trace_emit(self.op, Phase::Note, Step::JobDone, package, hash, job.result, 0);
+                trace_emit(
+                    self.op,
+                    Phase::Note,
+                    Step::JobDone,
+                    package,
+                    hash,
+                    job.result,
+                    0,
+                );
             }
             if let Some(s) = plan.begin {
                 trace_emit(self.op, Phase::Begin, s, package, hash, 0, 0);
@@ -90,13 +131,27 @@ impl JobTrace {
     pub(super) fn busy(&self, job: &Job) {
         if trace_on() {
             // SAFETY: as for `sync`
-            unsafe { trace_emit(self.op, Phase::Note, Step::BusyRetry, package_of(job), stem_hash(job.path.as_ptr()), E_BUSY, 0) }
+            unsafe {
+                trace_emit(
+                    self.op,
+                    Phase::Note,
+                    Step::BusyRetry,
+                    package_of(job),
+                    stem_hash(job.path.as_ptr()),
+                    E_BUSY,
+                    0,
+                )
+            }
         }
     }
 }
 
 fn package_of(job: &Job) -> PackageId {
-    if job.rec == NO_REC { TRACE_NO_PACKAGE } else { PackageId(job.rec as u8) }
+    if job.rec == NO_REC {
+        TRACE_NO_PACKAGE
+    } else {
+        PackageId(job.rec as u8)
+    }
 }
 
 #[cfg(test)]
@@ -112,11 +167,17 @@ mod tests {
         let p = t.plan(true, step::QUIESCE, false);
         assert_eq!((p.end, p.begin), (None, Some(Step::JobQuiesce)));
         let p = t.plan(true, step::UNLOAD, false);
-        assert_eq!((p.end, p.begin), (Some(Step::JobQuiesce), Some(Step::JobUnload)));
+        assert_eq!(
+            (p.end, p.begin),
+            (Some(Step::JobQuiesce), Some(Step::JobUnload))
+        );
         // the same step again: no event
         assert_eq!(t.plan(true, step::UNLOAD, false), Plan::NONE);
         let p = t.plan(true, step::DONE, true);
-        assert_eq!((p.end, p.begin, p.note), (Some(Step::JobUnload), None, true));
+        assert_eq!(
+            (p.end, p.begin, p.note),
+            (Some(Step::JobUnload), None, true)
+        );
     }
 
     #[test]
