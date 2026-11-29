@@ -500,3 +500,7 @@ description = "The module store on the card: mise run dk:store -- --port Digitak
 ["sdk:hashes"]
 run = "node tools/devtools/sdk_hashes.mjs"
 description = "Byte-identity proof for SDK changes: mise run sdk:hashes -- record|compare [FILE] [--force]. Hashes every packed .dkm (modules and fixtures, each device), every core object and the two patched images into out/sdk-hashes/baseline.json; compare lists each difference and exits 1 on any. Needs dist/patchkit/patchkit; --force rebuilds every object first"
+
+["coverage"]
+run = "node tools/devtools/coverage.mjs"
+description = "Line coverage of the test level (or --level integration) per project as lcov plus out/coverage/summary.md: Rust (cargo llvm-cov + nextest), TypeScript (Vitest v8), Python (coverage.py). -- --lang rust,ts,py --project NAME... narrows it. A report, no gate, no Nx target"
