@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import type { Session } from '@digi/test-support';
 import { deviceProfile } from '../runtime/device-data.ts';
+import { selectDevices } from '../runtime/devices.ts';
 import { arenaBounds, liveMemory, memoryLayout, readHeapRange } from '../runtime/memory-cell.ts';
 import type { RuntimePlan } from '../runtime/runtime-plan.ts';
 import { geometryOf } from '../runtime/synth.ts';
@@ -29,13 +30,18 @@ function cellWords(arenaBase: number, arenaLen: number, packageLen: number, brok
 
 describe('the arena as the test helpers compute it, on a heap device and a static device', () => {
   // the heap device's block is in the firmware heap; the static device's lies in the runtime's own bss: the helpers read the same cell for both
-  const rigs = [
-    { device: 'dt2', where: 'in the firmware heap', arenaBase: 0x4500_0010 },
-    { device: 'dn2', where: 'in the runtime bss', arenaBase: 0x4040_1230 },
-  ] as const;
+  const placed = { heap: ['in the firmware heap', 0x4500_0010], static: ['in the runtime bss', 0x4040_1230] } as const;
+  const rigs = selectDevices().map((device) => {
+    const source = deviceProfile(device).memory?.runtime_buffers ?? 'static';
+    return { device, source, where: placed[source][0], arenaBase: placed[source][1] };
+  });
 
-  for (const { device, where, arenaBase } of rigs) {
-    test(`${device}: the bounds are the cell's arena (${where}) and span the device file's arena bytes`, async () => {
+  test('the registry has a heap device and a static device', () => {
+    expect(new Set(rigs.map((r) => r.source))).toEqual(new Set(['heap', 'static']));
+  });
+
+  for (const { device, source, where, arenaBase } of rigs) {
+    test(`${device} (${source}): the bounds are the cell's arena (${where}) and span the device file's arena bytes`, async () => {
       const lim = deviceProfile(device).limits;
       const { session, plan } = guest(cellWords(arenaBase, lim.arena_bytes!, 327_680));
       const [lo, hi] = await arenaBounds(session, plan);
@@ -44,7 +50,7 @@ describe('the arena as the test helpers compute it, on a heap device and a stati
       expect(await liveMemory(session, plan)).toMatchObject({ arenaBase, arenaLen: lim.arena_bytes, broken: 0 });
     });
 
-    test(`${device}: the geometry's arena figures come from the device file, whichever source the buffers have`, () => {
+    test(`${device} (${source}): the geometry's arena figures come from the device file`, () => {
       const lim = deviceProfile(device).limits;
       const g = geometryOf(device, guest({}).plan);
       expect(g.arenaBytes).toBe(lim.arena_bytes);
