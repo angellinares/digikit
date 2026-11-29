@@ -12,6 +12,14 @@ import { previewSymbolImage } from './symbols-mock';
 const query = new URLSearchParams(location.search);
 export const emulator = previewEmulator(query);
 export const isTauri = (): boolean => true;
+export const convertFileSrc = (path: string): string => path;
+/** The progress channel of a streaming command; nothing in the preview posts to it. */
+export class Channel<T> {
+  onmessage: (message: T) => void;
+  constructor(onmessage: (message: T) => void = () => {}) {
+    this.onmessage = onmessage;
+  }
+}
 
 const remotePort = 'Elektron Digitone II';
 const symbols = isTauri() && new URLSearchParams(location.search).has('symbols');
