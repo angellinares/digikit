@@ -582,7 +582,6 @@
   "services/fx/tests/device/fx-kit.device.test.ts": 1,
   "services/fx/tests/device/fx-pages.device.test.ts": 1,
   "services/fx/tests/device/fx-routes-persist.device.test.ts": 4,
-  "services/fx/tests/device/fx-routing.device.test.ts": 2,
   "services/fx/tests/device/fx-send.device.test.ts": 5,
   "services/fx/tests/device/project.json": 2,
   "services/lfo/dks/module.toml": 4,

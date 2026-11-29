@@ -14,9 +14,8 @@
   "metadata": {
     "runtimeAcceptance": [
       {
-        "firmwareOnly": "the FX ROUTING row in the stock SETTINGS list, the stock choice popup that returns the picked index, an effect moved to the send bus without a restart, the send bus that is full, the persisted route on the card and the restarted audio and FX pages",
+        "firmwareOnly": "the FX ROUTING row in the stock SETTINGS list, the stock choice popup that returns the picked index, an effect moved to the send bus without a restart, the persisted route on the card and the restarted audio and FX pages (the routes offered at a full send bus are host-tested: services/fx/src/routing/tests.rs, fxsend/tests.rs)",
         "files": [
-          "fx-routing.device.test.ts",
           "fx-routes-persist.device.test.ts"
         ],
         "dsp": "sharc",

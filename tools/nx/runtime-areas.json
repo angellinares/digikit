@@ -72,7 +72,7 @@
       "tests": [
         "core/runtime-fixture-tests:*",
         "core/runtime-machines-tests:*",
-        "core/services/fx-tests:fx-routing.device.test.ts",
+        "core/services/fx-tests:fx-routes-persist.device.test.ts",
         "core/services/fx-tests:fx-send.device.test.ts",
         "core/runtime-tests:reload-fx.device.test.ts",
         "core/runtime-lfo-tests:*"
