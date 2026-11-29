@@ -341,16 +341,6 @@ mark = "D"
 rule = "fw/machine:cf_func"
 
 [[anchor]]
-name = "cf.machine.site.knob_row.fallback"
-cpu = "cf"
-kind = "code"
-addr = 0x4007ba78
-len = 6
-sha256 = "006aa2ca25b1ace1b0c7876d806b9c84618bf6e5f5fd5dfd080d38477bf89619"
-mark = "D"
-rule = "fw/machine:cf_func"
-
-[[anchor]]
 name = "cf.machine.site.list_alloc.0"
 cpu = "cf"
 kind = "code"
@@ -2943,12 +2933,6 @@ name = "cf.machine.hook.gain_index"
 site = "cf.machine.site.gain_index"
 mode = "before"
 clobbers = ["d0"]
-
-[[hook]]
-name = "cf.machine.hook.knob_row"
-site = "cf.machine.site.knob_row.fallback"
-mode = "before"
-clobbers = ["d0", "d1"]
 
 [[hook]]
 name = "cf.machine.hook.peer_picker.confirm"

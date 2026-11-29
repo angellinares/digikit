@@ -84,7 +84,7 @@ pub mod w {
     pub const BLOCK_0: usize = 93;
     pub const RESERVED: usize = 105; // reserved parameter rows, all blocks
     pub const CAPS: usize = 106; // the four capacity words
-    // the tables a service fills for a run-time machine type (a device that has none: 0)
+                                 // the tables a service fills for a run-time machine type (a device that has none: 0)
     pub const NAME_STRIDE: usize = 110; // bytes per type of the name table (long, short)
     pub const PERMIT_STRIDE: usize = 111;
     pub const PAGEMAP_STRIDE: usize = 112;

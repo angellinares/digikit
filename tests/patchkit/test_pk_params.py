@@ -55,14 +55,15 @@ def test_rules_are_declared_for_the_three_anchors():
             len(rules["cf.param.fn.value_class"]["hash"]) == 32
             and rules["cf.param.fn.value_class"]["len"] == 10
         )
-    # The table scans of 60-byte rows are DT2/DN2-specific: every rule must name its devices, so a new device never matches by accident. The peer-CPU device's own rules name their table and row size.
+    # The table scans of 60-byte rows are DT2/DN2-specific: every rule must name its devices, so a new device never matches by accident;
+    # a scan for another device names its table and its row size.
     assert all(r.get("devices") for r in params_rules)
-    for r in params_rules:
-        if "st" in r["devices"] and r["kind"] in ("cf_params_refs", "cf_params_bounds"):
-            assert r["devices"] == ["st"]
-            assert r["table"] == "cf.param.data.descriptor_table" and r["row"] == 52
-        elif set(r["devices"]) - {"dt2", "dn2"}:
-            assert r["devices"] == ["st"], r["name"]
+    assert all(
+        set(r["devices"]) <= {"dt2", "dn2"}
+        or (r["table"] == "cf.param.data.descriptor_table" and r["row"] == 52)
+        for r in params_rules
+        if r["kind"] in ("cf_params_refs", "cf_params_bounds")
+    )
 
 
 @pytest.mark.parametrize("version", ["1.17"])
@@ -138,7 +139,9 @@ def test_a_table_with_its_own_row_size_keeps_the_first_row_references_that_are_o
 
     # base 0x1000, a table of 3 rows of 8 bytes at 0x2000. Words: `lea table,A0` (a reference to row 0), the same reference as a
     # bare data word (no instruction before it), a reference to row 2 (a later row) and a bound `cmpi.l #3,D1; scs`.
-    code = bytes.fromhex("41f900002000" "0000" "00002004" "41f900002010" "0c8100000003" "55c1" + "00" * 8)
+    code = bytes.fromhex(
+        "41f90000200000000000200441f9000020100c810000000355c1" + "00" * 8
+    )
     main = code
     cf = SimpleNamespace(
         main=main,

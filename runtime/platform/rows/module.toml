@@ -915,6 +915,7 @@ devices = ["st"]
 [object.externs]
 _gn_stock = "machines.first"
 _gn_tail = "hook.cf.machine.site.gain_index.tail"
+_ts_first = "machines.dyn64.index"
 _ts_return = "hook.cf.machine.site.track_type_store.return"
 
 [[op]]

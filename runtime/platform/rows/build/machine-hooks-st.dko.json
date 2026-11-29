@@ -11,6 +11,13 @@
   },
   {
    "addend": 0,
+   "offset": 32,
+   "section": ".text",
+   "symbol": "_ts_first",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
    "offset": 12,
    "section": ".text",
    "symbol": "_gn_tail",
@@ -27,13 +34,13 @@
  "sections": [
   {
    "align": 4,
-   "hex": "0c8000000000650270004ef90000000010110c8200000008650c488048c00c80000000406c041180280020024ef900000000",
+   "hex": "0c8000000000650270004ef90000000010110c8200000008650c488048c00c80000000006c041180280020024ef900000000",
    "kind": "text",
    "name": ".text",
    "size": 50
   }
  ],
- "source_sha256": "755f0031b5d4037fdf5074de3d170621f0fbaaa811582a10b9eb945e8fbeb368",
+ "source_sha256": "b0b07fd8bd0d85b41f56f04b2a3e3a0f0de9096282c4c2d23d019bb4cc25d880",
  "symbols": [
   {
    "global": true,
@@ -44,6 +51,12 @@
   {
    "global": true,
    "name": "_gn_tail",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "_ts_first",
    "section": null,
    "value": 0
   },
@@ -71,7 +84,7 @@
   "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
   "gcc": "m68k-elf-gcc (GCC) 16.2.0",
   "instructions_redecoded": "14",
-  "isa_check": "b2001ff4b51557441345beb6b0e38240cecd6e520cc36b8339d062439b645b4b",
+  "isa_check": "3d467d9ae80f09a15bdede7524312e10aad7a83405b40770a6d87bededf73ee4",
   "ld": "GNU ld (GNU Binutils) 2.47.20260726"
  }
 }

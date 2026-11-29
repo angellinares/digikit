@@ -392,106 +392,6 @@ class CfFacts:
     def bytes_at(self, addr: int, n: int) -> bytes:
         return self.main[addr - self.base : addr - self.base + n]
 
-    def funcs_by_hash(self, reloc_hash: str) -> list[int]:
-        """Entries of the functions whose relocation-insensitive hash is RELOC_HASH, in address order."""
-        rows = self.db.sql(
-            "SELECT entry_sw FROM func_hash WHERE image=? AND reloc_hash=? ORDER BY entry_sw",
-            self.image,
-            reloc_hash,
-        )
-        return [int(r[0]) for r in rows]
-
-    def func_by_hash(self, reloc_hash: str, ordinal: int | None = None) -> int:
-        return select_by_ordinal(
-            self.funcs_by_hash(reloc_hash),
-            ordinal,
-            f"reloc_hash {reloc_hash[:12]}..",
-            self.image,
-        )
-
-    def func_at(self, pc: int) -> tuple[int, str] | None:
-        """(entry, reloc_hash) of the function that contains PC, or None."""
-        rows = self.db.sql(
-            "SELECT f.entry_sw, h.reloc_hash FROM functions f JOIN func_hash h"
-            " ON h.image=f.image AND h.entry_sw=f.entry_sw"
-            " WHERE f.image=? AND f.entry_sw<=? AND f.end_sw>?",
-            self.image,
-            pc,
-            pc,
-        )
-        return (int(rows[0][0]), rows[0][1]) if rows else None
-
-
-class Dsp(SharcFuncs):
-    """The DSP boot stream plus its sharcdb."""
-
-    def __init__(self, blob: bytes, image: str):
-        from tools.patchkit import dsp_patch
-
-        super().__init__(image)
-        self.stream = dsp_patch.Stream(blob)
-        self._dsp_patch = dsp_patch
-
-    def byte_addr(self, pc: int) -> int:
-        return self._dsp_patch.pc_address(pc, self.stream.present)
-
-
-def select_by_ordinal(
-    entries: list[int], ordinal: int | None, what: str, where: str
-) -> int:
-    """The function to use among ENTRIES (address order): the ORDINAL-th, or the only one when ORDINAL is None."""
-    if ordinal is None:
-        if len(entries) != 1:
-            raise ResolveError(f"{what} matches {len(entries)} functions in {where}")
-        return entries[0]
-    if not 0 <= ordinal < len(entries):
-        raise ResolveError(
-            f"{what} matches {len(entries)} function(s) in {where} (ordinal {ordinal})"
-        )
-    return entries[ordinal]
-
-
-class CfFacts:
-    """Reset-path facts of one MAIN OS image (tools/coldfire/regions.py)."""
-
-    def __init__(self, name: str, main: bytes):
-        from tools.coldfire import regions
-
-        self.name = name
-        self.main = main
-        self.base = regions.MAIN_BASE
-
-    @functools.cached_property
-    def analysis(self) -> dict:
-        """The region analysis of the image (slow: it scans the whole image); only the reset and cave rules need it."""
-        from tools.coldfire import regions
-
-        return regions.analyse(self.name)
-
-    @functools.cached_property
-    def reset(self) -> dict:
-        return self.analysis["reset"]
-
-    @functools.cached_property
-    def db(self):
-        from tools.coldfire import cf
-
-        return cf.load(f"{self.name}-emac").db
-
-    def bytes_at(self, addr: int, n: int) -> bytes:
-        return self.main[addr - self.base : addr - self.base + n]
-
-    def in_function(self, addr: int) -> bool:
-        """Whether a function of the image's cfdb contains ADDR."""
-        image = f"{self.name}-emac"
-        return (
-            self.db.execute(
-                "SELECT 1 FROM functions WHERE image=? AND entry<=? AND ?<end LIMIT 1",
-                (image, addr, addr),
-            ).fetchone()
-            is not None
-        )
-
     def funcs_by_hash(self, h: str) -> list[int]:
         """Entries of the functions whose cfdb h_strict is H, in address order."""
         image = f"{self.name}-emac"
@@ -682,8 +582,10 @@ def resolve_cf_multi(cf: CfFacts, rule: dict, known: dict[str, dict]) -> list[di
     refs, bounds = scan_param_sites(cf.main, cf.base, t1, count, row)
     if "first_rows" in rule:
         refs = [
-            r for r in refs
-            if int.from_bytes(cf.bytes_at(r, 4), "big") - t1 < int(rule["first_rows"]) * row
+            r
+            for r in refs
+            if int.from_bytes(cf.bytes_at(r, 4), "big") - t1
+            < int(rule["first_rows"]) * row
         ]
     if rule.get("operands_only"):
         refs = [r for r in refs if is_address_operand(cf.bytes_at(r - 2, 2))]
