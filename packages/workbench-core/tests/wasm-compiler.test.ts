@@ -93,6 +93,7 @@ test('compiles run one at a time, in the order asked', async () => {
     worker((r) => {
       held.push(r);
       for (const w of waiting.filter((x) => held.length >= x.n)) w.done();
+      return undefined;
     }),
   );
   const first = compiler.compile(new Uint8Array([1]), 'dev-a');
