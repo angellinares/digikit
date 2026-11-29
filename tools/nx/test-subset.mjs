@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { budget, startAtOnce, workCores } from './resources.mjs';
 import { closureFiles, testImportInputs } from './ts-imports.mjs';
 import { gateContext, selectableChanges } from './gate-context.mjs';
+import { feedsOf, objectGated } from './object-feeds.mjs';
 import { areaSelection, portAreaSelection } from './runtime-areas.mjs';
 import { applyConfinement, confinedToSelection, isDocumentationFile } from './selection-files.mjs';
 import { narrowToPrimary, primaryDevice } from './primary-device.mjs';
@@ -276,8 +277,16 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     const importInputs = testImportInputs(root);
     const ctx = gateContext(root, base, head ? { head } : {});
     // A built object whose diff is only provenance selects nothing (gate-context.mjs `provenanceOnly`).
-    const { files: changed, provenanceOnly } = selectableChanges(changedAll, ctx);
+    const { files: selectable, provenanceOnly } = selectableChanges(changedAll, ctx);
     for (const file of provenanceOnly) console.log(`${file}: provenance only, selects none`);
+    // A source file that feeds only committed objects, none of which differs from the base, selects none (object-feeds.mjs; sound because
+    // `objects-check` runs before this selection and the gate fails when an object changes during the run).
+    const candidates = selectable.filter((f) => !f.endsWith('.dko.json') && !isDocumentationFile(f));
+    const gated = objectGated(candidates, feedsOf(root, candidates), new Set(selectable));
+    for (const { file, objects } of gated.unchanged)
+      console.log(`${file}: feeds only committed objects, unchanged (${objects.length}): selects none`);
+    const dropped = new Set(gated.unchanged.map((u) => u.file));
+    const changed = selectable.filter((f) => !dropped.has(f));
     // Runtime source files are decided by their area (runtime-areas.json); the rest by ownership.
     const area = areaSelection(projects, changed);
     if (area.unclassified.length) {
