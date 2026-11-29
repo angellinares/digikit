@@ -175,12 +175,12 @@ pub fn remove(dir: &Path, name: &str) -> Result<(), String> {
     trash_into(dir, name, &os_trash()?)
 }
 
-fn data_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+fn data_dir<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Result<PathBuf, String> {
     use tauri::Manager;
     app.path().app_data_dir().map_err(|e| e.to_string())
 }
 
-fn dir_of(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+fn dir_of<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Result<PathBuf, String> {
     Ok(PathBuf::from(folder(&data_dir(app)?).path))
 }
 
@@ -192,14 +192,16 @@ pub async fn app_edition() -> Edition {
 
 /// The folder of imported modules and whether the user chose it.
 #[tauri::command]
-pub async fn imported_folder(app: tauri::AppHandle) -> Result<Folder, String> {
+pub async fn imported_folder<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+) -> Result<Folder, String> {
     Ok(folder(&data_dir(&app)?))
 }
 
 /// Uses the folder `path` for imported modules, or the default again with `null`.
 #[tauri::command]
-pub async fn imported_set_folder(
-    app: tauri::AppHandle,
+pub async fn imported_set_folder<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
     path: Option<String>,
 ) -> Result<Folder, String> {
     set_folder(&data_dir(&app)?, path.as_deref().map(Path::new))
@@ -207,7 +209,9 @@ pub async fn imported_set_folder(
 
 /// The `.dkm` and `.dkmod` files of the imported folder.
 #[tauri::command]
-pub async fn imported_scan(app: tauri::AppHandle) -> Result<Vec<LibFile>, String> {
+pub async fn imported_scan<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+) -> Result<Vec<LibFile>, String> {
     let dir = dir_of(&app)?;
     tauri::async_runtime::spawn_blocking(move || scan(&dir))
         .await
@@ -216,8 +220,8 @@ pub async fn imported_scan(app: tauri::AppHandle) -> Result<Vec<LibFile>, String
 
 /// One file of the imported folder as raw bytes.
 #[tauri::command]
-pub async fn imported_read(
-    app: tauri::AppHandle,
+pub async fn imported_read<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
     name: String,
 ) -> Result<tauri::ipc::Response, String> {
     let dir = dir_of(&app)?;
@@ -228,8 +232,8 @@ pub async fn imported_read(
 
 /// Copies the raw body into the imported folder as the file `x-name` (percent-encoded); answers the file name.
 #[tauri::command]
-pub async fn imported_keep(
-    app: tauri::AppHandle,
+pub async fn imported_keep<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
     request: tauri::ipc::Request<'_>,
 ) -> Result<String, String> {
     let bytes = crate::firmware::body(&request)?;
@@ -247,12 +251,17 @@ pub async fn imported_keep(
 
 /// Moves one file of the imported folder to the Trash (never a permanent delete).
 #[tauri::command]
-pub async fn imported_remove(app: tauri::AppHandle, name: String) -> Result<(), String> {
+pub async fn imported_remove<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    name: String,
+) -> Result<(), String> {
     let dir = dir_of(&app)?;
     tauri::async_runtime::spawn_blocking(move || remove(&dir, &name))
         .await
         .map_err(|e| e.to_string())?
 }
 
+#[cfg(test)]
+mod seam;
 #[cfg(test)]
 mod tests;
