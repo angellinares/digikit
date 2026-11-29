@@ -93,7 +93,7 @@ pub mod limits {
     pub const MACHINE_PAGES: usize = 16;
     pub const SHORTCUT_BINDINGS: usize = 16;
     pub const MACHINE_ROWS: usize = 8;
-    pub const PARAM_ROWS: usize = 16;
+    pub const PARAM_ROWS: usize = 64;
     pub const PAGE_ROWS: usize = 8;
     pub const STAGE_BYTES: usize = 131072;
     pub const PAGE_KNOBS: usize = 8;
@@ -434,7 +434,7 @@ pub mod proto {
     /// The most a kind's limit may report (`ceiling` of the kind, a key of `[limits.max]`): the size of the arrays that hold its rows. `u32::MAX`: none.
     pub const CAPMAX_MACHINE_ROWS: u32 = 8;
     pub const CAPMAX_VOICE_ROWS: u32 = 8;
-    pub const CAPMAX_PARAM_ROWS: u32 = 16;
+    pub const CAPMAX_PARAM_ROWS: u32 = 64;
     pub const CAPMAX_PAGE_ROWS: u32 = 8;
     pub const CAPMAX_FX_SLOTS: u32 = 4;
     pub const CAPMAX_MAP_ENTRIES: u32 = 8;
@@ -447,7 +447,7 @@ pub mod proto {
         4294967295,
         8,
         8,
-        16,
+        64,
         8,
         4,
         8,
