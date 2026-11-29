@@ -18,11 +18,21 @@ pub enum MemoryRefusal {
     PackageUnderrun = 6,
     /// A write ran off the end of the package block.
     PackageOverrun = 7,
+    /// The package block was asked for before the arena was claimed: a boot whose arena was refused has no package block either.
+    NoArena = 8,
 }
 
 impl MemoryRefusal {
     /// The value of the log event and of the refusal in reports.
     pub fn code(self) -> u32 {
         self as u32
+    }
+
+    /// Log the refusal as an error event with its code: the one report of a claim the memory refused (the arena at boot, the package block in stage 1).
+    ///
+    /// # Safety
+    /// Runs in the boot task, like every writer of the runtime state's log.
+    pub unsafe fn report(self) {
+        crate::state::log_at(dkrt_sdk::logk::L_ERROR as u32, b"memory refused\0".as_ptr(), self.code());
     }
 }

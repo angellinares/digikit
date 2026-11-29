@@ -21,6 +21,7 @@ import {
   fullSetOnBoot,
   geometryOf,
   LOADED,
+  packageBlockBytes,
   packSynth,
   stageFilePad,
   usageOf,
@@ -123,7 +124,7 @@ cardRigs('capacity, ColdFire only', { roots: RT, dsp: 'cold', symbols: SYMBOLS }
         [got.cap.ARENA!.limit, got.cap.ARENA!.used, got.cap.ARENA!.largest],
         'the arena has all its bytes free in one block: the package is not in it',
       ).toEqual([g.arenaBytes, 0, g.arenaBytes - ARENA_HDR]);
-      expect(got.cap.PACKAGE!.limit, 'the package block is its own constant').toBe(g.packageBytes);
+      expect(got.cap.PACKAGE!.limit, 'the limit is the claimed block length: PACKAGE_BYTES on a static device, the package need rounded to 16 on a heap device').toBe(packageBlockBytes(g.device));
       expect(got.cap.PACKAGE!.used, 'the package takes what its body header says: image, and the larger of bss and relocation table').toBe(systemPackagePlacedBytes());
     },
   );

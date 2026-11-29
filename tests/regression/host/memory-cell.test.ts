@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { readMemoryCell, type MemoryLayout } from '../runtime/memory-cell.ts';
+import { readMemoryCell, runtimeCode, type MemoryLayout } from '../runtime/memory-cell.ts';
 
 const layout: MemoryLayout = {
   guard_bytes: 16,
@@ -39,5 +39,21 @@ describe('readMemoryCell', () => {
 
   test('an unmapped cell is an error, not zeros', async () => {
     await expect(readMemoryCell(memory({}), 0, layout)).rejects.toThrow(/unmapped/);
+  });
+});
+
+describe('runtimeCode', () => {
+  const cell = { arenaBase: 0x5000_0010, arenaLen: 0x1000, packageBase: 0x5100_0010, packageLen: 0x400, broken: 0 };
+
+  test('is one span per claimed block, each with its guards, so two apart blocks leave the gap out', () => {
+    expect(runtimeCode(cell, 16)).toEqual([
+      [0x5000_0000, 0x5000_1020],
+      [0x5100_0000, 0x5100_0420],
+    ]);
+  });
+
+  test('has no span for a block that is not claimed', () => {
+    expect(runtimeCode({ ...cell, arenaBase: 0, arenaLen: 0 }, 16)).toEqual([[0x5100_0000, 0x5100_0420]]);
+    expect(runtimeCode({ ...cell, arenaBase: 0, arenaLen: 0, packageBase: 0, packageLen: 0 }, 16)).toEqual([]);
   });
 });

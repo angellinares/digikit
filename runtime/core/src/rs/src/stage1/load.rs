@@ -1,7 +1,7 @@
 use super::*;
 use dkrt_abi::sha256::Sha;
 use dkrt_sdk::syspkg::{Header, HeaderError, HEADER_BYTES};
-use dkrt_sdk::{E_BUSY, E_NOT_FOUND};
+use dkrt_sdk::{E_BUSY, E_NOMEM, E_NOT_FOUND};
 
 /// How often a store that answers `E_BUSY` is asked again before the card counts as unreadable. Each ask already waits in the store lock
 /// (`storage::lock::acquire`, `WAIT_STEPS` of 1 ms), so this bounds the wait to a few such periods; nothing else holds the store this early in the boot.
@@ -21,10 +21,10 @@ fn retrying<T>(mut step: impl FnMut() -> Result<T, i32>) -> Result<T, i32> {
 impl<S: PackageSource, P: Placer> Stage1<'_, S, P> {
     /// Find the package, check it and place its body. Checks in this order, each before the work after it: the file exists, the header reads (a header
     /// of another magic or format is incompatible, a file too short for one is damaged), the resident table is compatible, the file has the size the
-    /// header says, then the body is streamed through the chunk buffer into the placer and its hash is compared. A body that does not match is abandoned.
+    /// header says, then the placer claims its block from `memory`, then the body is streamed through the chunk buffer into the placer and its hash is compared. A body that does not match is abandoned.
     /// A body that cannot be made runnable (`Placer::finish`: a relocation outside the image) is damaged too. Only a file the card does not have is `Missing`. A card read that fails (after `BUSY_RETRIES` for a busy store) is `Unreadable`: the boot goes on
     /// without the package this time, and the next boot tries again.
-    pub unsafe fn load(&mut self) -> PackageStatus {
+    pub unsafe fn load(&mut self, memory: &mut P::Memory) -> PackageStatus {
         let file_size = match retrying(|| self.source.open()) {
             Ok(n) => n,
             Err(E_NOT_FOUND) => return PackageStatus::Missing,
@@ -47,8 +47,9 @@ impl<S: PackageSource, P: Placer> Stage1<'_, S, P> {
         if file_size as u64 != HEADER_BYTES as u64 + header.size() as u64 {
             return PackageStatus::Damaged;
         }
-        if self.placer.begin(header.size(), &self.chunk[HEADER_BYTES..first]).is_err() {
-            return PackageStatus::Damaged;
+        if let Err(why) = self.placer.begin(header.size(), &self.chunk[HEADER_BYTES..first], memory) {
+            // the heap had no block for the package: not a fault of the file
+            return if why == E_NOMEM { PackageStatus::MemoryRefused } else { PackageStatus::Damaged };
         }
         match self.stream(&header, file_size) {
             Ok(true) => match self.placer.finish() {

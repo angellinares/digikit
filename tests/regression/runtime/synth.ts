@@ -6,6 +6,7 @@ import { parse } from 'smol-toml';
 import { deviceProfile } from './device-data.ts';
 import { patchkit } from './patchkit.ts';
 import { servicesSidecar } from './service-files.ts';
+import { systemPackagePlacedBytes } from './system-package.ts';
 import { planSymbol, type RuntimePlan } from './runtime-plan.ts';
 
 /**
@@ -111,8 +112,6 @@ export interface Geometry {
   dspFirst: number;
   /** Bytes of the arena's one free block at the start (header included). */
   arenaFree: number;
-  /** `PACKAGE_BYTES` of runtime/core/abi.toml: the system package block, which is not in the arena. */
-  packageBytes: number;
 }
 
 /** A `[[const]]` of runtime/core/abi.toml. */
@@ -158,8 +157,14 @@ export function geometryOf(device: Device, plan: RuntimePlan): Geometry {
     typeFirst: first,
     dspFirst: -dspBase & 7,
     arenaFree: lim.arena_bytes! & ~15,
-    packageBytes: abiConst('PACKAGE_BYTES'),
   };
+}
+
+/** The PACKAGE block length the runtime claims (the package's need rounded on heap devices, the reserve on static ones); reads the built system package. */
+export function packageBlockBytes(device: Device): number {
+  return deviceProfile(device).memory?.runtime_buffers === 'heap'
+    ? (systemPackagePlacedBytes() + 15) & ~15
+    : abiConst('PACKAGE_BYTES');
 }
 
 /** The arena bytes a module of image + bss = N takes: its payload rounded to 16 and the header. */

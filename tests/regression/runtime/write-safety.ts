@@ -305,8 +305,8 @@ export function runtimeSafety(
   /** Names of the service files on the card (`neededServices`): a settings writer widens the policy. */
   cardServices: readonly string[],
   /**
-   * Spans [lo, hi) of the runtime's own code that the run's boots placed after the watch was armed (a heap device's arena and package block, read from `DKRT_MEM`
-   * with `runtimeCode`): its stores are the runtime's, like those of the object the watch's `ALLOW_PC` names, so they are not strays. Empty on a device whose arena
+   * Spans [lo, hi) of the runtime's own code that the run's boots placed after the watch was armed (a heap device's arena and package block, two separate blocks,
+   * each with its guards, read from `DKRT_MEM` with `runtimeCode`): its stores are the runtime's, like those of the object the watch's `ALLOW_PC` names, so they are not strays. Empty on a device whose arena
    * lies in the object itself.
    */
   runtimeCode: readonly (readonly [number, number])[] = [],

@@ -69,6 +69,17 @@ export const arenaBounds = async (session: Session, plan: RuntimePlan): Promise<
   return [cell.arenaBase, cell.arenaBase + cell.arenaLen];
 };
 
-/** The span of the runtime's own code a boot placed in its claimed block: the arena, the package block and the guards between them; empty before the claim. */
-export const runtimeCode = (cell: MemoryCell): [number, number][] =>
-  cell.arenaBase === 0 ? [] : [[cell.arenaBase, cell.packageBase + cell.packageLen]];
+/**
+ * The spans [lo, hi) of the runtime's own code a boot placed: one per claimed block (the arena, the package block), each widened by its guards. A heap device claims the
+ * two blocks apart from each other, a static one lays them end to end, so the blocks are never taken as one span. A block that is not claimed (base 0) has none;
+ * empty before the claim.
+ */
+export const runtimeCode = (cell: MemoryCell, guard: number = memoryLayout().guard_bytes): [number, number][] =>
+  (
+    [
+      [cell.arenaBase, cell.arenaLen],
+      [cell.packageBase, cell.packageLen],
+    ] as const
+  )
+    .filter(([base]) => base !== 0)
+    .map(([base, len]): [number, number] => [base - guard, base + len + guard]);

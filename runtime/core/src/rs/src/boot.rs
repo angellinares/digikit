@@ -50,6 +50,7 @@ pub static mut DKRT_BOOT: DkrtBootInfo = DkrtBootInfo {
     unloads: 0,
     reloads: 0,
     memory_damaged: 0,
+    package_block_bytes: 0,
 };
 
 /// The file name of each module of this boot's selection (the part of its path after the last `/`, up to `NAME_LEN - 1` bytes, NUL padded): the LOADS
@@ -152,7 +153,7 @@ pub(crate) unsafe fn run<E: BootEnv>(env: &E) {
     // the runtime's own memory, before stage 1 needs the package block. A refusal is reported and leaves the blocks empty: the boot runs core-only with its own cause (`CoreOnlyReason::MemoryUnavailable`), not a damaged package
     let memory = env.claim_memory();
     if let Err(refusal) = memory {
-        crate::state::log_at(logk::L_ERROR as u32, b"memory refused\0".as_ptr(), refusal.code());
+        refusal.report();
     }
     dlog::ev(logk::BOOT_START, dlog::INFO, [RUNTIME_VERSION, crate::platform::device(), r.stable_blocks, r.seq, r.boot_counter]);
     // the card's area: ours, blank or neither (read-only), before anything is written
@@ -499,6 +500,7 @@ pub unsafe fn boot_info(out: *mut DkrtBootInfo) {
         unloads: b.unloads,
         reloads: b.reloads,
         memory_damaged: b.memory_damaged,
+        package_block_bytes: b.package_block_bytes,
     };
 }
 

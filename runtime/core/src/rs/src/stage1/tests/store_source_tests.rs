@@ -22,7 +22,7 @@ fn put_package(body: &[u8]) -> Vec<u8> {
 fn load(chunk_len: usize) -> (PackageStatus, RecordingPlacer) {
     let mut chunk = Chunk([POISON; 1024]);
     let mut s = Stage1::new(StoreSource::new(PACKAGE_PATH), RecordingPlacer::default(), &mut chunk.0[..chunk_len]);
-    let status = unsafe { s.load() };
+    let status = unsafe { s.load(&mut ()) };
     (status, s.placer)
 }
 

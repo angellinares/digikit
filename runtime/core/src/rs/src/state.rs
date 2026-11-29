@@ -11,7 +11,8 @@ use dkrt_sdk::*;
 pub use dkrt_sdk::ARENA_BYTES;
 /// Staging buffer for a `.dkm` file (and the store directory): files are at most this size in v0.
 pub use dkrt_sdk::STAGE_BYTES;
-/// The system package block: `PACKAGE_BYTES` of the runtime's bss that hold the package for the whole boot (`stage1`), apart from the module arena.
+/// The system package block of a static device: `PACKAGE_BYTES` of the runtime's bss that hold the package for the whole boot (`stage1`), apart from the module arena. A heap device
+/// claims a block of the package's own need instead (`RuntimeMemory::package`).
 pub use dkrt_sdk::PACKAGE_BYTES;
 pub use dkrt_abi::MAX_MODULES;
 /// Records of the loader: the module records (`DKRT_STATE.modules`, `MAX_MODULES`) and the records of provider files, after them (`loader/records.rs`).
@@ -37,11 +38,6 @@ pub static mut DKRT_MENUS: [u32; MAX_MODULES] = [0; MAX_MODULES];
 /// reloaded. Cleared when a module loads into the record.
 #[no_mangle]
 pub static mut DKRT_MENU_OBJS: [u8; MAX_MODULES] = [0; MAX_MODULES];
-
-/// The package block: its device address and its size in bytes (null and 0 while `RuntimeMemory` has no block: stage 1 then finds no room).
-pub(crate) fn package_block() -> (dkrt_abi::dev_addr::DevAddr, u32) {
-    crate::memory::runtime_memory().package()
-}
 
 /// Was a menu object built for module record `rec` (`dkrt_menu_built`)?
 pub(crate) unsafe fn menus_held(rec: usize) -> bool {

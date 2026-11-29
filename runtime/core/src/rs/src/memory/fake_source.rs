@@ -1,28 +1,43 @@
 //! Fakes for the tests of the memory seam: a `MemorySource` that answers what the test says and records what it was asked, and a block of host RAM that a test maps at a device
 //! address.
 
-use super::source::{Block, MemorySource};
+use super::source::{Block, MemorySource, Span};
 use crate::fake_platform::address_map::AddressMap;
 use dkrt_abi::dev_addr::DevAddr;
 use std::boxed::Box;
 use std::vec::Vec;
 
-/// A source that gives one fixed answer and keeps every request.
+/// A source that answers what the test says, one answer per request (the last one again when the list runs out), and keeps every request.
 pub(crate) struct FakeSource {
     pub asked: Vec<u32>,
-    answer: Option<Block>,
+    /// The block of each request, in the order of `asked`.
+    pub asked_for: Vec<Block>,
+    answers: Vec<Option<Span>>,
 }
 
 impl FakeSource {
-    pub(crate) fn giving(answer: Option<Block>) -> FakeSource {
-        FakeSource { asked: Vec::new(), answer }
+    /// One fixed answer for every request.
+    pub(crate) fn giving(answer: Option<Span>) -> FakeSource {
+        FakeSource::giving_in_turn(std::vec![answer])
+    }
+
+    /// A block of `len` bytes at `base` for every request, or none.
+    pub(crate) fn spanning(base: DevAddr, len: Option<u32>) -> FakeSource {
+        FakeSource::giving(len.map(|len| Span { base, len }))
+    }
+
+    /// The first answer to the first request, the second to the second, and so on.
+    pub(crate) fn giving_in_turn(answers: Vec<Option<Span>>) -> FakeSource {
+        FakeSource { asked: Vec::new(), asked_for: Vec::new(), answers }
     }
 }
 
 impl MemorySource for FakeSource {
-    unsafe fn claim(&mut self, bytes: u32) -> Option<Block> {
+    unsafe fn claim(&mut self, block: Block, bytes: u32) -> Option<Span> {
         self.asked.push(bytes);
-        self.answer
+        self.asked_for.push(block);
+        let at = (self.asked.len() - 1).min(self.answers.len() - 1);
+        self.answers[at]
     }
 }
 
@@ -44,8 +59,8 @@ impl Ram {
     }
 
     /// The whole of it as a block.
-    pub(crate) fn block(&self) -> Block {
-        Block { base: self.base, len: self.len }
+    pub(crate) fn block(&self) -> Span {
+        Span { base: self.base, len: self.len }
     }
 
     /// Run `body` with the RAM mapped as the device's memory.
@@ -75,3 +90,4 @@ unsafe fn fake_new(size: u32) -> u32 {
 pub(crate) fn asked_of_heap() -> Vec<u32> {
     ASKED.with(|a| a.borrow().clone())
 }
+

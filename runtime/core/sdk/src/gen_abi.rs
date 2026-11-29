@@ -604,8 +604,10 @@ pub struct DkrtBootInfo {
     pub reloads: u32,
     /// 1 once the runtime memory guard audit found a broken guard (`MemoryState::Damaged`); only a restart clears it. RuntimeMemory is the only writer; live module jobs are refused with E_MEMORY_DAMAGED
     pub memory_damaged: u32,
+    /// the length of the system package block RuntimeMemory has claimed: PACKAGE_BYTES on a static device from the boot's claim; on a heap device the package's own need (placed bytes rounded up to 16), claimed when stage 1 has read the package header, and 0 until then or when the heap refused. RuntimeMemory is the only writer; the capacity report's PACKAGE limit
+    pub package_block_bytes: u32,
 }
-const _: () = assert!(size_of::<DkrtBootInfo>() == 260, "DkrtBootInfo size");
+const _: () = assert!(size_of::<DkrtBootInfo>() == 264, "DkrtBootInfo size");
 const _: () = assert!(offset_of!(DkrtBootInfo, magic) == 0, "DkrtBootInfo.magic");
 const _: () = assert!(offset_of!(DkrtBootInfo, version) == 4, "DkrtBootInfo.version");
 const _: () = assert!(offset_of!(DkrtBootInfo, safe) == 8, "DkrtBootInfo.safe");
@@ -625,6 +627,7 @@ const _: () = assert!(offset_of!(DkrtBootInfo, detail) == 184, "DkrtBootInfo.det
 const _: () = assert!(offset_of!(DkrtBootInfo, unloads) == 248, "DkrtBootInfo.unloads");
 const _: () = assert!(offset_of!(DkrtBootInfo, reloads) == 252, "DkrtBootInfo.reloads");
 const _: () = assert!(offset_of!(DkrtBootInfo, memory_damaged) == 256, "DkrtBootInfo.memory_damaged");
+const _: () = assert!(offset_of!(DkrtBootInfo, package_block_bytes) == 260, "DkrtBootInfo.package_block_bytes");
 
 /// dkrt_diag result (finding 46): what the debug log and the card check found. The caller owns the memory; the layout only grows at the end.
 #[repr(C)]
