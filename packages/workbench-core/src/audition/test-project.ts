@@ -4,7 +4,14 @@
 import type { DkInfoFull, DkSession } from '@digi/dk-session';
 import type { KeyValue } from '../storage.ts';
 import type { WorkbenchRegistry as Registry } from '../data/workbench-devices';
-import { endEvent, projectLabel, projectPanelFor, slotOf, SavedElsewhereError, type ProjectPanel } from './project-panel.ts';
+import {
+  endEvent,
+  projectLabel,
+  projectPanelFor,
+  slotOf,
+  SavedElsewhereError,
+  type ProjectPanel,
+} from './project-panel.ts';
 import { parseSlotTable, type SlotEntry } from './project-state.ts';
 
 const SLOTS = 128;

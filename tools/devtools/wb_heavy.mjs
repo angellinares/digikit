@@ -7,7 +7,11 @@ import { RuntimeEvents, withHeapMonitor } from '../../packages/dk-session/src/in
 import { HEAVY_DEFAULT, planBytes, heavyPlan } from '../../packages/workbench-core/src/audition/heavy-samples.ts';
 import { drainHeap, HeapWatch } from '../../packages/workbench-core/src/audition/heavy-heap.ts';
 import { HeavyLoad } from '../../packages/workbench-core/src/audition/heavy-load.ts';
-import { heavySteps, missingModules, projectServiceProblem } from '../../packages/workbench-core/src/audition/heavy-scenario.ts';
+import {
+  heavySteps,
+  missingModules,
+  projectServiceProblem,
+} from '../../packages/workbench-core/src/audition/heavy-scenario.ts';
 import { uploadHeavySet } from '../../packages/workbench-core/src/audition/heavy-upload.ts';
 import { libraryModule } from '../../packages/workbench-core/src/modules/dktransfer.ts';
 import { PROJECT_SERVICE } from '../../packages/workbench-core/src/audition/provision.ts';

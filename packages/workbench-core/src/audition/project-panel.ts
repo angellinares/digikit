@@ -535,7 +535,8 @@ export class ProjectPanel {
     await this.lists.selectId('LOAD PROJECT', -1);
     await this.tap(keys.YES, SETTLE_MS);
     const loaded = await this.awaitEvent('PROJECT_LOADED', what, { policy });
-    if (loaded && slotOf(loaded) !== -1) throw new Error(`CREATE NEW loaded slot ${slotOf(loaded!) + 1}, not a new project.`);
+    if (loaded && slotOf(loaded) !== -1)
+      throw new Error(`CREATE NEW loaded slot ${slotOf(loaded!) + 1}, not a new project.`);
     await this.verifyCurrent(-1, 'CREATE NEW');
     await this.toMain(what, policy);
     return loaded;
