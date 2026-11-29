@@ -27,6 +27,8 @@ export interface ModulesTransferDeps {
   versions: (device: string) => Promise<{ runtimeVersion: string; sdkVersion: string }>;
   /** The device ids a package is compiled for when it is imported. */
   devices: string[];
+  /** What the page says while the repository's library of a device is read (the developer edition builds it there); default "Reading the library…". */
+  baseNote?: (device: string) => string;
   /** A package that does not build for the device: what the app tells the user (a log entry). */
   buildFailed: (device: string, entry: LibraryEntry, text: string) => void;
 }
@@ -41,6 +43,22 @@ export function modulesTransferLibrary(deps: ModulesTransferDeps): TransferLibra
   /** The packages already reported as not building (device and hash), so a list that is read again does not repeat the entry. */
   const told = new Set<string>();
   let base: TransferLibrary | undefined;
+  let note: string | undefined;
+  const listeners = new Set<(text: string | undefined) => void>();
+  const say = (text: string | undefined) => {
+    note = text;
+    for (const l of listeners) l(text);
+  };
+  /** `work` with `text` shown while it runs. */
+  const noting = async <T>(text: string, work: () => Promise<T>): Promise<T> => {
+    const before = note;
+    say(text);
+    try {
+      return await work();
+    } finally {
+      say(before);
+    }
+  };
   let ready: Promise<{ library: Library; compiler: ModuleCompiler | undefined }> | undefined;
 
   const start = () => {
@@ -53,7 +71,7 @@ export function modulesTransferLibrary(deps: ModulesTransferDeps): TransferLibra
         sources.push({
           ...repo,
           scan: async (device) => {
-            const files = await repo.scan(device);
+            const files = await noting(deps.baseNote?.(device) ?? 'Reading the library…', () => repo.scan(device));
             repoScans.set(device, files);
             return files;
           },
@@ -119,25 +137,37 @@ export function modulesTransferLibrary(deps: ModulesTransferDeps): TransferLibra
       if (!base) throw new Error(`${path} is not in the library any more`);
       return base.read(device, path);
     },
+    onNote(listener) {
+      listeners.add(listener);
+      listener(note);
+      return () => void listeners.delete(listener);
+    },
     async addFiles(files) {
-      const { library, compiler } = await start();
+      const { library, compiler } = await noting('Preparing the module library…', start);
       const lines: string[] = [];
-      for (const f of files) {
-        if (f.name.endsWith('.dkmod') && !compiler) {
-          lines.push(`${f.name} was not added: the module compiler is not available in this app`);
-          continue;
+      try {
+        for (const f of files) {
+          if (f.name.endsWith('.dkmod') && !compiler) {
+            lines.push(`${f.name} was not added: the module compiler is not available in this app`);
+            continue;
+          }
+          try {
+            say(`Adding ${f.name}…`);
+            const added = await library.importFile(f.data, f.name);
+            lines.push(`Added ${f.name} (${added.id} ${added.version}) to the list`);
+            if (added.kind === 'dkmod')
+              // compile for every device now: a package that does not build is told at import, and the builds are cached for the list
+              for (const device of deps.devices) {
+                say(`Compiling ${f.name} for ${device}…`);
+                await entries(device, false).then((list) => report(list, f.name, device, lines));
+              }
+          } catch (e) {
+            if (!(e instanceof AlreadyInLibraryError)) throw e;
+            lines.push(e.message);
+          }
         }
-        try {
-          const added = await library.importFile(f.data, f.name);
-          lines.push(`Added ${f.name} (${added.id} ${added.version}) to the list`);
-          if (added.kind === 'dkmod')
-            // compile for every device now: a package that does not build is told at import, and the builds are cached for the list
-            for (const device of deps.devices)
-              await entries(device, false).then((list) => report(list, f.name, device, lines));
-        } catch (e) {
-          if (!(e instanceof AlreadyInLibraryError)) throw e;
-          lines.push(e.message);
-        }
+      } finally {
+        say(undefined);
       }
       return lines;
     },

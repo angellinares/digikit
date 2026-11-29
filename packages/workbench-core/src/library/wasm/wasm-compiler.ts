@@ -23,6 +23,30 @@ export interface WasmCompilerDeps {
   pin: ToolchainPin;
   workers: WorkerFactory<'compile'>;
   wasm: WasmSource;
+  /** How long the worker may take to start (it loads the tools) and to answer one compile before the compile fails with an error and the worker is dropped. */
+  limits?: Partial<CompileLimits>;
+}
+
+export interface CompileLimits {
+  startMs: number;
+  compileMs: number;
+}
+const DEFAULT_LIMITS: CompileLimits = { startMs: 120_000, compileMs: 600_000 };
+
+const seconds = (ms: number) => (ms >= 1000 ? `${Math.round(ms / 1000)} s` : `${ms} ms`);
+
+/** `work` or, when it takes longer than `ms`, `onTimeout()` and a rejection with `what`. */
+function within<T>(work: Promise<T>, ms: number, what: string, onTimeout: () => void): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      onTimeout();
+      reject(new Error(`${what} did not answer within ${seconds(ms)}`));
+    }, ms);
+    work.then(
+      (v) => (clearTimeout(timer), resolve(v)),
+      (e) => (clearTimeout(timer), reject(e)),
+    );
+  });
 }
 
 interface Pending {
@@ -51,7 +75,17 @@ class Session {
     const worker = deps.workers.create('compile');
     const session = new Session(worker);
     session.#onClosed = onClosed;
+    const startMs = { ...DEFAULT_LIMITS, ...deps.limits }.startMs;
     await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        worker.terminate();
+        reject(new Error(`The module compiler did not start within ${seconds(startMs)}`));
+      }, startMs);
+      const done =
+        <T extends unknown[]>(f: (...a: T) => void) =>
+        (...a: T) => (clearTimeout(timer), f(...a));
+      resolve = done(resolve);
+      reject = done(reject);
       worker.onmessage = ({ data }: MessageEvent) => {
         const reply = data as CompileReply;
         if (reply.type === 'ready') {
@@ -120,7 +154,16 @@ export class WasmModuleCompiler implements ModuleCompiler {
   }
 
   compile(dkmod: Uint8Array, device: string): Promise<CompileResult> {
-    const run = this.#turn.then(async () => (await this.#started()).compile(dkmod, device));
+    const { compileMs } = { ...DEFAULT_LIMITS, ...this.#deps.limits };
+    const run = this.#turn.then(async () => {
+      const session = await this.#started();
+      return within(
+        session.compile(dkmod, device),
+        compileMs,
+        `The module compiler (${device})`,
+        () => void this.close(),
+      );
+    });
     this.#turn = run.catch(() => {});
     return run;
   }

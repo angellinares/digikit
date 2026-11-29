@@ -104,6 +104,7 @@ export function createDesktopEnv(
       return { runtimeVersion: id, sdkVersion: id };
     },
     devices: [...runtimeDeviceIds],
+    baseNote: () => 'Building library…',
     buildFailed: (device, entry, text) =>
       writer.logInput({
         source: 'transfer',

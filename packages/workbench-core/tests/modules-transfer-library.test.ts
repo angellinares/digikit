@@ -189,3 +189,33 @@ test('a package that does not build is a row with the compiler log and no bytes,
   assert.equal(fixed.compileFailed, undefined);
   assert.ok(fixed.size > 0);
 });
+
+test('Add tells what it does while it runs: the library, the import, each compile; and ends silent, also when it fails', async () => {
+  const { library } = setup();
+  const notes: (string | undefined)[] = [];
+  library.onNote!((t) => notes.push(t));
+  await library.addFiles!([{ name: 'mine.dkmod', data: pkg('em/mine') }]);
+  const said = notes.filter((n): n is string => n !== undefined);
+  assert.ok(said.includes('Adding mine.dkmod…'), said.join(' | '));
+  assert.ok(said.includes(`Compiling mine.dkmod for ${A}…`) && said.includes(`Compiling mine.dkmod for ${B}…`));
+  assert.ok(said.includes('Reading the library…'), 'the repository library is read while a note says so');
+  assert.equal(notes.at(-1), undefined);
+
+  const broken = setup({ compiler: null });
+  const seen: (string | undefined)[] = [];
+  broken.library.onNote!((t) => seen.push(t));
+  const bad = new Uint8Array([1, 2, 3]);
+  await assert.rejects(broken.library.addFiles!([{ name: 'bad.dkm', data: bad }]), /not a .dkm module file/);
+  assert.equal(seen.at(-1), undefined);
+});
+
+test('a compiler that throws or never answers ends Add with an error instead of silence', async () => {
+  const throwing = new FakeCompiler({
+    build: () => new Uint8Array(),
+  });
+  throwing.compile = async () => {
+    throw new Error('the worker died');
+  };
+  const { library } = setup({ compiler: throwing });
+  await assert.rejects(library.addFiles!([{ name: 'mine.dkmod', data: pkg('em/mine') }]), /the worker died/);
+});

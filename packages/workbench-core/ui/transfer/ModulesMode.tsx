@@ -5,7 +5,7 @@
 // in MODULES on the device, then applies and restarts there. Restart only restarts the device and reports what loaded. Delete removes the
 // ticked files from the card; a loaded module stays loaded until the restart.
 import WaitNotice from './WaitNotice';
-import { For, Show, createMemo, createSignal, type JSX } from 'solid-js';
+import { For, Show, createMemo, createSignal, onCleanup, type JSX } from 'solid-js';
 import CopyErrorButton from '../components/CopyErrorButton';
 import Segmented, { type SegmentedOption } from '../components/Segmented';
 import { errorLine, formatBytes } from '../../src/modules/backend';
@@ -186,7 +186,11 @@ export default function ModulesMode(props: {
       setVerified({});
     });
   // the site keeps added files in the list (to install from there); the desktop puts them on the card at once
-  const addToList = () => env.library.addFiles;
+  const addToList = () => env.library.addFiles?.bind(env.library);
+  // what the library is doing that takes a while (building its modules, adding and compiling a package), shown under the buttons
+  const [libraryNote, setLibraryNote] = createSignal<string>();
+  const unsubscribe = env.library.onNote?.(setLibraryNote);
+  onCleanup(() => unsubscribe?.());
   const addFiles = (files: File[]) =>
     run(addToList() ? 'Adding' : 'Uploading', async () => {
       // an app that keeps added files in its list also takes module packages (.dkmod)
@@ -401,7 +405,7 @@ export default function ModulesMode(props: {
               }
               onClick={() => input?.click()}
             >
-              Add .dkm…
+              {addToList() ? 'Add .dkm or .dkmod…' : 'Add .dkm…'}
             </button>
             <span class="drop">or drop files</span>
             <Show when={lastView()?.modules.some((r) => r.test)}>
@@ -554,6 +558,13 @@ export default function ModulesMode(props: {
             </>
           }
         >
+          <Show when={libraryNote()}>
+            {(text) => (
+              <p class="wait" role="status">
+                <span>{text()}</span>
+              </p>
+            )}
+          </Show>
           <WaitNotice active={!!busy()} cancel={busy() !== 'Installing' && !readingAfterJob()} />
           <Show when={lastView()}>
             <Show when={port()}>

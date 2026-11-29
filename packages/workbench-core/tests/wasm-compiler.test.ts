@@ -38,10 +38,18 @@ const built = (r: { id: number; device: string }): CompileReply => ({
   log: 'ok',
 });
 
-function setup(handler: FakeHandler, files: Record<string, Uint8Array> = TOOLCHAIN) {
+function setup(
+  handler: FakeHandler,
+  files: Record<string, Uint8Array> = TOOLCHAIN,
+  limits?: { startMs?: number; compileMs?: number },
+) {
   const workers = createFakeWorkers({ compile: handler });
   const wasm = memoryWasmSource(files);
-  return { workers, wasm, compiler: new WasmModuleCompiler({ pin: PIN, workers, wasm }) };
+  return {
+    workers,
+    wasm,
+    compiler: new WasmModuleCompiler({ pin: PIN, workers, wasm, ...(limits ? { limits } : {}) }),
+  };
 }
 
 test('the toolchain id names the pinned version and hash', () => {
@@ -162,4 +170,22 @@ test('the compiler exists only where the toolchain files are', async () => {
   );
   const wasm = memoryWasmSource({ 'gcc-wasm/toolchain.json': enc.encode(JSON.stringify(PIN)) });
   assert.equal((await wasmModuleCompilerIfAvailable({ workers, wasm }))?.toolchainId, `gcc-wasm-1-${PIN.sha256}`);
+});
+
+test('a worker that never answers a compile or never starts becomes an error, ends the worker, and the next compile starts a new one', async () => {
+  let silent = true;
+  const { compiler, workers } = setup(
+    worker((r) => (silent ? undefined : built(r))),
+    TOOLCHAIN,
+    { compileMs: 30 },
+  );
+  await assert.rejects(compiler.compile(new Uint8Array(1), 'dev-a'), /did not answer within/);
+  assert.equal(workers.made[0]!.terminated, true);
+  silent = false;
+  assert.equal(new TextDecoder().decode((await compiler.compile(new Uint8Array(1), 'dev-a')).dkm), 'dkm-dev-a');
+  assert.equal(workers.made.length, 2);
+
+  const deaf = setup(() => {}, TOOLCHAIN, { startMs: 30 });
+  await assert.rejects(deaf.compiler.compile(new Uint8Array(1), 'dev-a'), /did not start within/);
+  assert.equal(deaf.workers.made[0]!.terminated, true);
 });

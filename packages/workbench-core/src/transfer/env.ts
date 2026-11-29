@@ -38,6 +38,11 @@ export interface TransferLibrary {
    * its Add puts the files on the card at once. Throws a readable error for a file that is not a .dkm.
    */
   addFiles?(files: { name: string; data: Uint8Array }[]): Promise<string[]>;
+  /**
+   * What the library is doing that takes a while (reading or building its modules, compiling an added package), as a short line for the page, and
+   * undefined when it is idle. Calls the listener at once with the current line; returns the unsubscribe.
+   */
+  onNote?(listener: (text: string | undefined) => void): () => void;
 }
 
 /** The read-only sources of the library's modules (the site ships them; the desktop's library has none). */
