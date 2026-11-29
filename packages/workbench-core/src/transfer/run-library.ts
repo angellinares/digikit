@@ -18,7 +18,13 @@ export async function runLibrary(app: TransferApp, what: string, f: () => Promis
     await app.jobs.runJob(what, { group: 'library' }, async (job) => {
       setLibraryError(undefined);
       // what the library says while it works (Compiling x for a device) goes to the Log as it happens
-      const unsubscribe = app.env.library.onNote?.((text) => text && job.note(text));
+      // (the library says an earlier note again when a nested step ends: a note is logged once)
+      const logged = new Set<string>();
+      const unsubscribe = app.env.library.onNote?.((text) => {
+        if (!text || logged.has(text)) return;
+        logged.add(text);
+        job.note(text);
+      });
       try {
         const lines = await f();
         for (const text of lines ?? []) app.env.logJob({ group: 'library', level: 'info', text });

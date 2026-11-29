@@ -76,3 +76,24 @@ test('a job handle writes its progress detail once per change', async () => {
     ['Flashing', 'Erasing', 'Writing'],
   );
 });
+
+test('a note the library repeats (it restores the one before a nested step) is logged once', async () => {
+  const { got, env } = lines();
+  let say!: (t: string | undefined) => void;
+  const app = createFakeTransferApp({
+    env: {
+      ...env,
+      library: { scan: async () => [], read: async () => new Uint8Array(), onNote: (l) => ((say = l), () => {}) },
+    },
+  });
+  await runLibrary(app, 'Adding', async () => {
+    say('Compiling x.dkmod for a device…');
+    say('Building library…');
+    say('Compiling x.dkmod for a device…'); // the nested step ended: the library says the earlier note again
+    say(undefined);
+  });
+  assert.deepEqual(
+    got.map((l) => l.text),
+    ['Adding', 'Compiling x.dkmod for a device…', 'Building library…'],
+  );
+});
