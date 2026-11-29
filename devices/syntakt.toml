@@ -85,7 +85,7 @@ list_next_off = 0
 list_prev_off = 4
 node_view_off = 8
 
-# The machine list (MachineListView, the SYN page's chooser), read by the device tests (tests/regression/runtime/machine-list.ts). **[D]** read from the 1.42 image (finding 175 section 4).
+# The machine list (MachineListView, the SYN page's chooser), read by the device tests (tests/regression/runtime/machine-list.ts). **[V]** read from the 1.42 image and checked by a second agent (finding 175 section 4).
 # `vptr` is the stored vtable pointer of a list view: the vtable at 0x401c7758 plus 8 (the object's first word, `move.l #0x401c7760,(A2)` at 0x4002f90e and 0x4017bf2a). Object offsets: the
 # type of the row the cursor is on (0x1cc, written by stock_select 0x4002f2ae), the type when the list opened (0x1b4: the confirm bar shows while they differ), the track (0x200).
 # Keys by name of the key table: the key handler vfunc_2 (0x4002fdf0) steps by -1 on key id 14 and +1 on 15 (wire codes 40 UP and 30 DOWN through the decoder table 0x401d7a48), commits on id 12
