@@ -186,6 +186,38 @@ static int32_t trigger_peak(unsigned track)
     return peak;
 }
 
+/* Every track plays in its own lane and no other: the bound track is triggered with its own note, velocity and knob words, the other lanes stay silent. */
+static void every_track_plays_in_its_own_lane(void)
+{
+    for (unsigned track = 0; track < PEER_AUDIO_TRACKS; ++track) {
+        reset();
+        assert(install_shot(1, 0) == PEER_AUDIO_OK);
+        publish_sine(1, 0);
+        assert(send(PEER_AUDIO_VOICE_BIND, 1, 0, 0, track) == PEER_AUDIO_OK);
+        knobs(track, 0);
+        stock.start = (uint8_t)(1u << track);
+        frame();
+        stock.start = 0;
+        int32_t peak[PEER_AUDIO_TRACKS] = {0};
+        for (unsigned f = 0; f < 4; ++f) {
+            for (unsigned l = 0; l < PEER_AUDIO_TRACKS; ++l)
+                for (unsigned i = 0; i < PEER_AUDIO_BLOCK_FRAMES; ++i) {
+                    int32_t v = audio[l * PEER_AUDIO_BLOCK_FRAMES + i];
+                    if (v < 0)
+                        v = -v;
+                    if (v > peak[l])
+                        peak[l] = v;
+                }
+            frame();
+        }
+        for (unsigned l = 0; l < PEER_AUDIO_TRACKS; ++l) {
+            if (l == track ? peak[l] <= 1000000 : peak[l] != 0)
+                printf("track %u lane %u peak %d\n", track, l, peak[l]);
+            assert(l == track ? peak[l] > 1000000 : peak[l] == 0);
+        }
+    }
+}
+
 /* The device order: SHOT's voice is installed, a store sample is published to entry 0, SHOT is chosen on a track (bind), the track is triggered. */
 static void a_published_sample_is_audible_after_the_machine_is_chosen(void)
 {
@@ -287,6 +319,7 @@ static void a_takeover_by_another_owner_empties_the_pool(void)
 
 int main(void)
 {
+    every_track_plays_in_its_own_lane();
     a_published_sample_is_audible_after_the_machine_is_chosen();
     a_stray_knob_word_of_the_previous_machine_is_not_read();
     a_turned_knob_word_is_used_in_place_of_its_default();
