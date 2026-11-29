@@ -55,6 +55,8 @@ import {
 export interface TransferRow {
   id: string | null;
   path: string;
+  /** The library entry the row came from, when its path differs from the card path (an imported file's own path): what Remove acts on. */
+  entry?: string;
   name: string;
   label?: string;
   group: Group;
@@ -157,6 +159,8 @@ export interface LibraryModule extends HeaderInfo {
   test: boolean;
   /** The store path the file is uploaded to: `modules/<kind>/<author>-<name>.dkm` (`modulePath`). */
   path: string;
+  /** The library file this module was read from (its scan path), when that is not `path`. */
+  entry?: string;
   /** Set when `modulePath` refused the id (too long): the module is listed with this text and not installed. */
   path_error?: string;
   /** `fileHashHex` of the file: what the store's LIST and VERIFY say of it. */
@@ -408,6 +412,7 @@ export function mergeView(
     const row: TransferRow = {
       id: m.id,
       path: m.path,
+      ...(m.entry ? { entry: m.entry } : {}),
       name: m.name,
       label: m.label,
       group: m.group,

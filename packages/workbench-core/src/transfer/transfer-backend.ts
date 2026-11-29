@@ -110,11 +110,11 @@ export function createTransferBackend({
     for (const f of files) {
       if (f.path.endsWith(SERVICE_EXT) || f.path.endsWith(PORT_EXT)) continue;
       if (f.uncompiled) {
-        out.push(uncompiledModule({ ...f.uncompiled, size: f.size })); // read only when installed: `read` compiles it
+        out.push({ ...uncompiledModule({ ...f.uncompiled, size: f.size }), entry: f.path }); // read only when installed: `read` compiles it
         continue;
       }
       const m = await libraryModule(await library.read(device, f.path), (b) => reader.of(b));
-      if (m) out.push(m);
+      if (m) out.push({ ...m, entry: f.path });
     }
     return out;
   }

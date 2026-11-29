@@ -238,7 +238,9 @@ export default function ModulesMode(props: {
   const removablePaths = () => {
     const v = lastView();
     const can = env.library.removable?.bind(env.library);
-    return v && can ? v.modules.filter((r) => ticks().has(rowKey(r)) && can(r.path)).map((r) => r.path) : [];
+    return v && can
+      ? v.modules.filter((r) => ticks().has(rowKey(r)) && can(r.entry ?? r.path)).map((r) => r.entry ?? r.path)
+      : [];
   };
   const removeImported = () => {
     const paths = removablePaths();
