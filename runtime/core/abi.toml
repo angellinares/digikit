@@ -98,6 +98,12 @@ value = 327680
 doc = "The system package block: a static array of the runtime's bss, outside the module arena. Stage 1 places the package in it (a body whose placed size is larger is refused, by patchkit at build and by stage 1 at load)."
 
 [[const]]
+name = "MEM_GUARD_BYTES"
+type = "usize"
+value = 16
+doc = "The guard words at each end of the arena and of the package block (RuntimeMemory): one 16-byte cache line, so both blocks stay 16-byte aligned. The runtime's block of memory is the arena, the package block and four guards."
+
+[[const]]
 name = "STAGE_BYTES"
 type = "usize"
 value = 131072

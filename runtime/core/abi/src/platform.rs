@@ -25,6 +25,8 @@ pub struct DeviceProfile {
     /// `[capabilities] card = "slots"`: the samples are files of the digikit store (`samples/` folder). Otherwise they live in the firmware's folder
     /// filesystem (`card = "path-fs"`).
     pub samples_in_store: bool,
+    /// `[memory] runtime_buffers`: where the runtime's arena and system package block come from (`RuntimeMemory` claims them once at boot).
+    pub runtime_buffers: RuntimeBuffers,
     /// `[digikit] sample_path_max`: the longest sample path (bytes, relative to the samples root) a transfer or a `select` may name.
     pub sample_path_max: u32,
     /// DSP instructions per block left for modules (`dkprof::budget`, written by `patchkit gen` as `DSP_HEADROOM`): what the broker checks the selection's DSP load against.
@@ -62,6 +64,17 @@ pub struct DeviceProfile {
     pub key_codes: [u8; KEY_SLOTS],
     /// `[input.key_flags]`: the bits of a key event's flags word.
     pub key_flags: KeyFlagBits,
+}
+
+/// `[memory] runtime_buffers`: the source of the runtime's own buffers. The discriminant is the word of the device object (`dkrt_runtime_buffers`). Compared, never matched: on a
+/// ColdFire a dense `match` becomes a PC-relative jump table, which is not ColdFire code.
+#[repr(u32)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RuntimeBuffers {
+    /// The runtime's bss in `cf.expansion` (today's layout).
+    Static = 0,
+    /// One block of the firmware's heap, claimed once at boot and never freed.
+    Heap = 1,
 }
 
 /// The bit numbers of the flags word of a key event (`KeyEvent+0x10`), named by meaning (`[input.key_flags]`).

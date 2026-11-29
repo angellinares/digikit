@@ -36,6 +36,7 @@ struct Doc {
     board: Option<Board>,
     digikit: Option<Digikit>,
     capabilities: Option<Capabilities>,
+    memory: Option<MemoryDoc>,
     card: Option<Card>,
     limits: Option<Limits>,
     adapter: Option<AdapterDoc>,
@@ -246,6 +247,13 @@ struct Board {
 struct Capabilities {
     dsp: String,
     card: String,
+}
+/// `[memory]`: where the runtime's own buffers (the module arena and the system package block) come from. `runtime_buffers` is `static` (the runtime's bss) or
+/// `heap` (one block of the firmware's heap, claimed once at boot); the runtime asks the capability (`DeviceProfile::runtime_buffers`), never a device id.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MemoryDoc {
+    runtime_buffers: String,
 }
 #[derive(Deserialize)]
 struct Digikit {
@@ -589,6 +597,8 @@ struct DigikitF {
     keep_bytes: u64,
     sample_path_max: u64,
     samples_in_store: bool,
+    /// `[memory] runtime_buffers = "heap"`.
+    runtime_heap: bool,
     peek: Vec<[u64; 2]>,
     tracks: u64,
     span_clock: u64,
@@ -677,6 +687,20 @@ impl Facts {
                     ));
                 }
             };
+            let runtime_heap = match d.memory.as_ref().map(|m| m.runtime_buffers.as_str()) {
+                Some("static") => false,
+                Some("heap") => true,
+                Some(other) => {
+                    return Err(err!(
+                        "{short}: [memory] runtime_buffers = {other:?}: \"static\" (the runtime's bss) or \"heap\" (a block of the firmware's heap)"
+                    ));
+                }
+                None => {
+                    return Err(err!(
+                        "{short}: [digikit] needs [memory] runtime_buffers (\"static\" or \"heap\")"
+                    ));
+                }
+            };
             if k.sample_path_max == 0 || k.sample_path_max > 254 {
                 return Err(err!("{short}: [digikit] sample_path_max is 1 to 254"));
             }
@@ -745,6 +769,7 @@ impl Facts {
                             keep_bytes: k.keep_bytes,
                             sample_path_max: k.sample_path_max,
                             samples_in_store,
+                            runtime_heap,
                             peek: k.peek,
                             tracks: k.tracks,
                             span_clock: k.span_clock,
@@ -1735,6 +1760,11 @@ fn constants(lib: &Library, dev: &str, e: &Entry) -> Result<Vec<C>> {
             "[capabilities] card = \"slots\": the samples are files of the digikit store",
         ),
         c(
+            "RUNTIME_BUFFERS",
+            k.runtime_heap as u64,
+            "[memory] runtime_buffers: 0 \"static\" (the arena and the package block are the runtime's bss), 1 \"heap\" (one block of the firmware's heap)",
+        ),
+        c(
             "SAMPLE_PATH_MAX",
             k.sample_path_max,
             "[digikit] sample_path_max",
@@ -2493,7 +2523,7 @@ const NOTE: &str =
 /// (`device.s`, `dkrt_dev`) and what the host tests' `FakePlatform` and a service (through the device id) take their facts from, so they cannot differ.
 fn rust_profiles(module: &str, lib: &Library, facts: &Facts) -> Result<String> {
     let mut s = format!(
-        "// {module}: {NOTE}.\n// One DeviceProfile for each device file, from the same facts as the device objects' words.\n\nuse crate::platform::{{DeviceProfile, KeyFlagBits}};\n"
+        "// {module}: {NOTE}.\n// One DeviceProfile for each device file, from the same facts as the device objects' words.\n\nuse crate::platform::{{DeviceProfile, KeyFlagBits, RuntimeBuffers}};\n"
     );
     let mut names = vec![];
     for (dev, e) in &facts.docs {
@@ -2531,9 +2561,10 @@ fn rust_profiles(module: &str, lib: &Library, facts: &Facts) -> Result<String> {
         } else {
             "None".to_string()
         };
+        let buffers = if k.runtime_heap { "RuntimeBuffers::Heap" } else { "RuntimeBuffers::Static" };
         let _ = writeln!(
             s,
-            "\n/// `{dev}`: the device files' facts: [digikit] id, name, sample_path_max, keep_*, safe_key, [board], [capabilities], [card.store] and the DSP headroom and voices.\npub const {up}: DeviceProfile = DeviceProfile {{\n    id: {},\n    name: {},\n    samples_in_store: {},\n    sample_path_max: {},\n    dsp_headroom: {},\n    dsp_voices: {},\n    has_dsp: {},\n    has_store: {},\n    has_sdhc: {},\n    safe_key: {safe_key},\n    ddr_base: {},\n    ddr_bytes: {},\n    keep_base: {},\n    keep_bytes: {},\n    esdhc_base: {},\n    dsp_block_cycles: {},\n    stock_machine_types: {},\n    dyn_type_first: {},\n    dyn_types: {},\n    tracks: {},\n    key_codes: {key_codes},\n    key_flags: KeyFlagBits {{\n        press: {},\n        func: {},\n        repeat: {},\n        release: {},\n    }},\n}};",
+            "\n/// `{dev}`: the device files' facts: [digikit] id, name, sample_path_max, keep_*, safe_key, [board], [capabilities], [card.store] and the DSP headroom and voices.\npub const {up}: DeviceProfile = DeviceProfile {{\n    id: {},\n    name: {},\n    samples_in_store: {},\n    runtime_buffers: {buffers},\n    sample_path_max: {},\n    dsp_headroom: {},\n    dsp_voices: {},\n    has_dsp: {},\n    has_store: {},\n    has_sdhc: {},\n    safe_key: {safe_key},\n    ddr_base: {},\n    ddr_bytes: {},\n    keep_base: {},\n    keep_bytes: {},\n    esdhc_base: {},\n    dsp_block_cycles: {},\n    stock_machine_types: {},\n    dyn_type_first: {},\n    dyn_types: {},\n    tracks: {},\n    key_codes: {key_codes},\n    key_flags: KeyFlagBits {{\n        press: {},\n        func: {},\n        repeat: {},\n        release: {},\n    }},\n}};",
             v("DEVICE_ID")?,
             hex(v("DEVICE_NAME_WORD")? as i64),
             e.digikit.samples_in_store,

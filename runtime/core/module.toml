@@ -22,8 +22,8 @@ optional_anchors = ["cf.link.site.block_isr.counter_lit", "cf.samples.fn.worker.
 "dn2-1.12" = "experimental"
 "st-1.42" = "experimental"
 
-# The runtime: Rust, built with rustc_codegen_gcc for -mcpu=54418 (finding 26). Its bss holds the module arena
-# (DKRT_ARENA, 512 KiB), the system package block (DKRT_PKG, 320 KiB) and the staging buffer (128 KiB), so patchkit reserves them together with the code and no other
+# The runtime: Rust, built with rustc_codegen_gcc for -mcpu=54418 (finding 26). Its bss holds the runtime's block
+# (DKRT_RESERVE: the module arena of 512 KiB, the system package block of 320 KiB and their guards; a device whose `[memory] runtime_buffers` is "heap" claims it from the firmware's heap instead) and the staging buffer (128 KiB), so patchkit reserves them together with the code and no other
 # static object can overlap them. The Rust object has no externs table: it calls the firmware through the generated crate `dkfw`
 # (ports/bindings, from ports/fw/), whose symbols are the anchor names resolved at patch time.
 [[object]]
@@ -56,7 +56,7 @@ path = "build/gen/dkdv-offsets.inc"
 [[gen]]
 kind = "gas"
 path = "build/gen/device-{dev}.inc"
-uses = ["DEVICE_ID", "DEVICE_NAME_WORD", "SAMPLES_IN_STORE", "SAMPLE_PATH_MAX", "DSP_HEADROOM", "DSP_VOICES", "STORE_FIRST", "STORE_SECTORS", "PEEK_N", "SPAN_CLOCK", "SPAN_CLOCK_HZ", "FX_KIT_PTR", "FX_SOUND_OFF", "FX_SOUND_STRIDE", "FX_SOUND_WORDS", "FX_TAIL_OFF", "PEEK_LO_*", "PEEK_HI_*"]
+uses = ["DEVICE_ID", "DEVICE_NAME_WORD", "SAMPLES_IN_STORE", "RUNTIME_BUFFERS", "SAMPLE_PATH_MAX", "DSP_HEADROOM", "DSP_VOICES", "STORE_FIRST", "STORE_SECTORS", "PEEK_N", "SPAN_CLOCK", "SPAN_CLOCK_HZ", "FX_KIT_PTR", "FX_SOUND_OFF", "FX_SOUND_STRIDE", "FX_SOUND_WORDS", "FX_TAIL_OFF", "PEEK_LO_*", "PEEK_HI_*"]
 
 # The system package (docs/plans/resident-core-and-system-package.md): the same crate built with `--features package-image` and no resident module. It is not linked into the image:
 # `patchkit syspkg build core/runtime` packs `build/package.dko.json` into the card file digikit/system.dksp, which stage 1 of the resident core places in the package block (DKRT_PKG).

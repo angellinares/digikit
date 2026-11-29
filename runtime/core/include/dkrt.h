@@ -35,6 +35,8 @@
 #define DKRT_ARENA_BYTES 524288
 /* The system package block: a static array of the runtime's bss, outside the module arena. Stage 1 places the package in it (a body whose placed size is larger is refused, by patchkit at build and by stage 1 at load). */
 #define DKRT_PACKAGE_BYTES 327680
+/* The guard words at each end of the arena and of the package block (RuntimeMemory): one 16-byte cache line, so both blocks stay 16-byte aligned. The runtime's block of memory is the arena, the package block and four guards. */
+#define DKRT_MEM_GUARD_BYTES 16
 /* The staging buffer of a .dkm file and of the store directory: a static array of the runtime's bss ([limits.max] stage_bytes of sdk/sdk.toml). */
 #define DKRT_STAGE_BYTES 131072
 /* Machine and voice rows the runtime's tables have: the most run-time machine types a device can have (DkrtDevice.dyn_types; the runtime checks it at start). */
