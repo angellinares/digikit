@@ -256,9 +256,12 @@ impl AudioOut {
         self.pcm_capture = Some(capture);
         Ok(())
     }
-    /// Close the PCM capture, if any.
-    pub fn stop_capture(&mut self) {
-        self.pcm_capture = None;
+    /// Close the PCM capture, returning any recorded write error.
+    pub fn stop_capture(&mut self) -> Result<(), String> {
+        self.pcm_capture
+            .take()
+            .and_then(|capture| capture.error)
+            .map_or(Ok(()), Err)
     }
 
     /// The report fields about the output: sink, device, counters and capture.

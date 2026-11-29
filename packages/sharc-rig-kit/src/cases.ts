@@ -3,16 +3,19 @@
  * pass. The random walks use the generator of Python's `random.Random` with the old seeds, so the cases are the ones the modules'
  * recorded costs come from.
  */
+import { FX_BASELINE, type FxSignal } from './fx-baseline.ts';
+import { MACHINE_BASELINE } from './machine-baseline.ts';
 import { PyRandom } from './prng.ts';
 import { FX_PARAM_MAX, paramMid, type MachineSpec } from './spec.ts';
 
-export const NOTES_LIMITS = [0, 24, 48, 60, 72, 96, 127];
-export const NOTES_CORNERS = [0, 60, 127];
-export const SETTLE = 3; // blocks run after the note-on block in the short cases
-export const WALK_BLOCKS = 500;
-export const LONG_BLOCKS = 2000;
-export const RETRIG_EVERY = 7;
-export const RETRIG_BLOCKS = 280;
+const { limits, corners, modulation, long, retrigger, sample } = MACHINE_BASELINE;
+export const NOTES_LIMITS = limits.notes;
+export const NOTES_CORNERS = corners.notes;
+export const SETTLE = limits.settle;
+export const WALK_BLOCKS = modulation.blocks;
+export const LONG_BLOCKS = long.blocks;
+export const RETRIG_EVERY = retrigger.interval;
+export const RETRIG_BLOCKS = retrigger.blocks;
 
 /** (parameter id, word) pairs, set before a block. */
 export type Words = [string, number][];
@@ -41,14 +44,14 @@ const withWord = (vals: Words, id: string, word: number): Words => vals.map(([i,
 
 /** A seeded random walk over each parameter's range, reflected at the limits; `skip` leaves one parameter out. */
 function walk(sp: MachineSpec, note: number, lead: Words = [], skip?: string): Words[] {
-  const rng = new PyRandom(0xc0ffee + note);
+  const rng = new PyRandom(modulation.seed + note);
   const pos = new Map(sp.params.map((p) => [p.id, p.default]));
   const rows: Words[] = [];
   for (let b = 0; b < WALK_BLOCKS; b++) {
     const row: Words = [...lead];
     for (const p of sp.params) {
       if (p.id === skip) continue;
-      let x = pos.get(p.id)! + rng.uniform(-0.6, 0.6) * (p.hi - p.lo);
+      let x = pos.get(p.id)! + rng.uniform(-modulation.step, modulation.step) * (p.hi - p.lo);
       if (x < p.lo) x = 2 * p.lo - x;
       if (x > p.hi) x = 2 * p.hi - x;
       x = Math.min(Math.max(x, p.lo), p.hi);
@@ -95,7 +98,7 @@ export function machineCases(sp: MachineSpec): Case[] {
     }
   // 3. per-block modulation: every parameter moved each block, a seeded random walk over its full range, and a square wave between
   //    its limits (an LFO at the highest speed and depth)
-  for (const note of [24, 100])
+  for (const note of modulation.notes)
     out.push({
       group: 'modulation',
       name: `random-walk/note${note}`,
@@ -110,8 +113,8 @@ export function machineCases(sp: MachineSpec): Case[] {
   );
   out.push({
     group: 'modulation',
-    name: 'square-every-block/note60',
-    note: 60,
+    name: `square-every-block/note${modulation.square_note}`,
+    note: modulation.square_note,
     vel: 100,
     words: square,
     blocks: WALK_BLOCKS,
@@ -120,18 +123,18 @@ export function machineCases(sp: MachineSpec): Case[] {
   // 4. long note, retriggers, velocity limits
   out.push({
     group: 'long',
-    name: 'long-note/note60',
-    note: 60,
+    name: `long-note/note${long.note}`,
+    note: long.note,
     vel: 100,
     words: [dflt],
     blocks: LONG_BLOCKS,
     trig: [0],
   });
-  for (const vel of [1, 127])
+  for (const vel of retrigger.velocities)
     out.push({
       group: 'retrigger',
       name: `retrigger-every-${RETRIG_EVERY}/vel${vel}`,
-      note: 60,
+      note: retrigger.note,
       vel,
       words: [dflt],
       blocks: RETRIG_BLOCKS,
@@ -143,9 +146,8 @@ export function machineCases(sp: MachineSpec): Case[] {
 }
 
 // The `sample` group. PLAY words are mode * 256 (the module README): REV 0, REV.L 1, FWD.L 2, FWD 3.
-export const SAMPLE_RATE_HZ = 48000;
-export const SAMPLE_FRAMES = 16000; // 8000 packed words per plane: the two test planes are 0x8000 bytes apart
-const SAMPLE_PLAY = { 'rev-loop': 1 << 8, 'fwd-loop': 2 << 8, fwd: 3 << 8 };
+export const SAMPLE_RATE_HZ = sample.source_rate;
+export const SAMPLE_FRAMES = sample.frames;
 
 function sampleCases(sp: MachineSpec, dflt: Words): Case[] {
   const byId = new Map(sp.params.map((p) => [p.id, p]));
@@ -177,33 +179,31 @@ function sampleCases(sp: MachineSpec, dflt: Words): Case[] {
     return [[...merged]];
   };
   const end = byId.get('end')!.hi;
-  const fwd = { start: 0, end, play: SAMPLE_PLAY.fwd, pitch: 0x4000 };
-  add('stereo-fwd-oneshot/note60', 60, one(fwd), 300);
-  add('mono-fwd-oneshot/note60', 60, one(fwd), 300, { channels: 1 });
-  // frame = round(frames * word / 0x7f00); a block is 32 frames. END 2000 is frame 984: the cursor passes it after about 31 blocks, so the end ramp runs
-  add('fwd-end-reached/note60', 60, one({ ...fwd, end: 2000 }), 120);
-  // START 256..END 512 is frames 126..252: the cursor wraps every 4 blocks
-  const loop = { start: 256, end: 512 };
-  add('fwd-loop/note60', 60, one({ ...fwd, ...loop, play: SAMPLE_PLAY['fwd-loop'] }), 300);
-  add('rev-loop/note60', 60, one({ ...fwd, ...loop, play: SAMPLE_PLAY['rev-loop'] }), 300);
+  const fwd = { start: 0, end, play: sample.play_fwd, pitch: sample.pitch };
   const pitch = byId.get('pitch')!;
-  add('pitch-min/note0', 0, one({ ...fwd, pitch: pitch.lo }), 200);
-  add('pitch-max/note127', 127, one({ ...fwd, pitch: pitch.hi }), 200);
-  for (const vel of [1, 127])
-    add(`retrigger-every-${RETRIG_EVERY}/vel${vel}`, 60, one(fwd), RETRIG_BLOCKS, {
+  for (const run of sample.runs) {
+    const words = one({
+      start: run.start ?? fwd.start,
+      end: run.end ?? fwd.end,
+      play: run.play ?? fwd.play,
+      pitch: run.pitch_bound === 'min' ? pitch.lo : run.pitch_bound === 'max' ? pitch.hi : fwd.pitch,
+    });
+    add(`${run.name}/note${run.note}`, run.note, words, run.blocks, { channels: run.channels });
+  }
+  for (const vel of retrigger.velocities)
+    add(`retrigger-every-${RETRIG_EVERY}/vel${vel}`, retrigger.note, one(fwd), RETRIG_BLOCKS, {
       vel,
       trig: Array.from({ length: Math.ceil(RETRIG_BLOCKS / RETRIG_EVERY) }, (_, i) => i * RETRIG_EVERY),
     });
   // the random walk of group 3, over every parameter but the sample index (a walk of it would leave the published pool entry)
-  for (const note of [24, 100])
+  for (const note of modulation.notes)
     add(`random-walk/note${note}`, note, walk(sp, note, [['sample', 0]], 'sample'), WALK_BLOCKS);
   return out;
 }
 
 // ---- effects ----------------------------------------------------------------------------------------------------------------
 
-export const FX_SIGNALS = ['silence', 'dc', 'square', 'noise', 'impulse', 'sine', 'ramp'] as const;
-export type FxSignal = (typeof FX_SIGNALS)[number];
+export { FX_SIGNALS, type FxSignal } from './fx-baseline.ts';
 
 /** A run on a fresh rig: `blocks` blocks of `signal`, block k with the parameter words `words[k]` (a single entry: every block); `toggle`: the effect is switched off and on every that many blocks (0: never). */
 export interface FxCase {
@@ -226,32 +226,33 @@ export function fxCases(nParams: number): FxCase[] {
   const add = (group: string, name: string, signal: FxSignal, blocks: number, words: number[][], toggle = 0): void => {
     out.push({ group, name, signal, blocks, words, toggle });
   };
-  for (const sig of FX_SIGNALS) add('signals', sig, sig, 24, [zero]);
+  const { signals, parameters, modulation, switching, long } = FX_BASELINE;
+  for (const input of signals.inputs) add('signals', input, input, signals.blocks, [zero]);
   for (const [tag, w] of [
     ['min', zero],
     ['max', top],
     ['mid', mid],
   ] as const)
-    for (const sig of ['noise', 'square'] as const) add('params', `all-${tag}/${sig}`, sig, 24, [w]);
+    for (const input of parameters.inputs) add('params', `all-${tag}/${input}`, input, parameters.blocks, [w]);
   for (let j = 0; j < nParams; j++)
     for (const [tag, v] of [
       ['min', 0],
       ['max', FX_PARAM_MAX],
     ] as const)
-      add('params', `p${j}=${tag}/noise`, 'noise', 24, [
+      add('params', `p${j}=${tag}/${parameters.singleInput}`, parameters.singleInput, parameters.blocks, [
         Array.from({ length: nParams }, (_, i) => (i === j ? v : (FX_PARAM_MAX >> 1) & ~0xff)),
       ]);
-  const rng = new PyRandom(0xfeed);
-  const randomWalk = Array.from({ length: WALK_BLOCKS }, () =>
+  const rng = new PyRandom(modulation.seed);
+  const randomWalk = Array.from({ length: modulation.blocks }, () =>
     Array.from({ length: nParams }, () => rng.randRange(0, FX_PARAM_MAX + 1)),
   );
-  add('modulation', 'random-walk/noise', 'noise', WALK_BLOCKS, randomWalk);
-  const square = Array.from({ length: WALK_BLOCKS }, (_, k) =>
+  add('modulation', `random-walk/${modulation.input}`, modulation.input, modulation.blocks, randomWalk);
+  const square = Array.from({ length: modulation.blocks }, (_, k) =>
     Array.from({ length: nParams }, (_, i) => ((k + i) % 2 ? FX_PARAM_MAX : 0)),
   );
-  add('modulation', 'square-every-block/noise', 'noise', WALK_BLOCKS, square);
-  add('switching', 'toggle-every-7/noise', 'noise', 300, [mid], 7);
-  add('switching', 'toggle-every-1/square', 'square', 60, [mid], 1);
-  add('long', 'long/noise', 'noise', LONG_BLOCKS, [mid]);
+  add('modulation', `square-every-block/${modulation.input}`, modulation.input, modulation.blocks, square);
+  for (const { input, blocks, interval } of switching)
+    add('switching', `toggle-every-${interval}/${input}`, input, blocks, [mid], interval);
+  add('long', `long/${long.input}`, long.input, long.blocks, [mid]);
   return out;
 }

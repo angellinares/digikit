@@ -491,6 +491,7 @@ reuses a fixture before it adds one. Layers: **host** (Vitest or pytest, no devi
 | Fixture | Canonical subject for | Layers |
 | --- | --- | --- |
 | `sine` | The small dynamic machine of the SDK contract (pitched sine, one LEVEL parameter, both devices); the DSP source other fixtures share; pitch checks | host, assembly, rig, device |
+| `sine-hold` | The sustained probe of target scenarios with a `[stimulus]`: the DSP of `sine` with its 2 s end moved out (`SN_LIMIT`), a thin wrapper; the fixture card carries it instead of `sine` | device (workbench fixture) |
 | `dyn-dn2` | A machine with four parameters of different ranges on the DSP of `sine`, on both devices (Digitone II: its own SYN page of four knobs): registry rows, needs inference, capacity, project round trip | host, assembly, device |
 | `dyn-fx-gain` | The effect contract: insert effect, GAIN knob, upload, persistence, kit save; the trace marks (`DK_TRACE_LOG`, `DK_STEP`) that exist only in a `--trace` build (zero-cost proof `trace.rs`); owns the gain DSP the wrappers share | host, assembly, device |
 | `dyn-fx-gain-b` | A second effect with the same gain under another module id (another effect id) and other defaults (0.25, MIX 64): two effects in one kit; wrapper of the DSP of `dyn-fx-gain` | host, device |

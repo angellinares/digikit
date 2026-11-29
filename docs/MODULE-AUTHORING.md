@@ -94,6 +94,15 @@ module's role. Use a held stab for motion or pitch, sparse hits for tails, or
 a sustained bass or lead phrase for a pitched machine. Choose material that
 makes the expected effect easy to hear. [ITU-R BS.1116](https://www.itu.int/rec/R-REC-BS.1116/en)
 
+The shared conformance inputs live in `packages/sharc-rig-kit/src/fx-baseline.toml` and
+`packages/sharc-rig-kit/src/machine-baseline.toml`. Put your module's stimuli and expectations
+in `tests/rig/*.toml`. Each `[[case.step]]` sets inputs for a number of 32-sample DSP blocks.
+Each `[[case.check]]` measures the captured output against a threshold, a reference table, or
+a PCM pin. A block range in a check selects the measurement window within the capture.
+**Run rig report** and `wb module quality` run both suites and include a default listening comparison.
+Use `tests/listening.toml` when a different scene or FX settings make the module easier to hear.
+[Quality report workflow](INSTRUMENTATION.md#report-a-modules-declarative-dsp-checks)
+
 - **Send FX.** Use the `send/percussion` example above with amount `0` for A
   and a representative active amount for B. Keep the device, source and DSP
   settings fixed. The 132 BPM scene sends syncopated hats over a dry kick
@@ -164,6 +173,95 @@ select the output folder. With a saved session open and the report's module
 selected, choose **Save to session** to keep the report with that session.
 Keep the shared conformance result and listening notes with the report.
 [Report a module's declarative DSP checks](INSTRUMENTATION.md#report-a-modules-declarative-dsp-checks)
+
+### Test a module in an emulator fixture
+
+In desktop Workbench, choose **Emulator**, select the module in **DSP**, and click
+**Run target test** under **Target fixture**. If an emulator is unloaded, choose the
+device profile there. The fixture boots an isolated sparse card with the module and
+its dependencies, then sets up Track 1. Workbench plays the two captured WAVs in the
+fixture panel and displays the report folder.
+
+Send effects use the same source and change its send from zero to the test amount.
+A master effect compares the same source across two boots, with the effect active in
+one. Machines compare a known probe machine with the selected module's first machine.
+A machine that declares the `sample-pool` conformance fixture gets a deterministic sample.
+Without authored checks, every fixture checks that both takes peak between -60 and -0.2 dBFS.
+Effects also check that the wet take audibly differs from the dry one (`band-change`: level, spectral or time-varying
+change of at least 1 dB). A send module can override the default send scenario with one version 1 TOML file in
+`tests/target/`.
+
+From a configured checkout with the acceptance firmware and its [emulator ready inputs](DEVELOPMENT.md#ready-states), run:
+
+```sh
+mise run wb:cli -- module fixture-test digikit/ascend --device dn2 \
+  --out out/runs/ascend-target-fixture --progress
+```
+
+The output directory contains `target-test.json` and the completed WAV takes.
+The command runs the same native fixture core as the desktop DSP page: the NodeHost
+(`packages/workbench-core/src/node/fixture-port.ts`) starts the `dsp-fixture` binary (`DIGI_DSP_FIXTURE_BIN`, else a
+release build on demand, `tools/devtools/fixture_launch.ts`) and drives it over stdio. A failed run also leaves
+`failure.oled`, the screen at the failure. The core reserves its own folder under `out/runs/dsp-target-*`; `--out` receives a copy of that folder
+and must be empty or absent.
+Sample-pool fixtures also require the sample converter from `mise run wasm:dksample`.
+`--project-flow [--test-slot N]` rehearses the project flow of the physical test on the private card (it also carries `digikit/remote` and
+`digikit/project-manager`): the fresh boot project is saved in slot 1 as the original, the test project is created and saved in slot N (2 to 128; without `--test-slot`, the highest empty slot),
+and after the test the original is loaded again. The report lists these steps and the restoration.
+For a physical target, use the live send test below with USB audio.
+
+### Test a send effect on a prepared target
+
+Load the effect as the only active send on the target. Load the current debug module, `digikit/project-manager` and enable Remote Control.
+Save your current project: the test creates a new project, so unsaved changes are not kept, and the device does not report them.
+In Workbench the test creates its own test project in the slot you choose (an empty one: it is overwritten), opens Track 1's FX send page,
+and loads your original project again at the end. The journal of the run is kept until the original is loaded again, so an interrupted run
+offers **Restore original project N now** at the next start. The `wb ... target-test --prepared` command still takes a project you prepared
+(stopped, recording off, Track 1's FX send page open with the effect on encoder A, one repeatable sound).
+
+In Workbench, choose the target and the effect under **DSP**. Select the module scenario in
+**Selected target audition**, use the default send test, or open a TOML file with **Open script…**. Enter the test slot and the slot
+of your original project (**Read from log** fills it from the runtime log when the log has one), tick **I have saved my current project**
+and click **Run target test**. The report shows the observed send amounts and audio checks. Use
+**Save target report** and the WAV controls to keep the evidence.
+
+Module scenarios are discovered in `tests/target/*.toml`. Version 1 verifies the send route, sets a
+dry send of zero, captures dry, sets a positive send, captures wet, and then runs `check` steps on the two takes.
+A `check` step is a check of the rig's vocabulary ([Sound checks](TESTING.md#sound-checks-testsrigtoml): `kind` and its fields), evaluated
+natively by `packages/dsp-quality` for the desktop app, `wb` and USB takes alike, with these fields in addition:
+`take` (`dry` or `wet`), `other` (the second take of `differs` and `band-change`), `relative_to` (a take: the `amp` and `tol` of a
+`tone-fit` are ratios to that take's tone at the same frequency), `onset` (`capture`, the default, or `auto`: the take counts from
+the first frame above 0.1 % of its peak) and `channel` (`left`, the default, `right`, `mid`; `both` for `rms`, `peak`, `dc`,
+`no-clip` and `finite`). Blocks are 32 frames from the onset. A take supports `rms`, `peak`, `dc`, `no-clip`, `finite`, `decay-time`,
+`pitch-hz` (`method = "crossings"`), `tone`, `tone-stable`, `tone-fit`, `silent-after`, `differs` and `band-change`; kinds that need the
+rig (`instructions`, state words, `cursor`, `master-equals-*`, `scales-input`, `same-as`, `matches-table`) are refused.
+`band-change` compares the take with `other` in 64 log-spaced bands over windows of `window_frames` (8192): `level_delta_db`,
+`spectral_change_db` (the gain-compensated change of the largest band, and the mean over bands) and `time_variation_db` (the standard
+deviation over time of the per-band difference: a moving notch shows here, a static filter or a gain does not). Bounds:
+`min_level_delta_db`, `max_level_delta_db`, `min_abs_level_delta_db`, `min_spectral_change_db`, `min_time_variation_db` (all must hold)
+and `any_of`, a table of the same bounds of which one must hold. Every number measured is in the step's evidence.
+Use a repeatable sound with an audible send effect. The report includes the original send and
+the result of restoring it while the target remains bound.
+
+Use the included ASCEND scenario or supply another target scenario TOML. For an
+already running emulator daemon with DSP audio, supply its run directory.
+
+```sh
+mise run wb:cli -- module target-test modules/fx/digikit/ascend/tests/target/ascend-send.toml \
+  --out out/runs/target-test-emu --emu --run-dir out/native/run --prepared
+```
+
+For hardware, supply the MIDI port and the USB audio input ID or exact name.
+Use `mise run wb:cli -- audio reference inputs` to list audio inputs.
+
+```sh
+mise run wb:cli -- module target-test modules/fx/digikit/ascend/tests/target/ascend-send.toml \
+  --out out/runs/target-test-usb --port "Digitakt II" --audio-input INPUT_ID --prepared
+```
+
+The command writes `target-test.json` and each completed `dry.wav` or `wet.wav`
+to a new output directory. A failed step exits nonzero and keeps earlier
+completed recordings. Use `--progress` to show completed steps and `--format json` to print the report to stdout.
 
 ### Instrument and check in Workbench
 

@@ -22,6 +22,7 @@ import {
   type PageCtx,
 } from './TransferParts';
 import { pageOpenActions, type ModulePageLinks } from '../../src/module-ui/page-open-action';
+import { bootSelectionText } from '../../src/transfer/boot-selection';
 import { LIVE_LABEL, liveActions, liveResult, serviceAction, type LiveOp } from '../../src/transfer/live-ops';
 import { portLine, unusedServices, unusedServicesText } from '../../src/transfer/pane-groups';
 import { activateSystemPackage } from '../../src/runtime/activate-system-package';
@@ -145,6 +146,7 @@ export default function ModulesMode(props: {
     const p = progress();
     if (p) setProgress({ ...p, message: done() });
   };
+  const [loadAtBoot, setLoadAtBoot] = createSignal(false);
   const install = () =>
     run('Installing', async () => {
       const v = lastView();
@@ -164,9 +166,21 @@ export default function ModulesMode(props: {
       let done = DONE_ON_CARD;
       await job(
         async () => {
-          const out = installOutcome(await transferBackend.install(modules, onEvent), DONE_ON_CARD);
+          const res = await transferBackend.install(modules, onEvent);
+          const out = installOutcome(res, DONE_ON_CARD);
           if ('error' in out) throw new Error(out.error);
           done = out.message;
+          if (loadAtBoot()) {
+            const refused = new Set(res.refused.map((x) => x.module));
+            const paths = v.modules
+              .filter((r) => r.id && modules.includes(r.id) && !refused.has(r.id))
+              .map((r) => r.path);
+            if (paths.length) {
+              const sel = await transferBackend.addToBootSelection(paths, onEvent);
+              done = `${out.message} ${bootSelectionText(sel)}`;
+              if (sel.failed.length) throw new Error(done);
+            }
+          }
         },
         () => done,
       );
@@ -265,6 +279,30 @@ export default function ModulesMode(props: {
       const out = await transferBackend.live(op, [path]);
       setLiveResults({ ...liveResults(), [path]: liveResult(op, path, out) });
     });
+  /** Add one module to the boot selection (the old entries stay), restart and report what loaded: for a Load that needs a boot. */
+  const addToBoot = (paths: string[]) =>
+    run('Restarting', async () => {
+      setProgress(startProgress([], true));
+      setLog([]);
+      try {
+        const r = await transferBackend.addToBootSelection(paths, onEvent);
+        setLog([bootSelectionText(r)]);
+        if (r.failed.length) throw new Error(bootSelectionText(r));
+      } catch (e) {
+        const p = progress();
+        if (p) setProgress({ ...p, message: errorLine(e) });
+        throw e;
+      }
+      setLiveResults({});
+      setVerified({});
+    });
+  const bootAction = (path: string) => ({
+    label: 'Add to boot selection and restart',
+    title:
+      'Select the module for the next boot with the modules already selected, restart the device and check that it loaded',
+    disabled: !!busy(),
+    onClick: () => void addToBoot([path]),
+  });
   const rowActions = (op: LiveOp, path: string) => ({
     label: LIVE_LABEL[op],
     title:
@@ -410,6 +448,18 @@ export default function ModulesMode(props: {
                 show test modules
               </label>
             </Show>
+            <label
+              class="tests toggle"
+              title="After the upload, add the modules to the boot selection (the modules already selected stay), restart and check they loaded"
+            >
+              <input
+                type="checkbox"
+                role="switch"
+                checked={loadAtBoot()}
+                onChange={(e) => setLoadAtBoot(e.currentTarget.checked)}
+              />{' '}
+              load at boot
+            </label>
             <button
               type="button"
               class="act primary"
@@ -643,6 +693,7 @@ export default function ModulesMode(props: {
                             live={{
                               actions: [
                                 ...liveActions(r).map((op) => rowActions(op, r.path)),
+                                ...(liveResults()[r.path]?.needsBoot ? [bootAction(r.path)] : []),
                                 ...pageOpenActions(r, props.pages),
                               ],
                               result: liveResults()[r.path],
@@ -670,7 +721,7 @@ export default function ModulesMode(props: {
       <Show when={coreOnly()}>
         <div class="err" role="status">
           <span class="msg">
-            The target is running in core-only mode.
+            Workbench cannot read module support on this target.
             <Show when={systemPackage}> Install the system package to restore module support.</Show>
           </span>
           <Show when={systemPackage}>

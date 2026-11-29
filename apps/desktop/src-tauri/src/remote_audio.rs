@@ -14,6 +14,11 @@ mod stereo;
 mod streams;
 use streams::Streams;
 
+#[cfg(target_os = "macos")]
+pub(crate) fn check_input_permission() -> Result<(), String> {
+    permission::check()
+}
+
 type Reply<T> = Sender<Result<T, String>>;
 
 enum Command {

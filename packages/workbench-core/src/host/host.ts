@@ -5,6 +5,8 @@
 
 import type { SaveFile, SaveResult } from '@digi/module-ui';
 import type { SystemPackage } from '../runtime/activate-system-package';
+import type { CaptureHost } from '../audition/capture';
+import type { DspQualityProgress } from './dsp-quality.ts';
 
 /** The emulator control RPC (`emu_call`): one protocol method of the controller (docs/CONTROL.md). */
 export interface EmuRpc {
@@ -197,6 +199,8 @@ export interface EmuHost {
 export interface ShellHost {
   /** Open the card folder (`card.folder`) in the file manager; the path comes from the controller, not from the page. */
   openCardFolder(): Promise<void>;
+  /** Open a finished target run's report folder (`out/runs/dsp-target-*`) in the file manager; `run` is the folder's name, which the controller resolves and checks. */
+  openRunFolder(run: string): Promise<void>;
 }
 
 /** A consecutive window of stereo source samples, before monitor resampling. */
@@ -261,15 +265,27 @@ export interface SymbolsHost {
 export interface DspQualityModule {
   id: string;
   name: string;
+  hasRigCases?: boolean;
+}
+
+export interface DspQualityReport {
+  folder: string;
+  modifiedAtMs: number;
+  outcome: 'pass' | 'fail';
 }
 
 export interface Host {
   sessions?: import('./session.ts').SessionHost;
   symbols?: SymbolsHost;
   analyzer?: AnalyzerHost;
+  dspCapture?: CaptureHost;
   dspQuality?: {
     listModules(): Promise<DspQualityModule[]>;
-    run(module: string): Promise<{ folder: string }>;
+    listReports(module: string): Promise<DspQualityReport[]>;
+    listTargetScenarios?(module: string): Promise<{ name: string; text: string }[]>;
+    targetFixture?: import('./target-fixture.ts').TargetFixtureHost;
+    checkTakes: import('./target-fixture.ts').CheckTakes;
+    run(module: string, onProgress?: (event: DspQualityProgress) => void): Promise<{ folder: string }>;
   };
   fs: FsHost;
   library: LibraryHost;

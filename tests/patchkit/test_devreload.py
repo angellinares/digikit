@@ -163,6 +163,35 @@ def refresh(run_dir, emu=None, ids=None, **kwargs):
     )
 
 
+def test_owned_cards_share_a_ready_identity_only_for_matching_inputs(
+    store_build, monkeypatch, tmp_path
+):
+    from tools.patchkit import pk_dkrt
+
+    packed, _, _, _, _ = store_build
+    (tmp_path / "stock.syx").write_bytes(b"stock")
+    package = tmp_path / "system.dksp"
+    package.write_bytes(b"system package")
+    monkeypatch.setattr(dev.H, "SYSTEM_PACKAGE_FILE", package)
+    builder = tmp_path / "plusdrive"
+    builder.write_bytes(b"card builder")
+    pk_dkrt.Tools().plusdrive = builder
+
+    def prepare(name):
+        run_dir = tmp_path / name
+        _, card = dev.refresh_store(
+            None, "dn2", "emulator", ["test/sine*"], run_dir, False, owned=True
+        )
+        assert card.parent == run_dir
+        assert not list(run_dir.glob(".dk-store-*"))
+        return (run_dir / "card.key").read_text()
+
+    original = prepare("first")
+    assert prepare("second") == original
+    packed["bytes"] = b"modified module"
+    assert prepare("third") != original
+
+
 def test_unchanged_store_reuses_live_card_and_initial_selection(store_build, tmp_path):
     _, requests, card_build, selection, stop = store_build
     run_dir = tmp_path / "kept"

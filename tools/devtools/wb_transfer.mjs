@@ -2,7 +2,7 @@
 // (packages/workbench-core/src/modules/dktransfer.ts). `install` resolves the services each module needs and uploads them as built, with the port file of
 // the device's firmware, before the modules; `delete` takes the services no remaining module needs along with the modules. No child process.
 //
-//     wb [--port SUB | --emu [--run-dir DIR]] transfer install ID... [--restart] [--library DIR]
+//     wb [--port SUB | --emu [--run-dir DIR]] transfer install ID... [--restart [--replace-selection]] [--library DIR]
 //     wb [--port SUB | --emu [--run-dir DIR]] transfer reload PATH...
 //     wb [--port SUB | --emu [--run-dir DIR]] transfer load PATH...
 //     wb [--port SUB | --emu [--run-dir DIR]] transfer unload PATH...
@@ -14,7 +14,7 @@
 // ID is a module id of the library (`out/modules/<device>/`, `dist/modules/<device>/` for the `.dks` services); PATH is a card path (`modules/pluck.dkm`).
 // A service goes on the card as built (`dist/modules/<device>/<name>.dks`) with the port file of the device's firmware (`dist/ports/<device>-<version>.dkport`, `patchkit:ports`),
 // the one whose FW item equals the device's `fw_id`; with none, a module that needs a service is refused (this firmware version is not supported yet).
-// `--restart` then selects the installed modules (the selection is exactly these), restarts the device, waits for the boot and checks that MODULES lists them (exit 1 when
+// `--restart` then adds the installed modules to the device's boot selection (the modules already selected stay; `--replace-selection` makes the selection exactly these), restarts the device, waits for the boot and checks that MODULES lists them (exit 1 when
 // one is missing). `restart` alone restarts with the selection the device has. `--library DIR` reads the `.dkm` files from DIR/<device>/ instead of out/modules/<device>/. One JSON object per event, like the pane's progress (`--format text` prints the pane's lines).
 import { fileHashHex } from '../../packages/dk-session/src/index.ts';
 import { DkNeeds } from '../../packages/workbench-core/src/modules/dkneeds.ts';
@@ -30,6 +30,11 @@ import {
   restartDevice,
 } from '../../packages/workbench-core/src/modules/dktransfer.ts';
 import { nameHash, portFileOf, serviceFileOf } from '../../packages/workbench-core/src/modules/services.ts';
+import {
+  addToBootSelection,
+  currentSelection,
+  mergeSelection,
+} from '../../packages/workbench-core/src/transfer/boot-selection.ts';
 import { eventText } from '../../packages/workbench-core/src/transfer/transfer-core.ts';
 
 /** The library of a device: the built modules, the services as built and the port files (the files the Transfer pane lists). */
@@ -124,8 +129,9 @@ export async function transferCommand({ host, session, sub, rest, opts, fail }) 
   const chosen = rest.filter((id) => !refused.has(id));
   if (chosen.length === 0) return 1;
   const chosenPaths = chosen.map((id) => modules.find((m) => m.id === id).path);
-  // the selection is what the next boot loads: it names every chosen module whether it is reloaded now or restarted
-  await session.select(chosenPaths);
+  // the selection is what the next boot loads: the chosen modules are added to it (`--replace-selection`: it is exactly these), whether they are reloaded now or restarted
+  const replace = !!opts['replace-selection'];
+  await session.select(replace ? chosenPaths : mergeSelection(await currentSelection(session), chosenPaths));
   let toBoot = chosen;
   if (opts.reload) {
     // a module that is loaded and can be reloaded is swapped without a boot. The others go through the restart below, which loads the selection: a module that was refused
@@ -135,11 +141,13 @@ export async function transferCommand({ host, session, sub, rest, opts, fail }) 
     toBoot = chosen.filter((id) => back.has(modules.find((m) => m.id === id).path));
     if (toBoot.length === 0) return 0;
   }
-  const { loaded } = await restartDevice(session, emit, {
+  const sel = await addToBootSelection(session, chosenPaths, {
+    emit,
+    replace,
     bootTimeoutMs,
     loadedTimeoutMs: bootTimeoutMs ? 120_000 : undefined,
   });
-  const missing = toBoot.filter((id) => !loaded.includes(id));
-  emit({ event: 'loaded', loaded, missing });
+  const missing = toBoot.filter((id) => !sel.loaded.includes(id));
+  emit({ event: 'loaded', loaded: sel.loaded, missing, selection: sel.selection, failed: sel.failed });
   return missing.length ? 1 : 0;
 }

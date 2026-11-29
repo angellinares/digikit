@@ -1,4 +1,13 @@
-import { DkError, fmtVersion, hasCap, poll, type DkInfoFull, type DkSession } from '@digi/dk-session';
+import {
+  DkError,
+  fmtVersion,
+  hasCap,
+  LegacyModulesReplyError,
+  poll,
+  type DkBootReport,
+  type DkInfoFull,
+  type DkSession,
+} from '@digi/dk-session';
 import { systemPackageReads, systemPackageStore } from './system-package';
 
 export type SystemPackageAction = 'put' | 'verify' | 'retry' | 'restart' | 'wait_for_boot' | 'confirm_support';
@@ -40,7 +49,12 @@ export async function activateSystemPackage(
     check();
   };
   const quick = signal ? { signal } : true;
-  const pollBoot = <T>(read: () => Promise<T>, done: (value: T) => boolean, message: string) =>
+  const pollBoot = <T>(
+    read: () => Promise<T>,
+    done: (value: T) => boolean,
+    message: string,
+    { retryLegacyModules = false } = {},
+  ) =>
     poll(session.clock, read, done, {
       withinMs: 90_000,
       intervalMs: session.clock.pollMs ?? 400,
@@ -50,6 +64,7 @@ export async function activateSystemPackage(
         // Native MIDI IPC can reject with a string while the selected port reopens.
         return (
           typeof error === 'string' ||
+          (retryLegacyModules && error instanceof LegacyModulesReplyError) ||
           (error instanceof DkError && (error.kind === 'timeout' || error.kind === 'transport'))
         );
       },
@@ -72,8 +87,8 @@ export async function activateSystemPackage(
     if (!hasCap(current, 'MODULES')) throw new Error('This runtime does not support system package activation.');
   };
   confirm(initial);
-  const moduleSupport = async (current: DkInfoFull) => {
-    const reads = systemPackageReads(current);
+  const moduleSupport = async (current: DkInfoFull, options?: { requireCurrentLayout: boolean }) => {
+    const reads = systemPackageReads(current, options);
     await reads.command('MODULES', () => session.probe((q) => session.modules(q), quick));
     checkTarget();
     return !reads.coreOnly;
@@ -92,11 +107,14 @@ export async function activateSystemPackage(
   const store = systemPackageStore(session, pkg.bytes, { info: initial, check: checkTarget });
   const actions = await plan(await store.verifiedOnCard());
   let waitForRestart: (() => Promise<void>) | undefined;
+  // The boot report before the restart: without the debug module, the new boot shows as a change from it.
+  let bootBefore: DkBootReport | undefined;
   for (const action of actions) {
     checkTarget();
     if (action === 'put' || action === 'retry' || action === 'restart') {
       const current = await info();
       confirm(current);
+      if (action === 'restart') bootBefore = current.boot;
       if (current.card_read_only) throw new Error('The device card store is read-only.');
       if (current.upload_open) throw new Error('Another upload is in progress on this target.');
       checkTarget();
@@ -127,7 +145,7 @@ export async function activateSystemPackage(
       case 'wait_for_boot':
         try {
           if (waitForRestart) await waitForRestart();
-          else await session.waitForBoot(90_000, { signal, requireBootEvidence: true });
+          else await session.waitForBoot(90_000, { signal, requireBootEvidence: true, bootBefore });
         } catch (error) {
           if (!(error instanceof DkError && error.kind === 'timeout')) throw error;
           throw new Error(
@@ -142,10 +160,12 @@ export async function activateSystemPackage(
           async () => {
             const current = await info();
             confirm(current);
-            return moduleSupport(current);
+            return moduleSupport(current, { requireCurrentLayout: true });
           },
           (active) => active,
           'Module support after system package restart',
+          // RESTART can acknowledge before the old package stops answering.
+          { retryLegacyModules: true },
         );
         break;
     }

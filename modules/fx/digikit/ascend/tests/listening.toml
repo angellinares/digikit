@@ -1,0 +1,9 @@
+# The offline rig runs the declarative checks on the same profile as rigSuite.
+rig_device = "dt2"
+
+[preview]
+device = "dn2"
+scene = "send/percussion"
+repeat = 2
+params_f32 = [0.3, 63, 0.5, 1]
+send_amount = 127

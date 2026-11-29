@@ -528,12 +528,13 @@ impl CoupledRuntime {
     pub fn audio_report(&self) -> Option<Value> {
         self.audio_health()
     }
-    /// Stop the PCM capture (the file is complete after this returns).
-    pub fn stop_pcm_capture(&mut self) {
+    /// Drain and stop the PCM capture, returning any recorded write error.
+    pub fn stop_pcm_capture(&mut self) -> Result<(), String> {
         if self.has_audio() {
-            // Drain the frames in flight into the capture first.
             self.sync_audio();
-            self.out.stop_capture();
+            self.out.stop_capture()
+        } else {
+            Ok(())
         }
     }
     /// Capture the emulator's own PCM (before the output buffer) to `path`:

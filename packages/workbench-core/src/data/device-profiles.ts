@@ -1,6 +1,24 @@
 // The devices the site knows, from the registry (devices/*.toml through @digi/devices): names, firmware identities and the
 // short ids. No device is named in code; a device file added to devices/ shows up here.
-import { registry } from '@digi/devices/vite';
+import { registry as deviceRegistry } from '@digi/devices/vite';
+import { withWorkbenchFacts } from './workbench-devices';
+import projectFlow from './device-facts/project-flow.toml?raw';
+import stimulus from './device-facts/stimulus.toml?raw';
+
+const deviceFiles = import.meta.glob('../../../../devices/*.toml', {
+  query: '?raw',
+  import: 'default',
+  eager: true,
+}) as Record<string, string>;
+
+/** The registry with the Workbench-only facts (project flow, stimulus controllers, panel keys). */
+export const registry = withWorkbenchFacts(deviceRegistry, {
+  devices: Object.fromEntries(
+    Object.entries(deviceFiles).map(([path, text]) => [path.slice(path.lastIndexOf('/') + 1), text]),
+  ),
+  projectFlow,
+  stimulus,
+});
 
 /** A device id: the `[device] short` of a device file. */
 export type DeviceId = string;
@@ -15,8 +33,6 @@ export type FirmwareIdentity = Readonly<{
   symbol_profile?: SymbolProfile;
 }>;
 export type DeviceProfile = Readonly<{ name: string; short: DeviceId; firmware: readonly FirmwareIdentity[] }>;
-
-export { registry };
 
 /** Every device of the registry, in file-name order. */
 export const deviceIds: readonly DeviceId[] = registry.ids;

@@ -395,9 +395,12 @@ pub struct Config {
     pub audio_alt: Vec<AudioOptions>,
     pub scenario: Option<ScenarioSetup>,
     pub mode: Mode,
-    /// The run directory. Patched-firmware snapshots are cached in `<run_dir>/patched`, or in `DIGI_SNAPSHOT_DIR` when it is set
+    /// The run directory. Patched-firmware snapshots are cached in `Config::snapshot_dir`, else `<run_dir>/patched`, or in `DIGI_SNAPSHOT_DIR` when it is set
     /// (a store that many run dirs share: its entries are named by their content key).
     pub run_dir: PathBuf,
+    /// An explicit snapshot store; it takes precedence over `DIGI_SNAPSHOT_DIR` and `<run_dir>/patched`. A host that gives
+    /// identical cards a shared boot cache sets it, instead of the process environment.
+    pub snapshot_dir: Option<PathBuf>,
     pub events: Events,
     /// Called on the controller thread when `quit` arrives, after the reply.
     pub on_quit: Option<Box<dyn Fn() + Send>>,
@@ -447,6 +450,7 @@ impl Config {
             scenario: None,
             mode: Mode::Ui,
             run_dir: PathBuf::from("out/native/run"),
+            snapshot_dir: None,
             events: Events::default(),
             on_quit: None,
             remember_card: false,
@@ -742,6 +746,7 @@ struct Actor {
     /// The ready inputs of other devices (`Config::audio_alt`): a firmware of one of them boots coupled on its own DSP.
     audio_alt: Vec<AudioOptions>,
     run_dir: PathBuf,
+    snapshot_dir: Option<PathBuf>,
     events: Events,
     on_quit: Option<Box<dyn Fn() + Send>>,
     runtime: Option<Runtime>,
@@ -891,6 +896,7 @@ impl Actor {
             audio_alt: config.audio_alt,
             audio: config.audio.filter(|_| config.dsp != Some(false)),
             run_dir: config.run_dir,
+            snapshot_dir: config.snapshot_dir,
             events: config.events,
             on_quit: config.on_quit,
             runtime: None,
@@ -1624,8 +1630,10 @@ impl Actor {
     /// adopt, or a device folder card (`adopt_card_folder`).
     /// The directory of the booted-state snapshots (see `Config::run_dir`).
     fn snapshot_root(&self) -> PathBuf {
-        std::env::var_os("DIGI_SNAPSHOT_DIR")
-            .map_or_else(|| self.run_dir.join("patched"), PathBuf::from)
+        self.snapshot_dir.clone().unwrap_or_else(|| {
+            std::env::var_os("DIGI_SNAPSHOT_DIR")
+                .map_or_else(|| self.run_dir.join("patched"), PathBuf::from)
+        })
     }
 
     fn card_synced(&self, image: Option<&Path>) -> bool {
@@ -3610,10 +3618,10 @@ impl Actor {
                             .map(|()| json!({"capturing": path}))
                             .map_err(RpcError::io)
                     }
-                    "capture_stop" => {
-                        r.stop_pcm_capture();
-                        Ok(json!({"capturing": null}))
-                    }
+                    "capture_stop" => r
+                        .stop_pcm_capture()
+                        .map(|()| json!({"capturing": null}))
+                        .map_err(RpcError::io),
                     _ => Err(RpcError::bad_params(
                         "action is start, report, capture or capture_stop",
                     )),
