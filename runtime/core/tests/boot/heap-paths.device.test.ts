@@ -51,6 +51,7 @@ cardRigs(
         await samples.mkdir(SAMPLE_DIR);
         const bytes = ramp(48_000);
         await samples.put(SAMPLE_DIR, { name: 'tone.wav', bytes, stored: bytes, kind: 'unchanged' });
+        expect((await samples.list(SAMPLE_DIR)).map((e) => e.name), 'the sample is in the pool').toContain('tone.wav');
       });
       const log = await ProjectLog.openBoot(usb, rt.clock);
       const saved = await savePanelProject(rt, { events: log, from: SLOT });
