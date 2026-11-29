@@ -1,6 +1,6 @@
 // Read audit command (docs/TESTING.md "Read audit"): compares the files a device test read with the cache key of its task and lists the reads the
 // key does not cover. Not a test and not a gate step: run it on request after a device run recorded the reads.
-//   DIGI_READ_AUDIT=<dir> pnpm nx:pilot run <project>:test-device--<file>--dn2 --skip-nx-cache   (one run records; the cache would replay)
+//   DIGI_READ_AUDIT=<dir> pnpm nx:pilot run <project>:test-device--<file>--<device> --skip-nx-cache   (one run records; the cache would replay)
 //   node tools/nx/read-audit.mjs <dir>
 // tests/regression/read-audit-setup.ts writes <dir>/<test file>.<device>.json ({ testFile, project, target, reads, modules }); this reads the inputs
 // of that task with `nx show target inputs <project>:<target> --json` (its `files` and `depOutputs`) and reports every read or loaded module that is
