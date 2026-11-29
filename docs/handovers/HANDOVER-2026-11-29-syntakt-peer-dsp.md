@@ -2,7 +2,7 @@
 
 ## Resume here
 
-Branch `syntakt/peer-dsp` in `/private/tmp/digi-wb-recipe-review` (not pushed). Plan: `/Users/em/src/digi/digikit-PLAN-syntakt-peer-dsp.md` (move to `docs/plans/` before the PR). Parked work: `syntakt/shot-store-test-wip` (`3bf2a0858`, the st SHOT store-sample test). Previous handover: `HANDOVER-2026-11-28-syntakt-peer-dsp.md` (its step 1 is done).
+Branch `syntakt/peer-dsp` in `/private/tmp/digi-wb-recipe-review` (not pushed). Plan: [docs/plans/syntakt-peer-dsp.md](../plans/syntakt-peer-dsp.md). Parked work: `syntakt/shot-store-test-wip` (`3bf2a0858`, the st SHOT store-sample test). Previous handover: `HANDOVER-2026-11-28-syntakt-peer-dsp.md` (its step 1 is done).
 
 Next steps, in order:
 
