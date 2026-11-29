@@ -58,9 +58,15 @@ export const gateContext = (root, base, io = {}) => {
     return entries;
   };
   return {
-    portUsers: (file) => changedEntries(file).flatMap((e) => (Array.isArray(e?.users) ? e.users : [])).filter(uniq),
+    portUsers: (file) =>
+      changedEntries(file)
+        .flatMap((e) => (Array.isArray(e?.users) ? e.users : []))
+        .filter(uniq),
     // The devices the changed entries of a declaration file name (`devices = [...]`); an entry without the key serves every device.
-    portDevices: (file) => changedEntries(file).flatMap((e) => (Array.isArray(e?.devices) ? e.devices : [])).filter(uniq),
+    portDevices: (file) =>
+      changedEntries(file)
+        .flatMap((e) => (Array.isArray(e?.devices) ? e.devices : []))
+        .filter(uniq),
     // A generated port file (`ports/<dev>-<version>.toml`): { users, wide } of the entries that differ from `base`
     // (port-entries.mjs); undefined for any other file.
     portEntries: (file) => {

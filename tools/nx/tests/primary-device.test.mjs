@@ -60,7 +60,8 @@ describe('device inputs that bring other halves back', () => {
 
   it('names the device of a changed generated port entry and of a declaration entry with devices', () => {
     const ctx = gateContext('/x', 'main', {
-      read: (f) => (f.startsWith('ports/fw') ? '[[hook]]\nname = "h"\ndevices = ["dt2"]\nusers = ["core/input"]\n' : ''),
+      read: (f) =>
+        f.startsWith('ports/fw') ? '[[hook]]\nname = "h"\ndevices = ["dt2"]\nusers = ["core/input"]\n' : '',
       show: () => undefined,
       declarationTexts: () => [],
       deviceGlobs: () => [{ short: 'dt2', globs: ['ports/dt2-*.toml'] }],
