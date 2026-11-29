@@ -1,0 +1,225 @@
+/* The real peer frame code (runtime/platform/peer-audio/src/peer/frame.c: mailbox, voice host, sample pool) with the real SHOT peer voice (src/voice/peer/shot.c) on the host.
+   It plays SHOT the way the device does: the voice is installed with SHOT's own header words and ranges, a store sample is published into its pool through the mailbox, the
+   stock frame holds the knob halfwords, and a track bound to the type renders from them. The native build of SHOT stands in for the ColdFire code (peer_voice_entry). */
+#include "../../../../../runtime/platform/peer-audio/src/peer/frame.h"
+#include "../../../../../runtime/platform/peer-audio/src/main/transport.h"
+#include "voice/shot_voice.h"
+#include <dk/core/status.h>
+#include <assert.h>
+#include <math.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <string.h>
+
+static PeerAudioWire wire;
+volatile PeerAudioWire *const peer_audio_mailbox = &wire;
+static PeerRendererSlots slots;
+static PeerAudioState state;
+static int16_t pcm[PEER_AUDIO_HEAP_BYTES / 2];
+static int32_t audio[PEER_AUDIO_TRACKS * PEER_AUDIO_BLOCK_FRAMES];
+static PeerFrame stock;
+static PeerAudioStats stats;
+static volatile uint32_t timer;
+static uint8_t arena[PA_VOICE_TYPES * PA_VOICE_STRIDE] __attribute__((aligned(16)));
+
+enum { NOTE_ON_AT = 0, RENDER_AT = 2, SAMPLE_FRAMES = 4800, TRACK = 3 };
+
+void *peer_voice_entry(const uint8_t *code, uint32_t offset)
+{
+    assert(code >= arena && code < arena + sizeof(arena));
+    return offset == NOTE_ON_AT ? (void *)shot_note_on : (void *)shot_render;
+}
+
+/* A pool record holds the low 32 bits of the heap address: the host PCM is the heap at that offset. */
+const int16_t *shot_host_pcm(uint32_t base)
+{
+    uintptr_t heap = (uintptr_t)pcm;
+    return (const int16_t *)((heap & ~(uintptr_t)0xffffffffu) | base);
+}
+
+static void frame(void)
+{
+    memset(audio, 0, sizeof(audio));
+    peer_audio_frame(&wire, &state, audio, pcm, &slots, &stock, &stats, &timer, arena);
+}
+
+static int32_t send(unsigned command, unsigned bank, unsigned generation, unsigned offset,
+                    unsigned count)
+{
+    wire.command = command;
+    wire.bank = bank;
+    wire.generation = generation;
+    wire.offset = offset;
+    wire.count = count;
+    ++wire.request;
+    frame();
+    assert(wire.response == wire.request);
+    return wire.result;
+}
+
+static void reset(void)
+{
+    memset(&wire, 0, sizeof(wire));
+    memset(&state, 0, sizeof(state));
+    memset(&stock, 0, sizeof(stock));
+    memset(&stats, 0, sizeof(stats));
+    memset(arena, 0, sizeof(arena));
+    timer = 0;
+    frame();
+}
+
+/* SHOT's header words and ranges: what its pack carries (module.c: SMP 0 .. 15, PLAY 0 .. 3, the rest the unit range). */
+static unsigned payload(uint16_t *out)
+{
+    uint32_t header[PEER_VOICE_WORDS] = {
+        [PEER_VOICE_W_MAGIC] = PEER_VOICE_MAGIC,
+        [PEER_VOICE_W_ABI] = PEER_VOICE_ABI,
+        [PEER_VOICE_W_DEVICE] = 3,
+        [PEER_VOICE_W_MACHINE_KEY] = 0x1200,
+        [PEER_VOICE_W_NOTE_ON] = NOTE_ON_AT,
+        [PEER_VOICE_W_RENDER] = RENDER_AT,
+        [PEER_VOICE_W_CONTRACT] = DK_MACHINE_V1,
+        [PEER_VOICE_W_N_PARAMS] = SHOT_P_COUNT,
+        [PEER_VOICE_W_VOICES] = PEER_AUDIO_TRACKS,
+        [PEER_VOICE_W_STATE_BYTES] = sizeof(shot_state),
+        [PEER_VOICE_W_STATE_CLEAR_BYTES] = offsetof(shot_state, pool),
+        [PEER_VOICE_W_CODE_BYTES] = 4,
+        [PEER_VOICE_W_POOL_OFFSET] = offsetof(shot_state, pool),
+        [PEER_VOICE_W_POOL_ENTRIES] = SHOT_POOL_ENTRIES,
+    };
+    for (unsigned i = 0; i < PEER_VOICE_WORDS; ++i) {
+        out[2 * i] = (uint16_t)(header[i] >> 16);
+        out[2 * i + 1] = (uint16_t)header[i];
+    }
+    unsigned words = PEER_VOICE_HEADER_BYTES / 2;
+    out[words] = out[words + 1] = 0x4e71;
+    return words + 2;
+}
+
+/* The frame halfword of the parameter n (knob position 1 + n, [modules.frame]). */
+#if PA_KNOB_GROUP
+#define KNOB_OF(n)                                                                                 \
+    (PA_KNOB_BASE + (PA_PARAM_FIRST + (n)) + ((PA_PARAM_FIRST + (n)) / PA_KNOB_GROUP) * PA_KNOB_GAP)
+#else
+#define KNOB_OF(n) (PA_KNOB_BASE + PA_PARAM_FIRST + (n))
+#endif
+
+static unsigned generation_counter;
+
+static int32_t install_shot(unsigned type)
+{
+    static uint16_t words[(PEER_VOICE_HEADER_BYTES + PA_VOICE_CODE_BYTES) / 2 + 8];
+    unsigned count = payload(words);
+    unsigned generation = ++generation_counter;
+    for (unsigned i = 0; i < count; ++i)
+        wire.pcm[i] = (int16_t)words[i];
+    assert(send(PEER_AUDIO_VOICE_WRITE, type, generation, 0, count) == PEER_AUDIO_OK);
+    for (unsigned i = 0; i < PEER_AUDIO_VOICE_RANGES; ++i) {
+        wire.pcm[i] = 0;
+        wire.pcm[PEER_AUDIO_VOICE_RANGES + i] = 0x7f00;
+    }
+    wire.pcm[PEER_AUDIO_VOICE_RANGES + SHOT_P_SMP] = (SHOT_POOL_ENTRIES - 1) << 8;
+    wire.pcm[PEER_AUDIO_VOICE_RANGES + SHOT_P_PLAY] = 3 << 8;
+    return send(PEER_AUDIO_VOICE_INSTALL, type, generation, 0, count);
+}
+
+/* A 440 Hz sine of SAMPLE_FRAMES frames at 48 kHz into pool entry `index` of `type`, through the mailbox as the sample store does. */
+static void publish_sine(unsigned type, unsigned index)
+{
+    assert(send(PEER_AUDIO_POOL_RESERVE, type << 16 | index, 48000, 0, SAMPLE_FRAMES) ==
+           PEER_AUDIO_OK);
+    unsigned token = wire.generation;
+    for (unsigned at = 0; at < SAMPLE_FRAMES;) {
+        unsigned n = SAMPLE_FRAMES - at;
+        if (n > PEER_AUDIO_CHUNK_FRAMES)
+            n = PEER_AUDIO_CHUNK_FRAMES;
+        for (unsigned i = 0; i < n; ++i)
+            wire.pcm[i] = (int16_t)(20000.0 * sin(2 * M_PI * 440.0 * (at + i) / 48000.0));
+        assert(send(PEER_AUDIO_POOL_WRITE, type << 16 | index, token, at, n) == PEER_AUDIO_OK);
+        at += n;
+    }
+    assert(send(PEER_AUDIO_POOL_PUBLISH, type << 16 | index, token, 0, 0) == PEER_AUDIO_OK);
+    frame(); /* the publish becomes visible at the end of its frame */
+}
+
+/* The knob halfwords of a SHOT track as MAIN writes them: parameter n is the frame halfword of knob position 1 + n; PLAY's word is sent inverted. `smp` is the word of SMP. */
+static void knobs(unsigned track, uint16_t smp)
+{
+    uint16_t *w = stock.voice[track].word;
+    w[0] = 0x40 << 8; /* the machine type: SHOT's runtime type, no skip of the inversion */
+    w[1] = PA_TUNE_CENTER;
+    w[KNOB_OF(0)] = smp;
+    w[KNOB_OF(1)] = 0;
+    w[KNOB_OF(2)] = 0x7f00;
+    w[KNOB_OF(3)] = (uint16_t)(PA_KNOB_INVERT_TOP - (3 << 8)); /* FWD */
+    w[KNOB_OF(4)] = SHOT_PITCH_NEUTRAL;
+    stock.note[track] = 60 << 16;
+    stock.velocity[track] = 100 << 8;
+}
+
+/* The peak |sample| of the lane of `track` over a few frames after a trigger. */
+static int32_t trigger_peak(unsigned track)
+{
+    int32_t peak = 0;
+    stock.start = (uint8_t)(1u << track);
+    frame();
+    stock.start = 0;
+    for (unsigned f = 0; f < 4; ++f) {
+        for (unsigned i = 0; i < PEER_AUDIO_BLOCK_FRAMES; ++i) {
+            int32_t v = audio[track * PEER_AUDIO_BLOCK_FRAMES + i];
+            if (v < 0)
+                v = -v;
+            if (v > peak)
+                peak = v;
+        }
+        frame();
+    }
+    return peak;
+}
+
+/* The device order: SHOT's voice is installed, a store sample is published to entry 0, SHOT is chosen on a track (bind), the track is triggered. */
+static void a_published_sample_is_audible_after_the_machine_is_chosen(void)
+{
+    reset();
+    assert(install_shot(1) == PEER_AUDIO_OK);
+    publish_sine(1, 0);
+    assert(send(PEER_AUDIO_VOICE_BIND, 1, 0, 0, TRACK) == PEER_AUDIO_OK);
+    knobs(TRACK, 0);
+    assert(trigger_peak(TRACK) > 1000000);
+}
+
+/* SMP comes from its frame halfword: a halfword of another machine's knob (above SMP's range) clamps to entry 15, which holds nothing. */
+static void a_stray_smp_word_is_silent(void)
+{
+    reset();
+    assert(install_shot(1) == PEER_AUDIO_OK);
+    publish_sine(1, 0);
+    assert(send(PEER_AUDIO_VOICE_BIND, 1, 0, 0, TRACK) == PEER_AUDIO_OK);
+    knobs(TRACK, 0x4000);
+    assert(trigger_peak(TRACK) == 0);
+}
+
+/* The type is parked (retire, silent install) and taken over again after the sample was published: the install empties the pool of the type. */
+static void a_takeover_after_the_publish_empties_the_pool(void)
+{
+    reset();
+    assert(install_shot(1) == PEER_AUDIO_OK);
+    publish_sine(1, 0);
+    assert(send(PEER_AUDIO_VOICE_RETIRE, 1, 0, 0, 0) == PEER_AUDIO_OK);
+    wire.pcm[0] = 0;
+    assert(send(PEER_AUDIO_VOICE_INSTALL, 1, 99, 0, 0) == PEER_AUDIO_OK); /* parked */
+    assert(send(PEER_AUDIO_VOICE_RETIRE, 1, 0, 0, 0) == PEER_AUDIO_OK);
+    assert(install_shot(1) == PEER_AUDIO_OK);
+    assert(send(PEER_AUDIO_VOICE_BIND, 1, 0, 0, TRACK) == PEER_AUDIO_OK);
+    knobs(TRACK, 0);
+    assert(trigger_peak(TRACK) == 0);
+}
+
+int main(void)
+{
+    a_published_sample_is_audible_after_the_machine_is_chosen();
+    a_stray_smp_word_is_silent();
+    a_takeover_after_the_publish_empties_the_pool();
+    puts("ok");
+    return 0;
+}
