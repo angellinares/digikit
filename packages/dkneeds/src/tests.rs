@@ -627,8 +627,8 @@ fn a_peer_voice_is_keyed_to_one_machine_and_uses_no_sharc_rows() {
 
     let two = register(&[KIND_MACHINE, KIND_MACHINE]);
     assert!(peer_voice::Voice::parse(&payload, &two).is_err());
-    // an entry outside the code, an odd code length, a declared length that is not the section's, an ABI of another version
-    for (at, value) in [(19, 4u8), (47, 2), (47, 6), (7, 3)] {
+    // an entry outside the code, an odd code length, a declared length that is not the section's, an ABI of another version (DKPV 2, whose header has no defaults)
+    for (at, value) in [(19, 4u8), (47, 2), (47, 6), (7, 2)] {
         let saved = payload[at];
         payload[at] = value;
         assert!(peer_voice::Voice::parse(&payload, &table).is_err());

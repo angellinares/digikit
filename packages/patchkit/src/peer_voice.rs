@@ -6,8 +6,9 @@
 //! `[[machine]]` entry, else its id with `-` as `_`, as for the SHARC symbols without the leading
 //! underscore) and a global `<c>_desc`, the `dk_machine_desc`, in one data section that is not
 //! copied. A voice that plays samples also exports a global `<c>_pool`, a `dk_voice_pool` (`<dk/host/sample_store.h>`: two words, the byte offset of
-//! its sample pool table in the state of each voice and the number of entries), next to `<c>_desc`. The payload is the 56-byte header of
-//! `payload.h` (all words big-endian) and the code.
+//! its sample pool table in the state of each voice and the number of entries), next to `<c>_desc`; a voice with parameter defaults exports `<c>_defaults`, a
+//! `dk_voice_defaults` (`<dk/host/voice_defaults.h>`: eight words, a default or -1 for none), packed as the value << 8 that the peer reads a parameter as. The payload is the
+//! 88-byte header of `payload.h` (all words big-endian) and the code.
 
 use crate::dko::Dko;
 use crate::{error::*, major3::Sections, module::Module, register};
@@ -15,8 +16,14 @@ use dkneeds::machine as sdk;
 
 pub const PLACE: &str = "peer.voice";
 pub const MAGIC: u32 = u32::from_be_bytes(*b"DKPV");
-pub const ABI: u32 = 2;
-pub const HEADER_BYTES: usize = 56;
+pub const ABI: u32 = 3;
+pub const HEADER_BYTES: usize = 88;
+/// The parameters that carry a default word (`DK_MAX_PARAMS`).
+pub const DEFAULTS: usize = 8;
+/// A default word of a parameter with none: it reads its knob word from the start.
+pub const NO_DEFAULT: u32 = u32::MAX;
+/// The most a default can be: a default << 8 is a knob halfword.
+pub const DEFAULT_MAX: u32 = 255;
 /// The size of a `dk_sample_pool_entry` (`<dk/sample/pool.h>`): the table of a voice holds `pool_entries` of them.
 pub const POOL_ENTRY_BYTES: u32 = 32;
 /// The code a voice slot holds (`voice_code_bytes` of `[adapter.peer_audio]`).
@@ -38,10 +45,13 @@ pub struct Header {
     /// The sample pool table inside the state of each voice: its byte offset and entries. 0 and 0: no pool.
     pub pool_offset: u32,
     pub pool_entries: u32,
+    /// The default of each parameter as the peer reads it (value << 8), or `NO_DEFAULT`.
+    pub defaults: [u32; DEFAULTS],
 }
 
 impl Header {
     fn words(&self) -> [u32; HEADER_BYTES / 4] {
+        let [d0, d1, d2, d3, d4, d5, d6, d7] = self.defaults;
         [
             MAGIC,
             ABI,
@@ -57,6 +67,14 @@ impl Header {
             self.code_bytes,
             self.pool_offset,
             self.pool_entries,
+            d0,
+            d1,
+            d2,
+            d3,
+            d4,
+            d5,
+            d6,
+            d7,
         ]
     }
 
@@ -89,6 +107,13 @@ impl Header {
             code_bytes: word(11)?,
             pool_offset: word(12)?,
             pool_entries: word(13)?,
+            defaults: {
+                let mut d = [0; DEFAULTS];
+                for (n, slot) in d.iter_mut().enumerate() {
+                    *slot = word(14 + n)?;
+                }
+                d
+            },
         };
         let code = &section[HEADER_BYTES..];
         if code.len() != header.code_bytes as usize || !valid_code_len(code.len()) {
@@ -109,6 +134,7 @@ impl Header {
             header.state_clear_bytes,
         )
         .map_err(|why| err!("peer voice: {why}"))?;
+        defaults_fit(&header.defaults, header.n_params).map_err(|why| err!("peer voice: {why}"))?;
         Ok((header, code))
     }
 }
@@ -135,6 +161,18 @@ fn pool_fits(
         return Err(format!(
             "the pool table ({entries} entries at +{offset}) must lie in the state after its {clear_bytes} cleared bytes and inside its {state_bytes} bytes"
         ));
+    }
+    Ok(())
+}
+
+/// The default words (`payload.h`): none, or at most `DEFAULT_MAX << 8`, and none for a parameter past `n_params`.
+fn defaults_fit(defaults: &[u32; DEFAULTS], n_params: u32) -> std::result::Result<(), String> {
+    for (n, d) in defaults.iter().enumerate() {
+        if *d != NO_DEFAULT && (n as u32 >= n_params || *d > DEFAULT_MAX << 8 || d % 256 != 0) {
+            return Err(format!(
+                "the default word {d:#x} of parameter {n} is not a whole value of at most {DEFAULT_MAX} of a declared parameter"
+            ));
+        }
     }
     Ok(())
 }
@@ -249,6 +287,39 @@ fn parts(id: &str, object: &Dko, prefix: &str) -> Result<(Vec<u8>, Header)> {
             ));
         }
     };
+    // The optional `<prefix>_defaults`: a `dk_voice_defaults`, eight signed words (-1: none) next to the descriptor.
+    let defaults = match object
+        .symbols
+        .iter()
+        .find(|s| s.name == format!("{prefix}_defaults") && s.global)
+    {
+        None => [NO_DEFAULT; DEFAULTS],
+        Some(sym) if sym.section.as_deref() == Some(&data.name) => {
+            let at = sym.value as usize;
+            let bytes = desc_bytes.get(at..at + 4 * DEFAULTS).ok_or_else(|| {
+                err!("{id}: {prefix}_defaults is shorter than a dk_voice_defaults")
+            })?;
+            let mut d = [NO_DEFAULT; DEFAULTS];
+            for (slot, b) in d.iter_mut().zip(bytes.chunks_exact(4)) {
+                let value = i32::from_be_bytes(b.try_into().unwrap());
+                *slot = match u32::try_from(value) {
+                    Ok(v) if v <= DEFAULT_MAX => v << 8,
+                    _ if value == -1 => NO_DEFAULT,
+                    _ => {
+                        return Err(err!(
+                            "{id}: {prefix}_defaults has {value}: a default is 0 to {DEFAULT_MAX}, or -1 for none"
+                        ));
+                    }
+                };
+            }
+            d
+        }
+        Some(_) => {
+            return Err(err!(
+                "{id}: {prefix}_defaults must be in the data section of {prefix}_desc"
+            ));
+        }
+    };
     let desc: Vec<u32> = desc_bytes
         .get(desc_at..desc_at + 4 * sdk::DK_DESC_WORDS as usize)
         .ok_or_else(|| err!("{id}: {prefix}_desc is shorter than a machine descriptor"))?
@@ -289,6 +360,7 @@ fn parts(id: &str, object: &Dko, prefix: &str) -> Result<(Vec<u8>, Header)> {
     }
     pool_fits(pool[0], pool[1], state_bytes, state_clear_bytes)
         .map_err(|why| err!("{id}: {prefix}_pool: {why}"))?;
+    defaults_fit(&defaults, n_params).map_err(|why| err!("{id}: {prefix}_defaults: {why}"))?;
     Ok((
         bytes.clone(),
         Header {
@@ -304,6 +376,7 @@ fn parts(id: &str, object: &Dko, prefix: &str) -> Result<(Vec<u8>, Header)> {
             code_bytes: bytes.len() as u32,
             pool_offset: pool[0],
             pool_entries: pool[1],
+            defaults,
         },
     ))
 }

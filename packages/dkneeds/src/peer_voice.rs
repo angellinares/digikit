@@ -1,6 +1,6 @@
 //! The packed machine voice of the peer voice host, the section of a `.dkm` that `patchkit pack` writes for a `peer.voice` object
 //! (`packages/patchkit/src/peer_voice.rs`, the layout is `runtime/platform/peer-audio/src/peer/payload.h`). All words are big-endian: a
-//! 56-byte header and the position-independent code. The runtime does not read the voice: it hands the whole section, header included, to
+//! 88-byte header and the position-independent code. The runtime does not read the voice: it hands the whole section, header included, to
 //! the provider that owns the kind. This file only checks what the loader and the menu need before that.
 //!
 //! STOPGAP: the runtime session's payload routing by kind replaces the loader's use of it.
@@ -8,8 +8,8 @@
 use crate::{keys::Keys, Error, KIND_MACHINE};
 
 pub const MAGIC: u32 = u32::from_be_bytes(*b"DKPV");
-pub const ABI: u32 = 2;
-pub const HEADER_BYTES: usize = 56;
+pub const ABI: u32 = 3;
+pub const HEADER_BYTES: usize = 88;
 /// The code a voice slot of the peer holds (`voice_code_bytes` of `[adapter.peer_audio]`).
 pub const MAX_CODE_BYTES: usize = 0x2000;
 

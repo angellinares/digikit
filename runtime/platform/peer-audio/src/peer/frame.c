@@ -4,11 +4,13 @@
 /* The mailbox commands that stage renderer code, then the voice host and the sample pool. */
 static inline __attribute__((always_inline)) int32_t
 command(volatile PeerAudioWire *wire, PeerAudioState *state, int16_t pcm[PEER_AUDIO_HEAP_BYTES / 2],
-        PeerRendererSlots *slots, uint8_t *arena, volatile PeerAudioStats *stats)
+        PeerRendererSlots *slots, uint8_t *arena, volatile PeerAudioStats *stats,
+        const PeerFrame *stock)
 {
     uint32_t op = wire->command;
     if (op >= PEER_AUDIO_VOICE_WRITE && op <= PEER_AUDIO_VOICE_COUNT)
-        return peer_voice_command(&state->voices, &state->pool, wire, arena, (uint8_t *)pcm, stats);
+        return peer_voice_command(&state->voices, &state->pool, wire, arena, (uint8_t *)pcm, stats,
+                                  stock);
     if (op >= PEER_AUDIO_POOL_RESERVE && op <= PEER_AUDIO_POOL_CLEAR)
         return peer_pool_command(&state->voices, &state->pool, wire, arena, (uint8_t *)pcm);
     if (op == PEER_AUDIO_WRITE_RENDERER)
@@ -48,7 +50,7 @@ void PEER_TEXT peer_audio_frame(volatile PeerAudioWire *wire, PeerAudioState *st
     uint32_t request = wire->request;
     uint32_t response = wire->response;
     if (request != response)
-        wire->result = command(wire, state, pcm, slots, arena, stats);
+        wire->result = command(wire, state, pcm, slots, arena, stats, stock);
 
     peer_voice_frame(&state->voices, wire, stock, output, arena, stats, timer);
     peer_pool_commit(&state->voices, &state->pool, arena, (const uint8_t *)pcm);

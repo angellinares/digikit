@@ -225,6 +225,11 @@ static int32_t check_payload(const dk_voice_install *req)
         (contract & ~(0xffu | DK_MACHINE_GATE)) || n_params > DK_MAX_PARAMS || (state_bytes & 3) ||
         clear_bytes > state_bytes || voices < 1)
         return DK_E_FORMAT;
+    for (uint32_t i = 0; i < PEER_VOICE_DEFAULTS; ++i) {
+        uint32_t d = header_word(p, PEER_VOICE_W_DEFAULT + i);
+        if (d != PEER_VOICE_NO_DEFAULT && (d > 0xffffu || i >= n_params))
+            return DK_E_FORMAT;
+    }
     for (uint32_t i = 0; i < DK_VH_RANGES; ++i)
         if (req->range_min[i] < 0 || req->range_max[i] > 0xffff ||
             req->range_min[i] > req->range_max[i])

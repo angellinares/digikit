@@ -67,6 +67,7 @@ fn a_voice_object_gives_its_code_entries_and_descriptor() {
             code_bytes: 4,
             pool_offset: 0,
             pool_entries: 0,
+            defaults: [NO_DEFAULT; DEFAULTS],
         }
     );
     let mut gated = MACHINE;
@@ -158,6 +159,9 @@ fn a_packed_voice_reads_back_and_a_damaged_one_is_refused() {
         code_bytes: 6,
         pool_offset: 32,
         pool_entries: 4,
+        defaults: [
+            0, 0x7f00, 0x4000, NO_DEFAULT, NO_DEFAULT, NO_DEFAULT, NO_DEFAULT, NO_DEFAULT,
+        ],
     };
     let mut section = header.encode();
     assert_eq!(section.len(), HEADER_BYTES);
@@ -180,6 +184,43 @@ fn a_packed_voice_reads_back_and_a_damaged_one_is_refused() {
     assert!(damaged(&|b| b[51] = 36)); // a pool table that starts after the cleared bytes but ends outside the state
     assert!(damaged(&|b| b[51] = 16)); // a pool table inside the cleared bytes
     assert!(damaged(&|b| b[55] = 5)); // one entry more than the state holds
+    assert!(damaged(&|b| b[59] = 1)); // a default that is not a whole value (0x...0001)
+}
+
+/// `<prefix>_defaults`: a `dk_voice_defaults` next to the descriptor, packed as the value << 8 the peer reads (-1: none, absent: all none).
+#[test]
+fn voice_defaults_are_packed_as_knob_words_and_refused_when_they_do_not_fit() {
+    let with_defaults = |values: [i32; 8]| {
+        let mut o = object(MACHINE);
+        for v in values {
+            o.sections[1].hex.push_str(&format!("{:08x}", v as u32));
+        }
+        o.sections[1].size += 32;
+        o.symbols.push(symbol("v_defaults", ".rodata", 32));
+        o
+    };
+    // MACHINE declares 4 parameters
+    let (_, header) = parts(
+        "test/voice",
+        &with_defaults([0, 127, 3, 255, -1, -1, -1, -1]),
+        "v",
+    )
+    .unwrap();
+    assert_eq!(
+        header.defaults,
+        [
+            0, 0x7f00, 0x0300, 0xff00, NO_DEFAULT, NO_DEFAULT, NO_DEFAULT, NO_DEFAULT
+        ]
+    );
+    let (_, header) = parts("test/voice", &object(MACHINE), "v").unwrap();
+    assert_eq!(header.defaults, [NO_DEFAULT; DEFAULTS]);
+    for bad in [
+        [256, 0, 0, 0, -1, -1, -1, -1], // more than a knob word holds
+        [-2, 0, 0, 0, -1, -1, -1, -1],  // neither a value nor none
+        [0, 0, 0, 0, 5, -1, -1, -1],    // a default past n_params
+    ] {
+        refused(&with_defaults(bad), "v_defaults");
+    }
 }
 
 /// `<prefix>_pool`: the two words of a `dk_voice_pool` next to the descriptor, packed into the header and checked against the state.
@@ -261,12 +302,19 @@ fn the_peer_header_describes_the_format_that_is_packed() {
         "W_CODE_BYTES",
         "W_POOL_OFFSET",
         "W_POOL_ENTRIES",
+        "W_DEFAULT",
     ];
     for (i, word) in words.iter().enumerate() {
         assert_eq!(value(&format!("PEER_VOICE_{word}")), i as u32, "{word}");
     }
-    assert_eq!(value("PEER_VOICE_WORDS") as usize, words.len());
-    assert_eq!(HEADER_BYTES, 4 * words.len());
+    assert_eq!(value("PEER_VOICE_DEFAULTS") as usize, DEFAULTS);
+    assert!(header.contains(&format!("#define PEER_VOICE_NO_DEFAULT {NO_DEFAULT:#x}u")));
+    // the default words fill the rest of the header
+    assert_eq!(
+        value("PEER_VOICE_WORDS") as usize,
+        words.len() - 1 + DEFAULTS
+    );
+    assert_eq!(HEADER_BYTES, 4 * (words.len() - 1 + DEFAULTS));
 
     // the code a slot holds is the device's `voice_code_bytes`
     let device = std::fs::read_dir(root.join("devices"))
