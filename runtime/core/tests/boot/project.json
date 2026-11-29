@@ -84,10 +84,10 @@
         "files": [
           "heap-claim.device.test.ts"
         ],
-        "devices": [
-          "dt2",
-          "st"
-        ],
+        "devices": {
+          "where": "memory.runtime_buffers",
+          "is": "heap"
+        },
         "dsp": "zero",
         "modules": [],
         "plusdrive": true,

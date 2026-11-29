@@ -20,6 +20,7 @@ const devices = (workspaceRoot) =>
           stem: basename(file, '.toml'),
           cell: Boolean(t.acceptance?.ready_dir),
           dsp: t.capabilities?.dsp !== 'none',
+          data: t,
         },
       ];
     });
@@ -36,6 +37,11 @@ export const cellShorts = (workspaceRoot = root) =>
 export const noDspShorts = (workspaceRoot = root) =>
   devices(workspaceRoot)
     .filter((d) => !d.dsp)
+    .map((d) => d.short);
+/** The short ids of the devices whose device-data value at the dotted `path` (`memory.runtime_buffers`) equals `is`. */
+export const deviceShortsWhere = (path, is, workspaceRoot = root) =>
+  devices(workspaceRoot)
+    .filter((d) => path.split('.').reduce((v, k) => v?.[k], d.data) === is)
     .map((d) => d.short);
 /** Repository-relative globs of the files of the device `short`. */
 export const filesOf = (short, workspaceRoot = root) => {

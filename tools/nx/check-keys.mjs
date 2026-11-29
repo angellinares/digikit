@@ -16,6 +16,7 @@ import { dirname, join, matchesGlob, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { subjectInputs, withoutDriver } from './device-test-keys.mjs';
 import { DEVICES } from './device-owners.mjs';
+import { recordDevices } from './device-tests.mjs';
 import { testSourceGlobs } from './test-source.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -141,11 +142,12 @@ for (const file of testFiles) {
   }
   const rel = file.slice(dir.length + 1);
   const declared = (project?.metadata?.runtimeAcceptance ?? []).find((rec) => rec.files?.includes(rel))?.devices;
+  const declaredList = recordDevices(declared);
   const source = readFileSync(join(root, file), 'utf8');
   const pins = pinned(source);
   // a file whose source pins a device in only some tests, or several devices, is left on both
   const expected = pins.size === 1 && !/describeOn\(\s*\w+\./.test(source) ? [...pins] : undefined;
-  if (JSON.stringify(declared?.length === 2 ? undefined : declared) !== JSON.stringify(expected))
+  if (JSON.stringify(declaredList?.length === 2 ? undefined : declaredList) !== JSON.stringify(expected))
     problems.push(
       `${file}: its source pins ${JSON.stringify([...pins])}, its record declares devices ${JSON.stringify(declared)}`,
     );
