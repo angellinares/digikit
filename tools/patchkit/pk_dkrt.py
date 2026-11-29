@@ -318,9 +318,14 @@ def runtime_ranges(plan: dict) -> dict:
         if w["kind"] == "place" and w["owner"].startswith("core/runtime@")
         for r in w.get("code", [])
     ]
+    # the static reserve is linked (and sized) only on a device whose `[memory] runtime_buffers` is "static"; a heap device's blocks are in `DKRT_MEM` after the boot, so its
+    # reserve is the empty range (the symbol of a zero-size block lies inside other statics)
+    heap = pk_device.load(plan["base"]["device"])["memory"]["runtime_buffers"] == "heap"
     return {
         # the arena and the system package block (stage 1 places the card file in the latter): the package's code is a writer like the runtime
-        "reserve": (sym["DKRT_RESERVE"], sym["DKRT_RESERVE"] + RUNTIME_BLOCK_BYTES),
+        "reserve": (0, 0)
+        if heap
+        else (sym["DKRT_RESERVE"], sym["DKRT_RESERVE"] + RUNTIME_BLOCK_BYTES),
         "state": sym["DKRT_STATE"],
         "mailbox": sym["DKRT_MAILBOX"],
         "stage": sym["DKRT_STAGE"],

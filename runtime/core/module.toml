@@ -31,6 +31,8 @@ path = "build/runtime.dko.json"
 sources = ["src/rs/Cargo.toml"]
 place = "cf.expansion"
 default_features = false
+# the static reserve is linked only on a device whose `[memory] runtime_buffers` is "static"; a "heap" device claims its block from the firmware heap instead
+static_bss = ["DKRT_RESERVE"]
 # The run-time registry's table of addresses (core/rows), the DSP code channel (core/dsp-link: dl_send, dl_send_win, dl_poll, dl_stats_hook) and
 # the table of DSP addresses (core/dyndsp) and `dkrt_info_table`, the one table of the adapters' data tables and slot words that `CoreApi::info` searches by name hash (patchkit writes it from the `[[info]]` and `[[slot]]` entries); each is 0 when its module is not in the image.
 # The service imports of the providers (`dk_input_*`, `dk_usb_bulk_*`, `dk_sdhc_large_*`, `dk_dsp_link_*`, `dk_ui_menu_*`, `dk_ui_menu_add_*`) are the imports of sdk/sdk.toml with `requires` (the runtime links them to modules by name; `optional_imports!` in lib.rs). `sdhc_large_range` and `sdhc_large_ctl` are not SDK imports: the runtime declares them itself (store_writer.rs, include/dkrt_sdhc.h).

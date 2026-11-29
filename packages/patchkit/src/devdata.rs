@@ -55,6 +55,8 @@ pub struct DeviceInfo {
     pub protect: Vec<[u64; 2]>,
     /// Every boolean of a nested table of the device file, by dotted path (`card.guard.enabled`): the switches that a module's `needed_when` reads.
     pub switches: BTreeMap<String, bool>,
+    /// `[memory] runtime_buffers = "heap"`: the runtime's arena and package block come from the firmware's heap, so the static reserve is not linked (`ObjectRef::static_bss`).
+    pub runtime_heap: bool,
 }
 
 /// Every boolean of a nested table, by dotted path (`card.guard.enabled`). A boolean at the top level of the file is not a switch.
@@ -515,6 +517,11 @@ fn parse_all(files: &[(&str, &str)]) -> Result<(Vec<Identity>, Vec<DeviceInfo>)>
             machine_voices: f.adapter.and_then(|a| a.machine).and_then(|m| m.voices),
             protect: f.protect.map(|p| p.windows).unwrap_or_default(),
             switches: bool_switches(&raw),
+            runtime_heap: raw
+                .get("memory")
+                .and_then(|m| m.get("runtime_buffers"))
+                .and_then(|w| w.as_str())
+                == Some("heap"),
         });
     }
     Ok((ids, out))

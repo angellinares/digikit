@@ -1003,3 +1003,54 @@ fn the_resolved_selection_of_apply_is_checked_the_same_way() {
         "{e}"
     );
 }
+
+/// The static reserve is linked on a device whose runtime buffers are static and emptied on one whose buffers come from the heap; every other section stays as it is.
+#[test]
+fn the_static_reserve_is_sized_zero_on_a_heap_device_only() {
+    use patchkit::dko::{Dko, DkoSection, DkoSymbol};
+    use patchkit::module::ObjectRef;
+    let section = |name: &str, size: u32| DkoSection {
+        name: name.into(),
+        kind: "bss".into(),
+        align: 16,
+        size,
+        hex: String::new(),
+    };
+    let symbol = |name: &str, section: &str| DkoSymbol {
+        name: name.into(),
+        section: Some(section.into()),
+        value: 0,
+        global: true,
+    };
+    let object = Dko {
+        arch: "cf".into(),
+        format: 1,
+        relocs: vec![],
+        sections: vec![section(".bss.RESERVE", 1024), section(".bss.OTHER", 64)],
+        source_sha256: String::new(),
+        symbols: vec![
+            symbol("RESERVE", ".bss.RESERVE"),
+            symbol("OTHER", ".bss.OTHER"),
+        ],
+        toolchain: Default::default(),
+    };
+    let reference: ObjectRef =
+        toml::from_str("path = \"x\"\nplace = \"cf.expansion\"\nstatic_bss = [\"RESERVE\"]\n")
+            .unwrap();
+    let sizes = |dev: &str| -> Vec<u32> {
+        reference
+            .for_device(&object, dev)
+            .sections
+            .iter()
+            .map(|s| s.size)
+            .collect()
+    };
+    let heap = devdata::all().iter().find(|d| d.runtime_heap).unwrap();
+    let fixed = devdata::all().iter().find(|d| !d.runtime_heap).unwrap();
+    assert_eq!(sizes(&heap.short), [0, 64], "heap device: no reserve");
+    assert_eq!(
+        sizes(&fixed.short),
+        [1024, 64],
+        "static device: the reserve"
+    );
+}
