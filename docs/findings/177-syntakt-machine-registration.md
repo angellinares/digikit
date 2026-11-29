@@ -20,4 +20,4 @@ Marks: **[V]** verified against image bytes by a second agent, **[D]** measured 
 
 ## Open
 
-- **[O]** The 8-type reservation against a 16-row service limit: the service reserves 16 parameter rows, so at most two machines of eight knob rows each; the contract maximum is shared with DT2 and DN2.
+- **[D]** Capacity: 8 run-time types, but 16 parameter rows shared by all loaded run-time machines (`sdk/sdk.toml` `[limits.max] param_rows = 16`, the same contract maximum as DT2 and DN2). Two machines with eight parameters each fill it; raising it is a cross-device decision, not a Syntakt one.
