@@ -1,7 +1,6 @@
 //! The package loader's dispatch for provider-owned processor programs.
 
 use super::*;
-use dkneeds::peer_renderer::{self, Renderer};
 use dkneeds::peer_voice::{self, Voice};
 use dkrt_abi::provider::ProviderHandle;
 
@@ -97,23 +96,11 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         if c.role != 0 {
             return Err(E_DSP_FORMAT);
         }
-        // STOPGAP, with the magic check in check.rs: two kinds of peer section, told by magic. A renderer's provider gets its code, a voice's
-        // provider gets the packed voice with its header (the host parses it). The payload routing by kind replaces both.
-        let (kind, device, key, offset, size) = if peer_voice::has_magic(bytes) {
-            let voice = Voice::parse(bytes, keys).map_err(|_| E_DSP_FORMAT)?;
-            let h = voice.header();
-            (peer_voice::MAGIC, h.device(), h.machine_key(), offset, voice.section().len() as u32)
-        } else {
-            let payload = Renderer::parse(bytes, keys).map_err(|_| E_DSP_FORMAT)?;
-            let h = payload.header();
-            (
-                peer_renderer::MAGIC,
-                h.device(),
-                h.machine_key(),
-                offset + peer_renderer::HEADER_BYTES as u32,
-                payload.code().len() as u32,
-            )
-        };
+        // STOPGAP, with the magic check in check.rs: the provider gets the packed voice with its header (the host parses it). The payload
+        // routing by kind replaces it.
+        let voice = Voice::parse(bytes, keys).map_err(|_| E_DSP_FORMAT)?;
+        let h = voice.header();
+        let (kind, device, key, size) = (peer_voice::MAGIC, h.device(), h.machine_key(), voice.section().len() as u32);
         if device != self.p.device_id() {
             return Err(E_DSP_DEVICE);
         }

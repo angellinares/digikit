@@ -581,43 +581,6 @@ fn sample_track_record_v5_needs_kind_2_zero_blocks_and_no_overlap() {
     assert_eq!(of(&dkm(4, 0, &[], &dsp)), Err(Error::Dsp));
 }
 
-#[test]
-fn peer_renderer_is_keyed_to_one_machine_and_uses_no_sharc_rows() {
-    let table = register(&[KIND_MACHINE]);
-    let mut payload = peer_renderer::Header::encode(3, 0x100).to_vec();
-    payload.extend_from_slice(&[0x4e, 0x75]);
-    let renderer = peer_renderer::Renderer::parse(&payload, &table).unwrap();
-    assert_eq!(renderer.header().device(), 3);
-    assert_eq!(renderer.header().machine_key(), 0x100);
-    assert_eq!(renderer.code(), &[0x4e, 0x75]);
-    let file = dkm(32, 0, &table, &payload);
-    let needs = needs_of(&mut &file[..]).unwrap();
-    assert_eq!(needs.machine_rows, 1);
-    assert_eq!(
-        (needs.voice_rows, needs.dsp_area, needs.arena_xfer),
-        (0, 0, 0)
-    );
-
-    let mut service = file;
-    put(&mut service, H_ROLE as usize, 1);
-    assert_eq!(needs_of(&mut &service[..]), Err(Error::PeerRenderer));
-
-    let wrong_key = register(&[KIND_MACHINE, KIND_MACHINE]);
-    assert!(peer_renderer::Renderer::parse(&payload, &wrong_key).is_err());
-    payload[15] ^= 1;
-    assert!(peer_renderer::Renderer::parse(&payload, &table).is_err());
-    assert_eq!(
-        needs_of(&mut &dkm(32, 0, &table, &payload)[..]),
-        Err(Error::PeerRenderer)
-    );
-    payload[15] ^= 1;
-    payload[7] = 2;
-    assert_eq!(
-        needs_of(&mut &dkm(32, 0, &table, &payload)[..]),
-        Err(Error::PeerRenderer)
-    );
-}
-
 /// The packed voice of the peer voice host: header words as peer/payload.h lists them.
 fn voice_section(device: u32, key: u32, code: &[u8]) -> Vec<u8> {
     let mut out = Vec::new();
@@ -643,7 +606,7 @@ fn voice_section(device: u32, key: u32, code: &[u8]) -> Vec<u8> {
 }
 
 #[test]
-fn a_peer_voice_is_keyed_to_one_machine_like_a_renderer() {
+fn a_peer_voice_is_keyed_to_one_machine_and_uses_no_sharc_rows() {
     let table = register(&[KIND_MACHINE]);
     let mut payload = voice_section(3, 0x100, &[0x70, 0x00, 0x4e, 0x75]);
     let voice = peer_voice::Voice::parse(&payload, &table).unwrap();
@@ -660,7 +623,7 @@ fn a_peer_voice_is_keyed_to_one_machine_like_a_renderer() {
 
     let mut service = file;
     put(&mut service, H_ROLE as usize, 1);
-    assert_eq!(needs_of(&mut &service[..]), Err(Error::PeerRenderer));
+    assert_eq!(needs_of(&mut &service[..]), Err(Error::PeerVoice));
 
     let two = register(&[KIND_MACHINE, KIND_MACHINE]);
     assert!(peer_voice::Voice::parse(&payload, &two).is_err());
@@ -671,7 +634,7 @@ fn a_peer_voice_is_keyed_to_one_machine_like_a_renderer() {
         assert!(peer_voice::Voice::parse(&payload, &table).is_err());
         assert_eq!(
             needs_of(&mut &dkm(32, 0, &table, &payload)[..]),
-            Err(Error::PeerRenderer)
+            Err(Error::PeerVoice)
         );
         payload[at] = saved;
     }

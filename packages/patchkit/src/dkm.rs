@@ -1230,20 +1230,6 @@ impl Dkm {
         )
     }
 
-    /// The peer renderer and its machine key. SHARC sections are parsed separately.
-    pub fn peer_renderer(&self) -> Result<Option<dkneeds::peer_renderer::Renderer<'_>>> {
-        use dkneeds::peer_renderer as peer;
-        if !peer::has_magic(&self.dsp) {
-            return Ok(None);
-        }
-        if self.role != ROLE_MODULE {
-            return Err(err!("a peer renderer belongs to a content module"));
-        }
-        peer::Renderer::parse(&self.dsp, &self.register)
-            .map(Some)
-            .map_err(|error| err!("{}", error.text()))
-    }
-
     /// Parse and check a file the way the runtime does: magic, sizes, bounds, sha256.
     pub fn parse(f: &[u8]) -> Result<Dkm> {
         if f.len() < HEADER || get(f, 0) != MAGIC {
@@ -1327,7 +1313,6 @@ impl Dkm {
             register: rng(get(f, H_REG_OFF) as usize, get(f, H_REG_SIZE) as usize)?.to_vec(),
             dsp: rng(get(f, H_DSP_OFF) as usize, get(f, H_DSP_SIZE) as usize)?.to_vec(),
         };
-        module.peer_renderer()?;
         Ok(module)
     }
 

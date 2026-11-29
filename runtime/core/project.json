@@ -81,7 +81,6 @@
         "{workspaceRoot}/firmware/Digitakt_II_OS1.17.syx",
         "{workspaceRoot}/firmware/Digitone_II_OS1.12.syx", { "externalDependencies": ["smol-toml"] }],
       "dependsOn": [
-        "test/peer-machine:pack",
         "test/sine:pack",
         "test/dyn-dn2:pack",
         "test/dyn-fx-gain:pack",

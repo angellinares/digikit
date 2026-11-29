@@ -217,7 +217,7 @@ fn parts(id: &str, object: &Dko, prefix: &str) -> Result<(Vec<u8>, Header)> {
             "{id}: peer voice code must fit {MAX_CODE_BYTES} bytes and be word-aligned"
         ));
     }
-    let starts = crate::peer_renderer::check_code(id, &bytes)?;
+    let starts = code_check::check_code(id, &bytes)?;
     for (what, entry) in [("note_on", note_on), ("render", render)] {
         if !entry.is_multiple_of(2) || !starts.get(entry / 2).copied().unwrap_or(false) {
             return Err(err!(
@@ -307,6 +307,8 @@ fn parts(id: &str, object: &Dko, prefix: &str) -> Result<(Vec<u8>, Header)> {
         },
     ))
 }
+
+mod code_check;
 
 #[cfg(test)]
 mod tests;

@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn a_stalled_activation_reports_failure_and_retains_its_claim() {
     let mut job = Job {
-        kind: peer_renderer::MAGIC,
+        kind: peer_voice::MAGIC,
         provider: 1,
         state: State::Activating(2),
     };

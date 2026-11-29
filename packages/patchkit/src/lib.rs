@@ -53,7 +53,6 @@ pub mod module;
 pub mod objdiff;
 pub mod owners;
 pub mod pack;
-mod peer_renderer;
 pub mod peer_voice;
 pub mod port;
 pub mod portfile;
