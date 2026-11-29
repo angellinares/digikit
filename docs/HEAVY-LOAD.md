@@ -3,13 +3,14 @@
 `wb heavy-load` loads a device with a large deterministic sample set and drives the stock project menus over USB, while the debug module's heap monitor watches the firmware heap. It runs on hardware only (the emulator fixture for the same set is `tests/regression`).
 
 ```sh
-node tools/devtools/wb.mjs --port SUB heavy-load [--mib N] [--seed N] [--force-upload] [--slot N] [--out DIR] [--bulk auto|off|force] [--bulk-bin PATH]
+node tools/devtools/wb.mjs --port SUB heavy-load [--mib N] [--seed N] [--force-upload] [--discard-current] [--slot N] [--out DIR] [--bulk auto|off|force] [--bulk-bin PATH]
 ```
 
 - `--port SUB`: part of the device's MIDI port name (required; there is no default so a wrong device is never driven).
 - `--mib N`: audio in the set, default 64 (up to 512). `--seed N`: the set's seed, default 1; the same seed and size give the same files on every host.
 - `--slot N`: the scratch slot, 1-based (see Scratch project).
 - `--force-upload`: send every file. Without it only the files the device lacks or holds with another size or content hash are sent (one listing, compared by name, size and hash); the step reports `uploaded` and `skipped`.
+- `--discard-current`: for test devices only; unsaved changes are lost. The project that is current at the start (whatever its slot or name) may also be discarded (NO on "Save before loading", YES on "changes will be lost", or YES on a lone "changes will be lost"). It never overwrites a slot: overwriting stays limited to the scratch slot. One line `discarding unsaved changes of slot N '<name>' (--discard-current)` is logged per discard and the step results in the report list them under `discarded`. Without the flag a dialog over any other project stops the run, and the stop message suggests this flag.
 - `--out DIR`: where `report.json` goes, default `out/runs/heavy-load/<timestamp>`.
 - `--bulk`: as for `wb samples put`. Without a bulk link the set goes over SysEx, and the command warns that it is slow.
 

@@ -3,7 +3,7 @@
 // Upload-then-save is the flow that stalls in the emulator; running it here shows whether the hardware stalls too. Assigning pool samples to tracks is not part of it yet.
 // The test owns one scratch project, named `SCRATCH_NAME`, in a slot chosen at the start (`chooseScratch`: the last run's, else the highest empty one, or `--slot`).
 // Confirm dialogs are answered only over it (`scratchPolicy`); any other current project stops the run before anything is discarded or overwritten.
-import type { ConfirmPolicy } from './confirm-policy.ts';
+import type { ConfirmPolicy, CurrentProject } from './confirm-policy.ts';
 import type { HeavyStep } from './heavy-load.ts';
 import type { HeavyUploadResult } from './heavy-upload.ts';
 import type { ProjectPanel } from './project-panel.ts';
@@ -16,9 +16,21 @@ export type ScenarioPanel = Pick<
 >;
 
 /** What the scenario may answer: the scratch project (in `slot`) may be discarded and overwritten, and so may the new project this run created and has not yet saved (`created`). */
-export function scratchPolicy(slot: () => number, created: () => boolean): ConfirmPolicy {
+export function scratchPolicy(
+  slot: () => number,
+  created: () => boolean,
+  /** `--discard-current`: the project current at the start, whose unsaved changes may be discarded too (never overwritten). */
+  startProject: () => CurrentProject | undefined = () => undefined,
+  onDiscardStart: (project: CurrentProject) => void = () => undefined,
+): ConfirmPolicy {
   return {
-    discardIf: (project) => holdsScratch(project, slot()) || (project.slot === -1 && created()),
+    discardIf: (project) => {
+      if (holdsScratch(project, slot()) || (project.slot === -1 && created())) return true;
+      const start = startProject();
+      if (!start || project.slot !== start.slot || project.name !== start.name) return false;
+      onDiscardStart(project);
+      return true;
+    },
     overwriteIf: (entry) => holdsScratch(entry, slot()),
   };
 }
@@ -47,6 +59,20 @@ export interface ScenarioDeps {
   slotOverride?: number;
   /** Where the chosen slot is kept for the next run. */
   store?: ScratchStore;
+  /** `--discard-current`: unsaved changes of the project current at the start may be discarded (test devices only). */
+  discardCurrent?: boolean;
+  /** One line of progress. */
+  log?: (line: string) => void;
+}
+
+/** Marks a stop on an unanswered discard dialog with the flag that would allow it. */
+async function hintDiscardCurrent<T>(enabled: boolean, run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    if (enabled || !(error instanceof Error) || !error.message.startsWith('The device is asking')) throw error;
+    throw new Error(`${error.message} To discard unsaved changes of the current project on a test device, pass --discard-current.`);
+  }
 }
 
 /** The time one cursor step of SAVE AS may take (key, settle and the checked move). */
@@ -56,11 +82,27 @@ const STEP_MS = 1500;
 export function heavySteps(deps: ScenarioDeps): HeavyStep[] {
   const { panel } = deps;
   // what earlier steps found, for later ones
-  const state = { original: -1, other: -1, created: false, scratch: -1 };
+  const state = {
+    original: -1,
+    other: -1,
+    created: false,
+    scratch: -1,
+    start: undefined as CurrentProject | undefined,
+    discarded: [] as string[],
+  };
   const policy = scratchPolicy(
     () => state.scratch,
     () => state.created,
+    () => (deps.discardCurrent ? state.start : undefined),
+    (project) => {
+      const line = `discarding unsaved changes of slot ${project.slot + 1} '${project.name ?? ''}' (--discard-current)`;
+      state.discarded.push(line);
+      deps.log?.(line);
+    },
   );
+  const hinted = <T>(run: () => Promise<T>) => hintDiscardCurrent(deps.discardCurrent === true, run);
+  // the discards since the last step, for its result
+  const discards = () => (state.discarded.length > 0 ? { discarded: state.discarded.splice(0) } : {});
   return [
     {
       name: 'prepare: main screen, no late load',
@@ -75,7 +117,9 @@ export function heavySteps(deps: ScenarioDeps): HeavyStep[] {
           saved: deps.store?.read(),
           override: deps.slotOverride,
         });
-        const late = await panel.quiesce(policy);
+        const startSlot = first.current;
+        state.start = { slot: startSlot, name: first.slots.find((entry) => entry.slot === startSlot)?.name };
+        const late = await hinted(() => panel.quiesce(policy));
         const { current, slots } = await panel.snapshot();
         const inScratchSlot = slots.find((entry) => entry.slot === state.scratch);
         // the project to come back to: the current one, unless it is the scratch project of an earlier run
@@ -92,6 +136,8 @@ export function heavySteps(deps: ScenarioDeps): HeavyStep[] {
           projects: slots.length,
           scratchSlot: state.scratch + 1,
           scratchHeld: inScratchSlot !== undefined,
+          discardCurrent: deps.discardCurrent === true,
+          ...discards(),
         };
       },
     },
@@ -104,9 +150,9 @@ export function heavySteps(deps: ScenarioDeps): HeavyStep[] {
       name: 'create new project',
       withinMs: FLOW_MS,
       async run() {
-        await panel.createNew({ policy });
+        await hinted(() => panel.createNew({ policy }));
         state.created = true;
-        return {};
+        return { ...discards() };
       },
     },
     {
@@ -131,8 +177,8 @@ export function heavySteps(deps: ScenarioDeps): HeavyStep[] {
       name: 'load another project',
       withinMs: FLOW_MS,
       async run() {
-        await panel.load(state.other, { policy });
-        return { slot: state.other + 1 };
+        await hinted(() => panel.load(state.other, { policy }));
+        return { slot: state.other + 1, ...discards() };
       },
     },
     {
@@ -156,8 +202,8 @@ export function heavySteps(deps: ScenarioDeps): HeavyStep[] {
       withinMs: FLOW_MS,
       async run() {
         if (state.original < 0) return { skipped: 'no project of the user was current at the start' };
-        await panel.load(state.original, { policy });
-        return { slot: state.original + 1 };
+        await hinted(() => panel.load(state.original, { policy }));
+        return { slot: state.original + 1, ...discards() };
       },
     },
   ];

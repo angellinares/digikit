@@ -44,6 +44,7 @@ export function heavyOptions(opts, fail) {
     spec: { ...HEAVY_DEFAULT, totalBytes: Math.round(mib * (1 << 20)), seed },
     force: opts['force-upload'] === true,
     slotOverride,
+    discardCurrent: opts['discard-current'] === true,
   };
 }
 
@@ -70,6 +71,7 @@ export async function heavyLoadCommand({
   spec,
   force = false,
   slotOverride,
+  discardCurrent = false,
   outDir,
   fail,
   log,
@@ -102,6 +104,8 @@ export async function heavyLoadCommand({
           slotCount: panel.slotCount,
           slotOverride,
           store: scratchStore,
+          discardCurrent,
+          log,
           upload: () =>
             uploadHeavySet({
               backend,
