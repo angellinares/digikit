@@ -26,7 +26,15 @@ import { drainInputs, withPausedFxProtocol } from './fx-session.ts';
 import { refusePausedProtocol, RigMode } from './paused-protocol.ts';
 import { emulatorDk, pollEmulated } from './waits.ts';
 import { record } from './artifacts.ts';
-import { FIRMWARE, FULL_TIER, claimRunDir, hasPrebuiltImages, rigDsp, selectDevices, skipEmptyHalf } from './devices.ts';
+import {
+  FIRMWARE,
+  FULL_TIER,
+  claimRunDir,
+  hasPrebuiltImages,
+  rigDsp,
+  selectDevices,
+  skipEmptyHalf,
+} from './devices.ts';
 import { moduleArtifact, moduleStorePath } from './module-artifact.ts';
 import { neededServices, portFile, requireCoupledForServices, servicePath } from './service-files.ts';
 import { expectRuntimeUi } from './ready.ts';
@@ -104,8 +112,7 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
   // a device with prebuilt images copies the listed roots' image; any other builds the emulator patch set image with `o.patchExec`
   const listed = o.roots !== undefined && hasPrebuiltImages(device);
   const baseline = (cardImage: string, deliverExceptions = o.deliverExceptions): RuntimeBaseline => {
-    if (listed && !prepared.preparedImage)
-      throw new Error('the explicit runtime plan lacks a prepared image identity');
+    if (listed && !prepared.preparedImage) throw new Error('the explicit runtime plan lacks a prepared image identity');
     const boot = o.plain ? 0 : planSymbol(prepared.plan, 'DKRT_BOOT');
     return {
       cardImage,
@@ -183,8 +190,8 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
         prepared = !hasPrebuiltImages(device)
           ? await prepareOfflineWith(o.patchExec!, target, artifacts, artifacts, symbols)
           : o.roots
-          ? await prepareRuntimePlanListedOffline(target, artifacts, artifacts, symbols, { modules: o.roots })
-          : await prepareRuntimePlanOffline(target, artifacts, artifacts, symbols);
+            ? await prepareRuntimePlanListedOffline(target, artifacts, artifacts, symbols, { modules: o.roots })
+            : await prepareRuntimePlanOffline(target, artifacts, artifacts, symbols);
         watchOutput = path.join(artifacts, 'writewatch.jsonl');
         // a plain image has no runtime areas to watch
         const env = o.plain ? {} : runtimeWatchEnv(prepared.planFile, watchOutput);
