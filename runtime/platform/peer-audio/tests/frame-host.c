@@ -926,6 +926,27 @@ static void test_retire_returns_tracks_to_the_stock_machine(void)
     expect_lane(6, STOCK_MARK);
 }
 
+/* A track whose machine type is one of the run-time types plays silence while no voice is installed for it, and the stock machine again when its type is a stock one: the
+ * stock machine has no code for a run-time type. */
+static void test_an_unbound_run_time_type_plays_silence(void)
+{
+    reset();
+    stock.voice[3].word[0] = (uint16_t)(PA_DYN_TYPE_FIRST << 8);
+    stock.voice[4].word[0] = (uint16_t)(PA_DYN_TYPE_LAST << 8);
+    stock.voice[5].word[0] = (uint16_t)((PA_DYN_TYPE_LAST + 1) << 8);
+    stock.voice[6].word[0] = (uint16_t)((PA_DYN_TYPE_FIRST - 1) << 8);
+    stock_frame();
+    expect_lane(3, 0);
+    expect_lane(4, 0);
+    expect_lane(5, STOCK_MARK); /* past the run-time range */
+    expect_lane(6, STOCK_MARK); /* a stock type */
+    assert(state.voices.bound[3] == PEER_VOICE_MUTE && state.voices.bound[4] == PEER_VOICE_MUTE);
+    assert(state.voices.bound[5] == 0 && state.voices.bound[6] == 0);
+    bind(3, 0);
+    stock_frame();
+    expect_lane(3, STOCK_MARK);
+}
+
 static void test_transport(void)
 {
     const PeerAudioInfo *peer = &peer_audio_info;
@@ -1452,6 +1473,7 @@ int main(void)
     test_guard();
     test_counters();
     test_retire_returns_tracks_to_the_stock_machine();
+    test_an_unbound_run_time_type_plays_silence();
     test_transport();
     test_abandoned_reply_does_not_wedge_the_mailbox();
     test_an_unpolled_answer_does_not_hold_the_mailbox();

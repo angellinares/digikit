@@ -215,12 +215,6 @@ struct AdapterPeerAudio {
     /// Knob position of the stock TUNE: its frame word is folded into the pitch and is no parameter. `tune_center` is that word at rest.
     tune_slot: u32,
     tune_center: u32,
-    /// Where MAIN reloads the stored parameters of a track from (finding 173): the word at `kit_sounds` is the kit, whose sound of track `t` sits at
-    /// `kit_sound_first + kit_sound_stride * t` and holds its parameter words from `kit_sound_params`.
-    kit_sounds: u32,
-    kit_sound_first: u32,
-    kit_sound_stride: u32,
-    kit_sound_params: u32,
     #[serde(skip)]
     frame: Option<FrameDoc>,
     /// `[modules.knobs] param_slots`: the knob position of each digikit parameter (consecutive positions).
@@ -232,7 +226,7 @@ struct AdapterPeerAudio {
 const PEER_VOICE_HEADER_BYTES: u64 = 56;
 
 impl AdapterPeerAudio {
-    fn constants(&self, device: &str, device_id: u64) -> Result<Vec<C>> {
+    fn constants(&self, device: &str, device_id: u64, dyn_types: (i64, i64)) -> Result<Vec<C>> {
         let addresses = [
             self.renderer_base,
             self.receiver_base,
@@ -338,11 +332,6 @@ impl AdapterPeerAudio {
             ("PA_KNOB_STRIDE", frame.stride),
             ("PA_KNOB_GROUP", frame.group.unwrap_or(0)),
             ("PA_KNOB_GAP", frame.gap.unwrap_or(0)),
-            ("PA_MIRROR_BASE", frame.mirror_base),
-            ("PA_KIT_SOUNDS", self.kit_sounds.into()),
-            ("PA_KIT_SOUND_FIRST", self.kit_sound_first.into()),
-            ("PA_KIT_SOUND_STRIDE", self.kit_sound_stride.into()),
-            ("PA_KIT_SOUND_PARAMS", self.kit_sound_params.into()),
             ("PA_TUNE_SLOT", self.tune_slot.into()),
             ("PA_TUNE_CENTER", self.tune_center.into()),
             ("PA_PARAM_FIRST", first),
@@ -351,6 +340,9 @@ impl AdapterPeerAudio {
             ("PA_KNOB_INVERT_TOP", self.knob_invert_top.into()),
             ("PA_KNOB_SKIP_LO", skip(true)),
             ("PA_KNOB_SKIP_HI", skip(false)),
+            // the run-time machine types (`core/rows` types.toml): a track of one of them plays silence until a voice is installed for it
+            ("PA_DYN_TYPE_FIRST", dyn_types.0 as u64),
+            ("PA_DYN_TYPE_LAST", dyn_types.1 as u64),
         ];
         Ok(words
             .into_iter()
@@ -405,8 +397,6 @@ struct FrameDoc {
     stride: u64,
     group: Option<u64>,
     gap: Option<u64>,
-    /// The parameter table index of knob position 0.
-    mirror_base: u64,
 }
 #[derive(Deserialize)]
 struct Limits {
@@ -3391,7 +3381,7 @@ pub fn generate(lib: &Library, facts: &Facts, module: &str) -> Result<Vec<GenFil
                     .as_ref()
                     .filter(|_| entry.dsp_kind == "Peer")
                     .ok_or_else(|| err!("{module}: {dev} has no peer audio layout"))?;
-                let constants = layout.constants(dev, entry.digikit.id)?;
+                let constants = layout.constants(dev, entry.digikit.id, dyn_range(lib, dev)?)?;
                 let text = if g.kind == "gas-peer-audio" {
                     gas(module, dev, &constants, None)
                 } else {

@@ -89,7 +89,6 @@ typedef struct PeerVoiceHost {
     uint32_t counting;      /* VOICE_COUNT */
     uint32_t overrun_ticks; /* VOICE_COUNT threshold */
     uint32_t seen[8];       /* bit k is set once a voice was installed for machine type k */
-    uint32_t any_seen;      /* some bit of `seen` is set */
     uint8_t bound
         [PEER_AUDIO_TRACKS]; /* the slot each track plays, from its type in the frame: 0 is the stock machine, PEER_VOICE_MUTE silence */
     PeerVoice voice[PEER_AUDIO_TRACKS];
