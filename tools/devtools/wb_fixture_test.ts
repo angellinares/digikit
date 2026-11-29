@@ -17,7 +17,8 @@ interface Command {
   out: string;
   format?: string;
   progress?: boolean;
-  /** 0-based: rehearse the project flow with the test project saved in this slot. */
+  /** Rehearse the project flow; `testSlot` (0-based) fixes the test project's slot, else the highest empty one. */
+  projectFlow?: boolean;
   testSlot?: number;
 }
 
@@ -52,7 +53,7 @@ export async function fixtureTestCommand(options: Command) {
       panel: (id) => panelSource(root, devices, id),
       module,
       device,
-      project: options.testSlot === undefined ? undefined : { testSlot: options.testSlot },
+      project: options.projectFlow ? { testSlot: options.testSlot } : undefined,
       signal: abort.signal,
       onProgress: progress ? (line) => console.error(line) : undefined,
       sampleWasm: async () => {

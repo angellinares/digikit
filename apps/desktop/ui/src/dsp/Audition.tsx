@@ -1,15 +1,4 @@
-import {
-  For,
-  Show,
-  Suspense,
-  batch,
-  createEffect,
-  createMemo,
-  createResource,
-  createSignal,
-  lazy,
-  onCleanup,
-} from 'solid-js';
+import { For, Show, Suspense, batch, createEffect, createMemo, createSignal, lazy, onCleanup } from 'solid-js';
 import {
   captureEffectTake,
   type CaptureHost,
@@ -18,12 +7,14 @@ import {
 } from '@digi/workbench-core/audition/capture.ts';
 import { deviceOfInfoPort, registry } from '@digi/workbench-core/data/device-profiles.ts';
 import { panels } from '@digi/workbench-core/data/faceplates.ts';
-import type { FsHost, RemoteAudioHost } from '@digi/workbench-core/host/host.ts';
-import type { CheckTakes } from '@digi/workbench-core/host/target-fixture.ts';
+import type { FsHost } from '@digi/workbench-core/host/host.ts';
+import type { CheckTakes, TargetRunPublisher } from '@digi/workbench-core/host/target-fixture.ts';
 import type { Clock, MidiSink } from '@digi/dk-session';
 import type { TestProjectJournal } from '@digi/workbench-core/audition/test-project.ts';
+import type { ProvisionPort } from '@digi/workbench-core/audition/provision.ts';
 import type { TargetBinding } from '@digi/workbench-core/transfer/target.ts';
 import { SPECTRUM_FLOOR, dbfs } from '../analyzer/frame';
+import type { MonitorState } from '../remote/audio';
 import { auditionMedia } from './audition-media';
 import ComparisonAudio from './ComparisonAudio';
 import TargetTest from './TargetTest';
@@ -33,13 +24,19 @@ const AnalyzerPlot = lazy(() => import('../analyzer/AnalyzerPlot'));
 
 export interface AuditionTarget {
   binding: TargetBinding;
-  source: Extract<CaptureSource, { kind: 'emulator' }> | (Pick<RemoteAudioHost, 'inputs'> & { kind: 'usb' });
+  source: Extract<CaptureSource, { kind: 'emulator' }> | { kind: 'usb'; selected(): MonitorState };
   capture: CaptureHost;
   playbackClock?(signal: AbortSignal): Clock;
   saveWav: FsHost['saveLog'];
   listScenarios?(module: string): Promise<{ name: string; text: string }[]>;
   /** The native checks of a target test's `check` steps; absent where the host has no `dsp-quality`. */
   checkTakes?: CheckTakes;
+  /** Saves the takes and report of a USB target test into a reserved `out/runs` folder; absent where the host has no `dsp-fixture`. */
+  publishRun?: TargetRunPublisher;
+  /** Transfer's view and install of this device, for the modules a target test needs on it; absent where the target has no Transfer. */
+  provision?: ProvisionPort;
+  /** Opens a finished run's report folder (by its name) in the file manager. */
+  openRunFolder?(run: string): Promise<void>;
   /** Where the target test records the project it will restore. */
   journal: TestProjectJournal;
   /** The target's MIDI input, for the notes of a target scenario's `[stimulus]`. */
@@ -99,53 +96,27 @@ export default function Audition(props: { state: AuditionState; showEmulatorTest
       />
     );
 
-  const [inputs, { refetch }] = createResource(async () => {
-    try {
-      return { list: await source.inputs(), error: undefined };
-    } catch (error) {
-      return { list: [], error: `Could not list USB audio inputs. ${message(error)}` };
-    }
-  });
-  const input = createMemo(() => inputs()?.list.find((item) => item.id === state.inputId()));
-  createEffect(() => {
-    if (!inputs.loading && inputs() && !inputs()?.error && !input()) state.chooseInput('');
-  });
+  // One audio source per target: the footer's USB audio selection (Auto: the input matching the MIDI port) is what the test records.
+  const monitored = createMemo(() => source.selected().input, undefined, { equals: (a, b) => a?.id === b?.id });
+  createEffect(() => state.chooseInput(monitored()?.id ?? ''));
+  const unavailable = () => {
+    const { choice, error } = source.selected();
+    if (error) return error;
+    if (choice === 'off') return 'USB audio is Off. Choose the input in the USB audio selector in the footer.';
+    return `No USB audio input matches ${
+      state.target.binding.target.kind === 'midi' ? state.target.binding.target.port : 'the target'
+    }. Choose one in the USB audio selector in the footer.`;
+  };
   return (
-    <>
-      <p>Choose the stereo USB input connected to the selected MIDI target.</p>
-      <div class="dsp-actions dsp-run">
-        <label>
-          USB audio input
-          <select value={state.inputId()} onChange={(event) => state.chooseInput(event.currentTarget.value)}>
-            <option value="" selected={!input()}>
-              Choose an input
-            </option>
-            <For each={inputs()?.list}>
-              {(device) => (
-                <option value={device.id} selected={device.id === state.inputId()}>
-                  {device.name}
-                </option>
-              )}
-            </For>
-          </select>
-        </label>
-        <button type="button" class="btn sm" disabled={inputs.loading} onClick={() => void refetch()}>
-          Refresh audio inputs
-        </button>
-      </div>
-      <Show when={inputs.loading}>
-        <p role="status">Looking for stereo audio inputs…</p>
-      </Show>
-      <Show when={inputs()?.error}>{(error) => <p role="alert">{error()}</p>}</Show>
-      <Show when={!inputs.loading && !inputs()?.error && inputs()?.list.length === 0}>
-        <p role="status">No stereo audio inputs found.</p>
-      </Show>
-      <Show when={input()} keyed>
-        {(device) => (
-          <Takes state={state} source={{ kind: 'usb', input: device.id }} sourceLabel={`USB · ${device.name}`} />
-        )}
-      </Show>
-    </>
+    <Show when={monitored()} keyed fallback={<p role="status">{unavailable()}</p>}>
+      {(device) => (
+        <Takes
+          state={state}
+          source={{ kind: 'usb', input: device.id }}
+          sourceLabel={`Recording from: ${device.name} (USB audio)`}
+        />
+      )}
+    </Show>
   );
 }
 
@@ -158,6 +129,8 @@ function Takes(props: {
   const lifetime = new AbortController();
   onCleanup(() => lifetime.abort());
   const { target, module, prepared, setPrepared, dry, setDry, wet, setWet, busy, beginOperation } = props.state;
+  // The target test creates its own project and records both takes: the manual scratch-project row stays only where that test is not offered.
+  const flow = () => (props.source.kind === 'usb' || !!props.showEmulatorTest) && !!target.checkTakes;
   const [recording, setRecording] = createSignal<'dry' | 'wet'>();
   const [error, setError] = createSignal('');
 
@@ -229,31 +202,33 @@ function Takes(props: {
       <p>
         {module} · {props.sourceLabel}
       </p>
-      <p>
-        Use the same Track 1 sound for both takes. Set its send to zero for Dry, then set the desired amount for Wet.
-      </p>
-      <div class="dsp-actions dsp-run">
-        <label>
-          <input
-            type="checkbox"
-            checked={prepared()}
-            disabled={busy()}
-            onChange={(event) => setPrepared(event.currentTarget.checked)}
-          />
-          Scratch project prepared, transport stopped, record off
-        </label>
-        <button type="button" class="btn sm" disabled={!prepared() || busy()} onClick={() => void record('dry')}>
-          Record Dry
-        </button>
-        <button
-          type="button"
-          class="btn sm"
-          disabled={!prepared() || !dry() || busy()}
-          onClick={() => void record('wet')}
-        >
-          Record Wet
-        </button>
-      </div>
+      <Show when={!flow()}>
+        <p>
+          Use the same Track 1 sound for both takes. Set its send to zero for Dry, then set the desired amount for Wet.
+        </p>
+        <div class="dsp-actions dsp-run">
+          <label>
+            <input
+              type="checkbox"
+              checked={prepared()}
+              disabled={busy()}
+              onChange={(event) => setPrepared(event.currentTarget.checked)}
+            />
+            Scratch project prepared, transport stopped, record off
+          </label>
+          <button type="button" class="btn sm" disabled={!prepared() || busy()} onClick={() => void record('dry')}>
+            Record Dry
+          </button>
+          <button
+            type="button"
+            class="btn sm"
+            disabled={!prepared() || !dry() || busy()}
+            onClick={() => void record('wet')}
+          >
+            Record Wet
+          </button>
+        </div>
+      </Show>
       <Show when={recording()}>{(kind) => <p role="status">Recording {kind()}…</p>}</Show>
       <Show when={error()}>
         {(error) => (
@@ -272,6 +247,7 @@ function Takes(props: {
           module={module}
           busy={busy()}
           beginOperation={beginOperation}
+          provision={target.provision}
           renderTakes={(takes) => (
             <TakeReview
               dry={takes.dry && { take: takes.dry, media: auditionMedia(takes.dry) }}

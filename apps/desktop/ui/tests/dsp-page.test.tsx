@@ -174,7 +174,10 @@ test('audition requires explicit USB audio, retains dry while preparing wet, and
       beforeLeave: () => () => true,
       session: async () => session as unknown as DkSession,
     },
-    source: { kind: 'usb', inputs: async () => [{ id: 'host-usb-id', name: 'USB stereo' }] },
+    source: {
+      kind: 'usb',
+      selected: () => ({ inputs: [], choice: 'auto', input: { id: 'host-usb-id', name: 'USB stereo' } }),
+    },
     capture: { start, finish: finishing },
     saveWav,
     journal: memoryJournal(),
@@ -204,9 +207,8 @@ test('audition requires explicit USB audio, retains dry while preparing wet, and
     await vi.waitFor(() => expect(root.querySelector(`option[value="${module}"]`)).not.toBeNull());
     selectModule(root, module);
     const panel = () => root.querySelector('[aria-label="Selected target audition"]')!;
-    await vi.waitFor(() => expect(panel().querySelector('option[value="host-usb-id"]')).not.toBeNull());
-    expect(button(panel(), 'Record Dry')).toBeUndefined();
-    selectModule(panel(), 'host-usb-id');
+    await vi.waitFor(() => expect(panel().textContent).toContain('Recording from: USB stereo (USB audio)'));
+    expect(panel().querySelector('option[value="host-usb-id"]')).toBeNull();
     const checkbox = panel().querySelector<HTMLInputElement>('input[type="checkbox"]')!;
     checkbox.checked = true;
     checkbox.dispatchEvent(new Event('change', { bubbles: true }));
@@ -229,7 +231,12 @@ test('audition requires explicit USB audio, retains dry while preparing wet, and
     expect(new TextDecoder().decode(wav.slice(0, 4))).toBe('RIFF');
     expect(new DataView(wav.buffer).getFloat32(48, true)).toBe(-0.5);
 
-    setAudition({ ...target, binding: { ...target.binding, target: { kind: 'midi', port: 'Second MIDI port' } } });
+    setAudition({
+      ...target,
+      binding: { ...target.binding, target: { kind: 'midi', port: 'Second MIDI port' } },
+      source: { kind: 'usb', selected: () => ({ inputs: [], choice: 'auto' }) },
+    });
+    expect(panel().textContent).toContain('No USB audio input matches Second MIDI port');
     expect(button(panel(), 'Save WAV')).toBeUndefined();
     expect(button(panel(), 'Record Wet')).toBeUndefined();
   } finally {

@@ -1,4 +1,5 @@
 //! The fixture state: at most one prepared run, its lifecycle and teardown.
+use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex};
@@ -7,6 +8,7 @@ use std::time::{Duration, Instant};
 use crate::boot::CANCEL_GRACE;
 use crate::capture::EmulatorCapture;
 use crate::fixture::Fixture;
+use crate::publish::Reservation;
 use crate::slot::Slot;
 use crate::spec::{FixtureInfo, ReleaseInfo};
 
@@ -57,7 +59,9 @@ impl Drop for OpenerGuard {
 pub struct Fixtures {
     pub(crate) shared: Shared,
     pub(crate) openers: Arc<Openers>,
-    root: Option<PathBuf>,
+    /// Folders of runs without a fixture (`reserve_run`), by run name.
+    pub(crate) reserved: Arc<Mutex<HashMap<String, Reservation>>>,
+    pub(crate) root: Option<PathBuf>,
 }
 
 pub(crate) fn active<'a>(
@@ -76,6 +80,7 @@ impl Fixtures {
         Self {
             shared: Shared::default(),
             openers: Arc::default(),
+            reserved: Arc::default(),
             root,
         }
     }

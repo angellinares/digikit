@@ -1,9 +1,11 @@
 // The stock project menus (SETTINGS > PROJECT) driven over `digikit/remote` keys and checked closed-loop on what `digikit/debug` shows over USB
 // (finding 160): the top view after each key, the transport, the current slot and the slot table by PEEK, and the runtime event that ends each flow.
 // The key codes come from the device file (`[input.keys]`), the addresses from its `[project_flow]`.
-// Menu layout: LOAD PROJECT lists the occupied slots in slot order, then CREATE NEW, and opens on the current slot's row (the lists do not wrap);
+// Menu layout: LOAD PROJECT lists the occupied slots in slot order, then CREATE NEW, and opens on the current slot's row, or the first row for a new project (the lists do not wrap);
 // SAVE PROJECT AS lists all slots and opens on the current slot (slot 0 when none is current). The list cursor is not readable: its row follows from the slot table.
-// Every flow starts by returning to the main screen; a confirm dialog nobody expected is answered NO and fails the flow; nothing is pressed again after a missing event.
+// Every flow starts by returning to the main screen. A confirm dialog on LOAD or CREATE NEW ("Save '<name>' before loading", "Any changes will be lost, proceed?") is never answered, except the discard of the project the run created (`load` with `discardCreated`): the flow
+// presses nothing and fails, naming the operation, so the user resolves it on the device. NO is only sent where it means cancel (SAVE AS onto an occupied slot).
+// Nothing is pressed again after a missing event.
 import {
   PollTimeout,
   RuntimeEvents,
@@ -16,7 +18,7 @@ import {
 import type { DeviceRecord, ProjectFlowFacts } from '@digi/devices';
 import { projectStateFor, type ProjectState, type SlotEntry } from './project-state.ts';
 
-const KEY_NAMES = ['SETTINGS', 'YES', 'NO', 'UP', 'DOWN', 'STOP', 'AMP', 'FX'] as const;
+const KEY_NAMES = ['FUNC', 'SETTINGS', 'YES', 'NO', 'UP', 'DOWN', 'STOP', 'AMP', 'FX'] as const;
 export type PanelKeys = Record<(typeof KEY_NAMES)[number], number>;
 
 /** The keys the project flows press, from the device's `[input.keys]`. */
@@ -39,12 +41,16 @@ export interface ProjectPanelDeps {
   keys: PanelKeys;
   state: ProjectState;
   views: ProjectFlowFacts['views'];
+  /** Items of the PROJECT submenu (`[project_flow] project_menu_items`). */
+  projectMenuItems: number;
   signal?: AbortSignal;
 }
 
 const HOLD_MS = 40;
 const SETTLE_MS = 400;
 const CURSOR_MS = 60;
+/** Settle after a press in the PROJECT submenu, whose cursor animates. */
+const MENU_MS = 300;
 const EVENT_MS = 30_000;
 const VIEW_MS = 4000;
 /** How long a load that was started just before is waited for. */
@@ -54,6 +60,20 @@ const SLICE_MS = 500;
 /** NO presses that leave any menu depth (the deepest is SETTINGS > PROJECT > list > editor). */
 const BACK_PRESSES = 8;
 
+/** A confirm dialog that a flow may answer: its text (both lines, joined by a space) and the key. */
+interface ConfirmAnswer {
+  text: RegExp;
+  key: 'YES' | 'NO';
+}
+
+/** The confirms of a load over the project this run created: save-before-loading is declined (YES would open SAVE AS), the loss of the new project is accepted. */
+const DISCARD_CREATED: ConfirmAnswer[] = [
+  { text: /^SAVE '.*' BEFORE LOADING/, key: 'NO' },
+  { text: /^ANY CHANGES WILL BE LOST/, key: 'YES' },
+];
+/** The confirm of SAVE PROJECT. */
+const SAVE_CONFIRM = /^SAVE ALL PATTERNS/;
+
 /** The slot that a project event carries; an event without one is not read as slot 0. */
 export function slotOf(event: RuntimeEvent): number {
   const raw: unknown = event.args[0];
@@ -61,6 +81,10 @@ export function slotOf(event: RuntimeEvent): number {
   if (raw === undefined || raw === null || !Number.isFinite(value)) throw new Error(`${event.kind} carries no slot.`);
   return value | 0;
 }
+
+/** A project as the user knows it: both its slot and its name, since two projects may share a name. */
+export const projectLabel = (slot: number, name?: string) =>
+  `slot ${slot + 1}${name === undefined ? '' : ` '${name}'`}`;
 
 const hex = (value: number) => '0x' + (value >>> 0).toString(16);
 
@@ -89,6 +113,11 @@ export class ProjectPanel {
   /** The same panel with another abort signal (a restore that a cancelled run must still be able to make). */
   withSignal(signal: AbortSignal | undefined): ProjectPanel {
     return new ProjectPanel({ ...this.deps, signal });
+  }
+
+  /** True once this panel's abort signal fired (a cancelled restore must not fall back to waiting for the user). */
+  get aborted(): boolean {
+    return this.deps.signal?.aborted ?? false;
   }
 
   /** Releases what the panel armed on the device. Call once, on the panel that was made by `projectPanelFor`. */
@@ -141,30 +170,43 @@ export class ProjectPanel {
     );
   }
 
-  /** A confirm dialog nobody expected is answered NO, and the flow stops. */
-  private async refuseConfirm(what: string): Promise<never> {
+  /** The text of the confirm dialog on top, for an error (a read that fails is reported as such). */
+  private async dialogText(): Promise<string> {
+    try {
+      return JSON.stringify(await this.deps.state.confirmText());
+    } catch (error) {
+      return `(unreadable: ${error instanceof Error ? error.message : String(error)})`;
+    }
+  }
+
+  /** A confirm dialog nobody may answer for the user: no key is pressed, and the flow stops with the text the device shows. */
+  private async asking(what: string, extra = ''): Promise<never> {
+    throw new Error(
+      `The device is asking: ${what}${extra} — it reads ${await this.dialogText()} — resolve it on the device.`,
+    );
+  }
+
+  /** A confirm dialog where NO is defined as cancel (SAVE AS onto an occupied slot): answered NO, and the flow stops. */
+  private async cancelConfirm(what: string): Promise<never> {
     const { state, clock, keys, views } = this.deps;
+    const text = await this.dialogText();
     await this.tap(keys.NO, SETTLE_MS);
     const gone = await poll(
       clock,
       () => state.topView(),
       (view) => view !== views.confirm,
-      {
-        withinMs: VIEW_MS,
-        message: 'The confirm dialog stayed open after NO',
-        retry: false,
-      },
+      { withinMs: VIEW_MS, message: 'The confirm dialog stayed open after NO', retry: false },
     ).then(
       () => true,
       () => false,
     );
     throw new Error(
-      `${what}: the device asked for a confirmation that this flow does not expect. It was answered NO${gone ? '' : ', but the dialog is still open'}.`,
+      `${what}: the device asked for a confirmation (the slot is occupied: ${text}). It was answered NO (cancel)${gone ? '' : ', but the dialog is still open'}.`,
     );
   }
 
-  /** Waits for one of the views `accept` after a key; an unexpected confirm dialog is answered NO. */
-  private async expectView(accept: readonly number[], what: string): Promise<number> {
+  /** Waits for one of the views `accept` after a key; a confirm dialog that is not accepted stops the flow (`cancel`: NO is sent, it means cancel here). */
+  private async expectView(accept: readonly number[], what: string, { cancel = false } = {}): Promise<number> {
     const { state, clock, views } = this.deps;
     try {
       const view = await poll(
@@ -176,7 +218,7 @@ export class ProjectPanel {
           message: what,
         },
       );
-      if (!accept.includes(view)) return await this.refuseConfirm(what);
+      if (!accept.includes(view)) return cancel ? await this.cancelConfirm(what) : await this.asking(what);
       return view;
     } catch (error) {
       if (!(error instanceof PollTimeout)) throw error;
@@ -186,13 +228,16 @@ export class ProjectPanel {
     }
   }
 
-  /** NO until the main screen is on top: a progress view is waited out first, every press answers whatever is open (a confirm dialog gets NO). */
-  async toMain(): Promise<void> {
+  /**
+   * NO until the main screen is on top: a progress view is waited out first. A confirm dialog is never answered (NO may discard): the flow stops and names `what`.
+   */
+  async toMain(what = 'a confirmation is open'): Promise<void> {
     const { state, clock, keys, views } = this.deps;
     for (let presses = 0; ; presses++) {
       await this.settle();
       const top = await state.topView();
       if (top === views.main) return;
+      if (top === views.confirm) await this.asking(what);
       if (presses >= BACK_PRESSES)
         throw new Error(`The main screen did not come back: the device shows view ${hex(top)}.`);
       await this.tap(keys.NO, SETTLE_MS);
@@ -236,38 +281,59 @@ export class ProjectPanel {
     for (const key of [keys.AMP, keys.FX, keys.FX]) await this.tap(key, 350);
   }
 
-  /** The main screen, then SETTINGS, PROJECT, then item 0 (LOAD PROJECT) or 1 (SAVE PROJECT AS): the PROJECT menu keeps its cursor, so two UP presses first. */
+  /**
+   * The main screen, then SETTINGS, PROJECT, then item 0 (LOAD PROJECT) or 1 (SAVE PROJECT AS). The PROJECT submenu keeps its cursor and does not wrap (finding 160),
+   * and its cursor is not readable, so the navigation is absolute: UP two more times than it has items (a press lost during the menu's animation still leaves the
+   * cursor on item 0), then DOWN to the item. LOAD and SAVE AS open the same view class, so a wrong item shows only on the list that opens (`load` stops on the name editor).
+   */
   private async openItem(item: 0 | 1): Promise<void> {
-    const { keys, views } = this.deps;
+    const { keys, views, projectMenuItems, state } = this.deps;
     await this.toMain();
     await this.tap(keys.SETTINGS, SETTLE_MS);
     await this.expectView([views.settings], 'SETTINGS');
     await this.tap(keys.YES, SETTLE_MS);
     await this.expectView([views.project], 'SETTINGS > PROJECT');
-    for (let i = 0; i < 2; i++) await this.tap(keys.UP, 200);
-    for (let i = 0; i < item; i++) await this.tap(keys.DOWN, 200);
+    for (let i = 0; i < projectMenuItems + 2; i++) await this.tap(keys.UP, MENU_MS);
+    for (let i = 0; i < item; i++) await this.tap(keys.DOWN, MENU_MS);
     await this.tap(keys.YES, SETTLE_MS);
-    await this.expectView([views.list], item === 0 ? 'LOAD PROJECT' : 'SAVE PROJECT AS');
+    const what = item === 0 ? 'LOAD PROJECT' : 'SAVE PROJECT AS';
+    await this.expectView([views.list], what);
+    // LOAD and SAVE AS share a view class: the list's kind byte tells them apart before any YES.
+    const kind = await state.listKind();
+    if (kind !== (item === 0 ? 'load' : 'saveAs'))
+      throw new Error(
+        `${what}: the list that opened is a ${kind === 'saveAs' ? 'SAVE AS' : kind === 'load' ? 'LOAD' : 'unknown'} list. Nothing was pressed in it.`,
+      );
   }
 
-  /** The first runtime event of `kind` after the last key. A confirm dialog that opens meanwhile is answered NO and fails the wait; so does a timeout. */
+  /** The first runtime event of `kind` after the last key. A confirm dialog that opens meanwhile stops the wait with no key pressed; so does a timeout. */
   private async awaitEvent(
     kind: 'PROJECT_LOADED' | 'PROJECT_SAVED',
     what: string,
-    { discard = false, withinMs = EVENT_MS } = {},
+    { withinMs = EVENT_MS, answers = [] as ConfirmAnswer[] } = {},
   ): Promise<RuntimeEvent> {
     const { events, state, clock, views, keys, signal } = this.deps;
     const start = await clock.now();
-    let answered = false;
     for (;;) {
       signal?.throwIfAborted();
       const hit = await events.tryUntil(kind, () => true, { withinMs: SLICE_MS });
       if (hit) return hit;
-      if ((await state.topView()) === views.confirm) {
-        if (!discard || answered) return await this.refuseConfirm(what);
-        // The one question the caller expects (a project with unsaved changes is discarded): YES once, then the load must come.
-        answered = true;
-        await this.tap(keys.YES, SETTLE_MS);
+      const top = await state.topView();
+      if (kind === 'PROJECT_LOADED' && top === views.nameEditor) {
+        // YES on a row of SAVE PROJECT AS (the current slot's own row) opens the name editor: the submenu cursor was on the wrong item.
+        await this.tap(keys.NO, SETTLE_MS);
+        throw new Error(`${what}: SAVE PROJECT AS opened instead of LOAD PROJECT. Nothing was saved.`);
+      }
+      if (top === views.confirm) {
+        // A dialog is answered only when its text is one the caller expects (finding 160): loading over the project this run created asks "SAVE '<name>'
+        // BEFORE LOADING? Y/N" (YES would open SAVE PROJECT AS, so NO) and then "ANY CHANGES WILL BE LOST. PROCEED WITH LOADING? Y/N" (YES). Anything else stays unanswered.
+        const text = await state.confirmText();
+        const answer = answers.find((candidate) => candidate.text.test(text));
+        if (!answer) return await this.asking(what);
+        // The "SAVE '<name>' BEFORE LOADING" text also appears over a saved project, where NO discards the user's changes: the answers are for a new project only.
+        const now = await state.currentSlot();
+        if (now !== -1) return await this.asking(what, ` (the current slot byte reads ${now}, not -1)`);
+        await this.tap(answer.key === 'YES' ? keys.YES : keys.NO, SETTLE_MS);
       }
       if ((await clock.now()) - start >= withinMs) throw new Error(`${what}: no ${kind} within ${withinMs / 1000} s.`);
     }
@@ -292,17 +358,53 @@ export class ProjectPanel {
   async createNew(): Promise<RuntimeEvent> {
     const { keys } = this.deps;
     await this.drain();
-    await this.toMain();
+    const first = await this.snapshot();
+    const what = `CREATE NEW (current project ${projectLabel(first.current, first.slots.find((entry) => entry.slot === first.current)?.name)})`;
+    await this.toMain(what);
     const { current, slots } = await this.snapshot();
     const rows = slots.map((entry) => entry.slot);
     await this.openItem(0);
     await this.moves(Math.max(rows.indexOf(current), 0), rows.length);
     await this.tap(keys.YES, SETTLE_MS);
-    const loaded = await this.awaitEvent('PROJECT_LOADED', 'CREATE NEW');
+    const loaded = await this.awaitEvent('PROJECT_LOADED', what);
     if (slotOf(loaded) !== -1) throw new Error(`CREATE NEW loaded slot ${slotOf(loaded) + 1}, not a new project.`);
     await this.verifyCurrent(-1, 'CREATE NEW');
-    await this.toMain();
+    await this.toMain(what);
     return loaded;
+  }
+
+  /**
+   * SAVE PROJECT of the current project to its own slot (FUNC+SETTINGS, the confirm "SAVE ALL PATTERNS AND PROJ SETTINGS? Y/N", YES). The current project must be
+   * in the slot table. Confirmed by PROJECT_SAVED of that slot and by the slot table still listing it under the same name. Returns the slot and its name.
+   */
+  async saveCurrent(): Promise<{ slot: number; name: string }> {
+    const { keys, views, session, state } = this.deps;
+    await this.drain();
+    const { current, slots } = await this.snapshot();
+    const before = slots.find((entry) => entry.slot === current);
+    if (!before) throw new Error('The current project has no saved slot, so SAVE PROJECT cannot save it.');
+    const what = `SAVE PROJECT ${projectLabel(current, before.name)}`;
+    await this.toMain(what);
+    try {
+      await session.remoteKey(keys.FUNC, true);
+      await this.tap(keys.SETTINGS, SETTLE_MS);
+    } finally {
+      await session.remoteKey(keys.FUNC, false);
+    }
+    await this.expectView([views.confirm], what);
+    if (!SAVE_CONFIRM.test(await state.confirmText()))
+      return await this.asking(what, ' (expected "SAVE ALL PATTERNS")');
+    await this.tap(keys.YES, SETTLE_MS);
+    const saved = await this.awaitEvent('PROJECT_SAVED', what);
+    if (slotOf(saved) !== current)
+      throw new Error(`${what}: the device saved slot ${slotOf(saved) + 1} instead of slot ${current + 1}.`);
+    const after = (await this.deps.state.occupied()).find((entry) => entry.slot === current);
+    if (after?.name !== before.name)
+      throw new Error(
+        `${what}: the slot table shows ${after ? `'${after.name}'` : 'no project'} in slot ${current + 1} after the save.`,
+      );
+    await this.toMain(what);
+    return { slot: current, name: before.name };
   }
 
   /**
@@ -313,12 +415,12 @@ export class ProjectPanel {
     const { keys, views, state } = this.deps;
     const before = await this.snapshot();
     const taken = before.slots.find((entry) => entry.slot === slot);
-    if (taken) throw new Error(`Slot ${slot + 1} already holds the project ${taken.name}.`);
+    if (taken) throw new Error(`Slot ${slot + 1} already holds the project '${taken.name}'.`);
     await this.drain();
     await this.openItem(1);
     await this.moves(Math.max(before.current, 0), slot);
     await this.tap(keys.YES, SETTLE_MS);
-    await this.expectView([views.nameEditor], `SAVE PROJECT AS slot ${slot + 1}`);
+    await this.expectView([views.nameEditor], `SAVE PROJECT AS slot ${slot + 1}`, { cancel: true });
     await this.tap(keys.YES, SETTLE_MS);
     const saved = await this.awaitEvent('PROJECT_SAVED', `Saving slot ${slot + 1}`);
     if (slotOf(saved) !== slot) throw new SavedElsewhereError(slotOf(saved), slot);
@@ -330,24 +432,27 @@ export class ProjectPanel {
 
   /**
    * LOAD PROJECT `target`, which the slot table must show occupied (checked before any key); confirmed by PROJECT_LOADED of it and the current slot byte.
-   * `discard`: the current project is disposable (the emulator's test project), so the one confirm that a load with unsaved changes may ask is answered YES.
+   * A confirm ("Save '<name>' before loading") stops the flow with no key pressed: save the current project first (`saveCurrent`). `discardCreated` is the
+   * exception: the current project is a new one that this run created and never saved, so the two confirms ("Save before loading", then "changes will be lost") are answered NO and YES while the slot byte reads -1.
    */
-  async load(target: number, { discard = false } = {}): Promise<RuntimeEvent> {
+  async load(target: number, { discardCreated = false } = {}): Promise<RuntimeEvent> {
     const { keys } = this.deps;
-    const { slots } = await this.snapshot();
+    const { current: from, slots } = await this.snapshot();
     const rows = slots.map((entry) => entry.slot);
     if (!rows.includes(target)) throw new Error(`Slot ${target + 1} holds no project on the device.`);
+    const what = `LOAD PROJECT ${projectLabel(target, slots.find((entry) => entry.slot === target)?.name)}, current project ${projectLabel(from, slots.find((entry) => entry.slot === from)?.name)}`;
     await this.drain();
-    await this.toMain();
+    await this.toMain(what);
     const { current } = await this.snapshot();
     await this.openItem(0);
+    // The list opens on the current slot's row, and on its first row while the current project is a new one (measured on the emulator).
     await this.moves(Math.max(rows.indexOf(current), 0), rows.indexOf(target));
     await this.tap(keys.YES, SETTLE_MS);
-    const loaded = await this.awaitEvent('PROJECT_LOADED', `LOAD PROJECT slot ${target + 1}`, { discard });
+    const loaded = await this.awaitEvent('PROJECT_LOADED', what, { answers: discardCreated ? DISCARD_CREATED : [] });
     if (slotOf(loaded) !== target)
       throw new Error(`LOAD PROJECT loaded slot ${slotOf(loaded) + 1}, not slot ${target + 1}.`);
     await this.verifyCurrent(target, `LOAD PROJECT slot ${target + 1}`);
-    await this.toMain();
+    await this.toMain(what);
     return loaded;
   }
 
@@ -396,6 +501,7 @@ export async function projectPanelFor(
     keys: panelKeys(device),
     state,
     views: facts.views,
+    projectMenuItems: facts.projectMenuItems,
     signal,
   });
 }

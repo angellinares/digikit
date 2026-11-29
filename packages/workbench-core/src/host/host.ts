@@ -199,6 +199,8 @@ export interface EmuHost {
 export interface ShellHost {
   /** Open the card folder (`card.folder`) in the file manager; the path comes from the controller, not from the page. */
   openCardFolder(): Promise<void>;
+  /** Open a finished target run's report folder (`out/runs/dsp-target-*`) in the file manager; `run` is the folder's name, which the controller resolves and checks. */
+  openRunFolder(run: string): Promise<void>;
 }
 
 /** A consecutive window of stereo source samples, before monitor resampling. */

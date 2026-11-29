@@ -43,6 +43,7 @@ function fakePort(
     rpc: async () => ({}) as never,
     captureStart: async () => 7,
     captureFinish: async (_run, _id, cancel) => (cancel ? new ArrayBuffer(0) : pcm(10)),
+    reserveRun: async () => ({ run: 'r1', folder: '/out/r1' }),
     publishTake: async (_run, name, data) => void published.push({ name, bytes: data.byteLength }),
     publishReport: async (_run, text) => ((json = text), '/out/r1/target-test.json'),
     publishScreen: async (runId) => (calls.push('screen'), publishScreen(runId)),

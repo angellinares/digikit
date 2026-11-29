@@ -29,7 +29,15 @@ import {
   type TestProjectPlan,
   type TestProjectReport,
 } from './test-project.ts';
+import type { TargetRunPublisher } from '../host/target-fixture.ts';
+import { shapeTargetReport } from './fixture-report.ts';
 import { runTargetTest, type TargetTestOptions, type TargetTestResult } from './target-test.ts';
+
+/** Where a target test saved its takes and report: always set once the run ends, `error` when saving failed (the folder may still hold part). */
+export interface TargetArtifacts {
+  folder?: string;
+  error?: string;
+}
 
 export interface EffectTargetTestOptions extends TargetTestOptions {
   binding: Pick<TargetBinding, 'check' | 'session' | 'beforeLeave' | 'target'>;
@@ -42,6 +50,8 @@ export interface EffectTargetTestOptions extends TargetTestOptions {
   playbackClock?: Clock;
   /** Where the scenario's `[stimulus]` notes go: the target's MIDI input (the emulator's `midi.usb.in`, or the host's MIDI port). */
   midi?: MidiSink;
+  /** Saves the takes (partial ones too) and the report of every run that reached the target, even a failed one. */
+  publish?: { port: TargetRunPublisher; onArtifacts(artifacts: TargetArtifacts): void };
   /** Sets up its own test project on the target and loads the original again afterwards (instead of a scratch project the user prepared). */
   project?: {
     plan: Omit<TestProjectPlan, 'module'>;
@@ -78,6 +88,8 @@ export async function runEffectTargetTest(
     leaving.abort(new Error('The selected target changed.'));
     await work.catch(() => {});
   });
+  let identity: { device: string; os: string } | undefined;
+  let measured: EffectTargetTestResult | undefined;
   const work = Promise.resolve().then(async () => {
     check();
     const session = await binding.session();
@@ -93,6 +105,7 @@ export async function runEffectTargetTest(
       throw new Error('Track 1 FX send observation is unavailable on this firmware.');
     if (!(await session.remoteState()).enabled) throw new Error('Enable Remote Control on the selected target.');
 
+    identity = { device: profile.id, os };
     const key: ParameterKey = { kind: 'track.fxSend', scope: 'track', track: 1, word };
     const events = new RuntimeEvents(session, wallClock);
     const verify = async (guard = check) => {
@@ -176,12 +189,12 @@ export async function runEffectTargetTest(
             }
           }
         }
-        return {
+        return (measured = {
           ...result,
           outcome: restoration.error ? 'fail' : result.outcome,
           target: { device: profile.id, os, firmware: info.fw_id, image: info.image_id, source },
           restoration,
-        };
+        });
       });
     if (!options.project) return measure();
     // The route is device-wide: the effect verified above is the one the new project runs.
@@ -197,9 +210,8 @@ export async function runEffectTargetTest(
         ),
         journal: options.project.journal,
         device: { id: profile.id, identity: `${info.fw_id}/${info.image_id}`, unit: unitOf(info) },
-        // On a device the user loads the original; the emulator knows its slots and loads it itself.
-        restore: binding.target.kind === 'emulator' ? 'panel' : 'user',
-        onNotice: options.project.onNotice,
+        // Workbench loads the original itself; only on a device does a refusal fall back to asking the user (the emulator's failure is the error).
+        onNotice: binding.target.kind === 'emulator' ? undefined : options.project.onNotice,
       },
       { ...options.project.plan, module: scenario.module },
     );
@@ -223,11 +235,46 @@ export async function runEffectTargetTest(
     }
     return { ...result!, outcome: restored.outcome === 'fail' ? 'fail' : result!.outcome, project: project.report };
   });
+  let result: EffectTargetTestResult | undefined;
+  let failure: unknown;
   try {
-    return await work;
+    result = await work;
+  } catch (cause) {
+    failure = cause;
   } finally {
     unbind();
   }
+  if (options.publish && identity) {
+    const reason = failure instanceof Error ? failure.message : String(failure);
+    const report: TargetTestResult & { error?: string } = result ?? {
+      ...(measured ?? { schema: 'dk.target-test/1', module: scenario.module, name: scenario.name, steps: [] }),
+      outcome: 'fail',
+      error: reason,
+    };
+    const document = { target: identity, ...report };
+    options.publish.onArtifacts(await publishRun(options.publish.port, scenario.module, identity, document));
+  }
+  if (failure) throw failure;
+  return result!;
+}
+
+async function publishRun(
+  port: TargetRunPublisher,
+  module: string,
+  { device }: { device: string },
+  report: Parameters<typeof shapeTargetReport>[0],
+): Promise<TargetArtifacts> {
+  const artifacts: TargetArtifacts = {};
+  try {
+    const { run, folder } = await port.reserveRun(module, device);
+    artifacts.folder = folder;
+    const { files, json } = shapeTargetReport(report);
+    for (const { name, pcm } of files) await port.publishTake(run, name, pcm);
+    await port.publishReport(run, json);
+  } catch (cause) {
+    artifacts.error = `Could not save the target test artifacts. ${cause instanceof Error ? cause.message : String(cause)}`;
+  }
+  return artifacts;
 }
 
 function sendValue(raw: number): number {

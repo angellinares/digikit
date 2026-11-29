@@ -27,7 +27,7 @@ export interface HostFixtureOptions {
   module: string;
   device: string;
   /** Rehearse the project flow of the USB target test on the private card: the 0-based slot the test project is saved in. */
-  project?: { testSlot: number };
+  project?: { testSlot?: number };
   signal?: AbortSignal;
   onProgress?: (line: string) => void;
   /** `dksample.wasm`, read only for a module that needs the sample pool. */

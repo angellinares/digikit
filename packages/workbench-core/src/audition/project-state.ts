@@ -25,6 +25,10 @@ export interface ProjectState {
   occupied(): Promise<SlotEntry[]>;
   /** The class word of the top view. */
   topView(): Promise<number>;
+  /** The kind of the project list that is on top: LOAD (occupied slots) or SAVE AS (all slots); a byte that is neither is reported as `other`. */
+  listKind(): Promise<'load' | 'saveAs' | 'other'>;
+  /** The text of the confirm dialog on top: its two lines, read by PEEK (an empty line is ''). */
+  confirmText(): Promise<string>;
   /** Releases the view observer when this state armed it. */
   close(): Promise<void>;
 }
@@ -32,6 +36,9 @@ export interface ProjectState {
 type StateSession = Pick<DkSession, 'peek' | 'clock' | 'viewObserver' | 'setViewObserver'> & {
   info(): Promise<Pick<DkInfoFull, 'port' | 'log_sink'>>;
 };
+
+/** The longest confirm line the firmware keeps. */
+const CONFIRM_LINE_MAX = 0x50;
 
 const u32 = (bytes: Uint8Array): number => new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(0);
 
@@ -60,10 +67,19 @@ export async function projectStateFor(session: StateSession, facts: ProjectFlowF
       found ? 'no view stack is mapped for this firmware' : 'update digikit/debug',
     );
   let generation = found.enabled ? 0 : (await session.setViewObserver(true)).generation;
-  const topView = async (): Promise<number> => {
+  const topSnapshot = async (): Promise<FirmwareView> => {
     const snapshot = (await session.viewObserver())?.snapshot;
     if (!snapshot) throw new Error(`${label} did not publish a UI view snapshot`);
-    return snapshot.classId;
+    return snapshot;
+  };
+  const topView = async (): Promise<number> => (await topSnapshot()).classId;
+  /** A std::string member of the old copy-on-write layout: a pointer to the characters, the length at pointer - 0xc, at most 0x50 characters read. */
+  const text = async (object: number, offset: number): Promise<string> => {
+    const pointer = u32(await session.peek(object + offset, 4));
+    if (!pointer) return '';
+    const length = Math.min(u32(await session.peek(pointer - 0xc, 4)), CONFIRM_LINE_MAX);
+    if (!length) return '';
+    return String.fromCharCode(...(await session.peek(pointer, length)));
   };
   try {
     await poll(
@@ -93,6 +109,15 @@ export async function projectStateFor(session: StateSession, facts: ProjectFlowF
       return parseSlotTable(await session.peek(base + table.offset, table.count * table.stride), table);
     },
     topView,
+    async listKind() {
+      const kind = (await session.peek((await topSnapshot()).object + facts.listKind.offset, 1))[0];
+      return kind === facts.listKind.load ? 'load' : kind === facts.listKind.saveAs ? 'saveAs' : 'other';
+    },
+    async confirmText() {
+      const { object } = await topSnapshot();
+      const lines = [await text(object, facts.confirmText.line1), await text(object, facts.confirmText.line2)];
+      return lines.filter(Boolean).join(' ');
+    },
     async close() {
       if (!generation) return;
       const mine = generation;

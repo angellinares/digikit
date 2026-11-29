@@ -111,3 +111,33 @@ fn a_sideband_is_a_ratio_to_the_dry_tone_at_the_reference_frequency() {
     // fitted at its own frequency the dry take has no tone to compare with
     assert!(!sideband(None).pass);
 }
+
+#[test]
+fn a_sideband_sits_at_the_measured_tone_when_the_source_clock_is_off() {
+    // the source runs 50 ppm fast: dry 1 kHz becomes 1000.05 Hz; wet is the same tone with no sideband 0.1 Hz above it
+    let tone = |a: f64, hz: f64| {
+        (0..480_000)
+            .map(move |i| (a * (std::f64::consts::TAU * hz * i as f64 / 48_000.0).sin()) as f32)
+    };
+    let dry: Vec<f32> = tone(0.5, 1000.05).collect();
+    let wet: Vec<f32> = tone(0.5, 1000.05).collect();
+    let takes = BTreeMap::from([
+        ("wet".to_string(), stereo(&wet)),
+        ("dry".to_string(), stereo(&dry)),
+    ]);
+    let run = |spec: Value| check_takes(&[spec], &takes).remove(0);
+    let base =
+        json!({"take": "wet", "kind": "tone-fit", "relative_to": "dry", "amp": 0.0, "tol": 0.05});
+    let mut nominal = base.clone();
+    nominal["freq"] = json!(1000.1);
+    nominal["reference_freq"] = json!(1000.0);
+    assert!(!run(nominal).pass, "the nominal fit leaks the direct tone");
+    let mut measured = base;
+    measured["reference_freq"] = json!("measured");
+    measured["reference_nominal"] = json!(1000.0);
+    measured["freq_offset_hz"] = json!(0.1);
+    let result = run(measured);
+    assert!(result.pass, "{:?} {}", result.error, result.evidence);
+    let hz = result.evidence["referenceHz"].as_f64().unwrap();
+    assert!((hz - 1000.05).abs() < 0.002, "{hz}");
+}

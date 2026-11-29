@@ -42,12 +42,33 @@ range code.
 - Turning an encoder (an unsaved change) produced no confirm on LOAD.
 - **[O]** In LOAD with no current slot (after CREATE NEW), YES on a row opened the confirm dialog. YES on that dialog returned to
   the list without loading. Its text and meaning are unknown.
+- **[D] "Save '<current project name>' before loading", Y/N (real DN2 1.12, hardware report):** LOAD PROJECT and CREATE NEW of a project with unsaved
+  changes open this confirm. YES saves the current project, then loads. NO discards the unsaved changes, then loads. There is no cancel. The dialog's text
+  is not readable over USB, only its view class. The emulator never showed it because its project was not dirty. **[C]** The earlier flow answered an
+  unexpected confirm NO, which on this dialog discards the user's work.
+- **SAVE PROJECT (FUNC+SETTINGS) [D]:** a project that has a slot gets the confirm "SAVE ALL PATTERNS AND PROJ SETTINGS? Y/N" (`tests/regression/runtime/project-kit.ts`
+  `savePanelProject`); YES saves in the project's own slot (`PROJECT_SAVED` of it). The flow expects the confirm view class here and presses YES.
+
+## PROJECT submenu cursor and the two load confirms [D]
+
+- The PROJECT submenu has three items (LOAD PROJECT, SAVE PROJECT AS, MANAGE PROJECTS) on DN2 1.12 and DT2 1.17 (emulator screens). It remembers its
+  cursor between visits and does not wrap in either direction (DOWN on the last item and UP on the first stay). `[project_flow] project_menu_items = 3`.
+- The cursor is not readable: a 0x400-byte dump of the submenu view and of the objects it points to showed only animation words (0, 1, 2) that moved with
+  timing, and the LOAD and SAVE AS list objects differ only in uninitialised heap words, so the two lists cannot be told apart by PEEK before YES.
+- **[C]** The flow pressed UP twice from the remembered cursor. A press lost during the menu animation left the cursor on SAVE AS, and the restore then
+  opened SAVE AS (all slots listed, no PROJECT_LOADED). Navigation is now absolute: UP `project_menu_items + 2` times (300 ms apart), then DOWN to the item.
+  A wrong item still shows as the name editor after YES on the current slot's row, which `load` turns into NO and an error.
+- **[C]** Loading over an unsaved CREATE NEW project (slot byte -1) asks two questions on the emulator, both in view class 0x4020671c: first "SAVE 'NEW PROJECT'
+  BEFORE LOADING? Y/N" (YES opens the SAVE AS list for the new project, which was the earlier "returned to the list without loading"; NO continues), then
+  "ANY CHANGES WILL BE LOST. PROCEED WITH LOADING? Y/N" (YES loads and shows LOAD OK; NO cancels back to the list). The restore LOAD answers NO, then YES
+  (slot byte -1, journal stage created). LOAD over -1 opens the list on the first row, not on CREATE NEW.
+- Confirm on hardware when loading over a saved dirty project: "Save '<name>' before loading Y/N" (see above): YES saves and loads, NO discards and loads.
 
 ## LOAD list cursor [D]/[O]
 
 The cursor row is not readable: a 0x300-byte dump of the list view did not change across cursor moves. It follows from state
 instead. The rows are the occupied slots in slot order, then CREATE NEW, and the list opens on the current slot's row.
-**[O]** Where the list opens when no slot is current.
+**[D]** With no slot current (after CREATE NEW) the LOAD list opens on its first row, not on CREATE NEW (emulator screens).
 
 ## Consequence for the flow
 
@@ -56,7 +77,7 @@ The flow can check these closed-loop, with no data change:
 - that the transport is stopped;
 - the current slot (the user's original project);
 - which slots are free (the test slot is refused if occupied);
-- menu depth, and the list, confirm and name-editor states, so an unexpected confirm is answered NO;
+- menu depth, and the list, confirm and name-editor states, so an unexpected confirm stops the flow with no key pressed;
 - the save and load results (`PROJECT_SAVED` and `PROJECT_LOADED`).
 
 These are still not observed directly: the exact cursor row (computed from the slot table) and the text of the confirm dialog.
@@ -65,13 +86,35 @@ These are still not observed directly: the exact cursor row (computed from the s
 
 The addresses above are the device files' `[project_flow."<version>"]` tables (`packages/devices` `projectFlow`; DN2 1.12 and DT2 1.17). The DT2 view
 classes were confirmed by the emulator rehearsal (`wb module fixture-test ... --project-flow`). Code: `project-state.ts` (PEEK and view reads),
-`project-panel.ts` (each key checked by the top view, list rows from the slot table, an unexpected confirm answered NO), `test-project.ts` (preflight,
+`project-panel.ts` (each key checked by the top view, list rows from the slot table, a confirm on LOAD or CREATE NEW never answered), `test-project.ts` (preflight,
 journal, restore). The top view is read from the observer's live snapshot (`DkSession.viewObserver`), not from `VIEW_CHANGED`.
 
 - **Unit identity [D]:** INFO has no serial number, uid or card id. The journal holds `image <image_id> card <sectors>` and the occupied slots with their
   names; a pending restore needs the same image and card and every recorded project still in its slot under its name. Two cloned cards with the same
   project names are not told apart.
-- **Restore on USB:** Workbench asks the user to load the original project and waits for `PROJECT_LOADED(original)` and the current slot byte (15 minutes,
-  cancellable). The emulator rehearsal loads it with the panel code and answers the one "unsaved changes" confirm of a disposable test project with YES.
+- **No blind answers:** a confirm view on LOAD or CREATE NEW (or in `toMain`) stops the flow at once, presses nothing and reports "The device is asking:
+  <operation, with slot number and name> — resolve it on the device." NO is sent only where it means cancel: SAVE AS onto an occupied slot, which the slot table
+  already prevents (kept as defence).
+- **Clean state both ways:** the flow saves the current project to its own slot (SAVE PROJECT, `PROJECT_SAVED(N)`, slot table still lists N under the same name)
+  as a user-approved step ("Save project N (name) now") before CREATE NEW, and re-saves the test project to its own slot before the original is loaded again, so a
+  manual load gets no "Save before loading" question. Projects are named by slot number and name everywhere.
+- **Restore on USB (hardware, DN2 1.12):** the first hardware run waited for the user to load project 26 by hand. Now Workbench loads it with the same panel code as the
+  emulator rehearsal: the test project is re-saved, the list opens on the current slot, each key is checked against the expected view, and
+  `PROJECT_LOADED(original)` plus the current slot byte are verified. A confirm or an unexpected view presses nothing and falls back to the manual prompt (15 minutes,
+  cancellable).
 - **[O]** A machine module that stages a sample pool (`digikit/shot`) cannot run the project flow yet: the flow's card carries `digikit/remote`, whose STATE
   (0x3e) collides with the command that `test/track-select` uses for the pool (0x3e), so the pool add answers 3 bytes.
+
+## Dialog text and list kind (2026-11-29) [D]
+
+Read by PEEK in the emulator rehearsal (`wb module fixture-test ... --project-flow`), then used by `project-panel.ts`. Device-file keys: `confirm_text`, `list_kind`.
+**Not [V]:** a second check against image bytes (the Ghidra decompilation of the ConfirmWindow and ProjectManager list builder) is still needed.
+
+- **ConfirmWindow** (DN2 class 0x4020671c, DT2 0x4021cd50): the observer's object address is the window. Line 1 is a pointer at object + 0x50 and line 2 at + 0x54 (old copy-on-write
+  `std::string`: the member points straight to the characters, the length is the u32 at pointer - 0xc), each at most 0x50 characters; the line count is at + 0x58. The two lines wrap one sentence.
+  DN2 1.12 read: "SAVE ALL PATTERNS AND" / "PROJ SETTINGS? Y/N" (SAVE PROJECT); "SAVE 'NEW PROJECT'" / "BEFORE LOADING? Y/N"; "ANY CHANGES WILL BE LOST." / "PROCEED WITH LOADING? Y/N".
+- **Project list kind:** one byte at the observer's object + 0x538 (the ProjectManager + 0x570 of the static finding, so the observer's address is the +0x38 subobject): 0 in LOAD, 1 in SAVE AS (DN2 1.12).
+  The list opens with the wrong kind when the PROJECT submenu cursor was lost: the flow now checks the byte before any YES.
+- **Flow rule:** a confirm is answered only when its text matches the step: loading over the run's own new project answers "SAVE '...' BEFORE LOADING" NO and "ANY CHANGES WILL BE LOST" YES (and
+  only while the slot byte reads -1, since the first text also appears over a saved project, where NO discards the user's changes); SAVE PROJECT answers "SAVE ALL PATTERNS" YES. Any other text presses
+  nothing, and the error quotes it.

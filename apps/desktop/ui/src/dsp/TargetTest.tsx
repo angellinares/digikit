@@ -1,7 +1,16 @@
 import { For, Show, batch, createMemo, createResource, createSignal, onCleanup, type JSX } from 'solid-js';
 import type { CaptureSource, EffectTake } from '@digi/workbench-core/audition/capture.ts';
-import { runEffectTargetTest } from '@digi/workbench-core/audition/effect-target-test.ts';
-import { currentProjectSlot, restorePendingProject } from '@digi/workbench-core/audition/test-project.ts';
+import {
+  FLOW_MODULES,
+  planProvision,
+  provision,
+  provisionText,
+  type ProvisionNeed,
+  type ProvisionPort,
+} from '@digi/workbench-core/audition/provision.ts';
+import { runEffectTargetTest, type TargetArtifacts } from '@digi/workbench-core/audition/effect-target-test.ts';
+import { projectLabel } from '@digi/workbench-core/audition/project-panel.ts';
+import { currentProject, restorePendingProject } from '@digi/workbench-core/audition/test-project.ts';
 import {
   TARGET_SCRIPT_LIMIT,
   defaultSendScenario,
@@ -16,6 +25,9 @@ type Script = { name: string; text: string };
 type TargetReport = Awaited<ReturnType<typeof runEffectTargetTest>>;
 type StepResult = TargetReport['steps'][number];
 type Takes = NonNullable<TargetReport['takes']>;
+/** The name the journal recorded for the original project's slot. */
+const originalName = (left: { originalSlot: number; slots: { slot: number; name: string }[] }) =>
+  left.slots.find((entry) => entry.slot === left.originalSlot)?.name;
 const message = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
 
 function stepLabel(step: TargetStep): string {
@@ -44,6 +56,8 @@ export default function TargetTest(props: {
   busy: boolean;
   beginOperation(): (() => void) | undefined;
   renderTakes(takes: Takes): JSX.Element;
+  /** Transfer's view and install of the connected device; without it the device's setup is not checked. */
+  provision?: ProvisionPort;
 }) {
   const lifetime = new AbortController();
   onCleanup(() => lifetime.abort());
@@ -57,19 +71,39 @@ export default function TargetTest(props: {
   const [selected, setSelected] = createSignal('0');
   const [opened, setOpened] = createSignal<Script>();
   const [saved, setSaved] = createSignal(false);
+  const [keep, setKeep] = createSignal(false);
   const [testSlot, setTestSlot] = createSignal('');
   const [pending, { refetch: recheckPending }] = createResource(() => props.target.journal.read());
-  // The original project is the one the device has loaded: shown, never typed.
+  // The original project is the one the device has loaded: shown with its name, never typed.
   const [original, { refetch: recheckOriginal }] = createResource(
     () => props.target,
     async (target) => {
       try {
-        return await currentProjectSlot(await target.binding.session(), registry);
+        return await currentProject(await target.binding.session(), registry);
       } catch {
         return undefined;
       }
     },
   );
+  // The flow's modules and the module under test: current and loaded, or the user is asked before they are installed.
+  const [setup, { refetch: recheckSetup }] = createResource(
+    () => props.provision,
+    async (port) => {
+      try {
+        return planProvision(await port.rows(), [...FLOW_MODULES, props.module]);
+      } catch (cause) {
+        return { ok: false as const, error: `Could not read the device's modules. ${message(cause)}` };
+      }
+    },
+  );
+  const [provisioning, setProvisioning] = createSignal(false);
+  const setupReady = () =>
+    !props.provision ||
+    (() => {
+      const plan = setup();
+      return !!plan?.ok && plan.needed.length === 0;
+    })();
+  const [artifacts, setArtifacts] = createSignal<TargetArtifacts>();
   const [restoring, setRestoring] = createSignal(false);
   const [notice, setNotice] = createSignal<string>();
   let cancelWait: AbortController | undefined;
@@ -99,9 +133,20 @@ export default function TargetTest(props: {
   });
   // Slots are 1 to 128 on the device's own screens; the flow takes them 0-based.
   const slot = (text: string) => (/^\d+$/.test(text) && +text >= 1 && +text <= 128 ? +text - 1 : undefined);
-  const chosenSlot = createMemo(() => slot(testSlot()));
+  // Empty: the flow picks the highest empty slot; a typed slot must be valid (the flow refuses an occupied one).
+  const slotValid = () => !keep() || testSlot().trim() === '' || slot(testSlot().trim()) !== undefined;
+  // The current project has a slot of its own that the flow can save to.
+  const saveable = () => (original()?.slot ?? -1) >= 0;
   const canRun = () =>
-    !!scenario()?.parsed && chosenSlot() !== undefined && saved() && !pending() && !props.busy && !reading();
+    setupReady() &&
+    !provisioning() &&
+    !!scenario()?.parsed &&
+    slotValid() &&
+    saveable() &&
+    saved() &&
+    !pending() &&
+    !props.busy &&
+    !reading();
 
   function select(script: string) {
     batch(() => {
@@ -139,14 +184,14 @@ export default function TargetTest(props: {
     }
     const release = props.beginOperation();
     if (!release) return;
-    const chosen = chosenSlot();
-    if (chosen === undefined) return;
+    const chosen = keep() ? slot(testSlot().trim()) : undefined;
     cancelWait = new AbortController();
     batch(() => {
       setRunning(true);
       setSaved(false);
       setResults([]);
       setReport(undefined);
+      setArtifacts(undefined);
       setError('');
     });
     try {
@@ -158,8 +203,9 @@ export default function TargetTest(props: {
         devices: registry,
         checkTakes,
         midi: props.target.midi,
+        publish: props.target.publishRun && { port: props.target.publishRun, onArtifacts: setArtifacts },
         project: {
-          plan: { testSlot: chosen, unsavedConfirmed: true },
+          plan: { keep: keep(), testSlot: chosen, saveApproved: true },
           journal: props.target.journal,
           onNotice: setNotice,
           cancelRestore: cancelWait.signal,
@@ -190,6 +236,29 @@ export default function TargetTest(props: {
     }
   }
 
+  async function install() {
+    const port = props.provision;
+    const plan = setup();
+    if (!port || !plan?.ok || !plan.needed.length) return;
+    const release = props.beginOperation();
+    if (!release) return;
+    setProvisioning(true);
+    setError('');
+    try {
+      await provision(port, [...FLOW_MODULES, props.module], plan.needed);
+    } catch (cause) {
+      if (!lifetime.signal.aborted) setError(`Could not set up the device. ${message(cause)}`);
+    } finally {
+      batch(() => {
+        setProvisioning(false);
+        release();
+      });
+      void recheckSetup();
+      void recheckPending();
+      void recheckOriginal();
+    }
+  }
+
   async function restore() {
     const release = props.beginOperation();
     if (!release) return;
@@ -198,8 +267,6 @@ export default function TargetTest(props: {
     cancelWait = new AbortController();
     try {
       await restorePendingProject(await props.target.binding.session(), registry, props.target.journal, {
-        // The emulator knows its slots; on a device the user loads the original project.
-        restore: props.target.binding.target.kind === 'emulator' ? 'panel' : 'user',
         signal: AbortSignal.any([lifetime.signal, cancelWait.signal]),
         onNotice: setNotice,
       });
@@ -302,15 +369,50 @@ export default function TargetTest(props: {
           </p>
         )}
       </Show>
+      <Show when={setup()}>
+        {(plan) => (
+          <Show
+            when={plan().ok ? (plan() as { needed: ProvisionNeed[] }).needed : undefined}
+            fallback={
+              <p class="dsp-fail" role="alert">
+                {(plan() as { error: string }).error}
+              </p>
+            }
+          >
+            {(needed) => (
+              <Show when={needed().length}>
+                <div class="dsp-actions dsp-run">
+                  <p role="alert">
+                    {provisionText(needed())} (
+                    {needed()
+                      .map((n) => `${n.id}: ${n.why}`)
+                      .join('; ')}
+                    )
+                  </p>
+                  <button
+                    type="button"
+                    class="btn sm"
+                    disabled={props.busy || provisioning() || running()}
+                    onClick={() => void install()}
+                  >
+                    {provisioning() ? 'Installing…' : 'Install and restart'}
+                  </button>
+                </div>
+              </Show>
+            )}
+          </Show>
+        )}
+      </Show>
       <Show when={pending()}>
         {(left) => (
           <div class="dsp-actions dsp-run">
             <p role="alert" class="dsp-fail">
-              An earlier run left the test project (slot {left().testSlot + 1}) on a {left().device}. Your original
-              project is slot {left().originalSlot + 1}.
+              An earlier run left{' '}
+              {left().testSlot >= 0 ? `the test project (slot ${left().testSlot + 1})` : 'its new test project'} on a{' '}
+              {left().device}. Your original project is {projectLabel(left().originalSlot, originalName(left()))}.
             </p>
             <button type="button" class="btn sm" disabled={props.busy || restoring()} onClick={() => void restore()}>
-              Restore original project {left().originalSlot + 1}
+              Restore original project {projectLabel(left().originalSlot, originalName(left()))}
             </button>
           </div>
         )}
@@ -326,45 +428,60 @@ export default function TargetTest(props: {
         )}
       </Show>
       <p>
-        The test creates a new project on the target and runs in it. Afterwards you load your original project again on
-        the device, and the test waits for it. The test stops the transport.
-      </p>
-      <div class="dsp-actions dsp-run">
-        <label>
-          Test slot
-          <input
-            type="number"
-            min="1"
-            max="128"
-            value={testSlot()}
-            disabled={props.busy || reading()}
-            onInput={(event) => setTestSlot(event.currentTarget.value)}
-          />
-        </label>
-        <p>
-          Original project (loaded on the device):{' '}
-          {original.loading
-            ? '…'
-            : original() === undefined
-              ? 'not readable'
-              : original()! < 0
-                ? 'none saved'
-                : `slot ${original()! + 1}`}
-        </p>
-      </div>
-      <p>
-        The test project is saved in the test slot: choose a slot that is empty on the device. The test refuses a slot
-        that holds a project.
+        The test first saves your current project to its own slot, then creates a new project on the target and runs in
+        it. Nothing is saved except your own project: Workbench then loads your original project back on the device and
+        discards the test project (the device asks whether to proceed because the changes will be lost, and Workbench
+        confirms, only for the project the test created). If the device does not allow that, it asks you to load your
+        project yourself and waits. The test stops the transport.
       </p>
       <div class="dsp-actions dsp-run">
         <label>
           <input
             type="checkbox"
+            checked={keep()}
+            disabled={props.busy || reading()}
+            onChange={(event) => setKeep(event.currentTarget.checked)}
+          />
+          Keep the test project (saved to the highest empty slot)
+        </label>
+        <Show when={keep()}>
+          <label>
+            Test slot (optional, empty: highest empty slot)
+            <input
+              type="number"
+              min="1"
+              max="128"
+              value={testSlot()}
+              disabled={props.busy || reading()}
+              onInput={(event) => setTestSlot(event.currentTarget.value)}
+            />
+          </label>
+        </Show>
+        <p>
+          Current project (loaded on the device):{' '}
+          {original.loading
+            ? '…'
+            : original() === undefined
+              ? 'not readable'
+              : original()!.slot < 0
+                ? 'none saved'
+                : projectLabel(original()!.slot, original()!.name)}
+        </p>
+      </div>
+      <Show when={keep()}>
+        <p>The test slot must be empty on the device: the test refuses a slot that holds a project.</p>
+      </Show>
+      <div class="dsp-actions dsp-run">
+        <label>
+          <input
+            type="checkbox"
             checked={saved()}
-            disabled={!scenario()?.parsed || props.busy || reading()}
+            disabled={!scenario()?.parsed || !saveable() || props.busy || reading()}
             onChange={(event) => setSaved(event.currentTarget.checked)}
           />
-          I have saved my current project
+          {saveable()
+            ? `Save project ${original()!.slot + 1} (${original()!.name ?? ''}) now, then run the test`
+            : 'Save the current project now'}
         </label>
         <button type="button" class="btn sm" disabled={!canRun()} onClick={() => void run()}>
           Run target test
@@ -411,6 +528,38 @@ export default function TargetTest(props: {
           </>
         )}
       </Show>
+      <Show when={artifacts()}>
+        {(saved) => (
+          <>
+            <Show when={saved().folder}>
+              {(folder) => (
+                <p role="status">
+                  Takes and report saved in {folder()}{' '}
+                  <Show when={props.target.openRunFolder}>
+                    {(open) => (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void open()(folder().split(/[\\/]/).pop() ?? '').catch((cause) => setError(message(cause)))
+                        }
+                      >
+                        Open report folder
+                      </button>
+                    )}
+                  </Show>
+                </p>
+              )}
+            </Show>
+            <Show when={saved().error}>
+              {(reason) => (
+                <p class="dsp-fail" role="alert">
+                  Could not save the takes and report. {reason()}
+                </p>
+              )}
+            </Show>
+          </>
+        )}
+      </Show>
       <Show when={report()} keyed>
         {(current) => (
           <>
@@ -436,20 +585,22 @@ export default function TargetTest(props: {
                     </For>
                   </ol>
                   <p>
-                    Test project saved in slot {project().testSlot + 1}
-                    {project().testName ? ` (${project().testName})` : ''}: delete it when done.
+                    {project().testSlot >= 0
+                      ? `Test project saved in ${projectLabel(project().testSlot, project().testName)}: delete it when done.`
+                      : 'The test project was discarded.'}
                   </p>
                   <Show
                     when={project().restoration.outcome === 'fail'}
                     fallback={
                       <p>
-                        Original project {project().originalSlot + 1} loaded again and verified (current slot read
-                        back).
+                        Original project {projectLabel(project().originalSlot, project().originalName)} loaded again and
+                        verified (current slot read back).
                       </p>
                     }
                   >
                     <p role="alert" class="dsp-fail">
-                      Could not load the original project {project().originalSlot + 1}. {project().restoration.error}
+                      Could not load the original project {projectLabel(project().originalSlot, project().originalName)}
+                      . {project().restoration.error}
                     </p>
                   </Show>
                 </>

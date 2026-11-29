@@ -160,7 +160,7 @@ impl Fixture {
     }
 }
 
-fn reserve_folder(root: &Path) -> Result<PathBuf, String> {
+pub(crate) fn reserve_folder(root: &Path) -> Result<PathBuf, String> {
     let runs = runs_directory(root, true).map_err(|e| format!("Could not open out/runs: {e}"))?;
     Ok(tempfile::Builder::new()
         .prefix("dsp-target-")

@@ -32,6 +32,13 @@ pub struct FixtureInfo {
     pub(crate) send_script: Option<String>,
 }
 
+/// A report folder reserved without a fixture.
+#[derive(Serialize)]
+pub struct RunInfo {
+    pub(crate) run: String,
+    pub(crate) folder: PathBuf,
+}
+
 #[derive(Serialize)]
 pub struct ReleaseInfo {
     pub(crate) folder: PathBuf,

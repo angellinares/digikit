@@ -17,6 +17,22 @@ The direct runner is integrated and proven on the emulator. Both drafts are appl
   - The USB stimulus path is wired but untested.
 - **Next session: USB only.** Turn the spike's draft test into the shared create, save and restore flow over `digikit/remote` (below). The user picks the free slot until occupancy can be read over USB. Then hand it to Em for hardware.
 
+### Hardware-proven (2026-11-29, Em's Digitone II, DN2 1.12)
+
+The full USB target test passes on real hardware, all 10 ASCEND checks. It saves the user's project, runs CREATE NEW, plays a 21 s held MIDI note dry and wet over USB audio, and checks the sideband against the measured dry frequency (robust to device and host clock drift). It then loads the user's project back automatically, answering the device's dialogs only after reading their text (finding 160), and discards the test project; "Keep the test project" is optional. Also in that commit:
+- **Module preflight:** installs and enables missing modules with the user's OK.
+- **Audio:** recording uses the footer's target-driven USB audio.
+- **Reports:** USB runs publish `target-test.json` and the WAVs to `out/runs/dsp-target-*`.
+- **Boot confirmation:** after a flash it uses INFO's boot report, so the debug module isn't needed.
+- **Transfer:** offers "Add to boot selection and restart" (a merged SELECT; `wb transfer install --restart` now merges, `--replace-selection` restores the old behaviour).
+
+**Open:**
+- Sample-pool machines with `--project-flow` on the emulator: `digikit/remote` STATE and `test/track-select` share 0x3e.
+- Why a live Load returned −73 although the `fx` service was on the card. Likely a stale service file; revisit together with the other session's service hot reload.
+- Finding 160 facts are [D] until a second check against image bytes.
+- Merge-gate prerequisites: the pre-existing oxlint error at `apps/desktop/ui/src/dsp/Audition.tsx` (`components-return-once`) and `module:check test/sine` stuck in `DSP_LOADING`. Coordinate a gate slot with session digitakt2-4e.
+- Syntakt: machine selection waits on that session's SETUP support (their finding 166).
+
 ### USB project flow: committed in `ff1727822` (2026-11-29)
 
 The review findings below are fixed closed-loop on [finding 160](../findings/160-project-flow-observability.md). A second review found no data-loss risk, and

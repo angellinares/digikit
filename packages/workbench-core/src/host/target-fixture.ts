@@ -65,6 +65,8 @@ export interface TargetFixtureHost {
   captureStart(run: string): Promise<number>;
   /** Stereo float32 little-endian PCM at 48 kHz; empty on cancel. */
   captureFinish(run: string, id: number, cancel: boolean): Promise<ArrayBuffer>;
+  /** Reserve a report folder (`out/runs/dsp-target-*`) for a run on a USB device, which has no emulator fixture; `publishTake` and `publishReport` then take the returned run. */
+  reserveRun(module: string, device: string): Promise<{ run: string; folder: string }>;
   /** The native side writes `<name>.wav` in the run folder. */
   publishTake(run: string, name: string, pcm: ArrayBuffer): Promise<void>;
   /** The native side validates the report and writes `target-test.json`; returns its path. */
@@ -76,6 +78,9 @@ export interface TargetFixtureHost {
   release(run: string): Promise<{ folder: string }>;
   checkTakes: CheckTakes;
 }
+
+/** What a USB target test needs to save its takes and report. */
+export type TargetRunPublisher = Pick<TargetFixtureHost, 'reserveRun' | 'publishTake' | 'publishReport'>;
 
 export interface TargetFixtureOutcome {
   folder: string;

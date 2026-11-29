@@ -72,6 +72,12 @@ export interface ProjectFlowFacts {
   mmcfsPointer: number;
   /** The slot table inside the filesystem object: byte 0 of an entry is the occupied flag. */
   slotTable: { offset: number; count: number; stride: number; nameOffset: number; nameLength: number };
+  /** Items of the PROJECT submenu; it remembers its cursor and does not wrap, so this many UP presses reach the first item. */
+  projectMenuItems: number;
+  /** Offsets in a ConfirmWindow object of its two line strings (each member is a pointer to the characters; length at pointer - 0xc). */
+  confirmText: { line1: number; line2: number };
+  /** The kind byte of a project list view, at `offset` from the observer's object address: `load` (occupied slots only) or `saveAs` (all slots). */
+  listKind: { offset: number; load: number; saveAs: number };
   /** The class word of each top view of the project menus. */
   views: {
     main: number;
@@ -376,6 +382,31 @@ function projectFlow(file: string, v: unknown, firmware: readonly Firmware[]): D
       transportWords: words.map((w) => addr('transport_words', w)),
       currentSlotByte: addr('current_slot_byte', t.current_slot_byte),
       mmcfsPointer: addr('mmcfs_pointer', t.mmcfs_pointer),
+      projectMenuItems: (() => {
+        const n = t.project_menu_items;
+        if (!isInt(n) || n < 1 || n > 16)
+          throw new Error(`devices/${file}: ${field} project_menu_items must be 1 to 16`);
+        return n;
+      })(),
+      confirmText: (() => {
+        const c = need(file, `${field} confirm_text`, t.confirm_text, isTable);
+        const at = (name: string) => {
+          const x = c[name];
+          if (!isInt(x) || x < 0 || x > 0xffff)
+            throw new Error(`devices/${file}: ${field} confirm_text ${name} is invalid`);
+          return x;
+        };
+        return { line1: at('line1'), line2: at('line2') };
+      })(),
+      listKind: (() => {
+        const c = need(file, `${field} list_kind`, t.list_kind, isTable);
+        const at = (name: string, max: number) => {
+          const x = c[name];
+          if (!isInt(x) || x < 0 || x > max) throw new Error(`devices/${file}: ${field} list_kind ${name} is invalid`);
+          return x;
+        };
+        return { offset: at('offset', 0xffff), load: at('load', 255), saveAs: at('save_as', 255) };
+      })(),
       slotTable: {
         offset: size('offset'),
         count: size('count'),

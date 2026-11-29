@@ -64,6 +64,9 @@ pub fn handle_request(fixtures: &Fixtures, method: &str, params: &Value) -> Resu
             &field::<String>(params, "run")?,
             field::<String>(params, "json")?.as_bytes(),
         )?)),
+        "reserve_run" => {
+            to_value(fixtures.reserve_run(field(params, "module")?, field(params, "device")?)?)
+        }
         "publish_screen" => Ok(json!(
             fixtures.publish_screen(&field::<String>(params, "run")?)?
         )),

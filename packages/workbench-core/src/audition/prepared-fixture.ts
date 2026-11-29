@@ -48,9 +48,9 @@ export interface PreparedFixtureOptions {
   withSession<T>(phase: 'selected' | 'baseline', run: (link: PreparedFixtureSession) => Promise<T>): Promise<T>;
   /**
    * Rehearse the USB project flow on the private card (it carries digikit/remote and digikit/project-manager): the fresh boot project is saved in slot 1 as the
-   * original, then the test project is created and saved in `testSlot` (0-based), and after the test the original is loaded again.
+   * original, then the test project is created and, after the test, discarded when the original is loaded again; with `testSlot` (0-based) it is saved there and kept.
    */
-  project?: { testSlot: number; journal?: TestProjectJournal };
+  project?: { testSlot?: number; journal?: TestProjectJournal };
   stageSamplePool?: (session: DkSession) => Promise<object>;
   /** Called inside the phase, before it closes, when the phase fails or its send test fails (for example to keep the screen). Errors are ignored. */
   onFailure?: (link: PreparedFixtureSession, phase: 'selected' | 'baseline') => Promise<void>;
@@ -150,11 +150,9 @@ async function startProject(
       restorePanel: panel.withSignal(undefined),
       journal: project.journal ?? memoryJournal(),
       device: { id: profile.id, identity: `${info.fw_id}/${info.image_id}`, unit: unitOf(info) },
-      // The emulator knows its slots: the rehearsal loads the original with the same panel code that the user's load is checked by.
-      restore: 'panel',
       stage: step,
     },
-    { module, testSlot: project.testSlot, unsavedConfirmed: true },
+    { module, testSlot: project.testSlot, keep: project.testSlot !== undefined, saveApproved: true },
   );
   report.project = test.report;
   try {

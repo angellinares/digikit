@@ -164,7 +164,8 @@ for (let i = 0; i < args.length; i++) {
   } else if (a === '--help' || a === '-h') opts.help = true;
   else if (a === '--trace') opts.trace = true;
   else if (a === '--ret') opts.ret = true;
-  else if (a === '--emu' || a === '--restart' || a === '--reload' || a === '--prepared') opts[a.slice(2)] = true;
+  else if (a === '--emu' || a === '--restart' || a === '--reload' || a === '--replace-selection' || a === '--prepared')
+    opts[a.slice(2)] = true;
   else if (a === '--since-boot') opts['since-boot'] = true;
   else if (a === '--with-preview') opts['with-preview'] = true;
   else if (a === '--progress') opts.progress = true;
@@ -262,7 +263,7 @@ const REFERENCE_PROJECT = REFERENCE && words[2] === 'prepare-project';
 const REFERENCE_INPUTS = REFERENCE && words[2] === 'inputs';
 const FIXTURE_TEST = words[0] === 'module' && words[1] === 'fixture-test';
 const fixtureTestUsage =
-  'wb module fixture-test MODULE --device DEVICE --out DIR [--format json] [--progress] [--project-flow --test-slot N]';
+  'wb module fixture-test MODULE --device DEVICE --out DIR [--format json] [--progress] [--project-flow [--test-slot N]]';
 const TARGET_TEST = words[0] === 'module' && words[1] === 'target-test';
 const targetTestUsage =
   'wb module target-test SCRIPT --out DIR (--emu --run-dir DIR | --port PORT --audio-input INPUT) --prepared [--format json] [--progress]';
@@ -295,8 +296,7 @@ if (FIXTURE_TEST) {
   )
     fail(fixtureTestUsage);
   if (opts.format !== undefined && !['json', 'text'].includes(opts.format)) fail('--format is json or text');
-  if (!!opts['project-flow'] !== (opts['test-slot'] !== undefined))
-    fail('--project-flow and --test-slot N go together.');
+  if (opts['test-slot'] !== undefined && !opts['project-flow']) fail('--test-slot N needs --project-flow.');
   if (opts['test-slot'] !== undefined && !/^(?:[2-9]|[1-9]\d|1[01]\d|12[0-8])$/.test(opts['test-slot']))
     fail('--test-slot is a project slot from 2 to 128 (slot 1 is the original of the rehearsal).');
 }
@@ -646,6 +646,7 @@ if (SPANS) {
     out: opts.out,
     format: opts.format,
     progress: opts.progress,
+    projectFlow: !!opts['project-flow'],
     testSlot: opts['test-slot'] === undefined ? undefined : Number(opts['test-slot']) - 1,
   });
 } else if (TARGET_TEST) {

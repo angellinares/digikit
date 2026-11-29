@@ -69,10 +69,11 @@ kind = "tone-fit"
 onset = "auto"
 channel = "left"
 blocks = [300, 30300]          # 20 s
-freq = 1480.0777                # f + 0.10 Hz: the chosen sideband is present
+freq_offset_hz = 0.10           # f + 0.10 Hz: the chosen sideband is present
 amp = 0.18                      # measured 0.183 and 0.173 (two sweep phases) and 0.180 on the two acceptance devices
 relative_to = "dry"
-reference_freq = 1479.9777      # the dry take has the tone at f only
+reference_freq = "measured"     # f is measured in the dry take (a USB host clock is off by tens of ppm, 0.05 Hz at 1480 Hz) ...
+reference_nominal = 1479.9777   # ... within 0.5 Hz of the nominal note frequency
 tol = 0.04
 
 [[steps]]
@@ -82,8 +83,9 @@ kind = "tone-fit"
 onset = "auto"
 channel = "left"
 blocks = [300, 30300]          # 20 s
-freq = 1479.8777                # f - 0.10 Hz: the other sideband is suppressed
+freq_offset_hz = -0.10          # f - 0.10 Hz: the other sideband is suppressed
 amp = 0.0                       # measured 0.006 on both acceptance devices and both sweep phases
 relative_to = "dry"
-reference_freq = 1479.9777      # the dry take has the tone at f only
+reference_freq = "measured"     # f is measured in the dry take (a USB host clock is off by tens of ppm, 0.05 Hz at 1480 Hz) ...
+reference_nominal = 1479.9777   # ... within 0.5 Hz of the nominal note frequency
 tol = 0.03

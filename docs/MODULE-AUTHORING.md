@@ -205,8 +205,8 @@ release build on demand, `tools/devtools/fixture_launch.ts`) and drives it over 
 `failure.oled`, the screen at the failure. The core reserves its own folder under `out/runs/dsp-target-*`; `--out` receives a copy of that folder
 and must be empty or absent.
 Sample-pool fixtures also require the sample converter from `mise run wasm:dksample`.
-`--project-flow --test-slot N` rehearses the project flow of the physical test on the private card (it also carries `digikit/remote` and
-`digikit/project-manager`): the fresh boot project is saved in slot 1 as the original, the test project is created and saved in slot N (2 to 128),
+`--project-flow [--test-slot N]` rehearses the project flow of the physical test on the private card (it also carries `digikit/remote` and
+`digikit/project-manager`): the fresh boot project is saved in slot 1 as the original, the test project is created and saved in slot N (2 to 128; without `--test-slot`, the highest empty slot),
 and after the test the original is loaded again. The report lists these steps and the restoration.
 For a physical target, use the live send test below with USB audio.
 

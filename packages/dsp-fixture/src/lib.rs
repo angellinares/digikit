@@ -24,4 +24,4 @@ pub use fixtures::Fixtures;
 pub use protocol::handle_request;
 pub use rpc::call_method;
 pub use scenario::{TargetScenario, target_scenarios};
-pub use spec::{FixtureInfo, FixturePhase, ReleaseInfo};
+pub use spec::{FixtureInfo, FixturePhase, ReleaseInfo, RunInfo};

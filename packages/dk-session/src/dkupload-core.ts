@@ -875,6 +875,8 @@ export interface BootWaitOptions {
   until?: 'boot' | 'ready';
   /** Require fresh boot events. An INFO reply after a missed probe is insufficient. */
   requireBootEvidence?: boolean;
+  /** The INFO boot report read before the restart: the baseline `requireBootEvidence` compares with when the device has no debug log. */
+  bootBefore?: DkBootReport;
 }
 
 /** See `DkSessionOptions.emulatedProbe`. */
@@ -2165,8 +2167,9 @@ export class DkSession {
    * boot's log holds the RESTART request (an UPLOAD event whose first argument is the command), the new boot's log starts with BOOT_START and never saw
    * it; then FW_READY (first UI-loop pass, the stock MidiRpc service answers). A runtime older than FW_READY logs only UI_FIRST: FW_READY_GRACE_MS of
    * clock time after UI_FIRST without FW_READY ends the wait. `opts.until: 'boot'` ends the wait at BOOT_START instead (a test of a crash, a fault or the boot itself). Without the
-   * log (INFO has no LOG capability) the device is taken as booted when it answers again after a failed read (the port is silent while it resets), unless
-   * `opts.requireBootEvidence` is set. Every request goes through `probe` (2 s emulated on the emulator, 1 s on hardware), so a request lost while the device resets costs one probe, not
+   * log (INFO has no LOG capability) the device is taken as booted when it answers again after a failed read (the port is silent while it resets); with
+   * `opts.requireBootEvidence` it must show a new boot in the INFO boot report instead (a changed counter, or the stable flag gone; an answer after a silent first probe
+   * counts when the report is not stable yet). Every request goes through `probe` (2 s emulated on the emulator, 1 s on hardware), so a request lost while the device resets costs one probe, not
    * `timeoutMs` of the session. Time is the session clock (`timeoutMs` in its ms; default `wallClock`).
    * `opts.signal` cancels the wait; `opts.stillBooting()` extends the deadline.
    */
@@ -2213,6 +2216,7 @@ export class DkSession {
     let asked = false;
     let started = false;
     let ready = false;
+    let before: DkBootReport | undefined = opts.bootBefore; // the boot report of the old boot (given, or INFO answered before any silence)
     let uiFirstAt: number | undefined; // elapsed clock time when UI_FIRST of this boot was first seen
     for (;;) {
       if (opts.signal?.aborted) throw cancelledError();
@@ -2258,8 +2262,16 @@ export class DkSession {
             if (untilBoot || ready || (uiFirstAt !== undefined && elapsed - uiFirstAt >= FW_READY_GRACE_MS)) return;
             last = 'the new boot has not reached its UI loop';
           } else last = 'the old boot still runs';
-        } else if (opts.requireBootEvidence) last = 'INFO answered without a boot log';
-        else if (silent) return;
+        } else if (opts.requireBootEvidence) {
+          // Without the debug module the boot report of INFO is the evidence (counter and stable flag, see `bootChanged`).
+          const now = info.boot;
+          if (now === undefined) last = 'INFO answered without a boot log or a boot report';
+          else if (before === undefined && !silent) {
+            before = now;
+            last = 'the old boot still runs';
+          } else if (before === undefined ? !now.stable : bootChanged(before, now)) return;
+          else last = 'the boot report did not change';
+        } else if (silent) return;
         else last = 'the old boot still runs';
       } catch (e) {
         if (e instanceof DkError && e.kind === 'cancelled') throw e;
@@ -2273,6 +2285,14 @@ export class DkSession {
     }
     throw new DkError({ error: `no new boot within ${Math.round(timeoutMs / 1000)} s (${last})`, kind: 'timeout' });
   }
+}
+
+/**
+ * Is `now` the boot report of a later boot than `before`? The counter is the value the record held when the boot began and a boot that does not stay up
+ * for the stable period leaves it raised, so the next boot starts with another value; a boot that was stable cleared it, and a new boot is not stable yet.
+ */
+function bootChanged(before: DkBootReport, now: DkBootReport): boolean {
+  return now.counter !== before.counter || (before.stable && !now.stable);
 }
 
 /** The size of a .dkm header (docs/design/digikit-dkm.md). */

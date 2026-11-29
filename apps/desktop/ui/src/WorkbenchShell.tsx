@@ -69,6 +69,7 @@ import TitleBar from './TitleBar';
 import { setInspectorOpen, setInspectorTab } from './panel-open';
 import RemotePage from './remote/RemotePage';
 import RemoteAudio from './remote/RemoteAudio';
+import { createRemoteAudio } from './remote/audio';
 import type { WorkerFactory } from '@digi/workbench-core/workers.ts';
 import { useFirmwareApp, useTransferApp } from '@digi/workbench-core/transfer/app-context.ts';
 import { audioProcessorLabel, dspLine } from './dsp-core';
@@ -248,6 +249,9 @@ export default function WorkbenchShell(
     shown: windowShown,
   });
   const journal = keyValueJournal(app.storage);
+  const remoteAudio = untrack(() =>
+    props.host.ports.audio ? createRemoteAudio(props.host.ports.audio, () => app.env.targets.ports()) : undefined,
+  );
   const audition = createMemo<AuditionTarget | string | undefined>(() => {
     const warning = safeBootWarning();
     if (warning) return warning;
@@ -260,17 +264,26 @@ export default function WorkbenchShell(
     const listScenarios = props.host.dspQuality?.listTargetScenarios;
     const checkTakes = props.host.dspQuality?.checkTakes;
     if (binding.target.kind === 'midi') {
-      const audio = props.host.ports.audio;
-      if (!audio) return 'USB audio capture is unavailable.';
+      if (!remoteAudio) return 'USB audio capture is unavailable.';
       return {
         binding,
         capture,
         saveWav,
         listScenarios,
         checkTakes,
+        publishRun: props.host.dspQuality?.targetFixture,
+        openRunFolder: (run) => props.host.shell.openRunFolder(run),
+        provision: {
+          rows: async () => {
+            const { port } = await (await binding.session()).info();
+            return (await app.backend.list(port, () => {})).modules;
+          },
+          install: (ids) => app.backend.install(ids, () => {}),
+          addToBootSelection: (paths) => app.backend.addToBootSelection(paths, () => {}),
+        },
         journal,
         midi: props.host.ports.midi,
-        source: { kind: 'usb', inputs: () => audio.inputs() },
+        source: { kind: 'usb', selected: () => remoteAudio.state() },
       };
     }
     emulatorGeneration();
@@ -984,9 +997,7 @@ export default function WorkbenchShell(
         isEmulator={isEmulator()}
         inactive={isEmulator() ? paused() || !status() || !!booting() : connection().state !== 'connected'}
         label={statusLabel()}
-        remoteAudio={
-          <Show when={props.host.ports.audio}>{(host) => <RemoteAudio host={host()} source={selected} />}</Show>
-        }
+        remoteAudio={<Show when={remoteAudio}>{(audio) => <RemoteAudio audio={audio()} source={selected} />}</Show>}
         outputDevice={audio()?.output_device}
         dspOff={isEmulator() && !!status() && dspHere() && info()?.dsp?.enabled === false}
         rate={rate()}

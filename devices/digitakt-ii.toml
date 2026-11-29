@@ -134,6 +134,10 @@ transport_words = [0x43164f94, 0x43165010]
 current_slot_byte = 0x4099d5c5
 mmcfs_pointer = 0x44f37100
 slot_table = { offset = 0x10, count = 129, stride = 0x1c, name_offset = 8, name_length = 16 }
+# The PROJECT submenu (LOAD PROJECT, SAVE PROJECT AS, MANAGE PROJECTS) remembers its cursor and does not wrap: this many UP presses reach the first item from anywhere.
+project_menu_items = 3
+confirm_text = { line1 = 0x50, line2 = 0x54 }
+list_kind = { offset = 0x538, load = 0, save_as = 1 }
 views = { main = 0x40216f14, settings = 0x40203c74, project = 0x40203b28, list = 0x40203694, name_editor = 0x4021d5ac, confirm = 0x4021cd50, progress = [0x4021d980, 0x4021d8c8] }
 
 # The device's test cell: the firmware the acceptance tests run, the ready-snapshot directory and whether a sample card is

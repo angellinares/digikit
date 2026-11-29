@@ -42,3 +42,28 @@ fn report_must_belong_to_the_fixture() {
     assert!(check_report(device, &reserved()).is_err());
     assert!(check_report(b"{", &reserved()).is_err());
 }
+
+#[test]
+fn a_reserved_run_publishes_without_a_fixture() {
+    let root = tempfile::tempdir().unwrap();
+    for dir in ["ports", "modules"] {
+        fs::create_dir(root.path().join(dir)).unwrap();
+    }
+    let fixtures = Fixtures::with_root(Some(root.path().to_path_buf()));
+    let info = fixtures
+        .reserve_run("acme/gain".into(), "dev-a".into())
+        .unwrap();
+    let pcm = [0u8; 16];
+    fixtures
+        .publish_take(&info.run, "dry", "48000", &pcm)
+        .unwrap();
+    assert!(info.folder.join("dry.wav").is_file());
+    let report =
+        br#"{"schema":"dk.target-test/1","module":"acme/other","target":{"device":"dev-a"}}"#;
+    assert!(fixtures.publish_report(&info.run, report).is_err());
+    assert!(
+        fixtures
+            .publish_take("dsp-target-none", "dry", "48000", &pcm)
+            .is_err()
+    );
+}

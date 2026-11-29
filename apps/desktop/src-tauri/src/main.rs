@@ -728,6 +728,8 @@ fn main() {
             dsp_quality::dsp_quality_run,
             dsp_quality::dsp_target_scenarios,
             dsp_quality::target_fixture::dsp_fixture_prepare,
+            dsp_quality::target_fixture::dsp_run_reserve,
+            dsp_quality::target_fixture::dsp_run_open_folder,
             dsp_quality::target_fixture::dsp_fixture_open,
             dsp_quality::target_fixture::dsp_fixture_rpc,
             dsp_quality::target_fixture::dsp_fixture_capture_start,

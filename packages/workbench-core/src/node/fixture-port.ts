@@ -137,6 +137,7 @@ export function spawnFixtureBridge(options: FixtureLaunch): FixtureBridge {
       const { pcm_b64 } = await call<{ pcm_b64: string }>('capture_finish', { run, id, cancel });
       return bytes(pcm_b64 ?? '');
     },
+    reserveRun: (module, device) => call<{ run: string; folder: string }>('reserve_run', { module, device }),
     publishTake: async (run, name, pcm) => {
       await call('publish_take', { run, name, rate: TAKE_RATE, pcm_b64: Buffer.from(pcm).toString('base64') });
     },
@@ -180,6 +181,7 @@ export function lazyFixturePort(launcher: FixtureLauncher): FixtureBridge {
     rpc: async (run, method, params) => live().rpc(run, method, params),
     captureStart: async (run) => live().captureStart(run),
     captureFinish: async (run, id, cancel) => live().captureFinish(run, id, cancel),
+    reserveRun: async (module, device) => live().reserveRun(module, device),
     publishTake: async (run, name, pcm) => live().publishTake(run, name, pcm),
     publishReport: async (run, json) => live().publishReport(run, json),
     publishScreen: async (run) => live().publishScreen(run),

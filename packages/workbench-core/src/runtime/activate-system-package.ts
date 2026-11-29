@@ -4,6 +4,7 @@ import {
   hasCap,
   LegacyModulesReplyError,
   poll,
+  type DkBootReport,
   type DkInfoFull,
   type DkSession,
 } from '@digi/dk-session';
@@ -106,11 +107,14 @@ export async function activateSystemPackage(
   const store = systemPackageStore(session, pkg.bytes, { info: initial, check: checkTarget });
   const actions = await plan(await store.verifiedOnCard());
   let waitForRestart: (() => Promise<void>) | undefined;
+  // The boot report before the restart: without the debug module, the new boot shows as a change from it.
+  let bootBefore: DkBootReport | undefined;
   for (const action of actions) {
     checkTarget();
     if (action === 'put' || action === 'retry' || action === 'restart') {
       const current = await info();
       confirm(current);
+      if (action === 'restart') bootBefore = current.boot;
       if (current.card_read_only) throw new Error('The device card store is read-only.');
       if (current.upload_open) throw new Error('Another upload is in progress on this target.');
       checkTarget();
@@ -141,7 +145,7 @@ export async function activateSystemPackage(
       case 'wait_for_boot':
         try {
           if (waitForRestart) await waitForRestart();
-          else await session.waitForBoot(90_000, { signal, requireBootEvidence: true });
+          else await session.waitForBoot(90_000, { signal, requireBootEvidence: true, bootBefore });
         } catch (error) {
           if (!(error instanceof DkError && error.kind === 'timeout')) throw error;
           throw new Error(

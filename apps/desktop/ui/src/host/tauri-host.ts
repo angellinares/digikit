@@ -92,6 +92,7 @@ export function createTauriHost(): Host {
         rpc: (run, method, params = {}) => invoke('dsp_fixture_rpc', { run, method, params }),
         captureStart: (run) => invoke('dsp_fixture_capture_start', { run }),
         captureFinish: (run, id, cancel) => invoke('dsp_fixture_capture_finish', { run, id, cancel }),
+        reserveRun: (module, device) => invoke('dsp_run_reserve', { module, device }),
         publishTake: (run, name, pcm) =>
           invoke('dsp_fixture_publish_take', new Uint8Array(pcm), {
             headers: { 'x-run': run, 'x-name': name, 'x-rate': '48000' },
@@ -181,6 +182,7 @@ export function createTauriHost(): Host {
     },
     shell: {
       openCardFolder: () => invoke('card_open_folder'),
+      openRunFolder: (run) => invoke('dsp_run_open_folder', { run }),
     },
   };
 }

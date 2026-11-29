@@ -360,7 +360,10 @@ const nodeEmu: EmuHost = {
   },
 };
 
-const nodeShell: ShellHost = { openCardFolder: unsupported('shell.openCardFolder') };
+const nodeShell: ShellHost = {
+  openCardFolder: unsupported('shell.openCardFolder'),
+  openRunFolder: unsupported('shell.openRunFolder'),
+};
 
 /** A Host for a command line. `close()` ends the control socket and the fixture binary, if they were used. */
 export function createNodeHost(options: NodeHostOptions): Host & { close(): Promise<void> } {

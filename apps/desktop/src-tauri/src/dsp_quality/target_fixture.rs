@@ -1,5 +1,5 @@
 //! Tauri commands over the shared prepared-fixture core (`dsp-fixture`).
-use dsp_fixture::{FixtureInfo, FixturePhase, Fixtures, ReleaseInfo};
+use dsp_fixture::{FixtureInfo, FixturePhase, Fixtures, ReleaseInfo, RunInfo};
 use serde_json::Value;
 use tauri::{State, ipc::Response};
 
@@ -36,6 +36,30 @@ pub async fn dsp_fixture_prepare(
         f.prepare(module, device, project_flow.unwrap_or(false))
     })
     .await
+}
+
+/// Reserve an `out/runs/dsp-target-*` folder for a run on a USB device; the publish commands take the returned run.
+#[tauri::command]
+pub async fn dsp_run_reserve(
+    state: State<'_, Fixtures>,
+    module: String,
+    device: String,
+) -> Result<RunInfo, String> {
+    blocking(state, move |f| f.reserve_run(module, device)).await
+}
+
+/// Open a finished run's report folder (`out/runs/dsp-target-*`) in the file manager; the folder is resolved natively from the run name.
+#[tauri::command]
+pub async fn dsp_run_open_folder(
+    app: tauri::AppHandle,
+    state: State<'_, Fixtures>,
+    run: String,
+) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    let folder = blocking(state, move |f| f.run_folder(&run)).await?;
+    app.opener()
+        .open_path(folder.display().to_string(), None::<&str>)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]

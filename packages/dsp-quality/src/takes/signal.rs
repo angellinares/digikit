@@ -25,7 +25,7 @@ fn in_range(what: &str, value: f64, spec: &Map<String, Value>) -> Option<String>
 }
 
 /// The samples of `blocks = [first, end)` (32-frame blocks), or all of them.
-fn range<'a>(spec: &Map<String, Value>, x: &'a [f32]) -> Result<&'a [f32], String> {
+pub(super) fn range<'a>(spec: &Map<String, Value>, x: &'a [f32]) -> Result<&'a [f32], String> {
     let Some(blocks) = spec.get("blocks") else {
         return Ok(x);
     };

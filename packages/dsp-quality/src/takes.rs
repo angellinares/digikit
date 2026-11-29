@@ -5,6 +5,7 @@
 //! `differs` and `band-change` are measured here. Kinds that need the rig's instrumentation are refused.
 
 mod band_change;
+mod measured;
 mod signal;
 
 use serde::Serialize;
@@ -191,8 +192,17 @@ fn evaluate(
     let other = text(&spec, "other").map(str::to_string);
     let relative_to = text(&spec, "relative_to").map(str::to_string);
     // the frequency at which the reference take's tone is fitted (default: the checked `freq`, for a tone in both takes)
-    let reference_freq = spec.get("reference_freq").cloned();
+    let mut reference_freq = spec.get("reference_freq").cloned();
+    let measured = reference_freq.as_ref().is_some_and(|v| v == "measured");
+    let sideband = (
+        spec.get("freq_offset_hz").cloned(),
+        spec.get("reference_nominal").and_then(Value::as_f64),
+        spec.get("search_hz").and_then(Value::as_f64),
+    );
     for key in [
+        "freq_offset_hz",
+        "reference_nominal",
+        "search_hz",
         "take",
         "channel",
         "onset",
@@ -234,6 +244,21 @@ fn evaluate(
                 if let Some(name) = &relative_to {
                     // `amp` and `tol` are ratios to the fitted amplitude of the tone at `reference_freq` (default `freq`) in the reference take
                     let reference = signal_of(takes, name, &channel, auto)?;
+                    if measured {
+                        // the reference tone is found near `reference_nominal` (within `search_hz`, default 0.5) and the checked frequency is that plus `freq_offset_hz`: a clock offset between the source and the host moves both together
+                        let nominal = sideband.1.ok_or(
+                            "reference_freq \"measured\" needs a number \"reference_nominal\"",
+                        )?;
+                        let offset = sideband.0.as_ref().and_then(Value::as_f64).ok_or(
+                            "reference_freq \"measured\" needs a number \"freq_offset_hz\"",
+                        )?;
+                        let window = signal::range(&spec, &reference.samples)?;
+                        let hz = measured::tone_hz(window, nominal, sideband.2.unwrap_or(0.5))?;
+                        evidence.insert("referenceHz".into(), json!(hz));
+                        evidence.insert("referenceNominalHz".into(), json!(nominal));
+                        reference_freq = Some(json!(hz));
+                        spec.insert("freq".into(), json!(hz + offset));
+                    }
                     let fit = json!({
                         "kind": "tone-fit",
                         "freq": reference_freq.as_ref().or(spec.get("freq")),

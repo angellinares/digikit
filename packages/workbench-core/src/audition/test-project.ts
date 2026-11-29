@@ -4,8 +4,8 @@
 import type { DkInfoFull, DkSession } from '@digi/dk-session';
 import type { KeyValue } from '../storage.ts';
 import type { Registry } from '@digi/devices';
-import { projectPanelFor, slotOf, SavedElsewhereError, type ProjectPanel } from './project-panel.ts';
-import type { SlotEntry } from './project-state.ts';
+import { projectLabel, projectPanelFor, slotOf, SavedElsewhereError, type ProjectPanel } from './project-panel.ts';
+import { parseSlotTable, type SlotEntry } from './project-state.ts';
 
 export const PROJECT_MANAGER = 'digikit/project-manager';
 const SLOTS = 128;
@@ -20,13 +20,14 @@ export interface TestProjectRecord {
   unit: string;
   module: string;
   originalSlot: number;
+  /** The slot of the kept test project; -1 when the run keeps none (the new project is discarded at the restore). */
   testSlot: number;
   /** The name the device shows for the saved test project. */
   testName?: string;
   /** The occupied slots and their names when the flow began (the test slot was free): a different card does not hold them all. */
   slots: SlotEntry[];
   at: string;
-  /** `planned`: before the first key; `created`: a new project is current; `saved`: it is saved in the test slot. */
+  /** `planned`: before the first key; `created`: a new project is current (with no test slot it is the run's own, unsaved project); `saved`: it is saved in the test slot. */
   stage: 'planned' | 'created' | 'saved';
 }
 
@@ -90,10 +91,15 @@ export function memoryJournal(): TestProjectJournal {
 
 export interface TestProjectPlan {
   module: string;
-  /** The 0-based slot of the test project: the device's slot table must show it free. */
-  testSlot: number;
-  /** The user saved the current project: unsaved changes are not readable over USB and a new project leaves them behind. */
-  unsavedConfirmed: boolean;
+  /** The 0-based slot of the test project: the device's slot table must show it free. Absent: the highest-numbered empty slot. */
+  testSlot?: number;
+  /** Save the test project (SAVE AS in `testSlot`, or the highest empty slot) and keep it. Off: the new project is discarded at the restore and no slot is used. */
+  keep?: boolean;
+  /**
+   * The user approved saving the current project to its own slot before CREATE NEW: unsaved changes are not readable over USB, and the device asks "Save before
+   * loading" on a dirty project, where NO discards them. The flow saves first, so that no such question comes.
+   */
+  saveApproved: boolean;
 }
 
 export interface ProjectFlowStep {
@@ -104,11 +110,13 @@ export interface ProjectFlowStep {
 }
 
 export interface TestProjectReport {
-  /** The slot the test project was saved in (the slot the device reported, when it differs from the plan). */
+  /** The slot the test project was saved in (the slot the device reported, when it differs from the plan); -1 when it is not kept. */
   testSlot: number;
   testName?: string;
   /** The slot the device had loaded when the flow began (-1 until read). */
   originalSlot: number;
+  /** The original project's name in the slot table (a slot number alone is not enough: names repeat). */
+  originalName?: string;
   steps: ProjectFlowStep[];
   restoration: { outcome: 'pass' | 'fail' | 'skipped'; error?: string };
 }
@@ -124,11 +132,10 @@ export interface TestProjectDeps {
   journal: TestProjectJournal;
   device: { id: string; identity: string; unit: string };
   /**
-   * `panel`: the flow loads the original project itself (the emulator rehearsal, where the slots are known). `user`: it asks the user to load it on the device
-   * and waits (USER_RESTORE_MS, cancelled by the restore panel's signal).
+   * Called with what the user is asked to do while the flow waits for them (undefined when the wait is over). The restore loads the original project itself;
+   * only when the panel refuses or fails, a caller with `onNotice` falls back to asking the user to load it (USER_RESTORE_MS, cancelled by the restore
+   * panel's signal). A caller without it gets the error.
    */
-  restore: 'panel' | 'user';
-  /** What the user is asked to do while the flow waits for them; undefined when the wait is over. */
   onNotice?: (notice: string | undefined) => void;
   stage?: StageRunner;
   now?: () => Date;
@@ -140,31 +147,43 @@ function checkSlot(slot: number) {
   if (!Number.isInteger(slot) || slot < 0 || slot >= SLOTS) throw new Error('A project slot is 1 to 128.');
 }
 
-/** Gets project `original` current again: the load is skipped when the device already has it. */
+/**
+ * Gets project `original` current again: the load is skipped when the device already has it. When the test project (`testSlot`) is current, it is saved to its own
+ * slot first (SAVE PROJECT), so that the load gets no "Save before loading" question. The panel loads it (rows from the slot table, each key checked against
+ * the expected view); a confirm or an unexpected view stops it with no key pressed. With `onNotice` that falls back to asking the user to load it.
+ * `discardCreated`: the current project is the one this run created and never saved (the journal says so): the "changes will be lost" confirm of the load is
+ * answered YES (discard), and only while the current slot byte is -1.
+ */
 export async function restoreOriginal(
   panel: ProjectPanel,
   original: number,
-  mode: TestProjectDeps['restore'],
   onNotice?: TestProjectDeps['onNotice'],
-): Promise<{ slot: number; already?: true }> {
-  // The shortcut needs a settled device: main screen (NO only), no load in flight, no late load of another project, and then the slot byte.
-  let late: number | undefined;
-  let settled = true;
+  testSlot?: number,
+  step?: StageRunner,
+  discardCreated = false,
+): Promise<{ slot: number; already?: true; savedTest?: { slot: number; name: string }; manual?: string }> {
+  let savedTest: { slot: number; name: string } | undefined;
+  let refusal: string;
   try {
-    late = await panel.quiesce();
+    // The shortcut needs a settled device: main screen (NO only), no load in flight, no late load of another project, and then the slot byte.
+    const late = await panel.quiesce();
+    if ((late === undefined || late === original) && (await panel.snapshot()).current === original)
+      return { slot: original, already: true };
+    if (testSlot !== undefined && (await panel.snapshot()).current === testSlot) {
+      const save = () => panel.saveCurrent();
+      savedTest = await (step ? step('project-save-test-again', save) : save());
+    }
+    return { slot: slotOf(await panel.load(original, { discardCreated })), savedTest };
   } catch (error) {
-    if (mode === 'panel') throw error;
-    settled = false; // the user is asked below; a view that will not close must not block that
+    if (!onNotice || panel.aborted) throw error;
+    refusal = message(error);
   }
-  if (settled && (late === undefined || late === original) && (await panel.snapshot()).current === original)
-    return { slot: original, already: true };
-  // The emulator's test project is disposable: a load that asks about its unsaved changes is answered YES.
-  if (mode === 'panel') return { slot: slotOf(await panel.load(original, { discard: true })) };
-  onNotice?.(`Load project ${original + 1} on the device. Waiting for it…`);
+  const label = projectLabel(original, (await panel.snapshot()).slots.find((entry) => entry.slot === original)?.name);
+  onNotice(`Load project ${label} on the device. Waiting for it…`);
   try {
-    return { slot: slotOf(await panel.waitForLoad(original, USER_RESTORE_MS)) };
+    return { slot: slotOf(await panel.waitForLoad(original, USER_RESTORE_MS)), savedTest, manual: refusal };
   } finally {
-    onNotice?.(undefined);
+    onNotice(undefined);
   }
 }
 
@@ -173,8 +192,10 @@ export class TestProject {
   private mutated = false;
   private original = -1;
   private slots: SlotEntry[] = [];
-  private testSlot: number;
+  private testSlot = -1;
   private testName: string | undefined;
+  /** CREATE NEW ran and the project was not saved: the restore may discard it. */
+  private created = false;
 
   private readonly deps: TestProjectDeps;
   private readonly plan: TestProjectPlan;
@@ -182,8 +203,8 @@ export class TestProject {
   constructor(deps: TestProjectDeps, plan: TestProjectPlan) {
     this.deps = deps;
     this.plan = plan;
-    this.testSlot = plan.testSlot;
-    this.report = { testSlot: plan.testSlot, originalSlot: -1, steps: [], restoration: { outcome: 'skipped' } };
+    this.testSlot = plan.keep ? (plan.testSlot ?? -1) : -1;
+    this.report = { testSlot: this.testSlot, originalSlot: -1, steps: [], restoration: { outcome: 'skipped' } };
   }
 
   private run: StageRunner = async (action, run) => {
@@ -223,11 +244,12 @@ export class TestProject {
    */
   async setup(configure?: () => Promise<void>): Promise<void> {
     const { session, panel, journal } = this.deps;
-    const { testSlot, unsavedConfirmed } = this.plan;
+    const { saveApproved } = this.plan;
+    let testSlot = -1;
     await this.run('project-preflight', async () => {
-      checkSlot(testSlot);
-      if (!unsavedConfirmed)
-        throw new Error('Save the current project first: unsaved changes cannot be read from the device.');
+      if (this.plan.keep && this.plan.testSlot !== undefined) checkSlot(this.plan.testSlot);
+      if (!saveApproved)
+        throw new Error('Approve saving the current project first: unsaved changes cannot be read from the device.');
       const left = await journal.read();
       if (left) throw new Error(`A test run left project ${left.originalSlot + 1} unrestored. Restore it first.`);
       if (!(await session.remoteState()).enabled) throw new Error('Enable Remote Control on the selected target.');
@@ -237,20 +259,38 @@ export class TestProject {
       const original = slots.find((entry) => entry.slot === current);
       if (!original)
         throw new Error('The device has no saved project loaded. Save your current project in a slot first.');
-      const taken = slots.find((entry) => entry.slot === testSlot);
-      if (taken)
-        throw new Error(`Slot ${testSlot + 1} already holds the project ${taken.name}. Choose another test slot.`);
+      if (!this.plan.keep) {
+        testSlot = -1;
+      } else if (this.plan.testSlot === undefined) {
+        const used = new Set(slots.map((entry) => entry.slot));
+        for (let slot = SLOTS - 1; slot >= 0 && testSlot < 0; slot--) if (!used.has(slot)) testSlot = slot;
+        if (testSlot < 0) throw new Error('No empty project slot on the device: delete or move a project first.');
+      } else {
+        testSlot = this.plan.testSlot;
+        const taken = slots.find((entry) => entry.slot === testSlot);
+        if (taken)
+          throw new Error(`Slot ${testSlot + 1} already holds the project '${taken.name}'. Choose another test slot.`);
+      }
+      this.testSlot = this.report.testSlot = testSlot;
       this.original = current;
       this.slots = slots;
       this.report.originalSlot = current;
+      this.report.originalName = original.name;
       await panel.ensureStopped();
       return { testSlot, originalSlot: current, originalName: original.name };
+    });
+    // The clean state before CREATE NEW: no step after this one meets "Save before loading".
+    await this.run('project-save-current', async () => {
+      const saved = await panel.saveCurrent();
+      return { ...saved, label: projectLabel(saved.slot, saved.name) };
     });
     await this.record('planned');
     this.mutated = true;
     await this.run('project-create-new', async () => ({ slot: slotOf(await panel.createNew()) }));
+    this.created = true;
     await this.record('created');
     if (configure) await configure();
+    if (!this.plan.keep) return;
     await this.run('project-save-test', async () => {
       try {
         await panel.saveAs(testSlot);
@@ -276,10 +316,19 @@ export class TestProject {
    */
   async restore(): Promise<void> {
     if (!this.mutated) return;
-    const { journal, restore, onNotice } = this.deps;
+    const { journal, onNotice } = this.deps;
     const panel = this.deps.restorePanel ?? this.deps.panel;
     try {
-      await this.run('project-restore-original', () => restoreOriginal(panel, this.original, restore, onNotice));
+      await this.run('project-restore-original', () =>
+        restoreOriginal(
+          panel,
+          this.original,
+          onNotice,
+          this.testSlot >= 0 ? this.testSlot : undefined,
+          this.run,
+          this.created && this.testSlot < 0,
+        ),
+      );
       await journal.clear();
       this.report.restoration = { outcome: 'pass' };
     } catch (error) {
@@ -288,25 +337,33 @@ export class TestProject {
   }
 }
 
-/** The slot the connected device has loaded (-1: none), read by PEEK; undefined when the running firmware has no `[project_flow]` facts. */
-export async function currentProjectSlot(session: DkSession, devices: Registry): Promise<number | undefined> {
+/** The project the connected device has loaded (slot -1: none) with its name from the slot table, read by PEEK; undefined when the running firmware has no `[project_flow]` facts. */
+export async function currentProject(
+  session: DkSession,
+  devices: Registry,
+): Promise<{ slot: number; name?: string } | undefined> {
   const info = await session.info();
   const profile = devices.devices.find(({ id }) => info.port === id || info.port.startsWith(id + '-'));
   const version = profile?.firmware.find((f) => info.fw_id && f.sha256.startsWith(info.fw_id))?.version;
   const facts = version ? profile?.projectFlow?.[version] : undefined;
   if (!facts) return undefined;
-  return ((await session.peek(facts.currentSlotByte, 1))[0]! << 24) >> 24;
+  const slot = ((await session.peek(facts.currentSlotByte, 1))[0]! << 24) >> 24;
+  const { slotTable: table } = facts;
+  const pointer = await session.peek(facts.mmcfsPointer, 4);
+  const base = new DataView(pointer.buffer, pointer.byteOffset, pointer.byteLength).getUint32(0);
+  const entries = parseSlotTable(await session.peek(base + table.offset, table.count * table.stride), table);
+  return { slot, name: entries.find((entry) => entry.slot === slot)?.name };
 }
 
 /**
  * Gets the original project of an interrupted run (the journal of an earlier start) loaded again on the connected device, then clears the journal. The
- * journal must belong to this unit. `restore` as in `TestProjectDeps`; `signal` cancels the wait for the user.
+ * journal must belong to this unit. `onNotice` and `signal` as in `TestProjectDeps`; `signal` cancels the wait for the user.
  */
 export async function restorePendingProject(
   session: DkSession,
   devices: Registry,
   journal: TestProjectJournal,
-  options: { restore: TestProjectDeps['restore']; signal?: AbortSignal; onNotice?: TestProjectDeps['onNotice'] },
+  options: { signal?: AbortSignal; onNotice?: TestProjectDeps['onNotice'] },
 ): Promise<void> {
   const record = await journal.read();
   if (!record) return;
@@ -322,7 +379,16 @@ export async function restorePendingProject(
       throw new Error(
         `The unrestored project belongs to another ${record.device} (or its saved projects changed). Connect the unit of that run.`,
       );
-    await restoreOriginal(panel, record.originalSlot, options.restore, options.onNotice);
+    await restoreOriginal(
+      panel,
+      record.originalSlot,
+      options.onNotice,
+      record.testSlot >= 0 ? record.testSlot : undefined,
+      undefined,
+      // Never discard here: an unsaved project on the device now may be the user's own, not the one the interrupted run created.
+      // The load's confirm stops the panel, and the user resolves it on the device (the manual prompt).
+      false,
+    );
     await journal.clear();
   } finally {
     await panel.close();
