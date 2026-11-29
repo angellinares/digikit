@@ -53,8 +53,8 @@ fn read(resources: Option<&Path>, root: Option<&Path>, name: &str) -> Result<Vec
 
 /// One toolchain file as raw bytes.
 #[tauri::command]
-pub async fn toolchain_file(
-    app: tauri::AppHandle,
+pub async fn toolchain_file<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
     name: String,
 ) -> Result<tauri::ipc::Response, String> {
     use tauri::Manager;
