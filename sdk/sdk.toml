@@ -10,7 +10,7 @@ service_registration = "0.12.1" # minimum runtime for callback ordering and serv
 resident_query = "0.12.2" # minimum runtime for the optional resident query facet
 workbench_typed = "0.13.4" # minimum runtime for a version 2 Workbench settings descriptor (integer, boolean and choice settings)
 workbench_queries = "0.13.5" # minimum runtime for a module that declares Workbench queries (dk_workbench_register_queries and the MODULE_UI call verb)
-version = "0.14.0"  # 0.x (stable is 1.0.0): a MINOR may break (an import changed or removed, the module file format, the store format, the SysEx protocol); a PATCH only adds
+version = "0.14.1"  # 0.x (stable is 1.0.0): a MINOR may break (an import changed or removed, the module file format, the store format, the SysEx protocol); a PATCH only adds
 # The one-version rule (docs/plans/sdk.md section 5.1): every `[[import]]` has `since`, the runtime version that added it (a string "0.7.0"; S3 is breaking, so every import has 0.7.0).
 # `patchkit pack` writes the newest `since` among the imports a module links into the `.dkm` header (word 0x30, the runtime version the module needs; bit 31 is the trace flag,
 # 0 when the module links no service import). The runtime loads a module only when that version has the runtime's MAJOR and MINOR and a PATCH at most the runtime's; otherwise
@@ -1482,6 +1482,14 @@ sig = "i32 (u32 scope, u32 track, u32 word, i32 *out)"
 doc = "Read one raw s16 parameter from the live kit. Scope 1 is the Sound words of track (zero-based), scope 2 is the kit FX array (track argument must be 0). With null out, validates coverage and range without following the live kit pointer, from any task. DK_E_NOT_FOUND when the kit layout is unavailable, DK_E_RANGE for an invalid key, DK_E_AGAIN while the kit is not ready."
 
 [[import]]
+name = "dk_debug_heap"
+service = "runtime"
+since = "0.14.1"
+context = "ui"
+sig = "i32 (u32 *out)"
+doc = "The firmware heap, from core/health's walk of its free lists (bounded, under the firmware's mutex: call at most twice a second). Writes 3 words to `out`: [0] flags (bit 0: the walk stopped at its bound, so the free figure is a lower bound; bit 1: the free lists looked corrupt and the walk stopped), [1] free bytes, [2] largest free block in bytes. Returns 0, or DK_E_NOT_FOUND when the image has no core/health or the walk gave no figures (`out` is not written)."
+
+[[import]]
 name = "dk_debug_setup"
 service = "runtime"
 since = "0.10.4"
@@ -1950,6 +1958,12 @@ args = ["op", "name_hash", "info", "status", "detail"]
 id = 67
 name = "STATE_CARRIED"
 args = ["op", "name_hash", "outcome", "version", "len"]
+
+# The firmware heap as the opt-in debug heap monitor samples it (`dk_debug_heap`), logged when a value changes. flags: bit 0 the walk stopped at its bound, bit 1 the free lists looked corrupt.
+[[log.kind]]
+id = 68
+name = "HEAP_CHANGED"
+args = ["flags", "free", "largest", "-", "-"]
 
 [spans]             # the owners of the runtime's profiling spans that are not modules (the debug module's span table, docs/plans/profiling.md section 7.2)
 phases = ["early", "late", "last"]   # the service tick phases, owner 0x100 | p, in the order of `tick_phase` (runtime/core/abi/src/service.rs)
