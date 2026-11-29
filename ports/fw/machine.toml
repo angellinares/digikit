@@ -1002,7 +1002,7 @@ doc = "Syntakt: absolute operand of the page map (132 bytes per type); core/rows
 name = "cf.machine.site.ref_ram_a.0"
 cpu = "cf"
 devices = ["st"]
-rule = { kind = "cf_func", hash = "06f6d09ab6517bbe49d264867bca5c50", offset = 0x5a, len = 4 }
+rule = { kind = "cf_func", hash = "06f6d09ab6517bbe49d264867bca5c50", offset = 0x5c, len = 4 }
 mark = "V"
 users = ["core/rows"]
 doc = "Syntakt: absolute operand of boot-built RAM table A (10 longs per type); core/rows points it at the resized copy in the expansion bss."

@@ -444,9 +444,9 @@ rule = "fw/machine:cf_func"
 name = "cf.machine.site.ref_ram_a.0"
 cpu = "cf"
 kind = "code"
-addr = 0x400a5f1e
+addr = 0x400a5f20
 len = 4
-sha256 = "db778e15ab8ac6b2f8f84c31763a2a543adc68369cda74def610dd651bfb6803"
+sha256 = "afd6d72a99625872a7ae91abaeb187725116e1af8e9752c11e49842a278595d6"
 mark = "V"
 rule = "fw/machine:cf_func"
 
