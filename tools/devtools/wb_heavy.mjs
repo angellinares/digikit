@@ -1,7 +1,7 @@
 // `wb heavy-load`: an automated load test on a physical device over USB (docs/HEAVY-LOAD.md). The scenario, its steps and the report are workbench-core's
 // (packages/workbench-core/src/audition/heavy-*.ts); this file connects them to a session: the modules are checked, the heap monitor is switched on
 // (transient: it is put back), the sample set is uploaded, the stock project menus are driven and the JSON report is written.
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { RuntimeEvents, withHeapMonitor } from '../../packages/dk-session/src/index.ts';
 import { HEAVY_DEFAULT, planBytes, heavyPlan } from '../../packages/workbench-core/src/audition/heavy-samples.ts';
@@ -11,18 +11,39 @@ import { heavySteps, missingModules } from '../../packages/workbench-core/src/au
 import { uploadHeavySet } from '../../packages/workbench-core/src/audition/heavy-upload.ts';
 import { projectPanelFor } from '../../packages/workbench-core/src/audition/project-panel.ts';
 
+/** The scratch project's record, kept between runs (not in the run's own folder). */
+const SCRATCH_FILE = path.resolve('out/runs/heavy-load/scratch.json');
+
+const scratchStore = {
+  read() {
+    try {
+      return JSON.parse(readFileSync(SCRATCH_FILE, 'utf8'));
+    } catch {
+      return undefined;
+    }
+  },
+  write(record) {
+    mkdirSync(path.dirname(SCRATCH_FILE), { recursive: true });
+    writeFileSync(SCRATCH_FILE, JSON.stringify(record) + '\n');
+  },
+};
+
 /** The folder of the sample store that the set goes into. */
 const FOLDER = 'heavy';
 
-/** The run's options from the command line: --mib N (default 64), --seed N (default 1), --out DIR; `force` (--force-upload) sends every file, not only the missing or different ones. */
+/** The run's options from the command line: --mib N (default 64), --seed N (default 1), --out DIR, --slot N (the scratch slot, 1-based); `force` (--force-upload) sends every file, not only the missing or different ones. */
 export function heavyOptions(opts, fail) {
   const mib = opts.mib === undefined ? HEAVY_DEFAULT.totalBytes / (1 << 20) : Number(opts.mib);
   if (!Number.isFinite(mib) || mib <= 0 || mib > 512) fail('--mib is a number above 0 and up to 512');
   const seed = opts.seed === undefined ? HEAVY_DEFAULT.seed : Number(opts.seed);
   if (!Number.isInteger(seed) || seed < 0) fail('--seed is a non-negative integer');
+  const slotOverride = opts.slot === undefined ? undefined : Number(opts.slot) - 1;
+  if (slotOverride !== undefined && !Number.isInteger(slotOverride))
+    fail('--slot is a slot number as shown on the device');
   return {
     spec: { ...HEAVY_DEFAULT, totalBytes: Math.round(mib * (1 << 20)), seed },
     force: opts['force-upload'] === true,
+    slotOverride,
   };
 }
 
@@ -42,7 +63,17 @@ function runtimeFacts(info) {
  * Runs the scenario on `session` and writes `report.json` to `outDir`. Returns the process status: 0 when every step passed, 1 otherwise.
  * `backend` is the samples backend (bulk or SysEx, already opened by the caller); `device` is the workbench record of the identified device.
  */
-export async function heavyLoadCommand({ session, device, backend, spec, force = false, outDir, fail, log }) {
+export async function heavyLoadCommand({
+  session,
+  device,
+  backend,
+  spec,
+  force = false,
+  slotOverride,
+  outDir,
+  fail,
+  log,
+}) {
   const loaded = await session.modules();
   const missing = missingModules(loaded);
   if (missing.length > 0)
@@ -67,6 +98,10 @@ export async function heavyLoadCommand({ session, device, backend, spec, force =
         heavySteps({
           panel,
           uploadBytes: planBytes(plan),
+          device: device.id,
+          slotCount: panel.slotCount,
+          slotOverride,
+          store: scratchStore,
           upload: () =>
             uploadHeavySet({
               backend,

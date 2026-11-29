@@ -3,11 +3,12 @@
 `wb heavy-load` loads a device with a large deterministic sample set and drives the stock project menus over USB, while the debug module's heap monitor watches the firmware heap. It runs on hardware only (the emulator fixture for the same set is `tests/regression`).
 
 ```sh
-node tools/devtools/wb.mjs --port SUB heavy-load [--mib N] [--seed N] [--force-upload] [--out DIR] [--bulk auto|off|force] [--bulk-bin PATH]
+node tools/devtools/wb.mjs --port SUB heavy-load [--mib N] [--seed N] [--force-upload] [--slot N] [--out DIR] [--bulk auto|off|force] [--bulk-bin PATH]
 ```
 
 - `--port SUB`: part of the device's MIDI port name (required; there is no default so a wrong device is never driven).
 - `--mib N`: audio in the set, default 64 (up to 512). `--seed N`: the set's seed, default 1; the same seed and size give the same files on every host.
+- `--slot N`: the scratch slot, 1-based (see Scratch project).
 - `--force-upload`: send every file. Without it only the files the device lacks or holds with another size or content hash are sent (one listing, compared by name, size and hash); the step reports `uploaded` and `skipped`.
 - `--out DIR`: where `report.json` goes, default `out/runs/heavy-load/<timestamp>`.
 - `--bulk`: as for `wb samples put`. Without a bulk link the set goes over SysEx, and the command warns that it is slow.
@@ -22,7 +23,13 @@ node tools/devtools/wb.mjs --port SUB heavy-load [--mib N] [--seed N] [--force-u
 
 ## Scratch project
 
-The test owns one project: slot 128 (`SCRATCH` in `heavy-scenario.ts`), named `NEW PROJECT` (the name editor's default; the name is not typed, and the save step fails if the device names it otherwise). Only this project may be discarded (NO on "Save before loading", YES on "changes will be lost") or overwritten (SAVE AS onto its slot), and so may the new project the run itself created before it is saved. If the current project is any other one when a dialog opens, or slot 128 holds a project with another name, the run stops before anything is discarded. A rerun starts from a clean state: it returns to the main screen, resolves an open dialog under the same policy, and reuses the scratch slot and the uploaded files.
+The test owns one project, named `NEW PROJECT` (the name editor's default; the name is not typed, and the save step fails if the device names it otherwise). Its slot is chosen at the start from the slot table, never fixed (`scratch-slot.ts`):
+
+1. `out/runs/heavy-load/scratch.json` (`{device, slot, name}`, written after a successful SAVE AS by a previous run) names a slot that still holds `NEW PROJECT`: that slot is reused.
+2. Otherwise the highest empty slot is taken, up to slot 101: SAVE AS walks the cursor down one checked key per row from the first row, and a farther walk would not fit the flow's time bound. With no empty slot, or none up to 101, the run stops before pressing anything and says so.
+3. `--slot N` (1-based, as shown on the device) overrides both: the slot must be empty or hold `NEW PROJECT`, otherwise the run stops. The walk's time bound follows the slot, so `--slot` may name a slot beyond 101.
+
+Only this project may be discarded (NO on "Save before loading", YES on "changes will be lost") or overwritten (SAVE AS onto its slot), and so may the new project the run itself created before it is saved. If the current project is any other one when a dialog opens, the run stops before anything is discarded. A rerun starts from a clean state: it returns to the main screen, resolves an open dialog under the same policy, and reuses the scratch slot and the uploaded files.
 
 ## Scenario
 
@@ -31,7 +38,7 @@ Each step has a result (`pass`, `fail`, or `stall`), a duration, and the lowest 
 1. prepare: main screen, no late load; read the current project and pick another saved project.
 2. upload samples (the set, into the `heavy` folder; files already identical on the device are skipped).
 3. create new project (LOAD PROJECT > CREATE NEW).
-4. save as the scratch slot (SAVE PROJECT AS slot 128).
+4. save as the scratch slot (SAVE PROJECT AS the chosen slot).
 5. load another project.
 6. load the saved project.
 7. save the project again (SAVE PROJECT).

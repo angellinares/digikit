@@ -1,12 +1,13 @@
 // The steps of the heavy-load scenario on a physical device: the samples are uploaded (only those the device lacks), then the stock project menus are driven
 // (`ProjectPanel`): CREATE NEW, SAVE AS the scratch slot, LOAD another existing project and back, SAVE again, and a last LOAD of the project that was current at the start.
 // Upload-then-save is the flow that stalls in the emulator; running it here shows whether the hardware stalls too. Assigning pool samples to tracks is not part of it yet.
-// The test owns one scratch project: slot `SCRATCH.slot`, named `SCRATCH.name`. Confirm dialogs are answered only over it (`scratchPolicy`); any other current project, or a
-// foreign project in the scratch slot, stops the run before anything is discarded or overwritten.
+// The test owns one scratch project, named `SCRATCH_NAME`, in a slot chosen at the start (`chooseScratch`: the last run's, else the highest empty one, or `--slot`).
+// Confirm dialogs are answered only over it (`scratchPolicy`); any other current project stops the run before anything is discarded or overwritten.
 import type { ConfirmPolicy } from './confirm-policy.ts';
 import type { HeavyStep } from './heavy-load.ts';
 import type { HeavyUploadResult } from './heavy-upload.ts';
 import type { ProjectPanel } from './project-panel.ts';
+import { SCRATCH_NAME, chooseScratch, holdsScratch, type ScratchStore } from './scratch-slot.ts';
 
 /** What the scenario needs of the panel: the flows and the slot table. */
 export type ScenarioPanel = Pick<
@@ -14,21 +15,11 @@ export type ScenarioPanel = Pick<
   'snapshot' | 'quiesce' | 'createNew' | 'saveAs' | 'saveCurrent' | 'load'
 >;
 
-/**
- * The scratch project, the only one this test may discard or overwrite: 0-based slot 127 (slot 128 on the device) and the name the name editor gives a new project
- * (it is not typed: the name is read from the slot table after SAVE AS, and the step fails when the device named it otherwise).
- */
-export const SCRATCH = { slot: 127, name: 'NEW PROJECT' } as const;
-
-/** The project in the slot table or current is the scratch project. */
-export const isScratch = (project: { slot: number; name?: string }): boolean =>
-  project.slot === SCRATCH.slot && project.name === SCRATCH.name;
-
-/** What the scenario may answer: the scratch project may be discarded and overwritten, and so may the new project this run created and has not yet saved (`created`). */
-export function scratchPolicy(created: () => boolean): ConfirmPolicy {
+/** What the scenario may answer: the scratch project (in `slot`) may be discarded and overwritten, and so may the new project this run created and has not yet saved (`created`). */
+export function scratchPolicy(slot: () => number, created: () => boolean): ConfirmPolicy {
   return {
-    discardIf: (project) => isScratch(project) || (project.slot === -1 && created()),
-    overwriteIf: (entry) => isScratch(entry),
+    discardIf: (project) => holdsScratch(project, slot()) || (project.slot === -1 && created()),
+    overwriteIf: (entry) => holdsScratch(entry, slot()),
   };
 }
 
@@ -49,32 +40,49 @@ export interface ScenarioDeps {
   upload(): Promise<HeavyUploadResult>;
   /** Bytes the upload sends, for its time bound. */
   uploadBytes: number;
+  /** The device's id and its number of project slots. */
+  device: string;
+  slotCount: number;
+  /** `--slot N`, 0-based. */
+  slotOverride?: number;
+  /** Where the chosen slot is kept for the next run. */
+  store?: ScratchStore;
 }
+
+/** The time one cursor step of SAVE AS may take (key, settle and the checked move). */
+const STEP_MS = 1500;
 
 /** The steps, in order. Slots are chosen when their step runs, from the table the device shows then. */
 export function heavySteps(deps: ScenarioDeps): HeavyStep[] {
   const { panel } = deps;
   // what earlier steps found, for later ones
-  const state = { original: -1, other: -1, created: false };
-  const policy = scratchPolicy(() => state.created);
+  const state = { original: -1, other: -1, created: false, scratch: -1 };
+  const policy = scratchPolicy(
+    () => state.scratch,
+    () => state.created,
+  );
   return [
     {
       name: 'prepare: main screen, no late load',
       withinMs: FLOW_MS,
       async run() {
-        // a dialog left open by an earlier run is resolved only over the scratch project; the panel stops otherwise
+        // the scratch slot comes first (reading only): it decides what a dialog left open by an earlier run may be answered over; the panel stops otherwise
+        const first = await panel.snapshot();
+        state.scratch = chooseScratch({
+          slots: first.slots,
+          slotCount: deps.slotCount,
+          device: deps.device,
+          saved: deps.store?.read(),
+          override: deps.slotOverride,
+        });
         const late = await panel.quiesce(policy);
         const { current, slots } = await panel.snapshot();
-        const inScratchSlot = slots.find((entry) => entry.slot === SCRATCH.slot);
-        if (inScratchSlot && !isScratch(inScratchSlot))
-          throw new Error(
-            `Slot ${SCRATCH.slot + 1} holds '${inScratchSlot.name}', not the test's scratch project '${SCRATCH.name}'. Nothing was pressed.`,
-          );
+        const inScratchSlot = slots.find((entry) => entry.slot === state.scratch);
         // the project to come back to: the current one, unless it is the scratch project of an earlier run
         const currentName = slots.find((entry) => entry.slot === current)?.name;
-        state.original = isScratch({ slot: current, name: currentName }) ? -1 : current;
+        state.original = holdsScratch({ slot: current, name: currentName }, state.scratch) ? -1 : current;
         // another saved project than the current one and the scratch one, so the load switches
-        const other = slots.find((entry) => entry.slot !== current && entry.slot !== SCRATCH.slot);
+        const other = slots.find((entry) => entry.slot !== current && entry.slot !== state.scratch);
         if (!other) throw new Error('The device holds no saved project besides the current one and the scratch slot.');
         state.other = other.slot;
         return {
@@ -82,7 +90,7 @@ export function heavySteps(deps: ScenarioDeps): HeavyStep[] {
           original: current,
           other: state.other,
           projects: slots.length,
-          scratchSlot: SCRATCH.slot + 1,
+          scratchSlot: state.scratch + 1,
           scratchHeld: inScratchSlot !== undefined,
         };
       },
@@ -103,16 +111,20 @@ export function heavySteps(deps: ScenarioDeps): HeavyStep[] {
     },
     {
       name: 'save as the scratch slot',
-      withinMs: FLOW_MS,
+      // the walk from the first row to the slot is one checked key per row
+      get withinMs() {
+        return FLOW_MS + Math.max(0, state.scratch) * STEP_MS;
+      },
       async run() {
-        await panel.saveAs(SCRATCH.slot, { policy });
+        await panel.saveAs(state.scratch, { policy });
         state.created = false;
-        const saved = (await panel.snapshot()).slots.find((entry) => entry.slot === SCRATCH.slot);
-        if (saved?.name !== SCRATCH.name)
+        const saved = (await panel.snapshot()).slots.find((entry) => entry.slot === state.scratch);
+        if (saved?.name !== SCRATCH_NAME)
           throw new Error(
-            `The device named the saved project '${saved?.name}', not '${SCRATCH.name}': it is not recognised as the scratch project.`,
+            `The device named the saved project '${saved?.name}', not '${SCRATCH_NAME}': it is not recognised as the scratch project.`,
           );
-        return { slot: SCRATCH.slot + 1, name: saved.name };
+        deps.store?.write({ device: deps.device, slot: state.scratch, name: saved.name });
+        return { slot: state.scratch + 1, name: saved.name };
       },
     },
     {
@@ -127,8 +139,8 @@ export function heavySteps(deps: ScenarioDeps): HeavyStep[] {
       name: 'load the saved project',
       withinMs: FLOW_MS,
       async run() {
-        await panel.load(SCRATCH.slot, { policy });
-        return { slot: SCRATCH.slot + 1 };
+        await panel.load(state.scratch, { policy });
+        return { slot: state.scratch + 1 };
       },
     },
     {

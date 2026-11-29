@@ -56,6 +56,8 @@ export interface ProjectPanelDeps {
   menu: MenuReader;
   /** Rows of the PROJECT submenu (`[project_flow] project_menu_items`). */
   projectMenuItems: number;
+  /** Rows of the slot table (`[project_flow] slot_table` count). */
+  slotCount: number;
   signal?: AbortSignal;
 }
 
@@ -169,6 +171,11 @@ export class ProjectPanel {
   /** Releases what the panel armed on the device. Call once, on the panel that was made by `projectPanelFor`. */
   close(): Promise<void> {
     return this.deps.state.close();
+  }
+
+  /** The number of project slots the device has. */
+  get slotCount(): number {
+    return this.deps.slotCount;
   }
 
   async snapshot(): Promise<ProjectSnapshot> {
@@ -635,6 +642,7 @@ export async function projectPanelFor(
     views: facts.views,
     menu: menuReaderFor(session, facts.menu),
     projectMenuItems: facts.projectMenuItems,
+    slotCount: facts.slotTable.count,
     signal,
   });
 }

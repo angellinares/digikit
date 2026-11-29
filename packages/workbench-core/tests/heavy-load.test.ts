@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { PollTimeout, type Clock, type HeapSample, type RuntimeEvent } from '@digi/dk-session';
 import { drainHeap, HeapWatch } from '../src/audition/heavy-heap.ts';
 import { HeavyLoad, type HeavyStep } from '../src/audition/heavy-load.ts';
-import { SCRATCH, heavySteps, missingModules, type ScenarioPanel } from '../src/audition/heavy-scenario.ts';
+import { heavySteps, missingModules, type ScenarioPanel } from '../src/audition/heavy-scenario.ts';
+import { SCRATCH_NAME } from '../src/audition/scratch-slot.ts';
 import type { ConfirmPolicy } from '../src/audition/confirm-policy.ts';
 import { uploadHeavySet } from '../src/audition/heavy-upload.ts';
 import { heavyPlan, type HeavySpec } from '../src/audition/heavy-samples.ts';
@@ -141,6 +142,12 @@ describe('HeavyLoad', () => {
 });
 
 describe('heavy scenario steps', () => {
+  /** The slot an automatic choice takes on a device with 128 slots and the fake tables below. */
+  const SCRATCH = { slot: 100, name: SCRATCH_NAME };
+  const device = { device: 'dev', slotCount: 128 };
+  const steps = (panel: ScenarioPanel, more: Partial<Parameters<typeof heavySteps>[0]> = {}) =>
+    heavySteps({ panel, upload, uploadBytes: 100, ...device, ...more });
+
   /** A panel that records the flows and the policies they got, and shows a slot table (`named`: slot to name, the others are `P<n>`). */
   function fakePanel(slots: number[], current: number, failOn?: string, named: Record<number, string> = {}) {
     const calls: string[] = [];
@@ -174,14 +181,14 @@ describe('heavy scenario steps', () => {
 
   it('creates, saves into the scratch slot, loads another project and back, saves, and restores the original', async () => {
     const { panel, calls } = fakePanel([0, 1], 1);
-    const report = await run(heavySteps({ panel, upload, uploadBytes: 100 }));
+    const report = await run(steps(panel));
     expect(report.outcome).toBe('pass');
     expect(calls).toEqual(['create', `saveAs ${SCRATCH.slot}`, 'load 0', `load ${SCRATCH.slot}`, 'save', 'load 1']);
   });
 
   it('gives every flow a policy that lets only the scratch project (and the new project this run created) go', async () => {
     const { panel, policies } = fakePanel([0, 1], 1);
-    await run(heavySteps({ panel, upload, uploadBytes: 100 }));
+    await run(steps(panel));
     const policy = policies[0]!;
     expect(new Set(policies).size).toBe(1);
     expect(policy.discardIf({ slot: SCRATCH.slot, name: SCRATCH.name })).toBe(true);
@@ -204,7 +211,7 @@ describe('heavy scenario steps', () => {
         return inner(...(args as never[]));
       };
     }
-    await run(heavySteps({ panel, upload, uploadBytes: 100 }));
+    await run(steps(panel));
     expect(seen).toEqual({ createNew: false, saveAs: true, load: false });
   });
 
@@ -212,17 +219,18 @@ describe('heavy scenario steps', () => {
     const { panel, calls } = fakePanel([0, SCRATCH.slot], 0, undefined, { [SCRATCH.slot]: 'MINE' });
     let uploaded = false;
     const report = await run(
-      heavySteps({ panel, upload: async () => ((uploaded = true), await upload()), uploadBytes: 1 }),
+      steps(panel, { upload: async () => ((uploaded = true), await upload()), slotOverride: SCRATCH.slot }),
     );
     expect(report.stoppedAt).toBe('prepare: main screen, no late load');
-    expect(report.steps[0]!.error).toMatch(/holds 'MINE', not the test's scratch project/);
+    expect(report.steps[0]!.error).toMatch(/Slot 101 holds 'MINE', not the test's scratch project/);
     expect(uploaded).toBe(false);
     expect(calls).toEqual([]);
   });
 
   it('starts from the scratch project of an earlier run, overwrites it, and restores no project of the user', async () => {
     const { panel, calls } = fakePanel([0, SCRATCH.slot], SCRATCH.slot, undefined, { [SCRATCH.slot]: SCRATCH.name });
-    const report = await run(heavySteps({ panel, upload, uploadBytes: 1 }));
+    const store = { read: () => ({ device: 'dev', ...SCRATCH }), write: () => undefined };
+    const report = await run(steps(panel, { store }));
     expect(report.outcome).toBe('pass');
     expect(calls).toEqual(['create', `saveAs ${SCRATCH.slot}`, 'load 0', `load ${SCRATCH.slot}`, 'save']);
     expect(report.steps.at(-1)!.detail).toMatchObject({ skipped: expect.stringContaining('no project of the user') });
@@ -235,19 +243,17 @@ describe('heavy scenario steps', () => {
       const state = await snapshot();
       return { ...state, slots: state.slots.map((e) => (e.slot === SCRATCH.slot ? { ...e, name: 'OTHER' } : e)) };
     };
-    const report = await run(heavySteps({ panel, upload, uploadBytes: 1 }));
+    const report = await run(steps(panel));
     expect(report.stoppedAt).toBe('save as the scratch slot');
   });
 
   it('stops before the project flows when the upload fails, and after CREATE NEW when SAVE AS fails', async () => {
     const a = fakePanel([0, 1], 0);
     const failed = await run(
-      heavySteps({
-        panel: a.panel,
+      steps(a.panel, {
         upload: async () => {
           throw new Error('upload: write failed');
         },
-        uploadBytes: 1,
       }),
     );
     expect(failed.stoppedAt).toBe('upload samples');
@@ -256,14 +262,14 @@ describe('heavy scenario steps', () => {
 
   it('stops when SAVE AS fails after CREATE NEW', async () => {
     const b = fakePanel([0, 1], 0, 'saveAs');
-    const saveFailed = await run(heavySteps({ panel: b.panel, upload, uploadBytes: 1 }));
+    const saveFailed = await run(steps(b.panel));
     expect(saveFailed.stoppedAt).toBe('save as the scratch slot');
     expect(b.calls).toEqual(['create', `saveAs ${SCRATCH.slot}`]);
   });
 
   it('refuses a device with no saved project to load', async () => {
     const { panel, calls } = fakePanel([], -1);
-    const report = await run(heavySteps({ panel, upload, uploadBytes: 1 }));
+    const report = await run(steps(panel));
     expect(report.stoppedAt).toBe('prepare: main screen, no late load');
     expect(calls).toEqual([]);
   });
