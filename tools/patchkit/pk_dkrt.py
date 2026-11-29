@@ -71,16 +71,19 @@ def _abi_const(name: str) -> int:
 
 
 PACKAGE_BYTES = _abi_const("PACKAGE_BYTES")  # the system package block
+# the runtime's memory layout, one description (runtime/core/memory.toml): the guard and the cell DKRT_MEM, checked against the struct by a unit test of the runtime
+_MEMORY_LAYOUT = tomllib.loads((ROOT / "runtime/core/memory.toml").read_text())
 # the runtime's block with `[memory] runtime_buffers = "static"`: the arena, the package block and four guards (RuntimeMemory, `DKRT_RESERVE`)
-RUNTIME_BLOCK_BYTES = ARENA_BYTES + PACKAGE_BYTES + 4 * _abi_const("MEM_GUARD_BYTES")
-# `DKRT_MEM`, the cell RuntimeMemory publishes (runtime/core/src/rs/src/memory/runtime_memory.rs): claimed, arena base and length, package base and length, broken
-MEM_CELL_BYTES = 24
-MEM_ARENA_BASE, MEM_ARENA_LEN, MEM_PACKAGE_BASE, MEM_PACKAGE_LEN = 4, 8, 12, 16
+RUNTIME_BLOCK_BYTES = ARENA_BYTES + PACKAGE_BYTES + 4 * _MEMORY_LAYOUT["guard_bytes"]
+MEM_CELL_BYTES = _MEMORY_LAYOUT["cell"]["bytes"]
+MEM_ARENA_BASE, MEM_ARENA_LEN = _MEMORY_LAYOUT["cell"]["arena_base"], _MEMORY_LAYOUT["cell"]["arena_len"]
+MEM_PACKAGE_BASE, MEM_PACKAGE_LEN = _MEMORY_LAYOUT["cell"]["package_base"], _MEMORY_LAYOUT["cell"]["package_len"]
+MEM_BROKEN = _MEMORY_LAYOUT["cell"]["broken"]
 MAX_MODULES = pk_device.shared_limits().modules
 LOG_ENTRIES = 16
 # offsets in State (repr(C); sizes in the comments of state.rs)
 ST_TICKS, ST_LAST, ST_LOADS, ST_TICK_CALLS, ST_FREE = 8, 12, 16, 20, 24
-ST_ARENA_LO, ST_ARENA_HI, ST_LOG_NEXT = 28, 32, 36
+ST_LOG_NEXT = 36  # (28 and 32: the arena's reserved words)
 ST_MODULES, ST_LOG = 40, 456
 MODULE_SIZE = 52
 STATE_BYTES = 904
@@ -487,17 +490,17 @@ def proof(
     except pk_hostdir.NoPackage as why:
         directory_ok, directory_why = False, str(why)
     check("host directory ready: the package attached", directory_ok, directory_why)
-    arena_lo, arena_hi = be32(s0, ST_ARENA_LO), be32(s0, ST_ARENA_HI)
     check("runtime started by the UI-loop hook", be32(s0, 0) == 0x444B5254 and be32(s0, ST_TICKS) > 0,
           f"magic {be32(s0, 0):#x}, ticks {be32(s0, ST_TICKS)}")  # fmt: skip
     mem = raw("memory")
     arena = be32(mem, MEM_ARENA_BASE)
     check("runtime memory claimed: the arena and the package block in the reserve",
-          be32(mem, 0) == 1 and be32(mem, MEM_ARENA_LEN) == ARENA_BYTES and be32(mem, MEM_PACKAGE_LEN) == PACKAGE_BYTES
-          and rt["reserve"][0] <= arena and be32(mem, MEM_PACKAGE_BASE) + PACKAGE_BYTES <= rt["reserve"][1] and be32(mem, 20) == 0,
+          arena != 0 and be32(mem, MEM_ARENA_LEN) == ARENA_BYTES and be32(mem, MEM_PACKAGE_LEN) == PACKAGE_BYTES
+          and rt["reserve"][0] <= arena and be32(mem, MEM_PACKAGE_BASE) + PACKAGE_BYTES <= rt["reserve"][1] and be32(mem, MEM_BROKEN) == 0,
           f"cell {mem.hex()}")  # fmt: skip
-    check("arena set up", arena_lo == (arena + 15) & ~15 and arena_hi - arena_lo >= ARENA_BYTES - 32,
-          f"{arena_lo:#x}..{arena_hi:#x}")  # fmt: skip
+    arena_lo, arena_hi = arena, arena + be32(mem, MEM_ARENA_LEN)
+    check("arena set up: the free list lies in the claimed arena", arena_lo <= be32(s0, ST_FREE) < arena_hi,
+          f"{arena_lo:#x}..{arena_hi:#x}, free list at {be32(s0, ST_FREE):#x}")  # fmt: skip
     results = [sbe32(bi, 4 * (BOOT_FIELDS + k)) for k in range(len(selection))]
     want = [
         E_SHA,

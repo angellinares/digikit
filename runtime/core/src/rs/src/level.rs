@@ -57,6 +57,10 @@ impl SafeReason {
     }
 }
 
+/// `DkrtBootInfo.core_cause` of a refused memory claim: the runtime's own memory could not be claimed, so no package block exists; the next boot claims again. Runtime-private, after
+/// `CORE_UNREADABLE` (no host tool reads this cause by name; it is logged and shown on the core-only screen).
+pub(crate) const CORE_MEMORY: u32 = CORE_UNREADABLE + 1;
+
 /// Why a boot runs the resident core only. The discriminant is the `CORE_*` value of `DkrtBootInfo.core_cause` (`code`).
 #[repr(u32)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

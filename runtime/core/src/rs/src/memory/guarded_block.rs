@@ -1,12 +1,11 @@
-//! `GuardedBlock`: a block of memory with a guard of `MEM_GUARD_BYTES` before and after it. `seal` writes the guards, `check` finds a broken one. The guards lie outside the block, so
+//! `GuardedBlock`: a block of memory with a guard of `GUARD` bytes before and after it (`guard_bytes` of `runtime/core/memory.toml`). `seal` writes the guards, `check` finds a broken one. The guards lie outside the block, so
 //! the block keeps every byte of its contract size (`ARENA_BYTES`, `PACKAGE_BYTES`).
 
 use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::mem::{read32, write32};
-use dkrt_sdk::MEM_GUARD_BYTES;
 
-/// The bytes of one guard.
-pub(crate) const GUARD: u32 = MEM_GUARD_BYTES as u32;
+/// The bytes of one guard: one cache line (`guard_bytes` of `runtime/core/memory.toml`, which a test of `RuntimeMemory` checks).
+pub(crate) const GUARD: u32 = 16;
 const GUARD_WORDS: u32 = GUARD / 4;
 /// A word of the guard before a block ("memH") and after it ("memT").
 const HEAD_WORD: u32 = 0x6d65_6d48;
@@ -26,6 +25,12 @@ pub(crate) struct GuardedBlock {
     base: u32,
     len: u32,
 }
+
+/// The offsets of the two words, for the test of the cell's layout.
+#[cfg(test)]
+pub(super) const BASE_OFFSET: usize = core::mem::offset_of!(GuardedBlock, base);
+#[cfg(test)]
+pub(super) const LEN_OFFSET: usize = core::mem::offset_of!(GuardedBlock, len);
 
 impl GuardedBlock {
     /// No block.

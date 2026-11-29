@@ -70,9 +70,8 @@ fn the_arena_group_gives_what_the_arena_gives() {
     let _arena = crate::fake_platform::test_arena::ScriptedArena::up();
     unsafe {
         assert_eq!(facade::arena::stats(), crate::arena::stats());
-        let s = crate::platform::st();
-        assert_eq!(facade::arena::size(), s.arena.hi - s.arena.lo);
-        assert_eq!(facade::arena::base(), crate::memory::runtime_memory().arena().0.get());
+        assert_eq!(facade::arena::size(), crate::arena::size());
+        assert_eq!(facade::arena::base(), crate::arena::bounds().0);
         let block = facade::arena::alloc(64);
         assert!(!block.is_null());
         assert!(crate::arena::free(block));

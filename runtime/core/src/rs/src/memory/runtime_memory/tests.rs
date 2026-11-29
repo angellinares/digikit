@@ -1,6 +1,6 @@
 use super::*;
 use crate::memory::fake_source::{FakeSource, Ram};
-use crate::memory::guarded_block::GUARD;
+use crate::memory::guarded_block::{BASE_OFFSET, GUARD, LEN_OFFSET};
 use crate::memory::source::Block;
 use core::mem::offset_of;
 use dkrt_abi::mem::write32;
@@ -105,11 +105,22 @@ fn writes_inside_the_blocks_leave_the_guards_whole() {
     });
 }
 
-/// Host tools read the cell by symbol and offset: the layout is their contract (docs/findings/162, the readers table).
+/// Host tools read the cell by symbol and offset (`pk_dkrt.py`, `synth.ts`): the layout is their contract, the one description `runtime/core/memory.toml` that they read too.
 #[test]
-fn the_cell_is_claimed_then_arena_then_package_then_broken() {
-    assert_eq!(
-        (offset_of!(RuntimeMemory, claimed), offset_of!(RuntimeMemory, arena), offset_of!(RuntimeMemory, package), offset_of!(RuntimeMemory, broken)),
-        (0, 4, 12, 20)
-    );
+fn the_cell_and_the_guard_lie_where_the_shared_layout_says() {
+    let layout: toml::Table = include_str!("../../../../../memory.toml").parse().expect("memory.toml parses");
+    let word = |v: &toml::Value| v.as_integer().expect("an integer") as usize;
+    let cell = layout["cell"].as_table().expect("a [cell] table");
+    assert_eq!(GUARD as usize, word(&layout["guard_bytes"]));
+    let offsets = [
+        (offset_of!(RuntimeMemory, arena) + BASE_OFFSET, "arena_base"),
+        (offset_of!(RuntimeMemory, arena) + LEN_OFFSET, "arena_len"),
+        (offset_of!(RuntimeMemory, package) + BASE_OFFSET, "package_base"),
+        (offset_of!(RuntimeMemory, package) + LEN_OFFSET, "package_len"),
+        (offset_of!(RuntimeMemory, broken), "broken"),
+        (core::mem::size_of::<RuntimeMemory>(), "bytes"),
+    ];
+    for (found, name) in offsets {
+        assert_eq!(found, word(&cell[name]), "{name}");
+    }
 }

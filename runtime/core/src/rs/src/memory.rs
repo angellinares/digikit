@@ -10,12 +10,15 @@ mod claim;
 mod firmware_heap;
 mod guarded_block;
 mod refusal;
+mod runtime_buffers;
 mod runtime_memory;
 mod source;
 mod static_reserve;
 
 #[cfg(test)]
 pub(crate) mod fake_source;
+#[cfg(test)]
+pub(crate) mod test_claim;
 
 pub(crate) use audit::audit;
 pub(crate) use claim::claim_for_device;

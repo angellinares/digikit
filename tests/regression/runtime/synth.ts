@@ -127,6 +127,11 @@ function abiConst(name: string): number {
   return c.value;
 }
 
+/** The runtime's memory layout (runtime/core/memory.toml): the bytes of a guard. */
+function memoryLayout(): { guard_bytes: number } {
+  return parse(fs.readFileSync(path.join(repoRoot(), 'runtime/core/memory.toml'), 'utf8')) as { guard_bytes: number };
+}
+
 /** `dynamic_first ..= last` of the device in the machines `types.toml`: the run-time machine type numbers. */
 export function dynamicRange(device: Device): [number, number] {
   const types = parse(fs.readFileSync(path.join(repoRoot(), 'runtime/platform/rows/types.toml'), 'utf8')) as Record<
@@ -146,7 +151,7 @@ export function geometryOf(device: Device, plan: RuntimePlan): Geometry {
   const [first, last] = dynamicRange(device);
   if (last - first + 1 !== lim.machine_rows!)
     throw new Error(`${device}: machine_rows ${lim.machine_rows} is not the run-time type range ${first}..${last}`);
-  const arenaBase = planSymbol(plan, 'DKRT_RESERVE') + abiConst('MEM_GUARD_BYTES');
+  const arenaBase = planSymbol(plan, 'DKRT_RESERVE') + memoryLayout().guard_bytes;
   const dspBase = planSymbol(plan, '_dl_area');
   const arenaLo = (arenaBase + 15) & ~15;
   const arenaHi = (arenaBase + lim.arena_bytes!) & ~15;

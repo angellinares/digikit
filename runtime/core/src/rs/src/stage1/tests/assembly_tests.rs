@@ -172,9 +172,7 @@ mod package_block {
         let card = card_with(&f);
         let mut chunk = vec![0u8; BASE_CHUNK];
         heap.with(|| unsafe {
-            let memory = crate::memory::runtime_memory();
-            memory.release();
-            memory.claim(&mut fake_heap(0x5000_0004)).expect("the heap has the block");
+            crate::memory::test_claim::claim_from_source(&mut fake_heap(0x5000_0004)).expect("the heap has the block");
             let (block, bytes) = crate::state::package_block();
             assert!(block.get() >= 0x5000_0010 && block.get() + bytes < 0x5000_0000 + (1 << 20), "the package block lies inside the claimed heap block");
             arena::init();
@@ -184,7 +182,7 @@ mod package_block {
             let (entry, _) = s.placed().expect("a placed package has its entry");
             assert_eq!(entry.get() - h.entry - dkrt_sdk::syspkg::body::HEADER_BYTES as u32, block.get(), "the package starts at the claimed block");
             s.abandon();
-            memory.release();
+            crate::memory::test_claim::release();
         });
     }
 
@@ -193,7 +191,7 @@ mod package_block {
     fn with_no_claimed_block_stage_1_has_no_room() {
         let f = artifact();
         let _arena = TestArena::lock();
-        unsafe { crate::memory::runtime_memory().release() };
+        crate::memory::test_claim::release();
         let card = card_with(&f);
         let mut chunk = vec![0u8; BASE_CHUNK];
         unsafe {

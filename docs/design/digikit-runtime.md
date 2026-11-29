@@ -26,7 +26,7 @@ loader zeroes it before the firmware runs. Other statics are exported by name (`
 **Runtime memory.** The arena and the system package block are not named statics: `RuntimeMemory` (`src/rs/src/memory/`) claims one block for both, once, at the start of the boot, from a
 `MemorySource` that the device file picks (`[memory] runtime_buffers`: `static` is `StaticReserve` over `DKRT_RESERVE`, today's bss; `heap` is `FirmwareHeap`, one never-freed block of the
 firmware's heap, 16-byte aligned, never asked for 0 bytes). A guard line before and after each block is checked after the boot's loads and once per UI pass; the first broken one is logged
-and kept. A refused claim leaves both blocks empty, so stage 1 finds no room and the boot is core-only (cause: a damaged package). `DKRT_MEM` is the cell host tools read: `claimed`, the
+and kept. A refused claim leaves both blocks empty, so stage 1 finds no room and the boot is core-only (cause: its own `MEMORY UNAVAILABLE`, not a damaged package). `DKRT_MEM` (layout: `runtime/core/memory.toml`) is the cell host tools read: the
 arena's base and length, the package block's base and length, `broken` (words, device addresses). The staging buffer, the upload buffer and the recovery path stay static.
 
 ## Hook

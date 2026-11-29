@@ -1,5 +1,6 @@
 //! The boot counter, the level of a boot and the stable period, over the real boot (`boot::run` over `FakeBootEnv`) and the real UI-loop pass (`ui_pass_with`) on a fake card.
 use super::*;
+use crate::level::CORE_MEMORY;
 use crate::boot::{self, info};
 use crate::fake_boot_env::FakeBootEnv;
 use crate::fake_platform::FakePlatform;

@@ -25,15 +25,24 @@ unsafe fn addr(b: *mut u32) -> u32 {
     DevAddr::of_ptr(b).get()
 }
 
+/// The arena's first byte and the end of its last: `RuntimeMemory`'s block (16-byte aligned, the one owner of the bounds); both 0 before a claim. The `lo` and `hi` words of
+/// `State::arena` are no longer written or read: they stay 0 because `State`'s layout is part of the service ABI (a change would rebuild every service); nothing may read them.
+pub(crate) fn bounds() -> (u32, u32) {
+    let (base, len) = runtime_memory().arena();
+    (base.get(), base.get() + len)
+}
+
+/// The bytes of the arena (0 before a claim).
+pub(crate) fn size() -> u32 {
+    let (lo, hi) = bounds();
+    hi - lo
+}
+
 /// Set up the free list over the arena `RuntimeMemory` claimed: one free block. Without a claim the arena is empty and `alloc` finds nothing.
 pub unsafe fn init() {
     let s = st();
-    let (base, len) = runtime_memory().arena();
-    let lo = (base.get() + 15) & !15;
-    let hi = if base.is_null() { 0 } else { (base.get() + len) & !15 };
-    s.arena.lo = lo;
-    s.arena.hi = hi;
-    if base.is_null() {
+    let (lo, hi) = bounds();
+    if lo == hi {
         s.arena.free_head = 0;
         return;
     }
@@ -99,7 +108,8 @@ pub unsafe fn free(p: DevAddr) -> bool {
 
 unsafe fn free_walk(a: u32) -> bool {
     let s = st();
-    if a < s.arena.lo + HDR || a >= s.arena.hi || a & 15 != 0 {
+    let (lo, hi) = bounds();
+    if lo == hi || a < lo + HDR || a >= hi || a & 15 != 0 {
         return false;
     }
     let h = block(a - HDR);
@@ -134,9 +144,9 @@ unsafe fn free_walk(a: u32) -> bool {
 /// Whether `p` is a live (allocated) block of this arena.
 #[cfg(test)]
 pub(crate) unsafe fn is_live(p: DevAddr) -> bool {
-    let s = st();
+    let (lo, hi) = bounds();
     let a = p.get();
-    a >= s.arena.lo + HDR && a < s.arena.hi && *block(a - HDR).add(1) == USED
+    a >= lo + HDR && a < hi && *block(a - HDR).add(1) == USED
 }
 
 /// (total free bytes, largest free block) in payload bytes.

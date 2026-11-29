@@ -120,6 +120,7 @@
     },
     "runtime-memory": {
       "globs": [
+        "runtime/core/memory.toml",
         "runtime/core/src/rs/src/memory.rs",
         "runtime/core/src/rs/src/memory/**"
       ],
