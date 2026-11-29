@@ -143,7 +143,7 @@ impl Dkmod {
         out
     }
 
-    /// What a library shows of the package: identity, the page's hash, the file list and `module.toml`.
+    /// What a library shows of the package: identity, the page's hash, the file list, `module.toml` and the summary of its manifest (`null` when it does not parse).
     pub fn summary_json(&self) -> String {
         let m = &self.manifest;
         serde_json::json!({
@@ -153,6 +153,7 @@ impl Dkmod {
             "type": m.kind,
             "page_sha256": m.page_sha256(),
             "files": self.files.iter().map(|(p, d)| serde_json::json!({"path": p, "sha256": m.files[p], "size": d.len()})).collect::<Vec<_>>(),
+            "manifest": crate::module_summary::ManifestSummary::of_text(self.module_toml()).ok(),
             "module_toml": self.module_toml(),
         })
         .to_string()

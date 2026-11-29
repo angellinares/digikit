@@ -270,7 +270,7 @@ pub unsafe extern "C" fn pk_needs(dkm: *const u8, dkm_len: usize) -> i32 {
     set(crate::dkm::needs_json(dkm).map(|j| (vec![], j.to_string())))
 }
 
-/// Open a `.dkmod` (every check of `dkmod::Dkmod::read`): JSON `{id, version, author, type, page_sha256, files: [{path, sha256, size}], module_toml}` in
+/// Open a `.dkmod` (every check of `dkmod::Dkmod::read`): JSON `{id, version, author, type, page_sha256, files: [{path, sha256, size}], manifest, module_toml}` in
 /// `pk_plan_*`, or the reason in `pk_err_*` (1).
 ///
 /// # Safety

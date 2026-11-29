@@ -195,58 +195,58 @@ pub fn read_maps(root: &Path, device: &str) -> Result<LibMaps, String> {
     })
 }
 
-/// The module ids of the manifests (`module.toml`, `[module] id`) under `<root>/modules`: no build, no pack. A manifest that does not parse is skipped.
-/// The `id = "..."` of a manifest's `[module]` table.
-fn manifest_id(text: &str) -> Option<String> {
-    let mut in_module = false;
-    for line in text.lines().map(str::trim) {
-        if line.starts_with('[') {
-            in_module = line == "[module]";
-        } else if in_module {
-            let value = line
-                .strip_prefix("id")
-                .and_then(|r| r.trim_start().strip_prefix('='));
-            if let Some(v) = value {
-                return Some(v.trim().trim_matches('"').to_owned());
-            }
-        }
-    }
-    None
+/// The manifests of the repository's run-time modules under patchkit's `REPO_MODULE_ROOTS` (the library's roots, `PATCHKIT_MODULES` too): id, version, type, ports and
+/// needs, from the manifests alone (patchkit's own parser; no object is read, nothing is built or packed), sorted by id.
+pub fn manifests(root: &Path) -> Result<Vec<patchkit::module_summary::ManifestSummary>, String> {
+    let source = patchkit::module::LibrarySource::default();
+    let headers = patchkit::module::library_with(root, &source, false, Some(&[][..]))
+        .map_err(|e| e.to_string())?;
+    let mut out: Vec<_> = headers
+        .modules
+        .iter()
+        .filter(|m| m.manifest.module.is_runtime())
+        .map(|m| {
+            patchkit::module_summary::ManifestSummary::of_parts(
+                &m.manifest.module,
+                &m.manifest.service_imports,
+            )
+        })
+        .collect();
+    out.sort_by(|a, b| a.id.cmp(&b.id));
+    out.dedup_by(|a, b| a.id == b.id);
+    Ok(out)
 }
 
-pub fn module_ids(root: &Path) -> Vec<String> {
-    fn walk(dir: &Path, out: &mut Vec<String>) {
-        let Ok(entries) = std::fs::read_dir(dir) else {
-            return;
-        };
-        for e in entries.flatten() {
-            let path = e.path();
-            if path.is_dir() {
-                walk(&path, out);
-            } else if e.file_name() == "module.toml" {
-                let id = std::fs::read_to_string(&path)
-                    .ok()
-                    .and_then(|t| manifest_id(&t));
-                out.extend(id);
-            }
-        }
-    }
-    let mut out = vec![];
-    // the same roots the library packs from (patchkit's REPO_MODULE_ROOTS: modules, runtime, services, the test fixtures)
-    for r in patchkit::module::REPO_MODULE_ROOTS {
-        walk(&root.join(r), &mut out);
-    }
-    out.sort();
-    out.dedup();
-    out
+/// The repository module `id` as the bytes of a `.dkmod` (its folder without `build/`, packed in memory), so a repository module is compiled the way an
+/// imported package is.
+pub fn package(root: &Path, id: &str) -> Result<Vec<u8>, String> {
+    let source = patchkit::module::LibrarySource::default();
+    let headers = patchkit::module::library_with(root, &source, false, Some(&[][..]))
+        .map_err(|e| e.to_string())?;
+    let module = headers
+        .modules
+        .iter()
+        .find(|m| m.manifest.module.id == id)
+        .ok_or_else(|| format!("no module {id} in the repository"))?;
+    let files = patchkit::dkmod::module_files(&module.dir).map_err(|e| e.to_string())?;
+    patchkit::dkmod::pack(&files, None).map_err(|e| e.to_string())
 }
 
-/// The module ids of the repository's manifests, for the duplicate check of an import (reads no build).
+/// The manifests of the repository's run-time modules (`manifests`).
 #[tauri::command]
-pub async fn lib_module_ids() -> Result<Vec<String>, String> {
-    tauri::async_runtime::spawn_blocking(move || Ok(module_ids(&root()?)))
+pub async fn lib_manifests() -> Result<Vec<patchkit::module_summary::ManifestSummary>, String> {
+    tauri::async_runtime::spawn_blocking(move || manifests(&root()?))
         .await
         .map_err(|e| e.to_string())?
+}
+
+/// A repository module as a `.dkmod` (`package`).
+#[tauri::command]
+pub async fn lib_package(id: String) -> Result<tauri::ipc::Response, String> {
+    tauri::async_runtime::spawn_blocking(move || package(&root()?, &id))
+        .await
+        .map_err(|e| e.to_string())?
+        .map(tauri::ipc::Response::new)
 }
 
 fn root() -> Result<PathBuf, String> {
@@ -455,6 +455,21 @@ pub async fn lib_build(device: String) -> Result<LibBuildReport, String> {
         .map_err(|e| e.to_string())?
 }
 
+/// Copy the built services (`.dks`) and the port files of a device into its library folder: the one part of the library that is not compiled on install.
+/// Returns what could not be copied.
+#[tauri::command]
+pub async fn lib_services(device: String) -> Result<Vec<LibFailure>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let root = root()?;
+        let dir = device_dir(&root, &device)?;
+        let mut report = LibBuildReport::default();
+        copy_services(&root, &device, &dir, &mut report);
+        Ok(report.failed)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// The built modules of a device (its short name): path and size of each.
 #[tauri::command]
 pub async fn lib_scan(device: String) -> Result<Vec<LibFile>, String> {
@@ -547,22 +562,42 @@ mod tests {
     }
 
     #[test]
-    fn module_ids_come_from_the_manifests_under_every_library_root() {
-        let root = library("ids");
-        let m = root.join("modules/machine/acme/synth");
-        std::fs::create_dir_all(&m).unwrap();
-        std::fs::write(m.join("module.toml"), "[module]\nid = \"acme/synth\"\n").unwrap();
-        // a test fixture is in the library too, so its id is known
-        let f = root.join("tests/fixtures/modules/c-demo");
-        std::fs::create_dir_all(&f).unwrap();
-        std::fs::write(f.join("module.toml"), "[module]\nid = \"test/c-demo\"\n").unwrap();
-        let bad = root.join("modules/fx/acme/bad");
-        std::fs::create_dir_all(&bad).unwrap();
-        std::fs::write(bad.join("module.toml"), "not toml [").unwrap();
-        assert_eq!(
-            module_ids(&root),
-            vec!["acme/synth".to_string(), "test/c-demo".to_string()]
-        );
+    fn the_manifests_of_the_repository_list_run_time_modules_without_building() {
+        let root = library("manifests");
+        let module = |dir: &str, id: &str, extra: &str| {
+            let m = root.join(dir);
+            std::fs::create_dir_all(&m).unwrap();
+            std::fs::write(
+                m.join("module.toml"),
+                format!("[module]\nid = \"{id}\"\nversion = \"0.3.0\"\nname = \"N\"\ncategory = \"c\"\ntype = \"raw\"\nauthor = \"a\"\nstatus = \"s\"\nsummary = \"s\"\nports = [\"dn2-1.12\"]\n{extra}"),
+            )
+            .unwrap();
+            m
+        };
+        let synth = module("modules/machine/acme/synth", "acme/synth", "");
+        std::fs::create_dir_all(synth.join("src")).unwrap();
+        std::fs::write(synth.join("src/a.c"), "int a;").unwrap();
+        std::fs::create_dir_all(synth.join("build")).unwrap();
+        std::fs::write(synth.join("build/gen.h"), "no").unwrap();
+        // a test fixture is listed too
+        module("tests/fixtures/modules/c-demo", "test/c-demo", "");
+        std::fs::create_dir_all(root.join("modules/fx/acme/bad")).unwrap();
+        std::fs::write(root.join("modules/fx/acme/bad/module.toml"), "not toml [").unwrap();
+        // a manifest that does not parse fails the read as it did the library's build
+        assert!(manifests(&root).is_err());
+        std::fs::remove_dir_all(root.join("modules/fx")).unwrap();
+        let listed = manifests(&root);
+        let listed = listed.unwrap();
+        let ids: Vec<&str> = listed.iter().map(|m| m.id.as_str()).collect();
+        assert_eq!(ids, ["acme/synth", "test/c-demo"]);
+        assert_eq!(listed[0].version, "0.3.0");
+        // the folder as a package: its files without `build/`
+        let pkg = package(&root, "acme/synth").unwrap();
+        let read = patchkit::dkmod::Dkmod::read(&pkg).unwrap();
+        assert_eq!(read.manifest().id, "acme/synth");
+        assert!(read.files().contains_key("src/a.c") && !read.files().contains_key("build/gen.h"));
+        assert!(package(&root, "no/such").is_err());
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
