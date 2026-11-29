@@ -41,6 +41,8 @@ impl MemorySource for FirmwareHeap {
             return None;
         }
         let base = (at + 15) & !15;
+        // the heap's memory is whatever its last owner left; the runtime's block must read as the zeroed bss it replaces
+        core::ptr::write_bytes(DevAddr::new(base).ptr::<u8>(), 0, (want - (base - at)) as usize);
         Some(Block { base: DevAddr::new(base), len: want - (base - at) })
     }
 }
