@@ -33,9 +33,11 @@ export function matchedInput(port: string, inputs: AudioInput[], ports: string[]
     return candidates[0];
 }
 
-interface MonitorState {
+export interface MonitorState {
   inputs: AudioInput[];
   choice: string;
+  /** The input being monitored: the one a target test records from. */
+  input?: AudioInput;
   output?: string;
   error?: string;
 }
@@ -88,7 +90,7 @@ export function createRemoteAudio(host: RemoteAudioHost, midiPorts: () => Promis
         }
         const output = await host.start(input.id);
         active = true;
-        if (token === revision) setState({ inputs, choice, output });
+        if (token === revision) setState({ inputs, choice, input, output });
         else await stop();
       } catch (error) {
         if (token === revision) setState((previous) => ({ ...previous, error: String(error) }));
@@ -118,3 +120,5 @@ export function createRemoteAudio(host: RemoteAudioHost, midiPorts: () => Promis
 
   return { state, select, release, choose, refresh: () => select(port), check };
 }
+
+export type RemoteAudioController = ReturnType<typeof createRemoteAudio>;

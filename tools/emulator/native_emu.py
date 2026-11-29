@@ -728,18 +728,32 @@ def launch_device(syx: pathlib.Path) -> device_data.Device:
     return device_data.by_short(short)
 
 
-def core_library_env(args: list[str], plan: object | None = None) -> dict[str, str]:
+def core_library_env(
+    args: list[str], plan: object | None = None, *, offline_rig: bool = False
+) -> dict[str, str]:
     """`DIGI_SHARC_CORE_LIB_<DEV>` of both devices for a coupled launch, from the core library store
     (tools/devtools/core_store.py: a hit takes about 0.2 s, a miss builds the library once), whichever device the firmware
     is and with or without `--also-coupled`, so choosing a firmware of the other device in the app boots it coupled. A
-    profile-guided build works with either library (the header leaves the PGO flags out). Nothing for a launch without
-    coupled audio. When one device's library cannot be built the launch goes on with the other and one line names the
+    profile-guided build works with either library (the header leaves the PGO flags out). For a desktop with no coupled
+    audio, offline_rig restores prepared libraries for its DSP pane without building them. When one device's library cannot
+    be built the coupled launch goes on with the other and one line names the
     missing one and the build command; the launch stops when no library can be provided. An explicit
     `DIGI_SHARC_CORE_LIB_<DEV>` wins. With a PGO PLAN (a fresh profile) the library of each device the profile covers is the
     one built with that profile (its own store entry); the other device gets the plain library."""
-    if not ("--coupled" in args or "--auto-coupled" in args):
+    coupled = "--coupled" in args or "--auto-coupled" in args
+    if not coupled and not offline_rig:
         return {}
     from tools.devtools import core_store
+
+    if not coupled:
+        restored: dict[str, str] = {}
+        for device in device_data.dsp_shorts():
+            variable = f"DIGI_SHARC_CORE_LIB_{device.upper()}"
+            if variable not in os.environ and (
+                library := core_store.restored_library(device)
+            ):
+                restored[variable] = str(library)
+        return restored
     from tools.emulator import native_pgo
 
     profiles = native_pgo.library_profiles(plan)  # type: ignore[arg-type]
@@ -905,7 +919,7 @@ def main(args: list[str] | None = None) -> None:
     # Devices whose MAIN mixes the voices of a peer CPU play them (`[emulator.peer_audio]`); the other devices ignore it.
     if not daemon and data and has_peer_audio(data):
         env.setdefault("DIGI_EMU_PEER_AUDIO", "0" if force_cf else "1")
-    env.update(core_library_env(args, plan))
+    env.update(core_library_env(args, plan, offline_rig=not daemon))
     if not daemon and data and data.has_dsp():
         env.update(pgo_env())
         # Workbench default from config/emulator.json; an explicit value, including an empty one, still wins.

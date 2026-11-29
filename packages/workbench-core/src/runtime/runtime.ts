@@ -194,6 +194,10 @@ export interface RuntimeHealth {
   stall_ms: number;
 }
 export interface EmulatorRuntime {
+  /** Native desktop only: the controller token of the running firmware, for master PCM capture. */
+  captureSession?(): number | undefined;
+  /** Let a capture release its keys and tap before this firmware is replaced or stopped. */
+  beforeCaptureSessionLeave?(session: number, release: () => Promise<void>): () => void;
   /** Browser worker only, and only with a core built with the `sharc` feature. */
   loadCoupled?(files: CoupledFiles, audioPort: MessagePort): Promise<RuntimeSnapshot>;
   coupledAvailable?(): Promise<boolean>;

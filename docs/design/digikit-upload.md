@@ -87,6 +87,20 @@ SELECT also answers the selection record's own codes (runtime codes -40 to -49):
 | 0x31 | RESTART (runtime 4) | (none) | (none). The reply is sent first; the soft reset (`dkrt_restart`, the one APPLY & RESTART runs) follows from the UI task's next passes, once the TX ring has drained (at most 4000 passes). `E_STATE` while an upload is open. When `dkrt_restart` refuses (a card transfer is in flight) the request is dropped and the log gets an UPLOAD error event `{cmd 0x31, status}`; the host sees the runtime still running and asks again. A host that wants the new boot reads LOG: the new boot's log holds no UPLOAD event for cmd 0x31 (the ring starts again), and holds BOOT_START. |
 | 0x0b | RETRY (resident core) | (none) | (none). Clears the boot counter in the selection record, so that the next boot tries the system package again: a core-only boot that crashes caused (`docs/plans/resident-core-and-system-package.md`, section 5) keeps its counter at every boot until the package file `digikit/system.dksp` is written through the store (which clears it too) or RETRY runs. No stored hash and no record format change. `E_INUSE` when the card is not ours and not blank (nothing can be written), `E_STATE` while an upload is open or a store write is in flight. The running boot goes on as it is: RESTART follows. Number 0x0b is the one free number of the 6-bit command space (0x0c to 0x0f stay reserved for test fixtures). |
 
+When the resident core has a valid `DKRT_BOOT` record, INFO appends a boot report after the six guard words, including when the guard version is zero. The report starts at byte 77 of the body (85 with `FW_ID`), counted from the protocol field. The `u32` tag `0x444b4231` (`DKB1`) precedes the seven `u32` fields below.
+
+| Field | Meaning |
+|---|---|
+| `sequence` | Sequence of the selection record used at boot (0 when no valid record was found). The value comes from the selection record and can repeat across boots. |
+| `counter` | Boot counter the resident core read at the start of this boot, before counting it. |
+| `reason` | `SAFE_*` code from `DkrtBootInfo.reason`. |
+| `coreCause` | `CORE_*` code from `DkrtBootInfo.core_cause`. |
+| `stable` | `1` once the core marks this boot stable, `0` until then. |
+| `selected` | Number of selected modules, up to `SEL_MAX`. |
+| `loaded` | Number of modules reported as loaded successfully. |
+
+The report ends with `selected` signed `i32` result codes in selection order (`OK`, `LOADING` or a negative result). Hosts only expose a boot report when the tag is recognized and all its fields and results are present. Older hosts can stop reading at the fields they know.
+
 The device id is the device, not the firmware version: the runtime has no per-port constant (a port is a set of anchors, and a
 constant would be a fourth copy of a fact `ports/` holds). A host that wants the version asks the stock MidiRpc
 SoftwareVersion (the stock route is unchanged). *Changed 2026-10-18 (lane r4); the first draft said "dt2-1.16".*

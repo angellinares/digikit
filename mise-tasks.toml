@@ -106,6 +106,10 @@ description = "Build the dkbulk USB bulk bridge and uploader (packages/dkbulk) i
 run = "node tools/nx/rust-env.mjs -- cargo build -p dkaudio --release --locked --offline"
 description = "Build the Workbench USB audio capture bridge"
 
+["dsp-quality:build"]
+run = "node tools/nx/rust-env.mjs -- cargo build -p dsp-quality --release --locked --offline"
+description = "Build the native offline DSP quality CLI used by wb module quality"
+
 ["wb:cli"]
 env = { DIGI_WB_MISE = "1" }
 run = "node tools/devtools/wb.mjs"

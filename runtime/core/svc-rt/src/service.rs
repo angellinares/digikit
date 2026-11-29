@@ -1,32 +1,22 @@
 //! The `service!` macro: the glue of a service file (the module record, the ABI word and the panic handler).
 
-/// The device filter of one hook entry of `service!`: none (every device), `dt2` or `dn2`.
-#[doc(hidden)]
-#[macro_export]
-macro_rules! hook_device {
-    () => {
-        0
-    };
-    (dt2) => {
-        $crate::DEVICE_DT2
-    };
-    (dn2) => {
-        $crate::DEVICE_DN2
-    };
-}
-
 /// The glue of a service file: `service!(Shortcuts, "shortcuts", &KINDS_SHORTCUTS, parts = [Records, Tick], hooks = [...], fills = [...], exports = ..., tick = f)` for an owner object
 /// `Shortcuts: Provider<ImportCore>` that also implements the traits of the parts it names. `parts` lists the optional parts the object adopts (`Records`, `Dsp`, `Tick`, `Query`,
 /// `Describe`, `State`, `Payloads`; the lifecycle part is always there; `Reentry` has no table: it gives the owner an event queue, see `Reentry`). `kinds` (`&'static [(u32, u32)]`, as `dkrt_sdk::records::KINDS_*`)
 /// need the `Records` part. The macro emits the part tables, the row, the cell `DK_SVC_OWNER` (`Owner<Shortcuts>`: `init` makes the instance with `Provider::start_in` before the declarations,
 /// `fini` stops it), the module record `dk_module`, the data word `dk_svc_abi` and (on the ColdFire) the panic handler; `Query` also declares the resident query entry and points it at the part.
 ///
+/// An entry of `hooks`, `fills` or `patches` takes a filter after its function: `(name, entry, sample_pool = "ddr")` is for the devices whose `[capabilities]` key has the word,
+/// and `(name, entry, optional)` (hooks only) is a hook that installs where the device's port declares its site. The filter is not evaluated on the device: `patchkit` resolves it
+/// at pack time into the device mask of the entry in the header table (`when = { sample_pool = "ddr" }` / `optional = true` of the `module.toml`, which `patchkit service-check`
+/// compares), and the commit drops the declarations of entries that are not this device's. An unknown key or word is refused at pack time.
+///
 /// After `parts`: `hooks = [...]`, `fills = [...]`, `patches = [...]`, `exports = gen_exports::exports()` (the list `patchkit gen` writes for a service with `provided` imports in `sdk/sdk.toml`:
 /// `[(name hash, entry); N]`) or, only in tests (`patchkit service-check` refuses it in a service crate), `exports = [("dk_param_get", fw::dk_param_get), ...]` (name, function: declared with the
 /// hash of the name) and `tick = f` (`unsafe extern "C" fn(*mut u8)`, the file's `tick`: once per UI pass, with the module context; only after `exports`), each optional list in this order.
 /// `patches = [("name", 4, f), ...]` lists the patches of the service (`[[patch]]` of its module.toml): the name of the patch, its length (1, 2 or 4, the length of the site in the port file) and
 /// `f`, a `fn(&Service) -> u32` that gives the bytes (the low `len` of the value) from the instance `Provider::start_in` made, so a table address or a count computed in `start` goes in.
-/// The runtime writes them at the site when the service loads and the stock bytes back before `stop`; an optional device name as for a hook limits the entry. Only after
+/// The runtime writes them at the site when the service loads and the stock bytes back before `stop`; an optional filter as for a hook limits the entry. Only after
 /// `fills`, before `exports`.
 /// `parts = [..], hooks = [..], fills = [..]` with no `exports` is the form of a service with no `provided` imports (it declares no export). The macro also emits `dk_svc_declare(ctx, device)`: the
 /// declarations of `init` (the host test of the assembly runs it and compares the result with the header table).
@@ -69,10 +59,14 @@ macro_rules! service {
         $crate::service!(@provider $svc, $name, $kinds, parts = [$($part),*], hooks = [$($hook)*], fills = [$($fill)*], patches = [$($patch)*], exports = $exports, tick = Some($tick as $crate::TickFn));
     };
     (@provider $svc:ty, $name:literal, $kinds:expr, parts = [$($part:ident),*],
-     hooks = [$(($site:literal, $entry:path $(, $dev:ident)?)),* $(,)?],
-     fills = [$(($slot:literal, $fill:path $(, $fdev:ident)?)),* $(,)?],
-     patches = [$(($pname:literal, $plen:literal, $pfn:path $(, $pdev:ident)?)),* $(,)?],
+     hooks = [$(($site:literal, $entry:path $(, $fk:ident $(= $fv:literal)?)?)),* $(,)?],
+     fills = [$(($slot:literal, $fill:path $(, $flk:ident $(= $flv:literal)?)?)),* $(,)?],
+     patches = [$(($pname:literal, $plen:literal, $pfn:path $(, $pk:ident $(= $pv:literal)?)?)),* $(,)?],
      exports = $exports:expr, tick = $tick:expr) => {
+        // the filters are read by `patchkit` and not here, but a filter it would refuse is refused at compile time too
+        $($crate::service!(@filter hook $($fk $(= $fv)?)?);)*
+        $($crate::service!(@filter fill $($flk $(= $flv)?)?);)*
+        $($crate::service!(@filter patch $($pk $(= $pv)?)?);)*
         const DK_SVC_KINDS: &[(u32, u32)] = $kinds;
         const DK_SVC_PARTS_ADOPTED: &[&str] = &[$(stringify!($part)),*];
         const _: () = assert!(
@@ -115,12 +109,12 @@ macro_rules! service {
 
         $crate::service!(@resident_query $svc, $($part),*);
 
-        /// The declarations of `init`, over the instance now in `DK_SVC_OWNER` (null before `start`); `device` gives the `[digikit] id` of the device the entries with a
-        /// filter are compared with.
+        /// The declarations of `init`, over the instance now in `DK_SVC_OWNER` (null before `start`). Every entry is declared: a filter (`optional`, `sample_pool = "ddr"`) is
+        /// resolved by `patchkit` into the device mask of the entry in the header table, and the commit drops the declarations of the entries that are not this device's.
         ///
         /// # Safety
         /// `ctx` is the module context of a collection; the entries are addresses of the file.
-        pub unsafe fn dk_svc_declare(ctx: *mut u8, device: fn() -> u32) -> i32 {
+        pub unsafe fn dk_svc_declare(ctx: *mut u8) -> i32 {
             #[allow(unused_mut)]
             let mut result = $crate::declare_provider(
                 ctx,
@@ -128,15 +122,14 @@ macro_rules! service {
                 &DK_SVC_ROW,
                 DK_SVC_OWNER.instance() as *mut u8,
                 dk_svc_init as *const () as *const u8,
-                device,
-                &$crate::service!(@hooks $(($site, $entry $(, $dev)?)),*),
-                &$crate::service!(@hooks $(($slot, $fill $(, $fdev)?)),*),
+                &$crate::service!(@hooks $(($site, $entry)),*),
+                &$crate::service!(@hooks $(($slot, $fill)),*),
                 &$exports,
             );
             // the patches, one call each: the values come from the instance `start` made
             $(
                 if result == 0 {
-                    result = $crate::service!(@patch $pname, $plen, $pfn, $crate::hook_device!($($pdev)?), ctx, device);
+                    result = $crate::service!(@patch $pname, $plen, $pfn, ctx);
                 }
             )*
             if result == 0 {
@@ -169,7 +162,7 @@ macro_rules! service {
             if let Err(status) = dk_svc_start() {
                 return status;
             }
-            let result = dk_svc_declare(ctx, $crate::running_device);
+            let result = dk_svc_declare(ctx);
             if result != 0 {
                 // the declarations are refused: the runtime keeps no row, so nothing calls the instance again
                 dk_svc_stop();
@@ -335,21 +328,39 @@ macro_rules! service {
     (@declare_query $ctx:expr, $other:ident $(, $rest:ident)*) => {
         $crate::service!(@declare_query $ctx, $($rest),*)
     };
-    (@hooks $(($site:literal, $entry:path $(, $dev:ident)?)),*) => {
+    // the filter of one entry: no filter, `optional` on a hook, or a `[capabilities]` key of the device files with a word (`patchkit` checks the word)
+    (@filter $kind:ident) => {};
+    (@filter hook optional) => {};
+    (@filter $kind:ident optional) => {
+        compile_error!("`optional` is a filter of hooks only: a fill or patch takes a capability, `sample_pool = \"ddr\"`");
+    };
+    (@filter $kind:ident $key:ident = $word:literal) => {
+        $crate::service!(@filter_key $key);
+    };
+    (@filter $kind:ident $key:ident) => {
+        compile_error!(concat!("unknown filter `", stringify!($key), "`: `optional` (a hook) or a capability, `sample_pool = \"ddr\"`"));
+    };
+    (@filter_key dsp) => {};
+    (@filter_key seal) => {};
+    (@filter_key sample_pool) => {};
+    (@filter_key card) => {};
+    (@filter_key $other:ident) => {
+        compile_error!(concat!("unknown filter key `", stringify!($other), "`: a [capabilities] key of the device files (dsp, seal, sample_pool, card)"));
+    };
+    (@hooks $(($site:literal, $entry:path)),*) => {
         [$((
             $crate::name_hash($site),
             $entry as *const () as *const u8,
-            $crate::hook_device!($($dev)?),
         )),*]
     };
-    // one patch: the name hash of the patch site, the bytes `$pfn` computes from the started instance (`fn(&$svc) -> u32`, the low `$plen` bytes: 1, 2 or 4) and the device filter. Before
+    // one patch: the name hash of the patch site and the bytes `$pfn` computes from the started instance (`fn(&$svc) -> u32`, the low `$plen` bytes: 1, 2 or 4). Before
     // `start` (the assembly test replays the declarations without an instance) the value is 0 with the declared length.
-    (@patch $pname:literal, $plen:literal, $pfn:path, $only:expr, $ctx:expr, $device:expr) => {{
+    (@patch $pname:literal, $plen:literal, $pfn:path, $ctx:expr) => {{
         const _: () = assert!($plen == 1 || $plen == 2 || $plen == 4, "a patch is 1, 2 or 4 bytes");
         let at = DK_SVC_OWNER.instance();
         // SAFETY: the instance made by `start`, alive until `fini`; `init` runs on the one task that makes and drops it
         let value = if at.is_null() { 0 } else { $pfn(unsafe { &*at }) };
-        unsafe { $crate::declare_patch($ctx, $device, $crate::name_hash($pname), $crate::Patch::new(value, $plen), $only) }
+        unsafe { $crate::declare_patch($ctx, $crate::name_hash($pname), $crate::Patch::new(value, $plen)) }
     }};
     (@exports $(($ename:literal, $efn:path)),* $(,)?) => {
         [$(($crate::name_hash($ename), $efn as usize as *const u8)),*]

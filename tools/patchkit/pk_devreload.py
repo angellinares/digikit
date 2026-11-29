@@ -351,6 +351,7 @@ def store_card(
     trace: bool = False,
     *,
     prepared: dict[str, Any] | None = None,
+    cache_identity: bool = False,
 ) -> Path:
     """Build a card from freshly prepared content, including its initial selection."""
     from tools.firmware import config
@@ -360,10 +361,26 @@ def store_card(
         prepared = prepare_store(device, ids, run_dir, trace)
     syx = config.stock(STOCK_SYX[device])
     image = run_dir / "store-card.img"
-    pk_dkrt.build_card(pk_dkrt.Tools(), run_dir / "plus_drive", image, syx, device)
+    tools = pk_dkrt.Tools()
+    pk_dkrt.build_card(tools, run_dir / "plus_drive", image, syx, device)
     if prepared["selected"]:
         pk_dkrt.write_selection(image, prepared["selected"], device)
-    (run_dir / "store-request.json").write_text(json.dumps(prepared, sort_keys=True))
+    request = json.dumps(prepared, sort_keys=True)
+    (run_dir / "store-request.json").write_text(request)
+    if cache_identity:
+        # The daemon can restore a fresh card's boot independently of its run path.
+        identity = hashlib.sha256(b"target-fixture-card-v1")
+        identity.update(request.encode())
+        for input_file in (
+            Path(syx),
+            tools.plusdrive,
+            H.SYSTEM_PACKAGE_FILE,
+            ROOT / "devices" / DEVICE_FILE[device],
+            Path(pk_dkrt.__file__),
+        ):
+            with input_file.open("rb") as content:
+                identity.update(hashlib.file_digest(content, "sha256").digest())
+        (run_dir / "card.key").write_text(identity.hexdigest())
     return image
 
 
@@ -509,10 +526,12 @@ def refresh_store(
     trace: bool,
     *,
     live_update: bool = False,
+    owned: bool = False,
 ) -> tuple[Emu | None, Path]:
     """Reuse the initial request baseline, or prepare a replacement before stopping."""
     run_dir.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix=".dk-store-", dir=run_dir.parent) as tmp:
+    staging = run_dir if owned else run_dir.parent
+    with tempfile.TemporaryDirectory(prefix=".dk-store-", dir=staging) as tmp:
         candidate = Path(tmp)
         prepared = prepare_store(device, ids, candidate, trace)
         prepared["target"] = target
@@ -546,7 +565,9 @@ def refresh_store(
             )
             return emu, image
         # Card construction and selection validation may fail: keep the daemon alive until both succeed.
-        store_card(device, ids, candidate, trace, prepared=prepared)
+        store_card(
+            device, ids, candidate, trace, prepared=prepared, cache_identity=owned
+        )
         if emu is not None:
             stop_connected(emu, run_dir)
         # A saved overlay belongs to the previous card layout/content. Quit may
@@ -557,6 +578,8 @@ def refresh_store(
         shutil.move(str(candidate / "plus_drive"), run_dir / "plus_drive")
         for name in ("store-card.img", "store-request.json"):
             os.replace(candidate / name, run_dir / name)
+        if owned:
+            os.replace(candidate / "card.key", run_dir / "card.key")
         return None, image
 
 
@@ -569,6 +592,7 @@ def start(
     *,
     prepared_card: Path | None = None,
     reuse_runtime: bool = False,
+    owned: bool = False,
 ) -> tuple[Emu, H.Session]:
     """A new daemon that outlives this process: it boots the patched image of the cell (cached by image)."""
     session = H.Session(
@@ -585,12 +609,16 @@ def start(
         run_dir.mkdir(parents=True, exist_ok=True)
         session.card_override = str(store_card(cell.device, store, run_dir, trace))
     image = cached_runtime_image(session) if reuse_runtime else None
-    session.open(**({"image": image} if image is not None else {}))
-    assert session.emu is not None
-    emu = session.emu
-    if session.card:
-        (run_dir / "card.txt").write_text(session.card)
-    return emu, session
+    try:
+        session.open(**({"image": image} if image is not None else {}))
+        assert session.emu is not None
+        if session.card:
+            (run_dir / "card.txt").write_text(session.card)
+    except BaseException:
+        if owned:
+            session.close()
+        raise
+    return session.emu, session
 
 
 def release(emu: Emu) -> None:
@@ -800,7 +828,7 @@ def run_device(device: str, a: argparse.Namespace) -> dict[str, Any]:
         modroots.module_dir(m)
     store = [m for m in (a.store or "").split(",") if m]
     dsp = target_dsp_mode(a.target, device, store)
-    run_dir = run_dir_of(device, a.target, store, a.trace, dsp)
+    run_dir = a.owned_run_dir or run_dir_of(device, a.target, store, a.trace, dsp)
     with session_lock(run_dir):
         return run_device_locked(device, a, modules, store, dsp, run_dir)
 
@@ -841,6 +869,7 @@ def run_device_locked(
                 store,
                 run_dir,
                 a.trace,
+                owned=a.owned_run_dir is not None,
                 **({"live_update": True} if getattr(a, "reuse", False) else {}),
             )
         except BaseException:
@@ -859,6 +888,7 @@ def run_device_locked(
             dsp,
             **({"reuse_runtime": True} if getattr(a, "reuse", False) else {}),
             **({"prepared_card": prepared_card} if prepared_card is not None else {}),
+            owned=a.owned_run_dir is not None,
         )
         t_start, started = time.monotonic() - t, True
         runtime_report = None
@@ -869,11 +899,12 @@ def run_device_locked(
     try:
         assert_mode(emu, dsp)
         # auto_no: the DT2's FILE SYSTEM OK modal is closed once the state is restored, as the harness does after a restart.
-        report = (
-            (runtime_report or preview_reload(emu, session, modules, started))
-            if getattr(a, "reuse", False)
-            else reload_ready(emu, session)
-        )
+        if a.owned_run_dir is not None:
+            report = {"path": "boot", "reason": "private card boot"}
+        elif getattr(a, "reuse", False):
+            report = runtime_report or preview_reload(emu, session, modules, started)
+        else:
+            report = reload_ready(emu, session)
         if (
             not started
             and runtime_report is not None
@@ -907,8 +938,14 @@ def run_device_locked(
         t_keys = time.monotonic() - t
         if frames:
             contact_sheet(frames, out / "sheet.png")
+        if a.owned_run_dir is not None:
+            print("target fixture ready", flush=True)
+            sys.stdin.read(1)
     finally:
-        release(emu)
+        if a.owned_run_dir is not None:
+            session.close()
+        else:
+            release(emu)
     return {
         "device": device,
         "dsp": dsp,
@@ -971,6 +1008,11 @@ def main(argv: list[str]) -> int:
         help="build the --store modules with DK_TRACE (patchkit pack --trace): their DK_TRACE_LOG and DK_STEP marks exist; the kept daemon is its own (the card differs)",
     )
     ap.add_argument("--reuse", action="store_true", help=argparse.SUPPRESS)
+    ap.add_argument(
+        "--owned-run-dir",
+        type=Path,
+        help="use a private empty run directory for one device and stop it when stdin closes",
+    )
     ap.add_argument("--out", default=str(ROOT / "out" / "runs" / "devreload"))
     ap.add_argument(
         "--stop", action="store_true", help="end the kept daemons of this module set"
@@ -981,6 +1023,12 @@ def main(argv: list[str]) -> int:
     for d in devices:
         if d not in FIRMWARE:
             ap.error(f"unknown device {d!r}")
+    if a.owned_run_dir is not None:
+        a.owned_run_dir = a.owned_run_dir.resolve()
+        if len(devices) != 1 or a.stop or a.reuse:
+            ap.error("--owned-run-dir requires one device and starts a fresh daemon")
+        if not a.owned_run_dir.is_dir() or any(a.owned_run_dir.iterdir()):
+            ap.error("--owned-run-dir requires an existing empty directory")
     if a.stop:
         for d in devices:
             stop(d, a.target, [m for m in (a.store or "").split(",") if m], a.trace)

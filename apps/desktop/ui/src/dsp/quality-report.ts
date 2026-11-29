@@ -1,27 +1,21 @@
 import type { FsHost } from '@digi/workbench-core/host/host.ts';
+import type { RigCaseResult, RigCheckResult } from '@digi/workbench-core/host/dsp-quality.ts';
 import { sha256Hex } from '@digi/workbench-core/runtime/local-inputs.ts';
 import type { EnvelopeFrame, EnvelopeTrace } from '../analyzer/frame';
 
-interface QualityCheck {
-  kind: string;
-  ok: boolean;
-  message?: string;
-  observed?: unknown;
-  expected?: unknown;
-}
-
-interface QualityCase {
-  case: string;
-  device: string | null;
-  tap: string;
-  status: 'pass' | 'fail' | 'skip' | 'error';
-  message?: string;
-  checks: QualityCheck[];
-}
+export type QualityCase = Omit<RigCaseResult, 'counts'>;
 
 interface QualityFile {
   file: string;
   message?: string;
+  cases: QualityCase[];
+}
+
+interface QualityBaseline {
+  status: 'pass' | 'fail' | 'error';
+  file?: string;
+  message?: string;
+  device?: string;
   cases: QualityCase[];
 }
 
@@ -44,6 +38,7 @@ export interface QualityReport {
   outcome: 'pass' | 'fail';
   diagnostics: string[];
   mediaDiagnostics?: string[];
+  baseline?: QualityBaseline;
   files: QualityFile[];
   comparisons: QualityComparison[];
 }
@@ -67,7 +62,7 @@ const optionalString = (value: unknown) => value === undefined || string(value);
 const listOf = <T>(value: unknown, item: (item: unknown) => item is T): value is T[] =>
   Array.isArray(value) && value.every(item);
 
-function check(value: unknown): value is QualityCheck {
+function check(value: unknown): value is RigCheckResult {
   return record(value) && string(value.kind) && typeof value.ok === 'boolean' && optionalString(value.message);
 }
 
@@ -85,6 +80,17 @@ function rigCase(value: unknown): value is QualityCase {
 
 function file(value: unknown): value is QualityFile {
   return record(value) && string(value.file) && optionalString(value.message) && listOf(value.cases, rigCase);
+}
+
+function baselineSection(value: unknown): value is QualityBaseline {
+  return (
+    record(value) &&
+    (value.status === 'pass' || value.status === 'fail' || value.status === 'error') &&
+    optionalString(value.file) &&
+    optionalString(value.message) &&
+    optionalString(value.device) &&
+    listOf(value.cases, rigCase)
+  );
 }
 
 function source(value: unknown): value is ComparisonSource {
@@ -116,7 +122,7 @@ export function parseQualityReport(bytes: ArrayBuffer): QualityReport {
   const value = parseJson(bytes, 'quality.json');
   if (!record(value) || value.schema !== 'dk.module-quality/1')
     throw new Error('Expected a dk.module-quality/1 report in quality.json.');
-  const { module, scope, sampleRate, outcome, diagnostics, mediaDiagnostics, files, comparisons } = value;
+  const { module, scope, sampleRate, outcome, diagnostics, mediaDiagnostics, baseline, files, comparisons } = value;
   if (
     !string(module) ||
     !module ||
@@ -125,11 +131,12 @@ export function parseQualityReport(bytes: ArrayBuffer): QualityReport {
     (outcome !== 'pass' && outcome !== 'fail') ||
     !listOf(diagnostics, string) ||
     (mediaDiagnostics !== undefined && !listOf(mediaDiagnostics, string)) ||
+    (baseline !== undefined && !baselineSection(baseline)) ||
     !listOf(files, file) ||
     !listOf(comparisons, comparison)
   )
     throw new Error('quality.json has invalid report fields.');
-  return { module, scope, sampleRate, outcome, diagnostics, mediaDiagnostics, files, comparisons };
+  return { module, scope, sampleRate, outcome, diagnostics, mediaDiagnostics, baseline, files, comparisons };
 }
 
 async function readFile(fs: Reader, root: string, name: string, kind: MediaKind): Promise<ArrayBuffer> {
@@ -205,6 +212,8 @@ export function parseComparisonEvidence(bytes: ArrayBuffer): { envelope?: Envelo
   const notices = Array.isArray(value.warnings) ? value.warnings.filter(string) : [];
   if (value.inputMatch === 'same') notices.unshift('Same recorded input.');
   if (value.inputMatch === 'different') notices.unshift('Recorded inputs differ.');
+  if (record(value.pcm) && value.pcm.mode === 'as-recorded' && typeof value.pcm.identical === 'boolean')
+    notices.push(value.pcm.identical ? 'The WAV samples are identical.' : 'The WAV samples differ.');
   try {
     const baseline = envelopeTrace(value.baseline);
     const candidate = envelopeTrace(value.candidate);

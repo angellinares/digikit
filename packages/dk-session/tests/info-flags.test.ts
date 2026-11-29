@@ -1,7 +1,7 @@
 // INFO: the flags byte (byte 16 of the body with a 3-character port id): bit 0 safe, 1 upload open, 2 card read-only, 3 log sink, 4 fault record found.
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { DkSession, decode8in7, encode8in7 } from '../src/index.ts';
+import { DkSession, decode8in7, encode8in7, type DkBootReport } from '../src/index.ts';
 import { CAP } from '../src/gen_proto.ts';
 
 const concat = (...p: Uint8Array[]) => Uint8Array.from(Buffer.concat(p.map((x) => Buffer.from(x))));
@@ -145,4 +145,70 @@ test('INFO appends the card write guard counters after the card fields', async (
 test('INFO reports no card guard when the module is not in the image (version 0) or the reply ends before it (an older runtime)', async () => {
   assert.equal((await readReal({ card: true, guard: [0, 0, 0, 0, 0, 0] })).card_guard, null);
   assert.equal((await readReal({ card: true })).card_guard, null);
+});
+
+test.each([false, true])('INFO reads a complete DKB1 boot report (FW_ID = %s)', async (fwId) => {
+  const guard = fwId ? [1, 3, 2, 0x200000, 8, 0x100] : [0, 0, 0, 0, 0, 0];
+  const prefix = real({ fwId, card: true, guard });
+  const report: DkBootReport = {
+    sequence: 0x99000001,
+    counter: 4,
+    reason: 7,
+    coreCause: 3,
+    stable: true,
+    selected: 2,
+    loaded: 0,
+    results: [-44, -44],
+  };
+  const trailer = Uint8Array.of(
+    0x44,
+    0x4b,
+    0x42,
+    0x31,
+    0x99,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    4,
+    0,
+    0,
+    0,
+    7,
+    0,
+    0,
+    0,
+    3,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    2,
+    0,
+    0,
+    0,
+    0,
+    0xff,
+    0xff,
+    0xff,
+    0xd4,
+    0xff,
+    0xff,
+    0xff,
+    0xd4,
+  );
+  const readBody = (body: Uint8Array) => new DkSession(new InfoDevice(body), { timeoutMs: 200, retries: 0 }).info();
+  const legacy = await readBody(prefix);
+  assert.equal(legacy.boot, undefined);
+  assert.deepEqual(await readBody(concat(prefix, trailer)), { ...legacy, boot: report });
+  for (const end of [4, 31, 39]) {
+    assert.deepEqual(await readBody(concat(prefix, trailer.subarray(0, end))), legacy);
+  }
+  trailer[3] = 0x32; // unknown tag
+  assert.deepEqual(await readBody(concat(prefix, trailer)), legacy);
 });

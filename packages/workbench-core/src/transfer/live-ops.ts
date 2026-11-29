@@ -13,7 +13,12 @@ export interface LiveResult {
   text: string;
   /** The runtime's code and text, for the tooltip. */
   detail?: string;
+  /** A live Load that only a boot can do (-73, -45): the row offers "Add to boot selection and restart". */
+  needsBoot?: boolean;
 }
+
+/** The sentence of a live Load that ended -73 or -45. */
+export const NEEDS_BOOT_TEXT = 'Needs a restart to load (a service starts at boot).';
 
 /** The outcome lists of `liveModules` for one path. */
 export interface LiveOutcome {
@@ -83,6 +88,15 @@ export function liveReason(code: number): string {
 /** The result of one change from the lists `liveModules` returns for its path. */
 export function liveResult(op: LiveOp, path: string, out: LiveOutcome): LiveResult {
   const refused = out.refused.find((r) => r.path === path);
+  const boot = op === 'load' ? (refused ?? out.failed.find((r) => r.path === path)) : undefined;
+  if (boot && (boot.result === -73 || boot.result === -45))
+    return {
+      op,
+      kind: 'refused',
+      text: NEEDS_BOOT_TEXT,
+      detail: `Load: ${liveCode(boot.result)}`,
+      needsBoot: true,
+    };
   if (refused)
     return {
       op,

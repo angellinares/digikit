@@ -44,6 +44,7 @@ import type { ConnectionApp } from './connection-state';
 import type { ServiceRefusal } from '../modules/services';
 import type { WasmSource } from '../wasm-source';
 import type { LibraryFile, TransferEnv } from './env';
+import { addToBootSelection, type BootSelectionResult } from './boot-selection';
 import { targetLabel, type TargetApp } from './target';
 
 /** What an install did: the modules whose bytes were sent, the modules verified already on the card (same hash), and the modules refused by the service check. */
@@ -345,6 +346,11 @@ export function createTransferBackend({
     async restart(onEvent: (e: TransferEvent) => void): Promise<void> {
       const s = await asked(running);
       await asked(() => restartDevice(s, onEvent));
+    },
+    /** Add the card paths to the device's boot selection (the old entries stay), restart, wait for the boot and report what loaded (`addToBootSelection`). */
+    async addToBootSelection(paths: string[], onEvent: (e: TransferEvent) => void): Promise<BootSelectionResult> {
+      const s = await asked(running);
+      return asked(() => addToBootSelection(s, paths, { emit: onEvent }));
     },
     /** Put .dkm files from outside the library on the card (the same file hash is not sent again); returns what was done, one line each. */
     async add(files: { name: string; data: Uint8Array }[]): Promise<string[]> {

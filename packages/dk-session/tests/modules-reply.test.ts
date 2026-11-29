@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'vitest';
-import { decodeModulesPage, serviceHash } from '../src/index.ts';
+import { decodeModulesPage, DkError, LegacyModulesReplyError, serviceHash } from '../src/index.ts';
 import { OLD_MODULES } from '../src/modules-reply.ts';
 import { CAP } from '../src/gen_proto.ts';
 
@@ -40,5 +40,61 @@ test('a reply of a device without the MODULE_SECTIONS capability is refused as a
   assert.throws(
     () => decodeModulesPage(Uint8Array.from(Buffer.from(fixture.hex, 'hex')), 1 << CAP.MODULES),
     /Update the firmware/,
+  );
+});
+
+function legacyPage(types: number[]): Uint8Array {
+  const body = new Uint8Array(18 + 2 * 71 + types.length);
+  const encoder = new TextEncoder();
+  body[16] = body[17] = 2;
+  body.set(encoder.encode('core/debug'), 19);
+  const utility = 18 + 71;
+  body[utility] = 1;
+  body.set(encoder.encode('core/utility'), utility + 1);
+  body[utility + 65] = types.length;
+  body.set(types, utility + 66);
+  return body;
+}
+
+test.each([{ types: [] }, { types: [16, 30] }])(
+  'a stale card package with type bytes $types is detected despite advertising sections',
+  ({ types }) => {
+    assert.throws(() => decodeModulesPage(legacyPage(types), NEW_CAPS), LegacyModulesReplyError);
+  },
+);
+
+test('incomplete pages and invalid section lengths fail as protocol errors', () => {
+  const modern = Uint8Array.from(Buffer.from(fixture.hex, 'hex'));
+  const wrongCount = modern.slice();
+  wrongCount[18 + 61 + 1 + 4] = 255;
+  const wrongGuard = legacyPage([]);
+  wrongGuard[wrongGuard.length - 1] = 2;
+  const malformed = [
+    modern.subarray(0, 17),
+    modern.subarray(0, 80),
+    modern.subarray(0, 84),
+    modern.subarray(0, modern.length - 1),
+    Uint8Array.of(...modern, 0),
+    legacyPage([16, 30]).subarray(0, 18 + 2 * 71 + 1),
+    wrongCount,
+    wrongGuard,
+  ];
+  for (const body of malformed) {
+    assert.throws(
+      () => decodeModulesPage(body, NEW_CAPS),
+      (error) => error instanceof DkError && error.kind === 'protocol' && /Malformed MODULES reply/.test(error.message),
+    );
+  }
+});
+
+test('a modern section truncated to a legacy record length fails as a protocol error', () => {
+  const modern = Uint8Array.from(Buffer.from(fixture.hex, 'hex')).slice(0, 18 + 61 + 1 + 5 + 8);
+  modern[16] = modern[17] = 1;
+  modern.set([1, 0xd1, 0xb5, 0xb0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 5], 18 + 61);
+  assert.deepEqual(decodeModulesPage(modern, NEW_CAPS).modules[0]?.sections, { d1b5b000: [0, 5] });
+  const truncated = modern.subarray(0, 18 + 71);
+  assert.throws(
+    () => decodeModulesPage(truncated, NEW_CAPS),
+    (error) => error instanceof DkError && error.kind === 'protocol',
   );
 });

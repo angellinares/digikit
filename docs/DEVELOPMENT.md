@@ -39,16 +39,29 @@ mise run setup      # uv sync, pnpm install
 
 ## Review DSP reports in Workbench
 
-After preparing the rig and Patchkit as described in the [DSP quality guide](INSTRUMENTATION.md#report-a-modules-declarative-dsp-checks), run this from the checkout root.
+After preparing the native rig as described in the [DSP quality guide](INSTRUMENTATION.md#report-a-modules-declarative-dsp-checks), run this from the checkout root.
 
 ```sh
 mise run wb:cli -- module quality digikit/freqshift --emit json,html --out out/runs/shift-quality
 ```
 
 1. Open the desktop Workbench and choose **DSP → Open report folder**. Select `out/runs/shift-quality`, which contains `quality.json`.
-2. Expand a rig case and check to see its observed and expected values. If you supplied one or more `--comparison PATH/TO/comparison.json` options to the command, choose a comparison and use A/B to switch from baseline to candidate at the same playback position. For a dry/wet comparison, supply the dry capture as the baseline. Keep the exported `quality-media` folder with the report to use the WAV previews and RMS envelope.
-3. To generate fresh declarative rig evidence from a configured checkout, choose a machine or effect from the DSP module picker and click **Run rig report**. The picker lists source modules with `tests/rig/*.toml` cases. Use **Refresh modules** after adding one. The report opens even when its checks fail.
+2. Expand a rig case and check to see its observed and expected values. In **Listening comparisons**, press Play and switch between A and B at the same playback position. The runner exports a repeatable comparison with each report. Use `--comparison PATH/TO/comparison.json` to add a previous comparison. Keep `quality-media/` with the report for WAV playback and the RMS envelope.
+3. To generate fresh declarative rig evidence from a configured checkout, choose a machine or effect from the DSP module picker and click **Run rig report**. The picker lists source machines and effects. Running a rig report requires `tests/rig/*.toml` cases. Use **Refresh modules** after adding one. The report opens even when its checks fail.
 4. To install a built module, choose **Install .dkm in Transfer** and select the package and target in Transfer.
+
+Choose **Emulator** and click **Run target test** in **Target fixture** to boot a private
+card with the selected module, capture its firmware-routed audio, and audition the resulting
+WAVs. The fixture uses the loaded emulator's device profile or the device you choose in DSP.
+See [target fixtures and USB target tests](MODULE-AUTHORING.md#test-a-module-in-an-emulator-fixture).
+
+Selecting a module opens its newest report under `out/runs` when you have no report open for it. Use **Report** to select an earlier run. **Open report folder** can import a report from anywhere, and a saved session can restore its selected report.
+
+For **ASCEND**, **Run rig report** runs the shared FX baseline and the module-specific checks, then renders the configured percussion A/B. Open **Listening comparisons** to switch between takes at the same playback position, view the RMS plot, or save either WAV. The rig uses its own device profiles and seeded input. The target picker controls live audition and transfer. [Native rig CLI and preview configuration](INSTRUMENTATION.md#render-a-configured-preview-with-the-native-rig)
+
+During a native run, Workbench shows each phase and fills in case verdicts and nested measurements as they become available. Long cases show block progress. You can browse another module while the run continues and return to its live view. The new report opens for that module after the files are ready.
+
+For a firmware-routed audition, start the desktop with `mise run workbench`. Select a running DSP-enabled emulator or a MIDI device with Remote Control enabled. In a scratch project with the transport stopped and recording off, prepare a sound on Track 1 and configure the loaded effect as a send. Select the effect in **DSP**. For a MIDI target, choose its stereo **USB audio input**. Confirm the scratch setup, set the Track 1 send to zero, and click **Record Dry**. Keep the same sound, set the desired send amount on the target, then return to **DSP** and click **Record Wet**. Use **A · Dry** and **B · Wet** to compare at the same playback position. **Save WAV** exports each take as a stereo 48 kHz float WAV.
 
 ## Extract the firmware
 
@@ -87,6 +100,9 @@ mise run workbench -- --dsp-patch FILE  # overlay a DSP patch (DN2 audio)
 mise run workbench -- --cf-only   # ColdFire only: no DSP, no audio (a build without the DSP core)
 mise run workbench -- --no-dsp    # start with the "DSP" tick off: ColdFire only, a peer CPU is replaced by the mailbox responder; the tick turns it on again
 ```
+
+A ColdFire-only launch can run offline DSP reports when the generated core libraries are already
+in the local store. The launcher restores those paths for the report runner.
 
 `mise run workbench:inputs` builds the desktop UI in `apps/desktop/ui/dist`, the Patchkit, upload and sample Wasm
 files in `apps/web/public`, the port files in `dist/ports`, the production services in `dist/modules/<device>`,
@@ -136,6 +152,8 @@ disabled ("desktop only for now"). Headless: the control socket's `card.load {di
 **Audio analyzer (desktop app).** Select a Target and click **Analyzer** beside **Log** in the status bar. Both panels share the same resizable bottom drawer. The analyzer reads stereo PCM from the emulator or the selected remote USB audio input, at the source sample rate before headphone resampling. Scope shows the waveform with an optional rising trigger. Spectrum shows channel levels by frequency and offers peak hold. Click the plot or use the cursor slider’s arrow keys for a reading. Freeze holds the plot and pitch estimate while the peak and RMS meters continue updating. A dash in the F₀ column means the analyzer has no reliable pitch estimate. Switching targets clears the previous trace. Close the drawer to release the observer.
 
 **Log panel (desktop app).** The "Log" button in the status bar, or ⌘J (Ctrl+J on other systems), opens a panel with the events of this window: module reloads and builds, firmware loads, card changes, Transfer runs, emulator resets, and guest faults, stalls and DSP halts. Each entry has a time, a source, one line, and for long output (a compiler log) a ▸ button that shows it in full. The panel has a source filter, "Errors only", "Copy" (the entries shown, with details) and "Clear". It keeps the last 500 entries in memory. It opens by itself for a failed reload or build and for a guest fault, stall or DSP halt; other errors add to the badge on the Log button. The Log is a panel docked along the bottom of the window, full width: the page above it gets smaller, nothing is covered. Drag its top edge to change the height (double click resets it; the height is remembered). Metrics stays a small popover above the status bar. The app polls the controller for stalls and halts once a second, so they can show up to a second late.
+
+The Log records boot reports from the selected target while the window is visible, even with Follow off. The Emulator page shows the safe-mode or core-only reason for the running guest. On the DSP page, that reason explains why selected-target audition is unavailable, and the offline rig remains available.
 
 ### workbench-core, the two apps and the command line
 

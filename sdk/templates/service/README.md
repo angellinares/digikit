@@ -29,7 +29,7 @@ Make it a real service:
 
 1. Add a `[[service]]` row (the service is the file `__NAME__.dks`) and its `[records.kinds]` entries (`service = "__NAME__"`) to `sdk/sdk.toml`, then `patchkit gen`.
 2. Add the workspace member in `Cargo.toml`. A service file needs no entry in the runtime's dependencies or `owners.toml`.
-3. A service that takes hooks: one `[[hook]]` in `dks/module.toml` for each, the `service!(..., parts = [...], hooks = [("cf.x.hook.y", hooks::entry), ("cf.x.hook.z", hooks::z_dn2, dn2)])` list (an entry with `dt2` or `dn2` is for that device),
+3. A service that takes hooks: one `[[hook]]` in `dks/module.toml` for each, the `service!(..., parts = [...], hooks = [("cf.x.hook.y", hooks::entry), ("cf.x.hook.z", hooks::z_ddr, sample_pool = "ddr"), ("cf.x.hook.w", hooks::w, optional)])` list (an entry with a capability filter `key = "word"` of `[capabilities]` in `devices/*.toml` is for the devices that have it, matching `when = { key = "word" }` of its `[[hook]]`; `optional` matches `optional = true`: a hook only some firmwares have, installed where the port declares its site),
    and the entry as assembler in `dks/src/hooks.rs`. A hook that takes the whole control flow of its site (no handler in `ports/fw/`) may continue in the stock code of the site with the exit `tail = true`;
    its assembler refers to `dk_tail_<8 hex digits of name_hash(hook)>`, which the port file resolves to code generated from the user's firmware (docs/PATCHING.md "Raw hooks").
    Firmware references (resolved by the port file; one example each, aliases in `[object.externs]` of `dks/module.toml`, H = hash of the hook):
@@ -38,8 +38,8 @@ Make it a real service:
    `_t = "hook.cf.x.hook.y.tail"` then `jmp _t` (`dk_tail_`, the displaced instructions, then on);
    `_s = "hook.cf.x.hook.y.stock"` then `jsr _s` (`dk_stock_`, the stock path called from inside the hook; it returns);
    `_r = "hook.cf.x.hook.y.ret"` then `jmp _r` (`dk_ret_`, leave as `rts` does). See docs/PATCHING.md "Firmware references".
-   A fill (the pointer slot of a fixed firmware site) is one `[[fill]]` (`slot`, `entry`, optional `devices`) in `dks/module.toml` and one `fills = [("slot", hooks::fill_fn, dn2)]` entry;
-   as for hooks, an entry with `dt2` or `dn2` is for that device. `fills` must match the `[[fill]]` entries (`exports` comes from `sdk/sdk.toml`); what the image half needs (binding the adapter's tables) is done in `Provider::start_in`.
+   A fill (the pointer slot of a fixed firmware site) is one `[[fill]]` (`slot`, `entry`, optional `devices`) in `dks/module.toml` and one `fills = [("slot", hooks::fill_fn, sample_pool = "ddr")]` entry;
+   as for hooks, an entry with a capability filter is for the devices that have it. `fills` must match the `[[fill]]` entries (`exports` comes from `sdk/sdk.toml`); what the image half needs (binding the adapter's tables) is done in `Provider::start_in`.
    `dks/module.toml` and `dks/src/lib.rs` hold commented examples of each.
    A service that needs an image table (like `rows_info`) requires the adapter that provides it, as `core/services/machines` requires `core/rows`: put the adapter in `requires` of `dks/module.toml`.
    A service that offers functions to other modules: each is an `[[import]]` of the service in `sdk/sdk.toml` with `provided = true` (a function that is not a thin wrapper over the crate's `build::*` names its module in `wrapper = "fw"`). `patchkit gen` writes `dks/src/gen_exports.rs` (the pure wrappers and `exports()`); `lib.rs` declares `#[rustfmt::skip] mod gen_exports;` and passes `exports = gen_exports::exports()` after `fills =` (`hooks =` and `fills =` come first; pass `fills = []` when there is none). `service!` declares each export in `init`:

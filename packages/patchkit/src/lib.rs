@@ -42,6 +42,8 @@ pub mod dspscan;
 pub mod explain;
 pub mod expr;
 pub mod fit;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod fixture_card;
 pub mod fwnames;
 pub mod link;
 pub mod live;
@@ -71,6 +73,7 @@ pub mod service_resource;
 pub mod services;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod size_cli;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod svccheck;
 pub mod syspkg;
 pub mod typed;

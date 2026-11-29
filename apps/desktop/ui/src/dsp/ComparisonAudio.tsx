@@ -4,7 +4,11 @@ import type { Stereo } from '../analyzer/frame';
 const tracks = [0, 1] as const;
 const labels = ['A · Baseline', 'B · Candidate'] as const;
 
-export default function ComparisonAudio(props: { urls: Stereo<string | undefined>; position(seconds: number): void }) {
+export default function ComparisonAudio(props: {
+  urls: Stereo<string | undefined>;
+  labels?: Stereo<string>;
+  position(seconds: number): void;
+}) {
   const [active, setActive] = createSignal<0 | 1>(untrack(() => (props.urls[0] ? 0 : 1)));
   const [time, setTime] = createSignal(0);
   const [playing, setPlaying] = createSignal(false);
@@ -96,7 +100,7 @@ export default function ComparisonAudio(props: { urls: Stereo<string | undefined
                   aria-pressed={active() === index}
                   onClick={() => select(index)}
                 >
-                  {labels[index]}
+                  {props.labels?.[index] ?? labels[index]}
                 </button>
                 <Show when={props.urls[index]}>
                   {(url) => (
@@ -149,7 +153,7 @@ export default function ComparisonAudio(props: { urls: Stereo<string | undefined
         <For each={tracks}>
           {(index) => (
             <Show when={failed()[index]}>
-              <p role="status">{labels[index]} WAV could not be decoded.</p>
+              <p role="status">{props.labels?.[index] ?? labels[index]} WAV could not be decoded.</p>
             </Show>
           )}
         </For>

@@ -1,11 +1,13 @@
 // The real Host: the only module that imports Tauri's `invoke` (a lint rule keeps it so). Bytes go as the raw request body with the
 // small arguments in headers, as the Rust commands take them (`tauri::ipc::Request`); the names and arguments follow the Rust signatures.
-import { invoke, isTauri } from '@tauri-apps/api/core';
+import { Channel, invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { SaveResult } from '@digi/module-ui';
 import { createSaveFiles } from './save-files';
 import { createFirmwareSymbols } from '../firmware-symbols';
 import { localStorageKeyValue } from '@digi/workbench-core/storage.ts';
+import type { DspQualityProgress } from '@digi/workbench-core/host/dsp-quality.ts';
+import { takeCheckRequest, type CheckTakes } from '@digi/workbench-core/host/target-fixture.ts';
 import type { EmuRpc, Host, SymbolImageMap, SymbolRelease } from '@digi/workbench-core/host/host.ts';
 
 const timeout = (ms: number) => ({ timeoutMs: Math.max(1, Math.round(ms)) });
@@ -26,6 +28,9 @@ export function createTauriHost(): Host {
     );
     return result;
   }
+  // The checks and the takes go as one raw JSON body (the takes base64); the native side evaluates them with no run.
+  const checkTakes: CheckTakes = (checks, takes) =>
+    invoke('dsp_check_takes', new TextEncoder().encode(JSON.stringify(takeCheckRequest(checks, takes))));
   // Catalog requests stay ordered across tab unmounts so an older request cannot replace the active frame.
   let catalogTail = Promise.resolve();
   let sessionMenuTail = Promise.resolve();
@@ -71,9 +76,36 @@ export function createTauriHost(): Host {
       read: (id) => analyzerCall('analyzer_read', { id }),
       close: (id) => analyzerCall('analyzer_close', { id }),
     },
+    dspCapture: {
+      start: (source) => invoke('dsp_capture_start', { source }),
+      finish: (id, cancel) => invoke('dsp_capture_finish', { id, cancel }),
+    },
     dspQuality: {
       listModules: () => invoke('dsp_quality_modules'),
-      run: (module) => invoke('dsp_quality_run', { module }),
+      listReports: (module) => invoke('dsp_quality_reports', { module }),
+      listTargetScenarios: (module) => invoke('dsp_target_scenarios', { module }),
+      checkTakes,
+      targetFixture: {
+        prepare: (module, device, options) =>
+          invoke('dsp_fixture_prepare', { module, device, projectFlow: options?.projectFlow === true }),
+        open: (run, phase) => invoke('dsp_fixture_open', { run, phase }),
+        rpc: (run, method, params = {}) => invoke('dsp_fixture_rpc', { run, method, params }),
+        captureStart: (run) => invoke('dsp_fixture_capture_start', { run }),
+        captureFinish: (run, id, cancel) => invoke('dsp_fixture_capture_finish', { run, id, cancel }),
+        reserveRun: (module, device) => invoke('dsp_run_reserve', { module, device }),
+        publishTake: (run, name, pcm) =>
+          invoke('dsp_fixture_publish_take', new Uint8Array(pcm), {
+            headers: { 'x-run': run, 'x-name': name, 'x-rate': '48000' },
+          }),
+        publishReport: (run, json) =>
+          invoke('dsp_fixture_publish_report', new TextEncoder().encode(json), { headers: { 'x-run': run } }),
+        publishScreen: (run) => invoke('dsp_fixture_publish_screen', { run }),
+        close: (run) => invoke('dsp_fixture_close', { run }),
+        release: (run) => invoke('dsp_fixture_release', { run }),
+        checkTakes,
+      },
+      run: (module, onProgress) =>
+        invoke('dsp_quality_run', { module, progress: new Channel<DspQualityProgress>(onProgress) }),
     },
     fs: {
       pickFolder: ({ start, title }) => invoke('local_pick_folder', { start, title }),
@@ -161,6 +193,7 @@ export function createTauriHost(): Host {
     },
     shell: {
       openCardFolder: () => invoke('card_open_folder'),
+      openRunFolder: (run) => invoke('dsp_run_open_folder', { run }),
     },
   };
 }

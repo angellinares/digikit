@@ -34,10 +34,24 @@ export async function createNativeRuntime(
     paused = true,
     disposed = false,
     epoch = 0,
+    playbackIntent = 0,
     timer: ReturnType<typeof setTimeout> | undefined,
     input = Promise.resolve(),
     lifecycle = Promise.resolve();
   let stopping: { token: number; work: Promise<void> } | undefined;
+  const captureReleases = new Set<() => Promise<void>>();
+  let captureDrain: Promise<unknown> | undefined;
+  let captureTransitions = 0;
+  const captureSession = () => (!disposed && loaded && !paused && !captureDrain ? activeSession : undefined);
+  const afterCapture = <T>(transition: () => Promise<T>): Promise<T> => {
+    if (!captureDrain && !captureReleases.size) return transition();
+    captureTransitions++;
+    // Keep stepping the current guest until its pending SysEx and key-up have drained.
+    captureDrain ??= Promise.allSettled([...captureReleases].map((release) => Promise.resolve().then(release)));
+    return captureDrain.then(transition).finally(() => {
+      if (--captureTransitions === 0) captureDrain = undefined;
+    });
+  };
   const clearPump = () => {
     paused = true;
     epoch += 1;
@@ -62,7 +76,7 @@ export async function createNativeRuntime(
     });
   // A new session: stop the pump, run the call that starts it (`firmware.load` or `restart`, with the new token), take the
   // snapshot of what came up, and start pumping it. A newer session wins over an older one that is still starting.
-  const newSession = (starts: (token: number) => Promise<void>) => {
+  const replaceSession = (starts: (token: number) => Promise<void>) => {
     const token = ++generation;
     clearPump();
     loaded = false;
@@ -102,6 +116,7 @@ export async function createNativeRuntime(
       throw error;
     });
   };
+  const newSession = (starts: (token: number) => Promise<void>) => afterCapture(() => replaceSession(starts));
   const pump = async (token: number, run: number) => {
     if (disposed || paused || run !== epoch || activeSession !== token) return;
     await input.catch(() => {});
@@ -198,6 +213,12 @@ export async function createNativeRuntime(
       onUpdate({ type: 'error', error: String(error) });
   }
   return {
+    captureSession,
+    beforeCaptureSessionLeave(session, release) {
+      if (captureSession() !== session) throw new Error('The running emulator changed.');
+      captureReleases.add(release);
+      return () => captureReleases.delete(release);
+    },
     saveDiagnostics: (name: string, json: string) => host.emu.saveDiagnostics(name, json),
     cards: {
       reset: () => host.emu.card.reset(),
@@ -290,34 +311,41 @@ export async function createNativeRuntime(
     },
     // The session stays the same (the call carries its token); the pump stops while the controller loads or restores, a cold boot
     // is a job that refuses steps.
-    async reloadModules() {
-      const session = activeSession;
-      if (!loaded || session === undefined) throw new Error('No firmware selected');
-      const resume = !paused;
-      clearPump();
-      const work = lifecycle
-        .catch(() => {})
-        .then(async () => {
-          try {
-            const report = await call<ReloadReport>('dev.reload', { build: true }, session);
-            if (disposed || activeSession !== session) return report;
-            onUpdate({ type: 'snapshot', snapshot: await host.emu.startup<RuntimeSnapshot>() });
-            return report;
-          } finally {
-            if (!disposed && activeSession === session && resume) start(session);
-          }
-        });
-      lifecycle = work.then(
-        () => {},
-        () => {},
-      );
-      return work;
-    },
+    reloadModules: () =>
+      afterCapture(async () => {
+        const session = activeSession;
+        if (!loaded || session === undefined) throw new Error('No firmware selected');
+        const resume = !paused;
+        clearPump();
+        const work = lifecycle
+          .catch(() => {})
+          .then(async () => {
+            try {
+              const report = await call<ReloadReport>('dev.reload', { build: true }, session);
+              if (disposed || activeSession !== session) return report;
+              onUpdate({ type: 'snapshot', snapshot: await host.emu.startup<RuntimeSnapshot>() });
+              return report;
+            } finally {
+              if (!disposed && activeSession === session && resume) start(session);
+            }
+          });
+        lifecycle = work.then(
+          () => {},
+          () => {},
+        );
+        return work;
+      }),
     pause() {
-      if (accepted) accepted.paused = true;
-      clearPump();
+      const intent = ++playbackIntent;
+      const token = generation;
+      void afterCapture(async () => {
+        if (disposed || intent !== playbackIntent || token !== generation) return;
+        if (accepted) accepted.paused = true;
+        clearPump();
+      });
     },
     resume() {
+      playbackIntent++;
       if (loaded && activeSession !== undefined && paused) {
         if (accepted) accepted.paused = false;
         start(activeSession);
@@ -333,11 +361,14 @@ export async function createNativeRuntime(
         if (!disposed && token === generation && activeSession === session) onUpdate({ type: 'snapshot', snapshot });
       });
     },
-    stop,
+    stop: () => afterCapture(stop),
     dispose() {
       if (disposed) return;
-      disposed = true;
-      void stop().catch(() => {});
+      void afterCapture(async () => {
+        if (disposed) return;
+        disposed = true;
+        await stop();
+      }).catch(() => {});
     },
   };
 }

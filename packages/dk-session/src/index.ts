@@ -1,4 +1,5 @@
 export * from './dkupload-core.ts';
+export type { DkBootReport } from './boot-report.ts';
 export {
   H_ROLE,
   MAX_SELECTION,

@@ -406,9 +406,10 @@ pub fn cf_object_json(elf: &[u8], meta: &[u8]) -> Result<String> {
 
 /// Pack module `id` of the bundle as a `.dkm` for `device` (empty: none), as `patchkit pack` does for its objects.
 pub fn pack_bundle(bundle: &[u8], id: &str, device: &str) -> Result<Vec<u8>> {
-    let (_, lib) = load(bundle)?;
+    let (reg, lib) = load(bundle)?;
     let o = crate::pack::PackOptions {
         device: (!device.is_empty()).then(|| device.to_string()),
+        ports: Some(Ok(reg)),
         ..Default::default()
     };
     Ok(crate::pack::pack_module(&lib, id, &o)?.bytes)

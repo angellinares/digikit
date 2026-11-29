@@ -1,8 +1,8 @@
 //! The declarations of the real `init` of each Rust service file (`dk_svc_declare` of `service!`, the glue of the file's own crate built for the host), for the assembly
 //! test that compares them with the packed header table. The runtime names the service file crates only here (layercheck `service-crates`).
 
-/// `dk_svc_declare` of a service file: the declarations of `init` without `setup`, for the device that `device` gives.
-pub type DeclareFn = unsafe fn(*mut u8, fn() -> u32) -> i32;
+/// `dk_svc_declare` of a service file: the declarations of `init` without `setup`, (every entry: the filters are the packer's, the commit drops what is not the device's).
+pub type DeclareFn = unsafe fn(*mut u8) -> i32;
 
 /// The row of the fx file: what its `service!` call declares.
 pub fn fx_row() -> &'static dkrt_abi::provider::ProviderRow {

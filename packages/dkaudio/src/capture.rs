@@ -5,11 +5,11 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
+use crate::InputSink;
 use cpal::{FromSample, Sample};
-use dkaudio::InputSink;
 
 pub const RATE: u32 = 48_000;
-pub const LIMIT: Duration = Duration::from_secs(10);
+pub const LIMIT: Duration = Duration::from_secs(24);
 
 struct Pcm {
     samples: Vec<f32>,
@@ -57,10 +57,22 @@ impl Recorder {
 
     /// Call after pausing and dropping the stream. No disk I/O in the audio callback.
     pub fn finish(self, expected: Duration, file: &Path) -> Result<usize, String> {
+        let samples = self.checked_samples(expected)?;
+        write_pcm(file, &samples).map_err(|e| format!("Write PCM: {e}"))?;
+        Ok(samples.len() / 2)
+    }
+
+    /// Call after pausing and dropping the stream. Returns interleaved stereo f32le.
+    pub fn finish_bytes(self, expected: Duration) -> Result<Vec<u8>, String> {
+        let samples = self.checked_samples(expected)?;
+        Ok(samples.into_iter().flat_map(f32::to_le_bytes).collect())
+    }
+
+    fn checked_samples(self, expected: Duration) -> Result<Vec<f32>, String> {
         if let Some(error) = self.failure.lock().unwrap().take() {
             return Err(format!("Audio input stopped: {error}"));
         }
-        let pcm = self.pcm.lock().unwrap();
+        let mut pcm = self.pcm.lock().unwrap();
         let frames = pcm.samples.len() / 2;
         let xruns = self.xruns.load(Ordering::Relaxed);
         if pcm.overflow || incomplete(frames, expected, xruns) {
@@ -69,8 +81,7 @@ impl Recorder {
                 expected.as_secs_f64(),
             ));
         }
-        write_pcm(file, &pcm.samples).map_err(|e| format!("Write PCM: {e}"))?;
-        Ok(frames)
+        Ok(std::mem::take(&mut pcm.samples))
     }
 }
 

@@ -237,7 +237,7 @@ fn a_plain_hook_declaration_matches_the_entry_of_the_table_for_its_own_device() 
         k.decl.add(Declare::HOOK, 7, 0x44 | 2 << HOOK_DEVICES_SHIFT, 0);
         k.decl.add(Declare::HOOK, 8, 0x50 | 1 << HOOK_DEVICES_SHIFT, 0);
         k.decl.add(Declare::HOOK, 9, 0x60, 0);
-        k.set_aside_foreign_hooks(device);
+        k.set_aside_foreign_hooks(device).unwrap();
         k
     };
     let plain = || {
@@ -275,27 +275,37 @@ fn a_plain_hook_declaration_matches_the_entry_of_the_table_for_its_own_device() 
     assert!(decl_matches(&no_foreign, &keys, base), "a file may leave out the hooks of other devices");
 }
 
-/// More hooks of other devices than `KeysCopy::FOREIGN_MAX` fit the set-aside list: a service that declares the one that did not fit is refused like any other mismatch.
+/// More items set aside than `KeysCopy::FOREIGN_MAX` are refused with `E_PLAN_FIT`: the comparison is never made with the part that did not fit dropped.
 #[test]
-fn overflowing_the_set_aside_hooks_refuses_the_load() {
+fn overflowing_the_set_aside_items_is_refused() {
     use dkneeds::keys::HOOK_DEVICES_SHIFT;
-    let base = 0x1000;
-    let over = KeysCopy::FOREIGN_MAX as u32 + 1;
-    let mut k = KeysCopy::empty();
-    k.decl.add(Declare::HOOK, 1000, 0x30, 0);
-    for h in 0..over {
-        k.decl.add(Declare::HOOK, h, (0x40 + 4 * h) | 1 << HOOK_DEVICES_SHIFT, 0);
-    }
-    k.set_aside_foreign_hooks(2);
-    assert_eq!(k.nforeign, KeysCopy::FOREIGN_MAX);
-    let declare = |hooks: u32| {
-        let mut c = Collect::new();
-        c.decl.add(Declare::HOOK, 1000, base + 0x30, 0);
+    let make = |hooks: u32| {
+        let mut k = KeysCopy::empty();
         for h in 0..hooks {
-            c.decl.add(Declare::HOOK, h, base + 0x40 + 4 * h, 0);
+            k.decl.add(Declare::HOOK, h, (0x40 + 4 * h) | 1 << HOOK_DEVICES_SHIFT, 0);
         }
-        c
+        k
     };
-    assert!(decl_matches(&declare(over - 1), &k, base), "every hook that fit is set aside");
-    assert!(!decl_matches(&declare(over), &k, base), "the hook past the limit is not set aside");
+    let max = KeysCopy::FOREIGN_MAX as u32;
+    let mut k = make(max);
+    assert_eq!(k.set_aside_foreign_hooks(2), Ok(()), "present: as many as fit");
+    assert_eq!(k.nforeign, KeysCopy::FOREIGN_MAX);
+    let mut k = make(max + 1);
+    assert_eq!(k.set_aside_foreign_hooks(2), Err(dkrt_sdk::E_PLAN_FIT), "absent: the one past the limit");
+    // the other ways to set an item aside share the limit
+    let mut k = make(max);
+    k.set_aside_foreign_hooks(2).unwrap();
+    assert_eq!(k.set_aside_slot(5), Err(dkrt_sdk::E_PLAN_FIT));
+    assert_eq!(k.set_aside_hook(5, 0x40), Err(dkrt_sdk::E_PLAN_FIT));
+}
+
+/// An item set aside answers only for its own kind: a slot id is no hook, and a hook entry is no slot.
+#[test]
+fn a_slot_set_aside_is_no_hook_and_a_hook_no_slot() {
+    let mut k = KeysCopy::empty();
+    k.set_aside_slot(7).unwrap();
+    k.set_aside_hook(8, 0x40).unwrap();
+    assert!(k.lists_slot_for_other_device(7) && !k.lists_for_other_device(7, u32::MAX), "a slot is not a hook entry (the old sentinel)");
+    assert!(k.lists_for_other_device(8, 0x40) && !k.lists_slot_for_other_device(8));
+    assert!(!k.lists_for_other_device(8, 0x44), "another entry of the hook");
 }

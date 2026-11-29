@@ -1,11 +1,18 @@
-import { DkError, fileHashHex, hasCap, type DkInfoFull, type DkSession } from '@digi/dk-session';
+import {
+  DkError,
+  fileHashHex,
+  hasCap,
+  LegacyModulesReplyError,
+  type DkInfoFull,
+  type DkSession,
+} from '@digi/dk-session';
 
 export const SYSTEM_PACKAGE_PATH = 'digikit/system.dksp';
 
 type PackageCommand = 'CAPACITY' | 'MODULES' | 'LOADS';
 
-/** Package commands may be advertised even when only the resident core is running. Use one reader per INFO snapshot. */
-export function systemPackageReads(info: DkInfoFull) {
+/** Package commands may be unavailable with a missing or incompatible package. Use one reader per INFO snapshot. */
+export function systemPackageReads(info: DkInfoFull, { requireCurrentLayout = false } = {}) {
   let coreOnly = false;
   return {
     get coreOnly() {
@@ -16,11 +23,10 @@ export function systemPackageReads(info: DkInfoFull) {
       try {
         return await call();
       } catch (error) {
-        if (
-          info.safe_mode !== true ||
-          !(error instanceof DkError && error.kind === 'device' && error.status === 'E_PROTO')
-        )
-          throw error;
+        const legacy = name === 'MODULES' && !requireCurrentLayout && error instanceof LegacyModulesReplyError;
+        const missing =
+          info.safe_mode === true && error instanceof DkError && error.kind === 'device' && error.status === 'E_PROTO';
+        if (!legacy && !missing) throw error;
         coreOnly = true;
         return undefined;
       }

@@ -1,15 +1,12 @@
 import { For, Show, createEffect, on, onCleanup, onMount, untrack } from 'solid-js';
-import type { RemoteAudioHost } from '@digi/workbench-core/host/host.ts';
 import type { TargetBinding } from '@digi/workbench-core/transfer/target.ts';
 import { useTransferApp } from '@digi/workbench-core/transfer/app-context.ts';
-import { createRemoteAudio } from './audio';
+import type { RemoteAudioController } from './audio';
 
-export default function RemoteAudio(props: { host: RemoteAudioHost; source: () => TargetBinding }) {
+/** The footer's monitor of the MIDI target's USB audio; its controller is shared with the target test, which records the same input. */
+export default function RemoteAudio(props: { audio: RemoteAudioController; source: () => TargetBinding }) {
   const app = useTransferApp();
-  const audio = createRemoteAudio(
-    untrack(() => props.host),
-    () => app.env.targets.ports(),
-  );
+  const audio = untrack(() => props.audio);
   createEffect(
     on(
       () => [props.source(), app.target.switching()] as const,

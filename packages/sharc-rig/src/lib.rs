@@ -1,9 +1,9 @@
 //! The SHARC-only rig: a call harness for module routines on the generated native core.
 //!
-//! A request (JSON, see [`run_request`]) names code to load, DM writes to make and calls to run. The caller does the
-//! work that needs a toolchain (assembling, linking, placing sections) and the work that is module logic (which words
-//! a note sets, which context a block gets); the rig only runs what it is told on the core and answers with what the
-//! calls left. The instruction semantics are the generated core's: nothing is decoded or executed here.
+//! A request names code to load, DM writes to make and calls to run. The default `bundled-core` feature exposes
+//! `run_request` to run a request from JSON. The caller does the work that needs a toolchain (assembling, linking,
+//! placing sections) and the work that is module logic (which words a note sets, which context a block gets).
+//! The rig runs the calls on the supplied core and returns their results using the core's instruction semantics.
 //!
 //! ```text
 //! request  {"return_sw": 12120320,                          // pc a routine returns to (ends the call, not executed)
@@ -77,7 +77,7 @@ use json::Json;
 use sharc_native::mem::Mem;
 use sharc_native::rt::bnd;
 use sharc_native::rt::{Int, MR, Spec, V, VI};
-use sharc_native::{Engine, exec_insn, vectors};
+use sharc_native::{Engine, GenCore, exec_insn, vectors};
 
 /// Registers a fresh core holds (tools/sharc_dev/sharc_run.py `make_state`: every register 0, then these).
 const START_REGS: [(&str, i64); 6] = [
@@ -346,10 +346,20 @@ pub fn parse_request(text: &str) -> Result<Request, String> {
 
 /// A core configured like the concrete Python core of `sharc_run.Runner` (no generated blocks, runtime decoding of the
 /// loaded code, every register 0, the core MMRs at their reset values).
+#[cfg(feature = "bundled-core")]
 pub fn new_engine(
     image: Option<&LoadedMemory>,
     stream: &[u8],
     code: &[(u32, Vec<u8>)],
+) -> Result<Engine, String> {
+    engine_with_core(image, stream, code, &sharc_gen::CORE)
+}
+
+fn engine_with_core(
+    image: Option<&LoadedMemory>,
+    stream: &[u8],
+    code: &[(u32, Vec<u8>)],
+    core: &'static GenCore,
 ) -> Result<Engine, String> {
     let mut mem = Mem::new();
     if let Some(image) = image {
@@ -359,7 +369,7 @@ pub fn new_engine(
         mem.load(*address, bytes);
     }
     mem.reset();
-    let mut e = Engine::new(mem, &sharc_gen::CORE);
+    let mut e = Engine::new(mem, core);
     e.use_blocks = false;
     // options of tools/sharc_dev/sharc_transpile_run.py `to_native` for a fresh `Runner`
     for (key, value) in [
@@ -620,18 +630,28 @@ pub struct Session {
 }
 
 impl Session {
-    /// The core of a request and the ops that the request carries.
-    pub fn new(mut req: Request) -> Result<(Session, Vec<Op>), String> {
+    /// Start a session on the bundled core and return the request's initial ops.
+    #[cfg(feature = "bundled-core")]
+    pub fn new(req: Request) -> Result<(Session, Vec<Op>), String> {
+        Self::with_core(req, &sharc_gen::CORE)
+    }
+
+    /// Start a session on a supplied core and return the request's initial ops.
+    pub fn with_core(
+        mut req: Request,
+        core: &'static GenCore,
+    ) -> Result<(Session, Vec<Op>), String> {
         let ops = std::mem::take(&mut req.ops);
         let stock = req
             .image
             .as_deref()
             .map(LoadedMemory::from_stream)
             .transpose()?;
-        let e = new_engine(
+        let e = engine_with_core(
             stock.as_ref(),
             req.image.as_deref().unwrap_or(&[]),
             &req.code,
+            core,
         )?;
         Ok((Session { e, req, stock }, ops))
     }
@@ -659,15 +679,18 @@ impl Session {
     }
 }
 
+#[cfg(feature = "bundled-core")]
 pub fn run(req: Request) -> Result<Vec<CallResult>, String> {
     let (mut session, ops) = Session::new(req)?;
     session.ops(&ops)
 }
 
+#[cfg(feature = "bundled-core")]
 fn opt(v: Option<u32>) -> Json {
     v.map_or(Json::Null, |w| Json::Int(w as i64))
 }
 
+#[cfg(feature = "bundled-core")]
 fn results_json(results: Vec<CallResult>) -> Json {
     Json::Arr(
         results
@@ -780,6 +803,7 @@ fn results_json(results: Vec<CallResult>) -> Json {
     )
 }
 
+#[cfg(feature = "bundled-core")]
 fn response_line(results: Json) -> String {
     let mut out = String::new();
     Json::Obj(vec![
@@ -795,6 +819,7 @@ fn response_line(results: Json) -> String {
 }
 
 /// Parse a request, run it and write the response JSON.
+#[cfg(feature = "bundled-core")]
 pub fn run_request(text: &str) -> Result<String, String> {
     let results = run(parse_request(text)?)?;
     Ok(response_line(results_json(results)))
@@ -802,6 +827,7 @@ pub fn run_request(text: &str) -> Result<String, String> {
 
 /// `--serve`: the first line is a request, every later line `{"ops": [...]}`; `reply` gets one line per input line (an error line
 /// is `{"error": "..."}`). The core is made by the first line and kept.
+#[cfg(feature = "bundled-core")]
 pub fn serve(
     lines: impl Iterator<Item = String>,
     mut reply: impl FnMut(&str),
@@ -838,7 +864,7 @@ pub fn serve(
     Ok(())
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "bundled-core"))]
 mod tests {
     use super::*;
 

@@ -29,10 +29,13 @@ export default function ComparisonView(props: {
   fs: Pick<FsHost, 'read'>;
   root: string;
   comparison: QualityComparison;
+  saveWav?: FsHost['saveLog'];
 }) {
   const [media, setMedia] = createSignal<ComparisonMedia>();
   const [plotError, setPlotError] = createSignal(false);
   const [position, setPosition] = createSignal(0);
+  const [saving, setSaving] = createSignal(false);
+  const [saveError, setSaveError] = createSignal('');
   const envelope = () => {
     const frame = media()?.envelope;
     if (frame?.traces.some((trace) => trace.levels.length)) return frame;
@@ -81,6 +84,21 @@ export default function ComparisonView(props: {
     for (const url of urls) URL.revokeObjectURL(url);
   });
 
+  async function save(side: 'baseline' | 'candidate') {
+    const name = props.comparison[side].wav;
+    if (!name || !props.saveWav || saving()) return;
+    setSaving(true);
+    setSaveError('');
+    try {
+      const bytes = await readQualityMedia(props.fs, props.root, name, 'wav');
+      await props.saveWav(new Uint8Array(bytes), name.slice('quality-media/'.length), 'file');
+    } catch (error) {
+      if (!disposed) setSaveError(error instanceof Error ? error.message : String(error));
+    } finally {
+      if (!disposed) setSaving(false);
+    }
+  }
+
   return (
     <>
       <dl class="dsp-sources">
@@ -94,6 +112,27 @@ export default function ComparisonView(props: {
           <>
             <For each={loaded().notices}>{(notice) => <p role="status">{notice}</p>}</For>
             <ComparisonAudio urls={loaded().urls} position={setPosition} />
+            <Show when={props.saveWav}>
+              <div class="dsp-actions">
+                <button
+                  class="btn sm"
+                  type="button"
+                  disabled={saving() || !loaded().urls[0]}
+                  onClick={() => void save('baseline')}
+                >
+                  Save A WAV
+                </button>
+                <button
+                  class="btn sm"
+                  type="button"
+                  disabled={saving() || !loaded().urls[1]}
+                  onClick={() => void save('candidate')}
+                >
+                  Save B WAV
+                </button>
+              </div>
+              <Show when={saveError()}>{(message) => <p role="alert">{message()}</p>}</Show>
+            </Show>
             <Show when={envelope()} keyed>
               {(frame) => (
                 <figure class="dsp-envelope">

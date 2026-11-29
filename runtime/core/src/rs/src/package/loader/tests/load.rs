@@ -363,9 +363,10 @@ fn a_bound_service_file_is_refused_before_anything_is_allocated() {
 }
 
 /// A hook that the port file does not list at all (a port file older than the service) refuses the service with `E_IMPORT` and keeps the hash; a hook that it lists as
-/// absent on this firmware is skipped: the service loads and the site stays stock. A site the runtime cannot use is `E_RANGE`.
+/// absent on this firmware is refused the same way, before `init` runs, unless the hook is `optional` (its entry word has `HOOK_OPTIONAL`): that one is skipped, the service loads
+/// and the site stays stock. A site the runtime cannot use is `E_RANGE`.
 #[test]
-fn a_hook_the_port_file_does_not_list_is_refused_and_one_it_lists_as_absent_is_skipped() {
+fn a_hook_the_port_file_does_not_list_or_lists_as_absent_is_refused_unless_it_is_optional() {
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     unsafe {
         let hook = |flags: u8, len: u16| (("hook.a", SITE, len, dkneeds::keys::SITE_RAW, check8(&STOCK)), flags);
@@ -380,14 +381,30 @@ fn a_hook_the_port_file_does_not_list_is_refused_and_one_it_lists_as_absent_is_s
         l.roles[MAX_MODULES + PROVIDER_MAX - 1] = 0;
         assert_eq!(l.load_provider(PATH.as_ptr(), 0), E_IMPORT);
         assert_eq!(l.m.allocs, 0);
-        // absent on this firmware: the service loads, installs no site and keeps its export
+        // absent on this firmware and required: refused before `init`, the hash kept
+        let mut l = provider_loader(service_file(&svc_table(), 0), svc_init());
+        put_port(&mut l, &[hook(dkneeds::keys::FLAG_ABSENT, 0)]);
+        assert_eq!(l.load_provider(PATH.as_ptr(), 0), E_IMPORT, "a required hook the firmware lacks");
+        assert_eq!(l.import_hash, dkneeds::keys::name_hash("hook.a"));
+        assert_eq!((l.m.allocs, l.installer.count()), (0, 0));
+        // absent on this firmware and optional: the service loads, installs no site and keeps its export
         // (its `init` declares what the firmware has: the export, not the hook)
         let export_only: Vec<(u16, u32, u32)> = vec![(dkrt_abi::service::Declare::EXPORT, dkneeds::keys::name_hash("dk_svctest_ping"), 8)];
-        let mut l = provider_loader(service_file(&svc_table(), 0), Init::Declare(Box::leak(export_only.into_boxed_slice())));
+        let optional: &'static [dkneeds::keys::Pair] = Box::leak(Box::new([dkneeds::keys::Pair { a: dkneeds::keys::name_hash("hook.a"), b: 4 | dkneeds::keys::HOOK_OPTIONAL }]));
+        let table = dkneeds::keys::Table { hooks: optional, ..svc_table() };
+        let mut l = provider_loader(service_file(&table, 0), Init::Declare(Box::leak(export_only.clone().into_boxed_slice())));
         put_port(&mut l, &[hook(dkneeds::keys::FLAG_ABSENT, 0)]);
-        assert_eq!(l.load_provider(PATH.as_ptr(), 0), OK);
+        assert_eq!(l.load_provider(PATH.as_ptr(), 0), OK, "an optional hook the firmware lacks");
         assert_eq!((l.installer.count(), l.exports.count()), (0, 1));
         assert_eq!(site_bytes(&l, 6), STOCK);
+        // an optional hook that the firmware has is installed
+        let mut l = provider_loader(service_file(&table, 0), svc_init());
+        assert_eq!(l.load_provider(PATH.as_ptr(), 0), OK, "an optional hook the firmware has");
+        let t = records::module(MAX_MODULES).base + 4;
+        assert_eq!(site_bytes(&l, 6), [0x4e, 0xf9, (t >> 24) as u8, (t >> 16) as u8, (t >> 8) as u8, t as u8]);
+        // a declaration that drops a required hook the port lists as present is a mismatch, not a drop
+        let mut l = provider_loader(service_file(&svc_table(), 0), Init::Declare(Box::leak(export_only.into_boxed_slice())));
+        assert_ne!(l.load_provider(PATH.as_ptr(), 0), OK, "a required hook that init does not declare");
         // a site of 4 bytes has no room for the jump
         let mut l = provider_loader(service_file(&svc_table(), 0), svc_init());
         put_port(&mut l, &[hook(0, 4)]);

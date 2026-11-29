@@ -18,7 +18,7 @@ dkrt_svc_rt::service!(
     parts = [Records],
     hooks = [
         ("cf.lfo.hook.wave_name", hooks::lfo_ui_name4),
-        ("cf.lfo.hook.wave_name3", hooks::lfo_ui_name3, dn2),
+        ("cf.lfo.hook.wave_name3", hooks::lfo_ui_name3, optional),
         ("cf.lfo.hook.graph_vec", hooks::lfo_ui_graph),
     ],
     fills = []

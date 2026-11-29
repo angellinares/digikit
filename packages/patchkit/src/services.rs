@@ -48,6 +48,32 @@ pub fn needed_hashes(dkm: &[u8]) -> Result<Vec<u32>> {
     Ok(keys.needs().filter(|n| n.hard).map(|n| n.service).collect())
 }
 
+/// The module of the library that brings in the service `service` (a hard NEEDS item of its packed file for the name), found by packing:
+/// the content modules (no core role) of the `tools` category first, then the others, each in id order, the first that needs it. A module
+/// that does not pack (its objects are not built) is skipped; with none, the error says so.
+pub fn service_carrier(root: &Path, device: &str, service: &str) -> Result<String> {
+    let lib = library_with(root, &LibrarySource::default(), false, Some(&[]))?;
+    let mut ids: Vec<(bool, String)> = lib
+        .modules
+        .iter()
+        .filter(|m| m.manifest.module.role.is_none())
+        .map(|m| (m.manifest.module.category != "tools", m.id().to_string()))
+        .collect();
+    ids.sort();
+    let hash = name_hash(service);
+    for (_, id) in ids {
+        let Ok(bytes) = pack_service(root, &id, device) else {
+            continue;
+        };
+        if needed_hashes(&bytes).is_ok_and(|hashes| hashes.contains(&hash)) {
+            return Ok(id);
+        }
+    }
+    Err(err!(
+        "no module in the library brings in the {service} service"
+    ))
+}
+
 /// Add the services that a packed file hard-needs and this library provides.
 fn add_needs(
     modules: &BTreeMap<String, String>,
@@ -68,11 +94,49 @@ fn add_needs(
 fn pack_service(root: &Path, id: &str, device: &str) -> Result<Vec<u8>> {
     let ids = [id.to_string()];
     let lib = selected_library(root, &LibrarySource::default(), false, &ids, &ids)?;
-    let opts = PackOptions {
-        device: Some(device.into()),
-        ..Default::default()
-    };
+    let opts = PackOptions::for_device(root, device);
     Ok(pack_module(&lib, id, &opts)?.bytes)
+}
+
+/// Stage the transitive hard-NEEDS service providers of packed modules in the card's services folder.
+/// Returns how many services were staged.
+pub fn stage_required(root: &Path, device: &str, packs: &[&[u8]], dir: &Path) -> Result<usize> {
+    let modules = service_modules(root)?;
+    let mut pending = BTreeSet::new();
+    for bytes in packs {
+        add_needs(&modules, bytes, &mut pending)?;
+    }
+    Ok(select_services(root, device, &modules, pending, true, Some(dir))?.len())
+}
+
+/// Visit each service once, including cycles. A manifest-only lookup needn't pack the providers.
+fn select_services(
+    root: &Path,
+    device: &str,
+    modules: &BTreeMap<String, String>,
+    mut pending: BTreeSet<String>,
+    closure: bool,
+    dir: Option<&Path>,
+) -> Result<BTreeMap<String, Option<PathBuf>>> {
+    let mut selected = BTreeMap::new();
+    while let Some(name) = pending.pop_first() {
+        if selected.contains_key(&name) {
+            continue;
+        }
+        let mut file = None;
+        if closure {
+            let bytes = pack_service(root, &modules[&name], device)?;
+            add_needs(modules, &bytes, &mut pending)?;
+            if let Some(dir) = dir {
+                let path = dir.join(format!("{name}.dks"));
+                std::fs::create_dir_all(dir).map_err(|e| err!("{}: {e}", dir.display()))?;
+                std::fs::write(&path, &bytes).map_err(|e| err!("{}: {e}", path.display()))?;
+                file = Some(path);
+            }
+        }
+        selected.insert(name, file);
+    }
+    Ok(selected)
 }
 
 /// The command line: see the usage text of `patchkit`.
@@ -115,27 +179,8 @@ pub fn run(root: &Path, rest: &[String]) -> Result<()> {
         let bytes = std::fs::read(f).map_err(|e| err!("{f}: {e}"))?;
         add_needs(&modules, &bytes, &mut pending)?;
     }
-    // A call with only explicit names and no output directory is a manifest lookup (used to recognize service ids).
-    // A dependency query or staging command visits each provider once, including cycles, using its packed NEEDS.
     let closure = dir.is_some() || !files.is_empty();
-    let mut selected = BTreeMap::new();
-    while let Some(name) = pending.pop_first() {
-        if selected.contains_key(&name) {
-            continue;
-        }
-        let mut file = None;
-        if closure {
-            let bytes = pack_service(root, &modules[&name], &device)?;
-            add_needs(&modules, &bytes, &mut pending)?;
-            if let Some(dir) = &dir {
-                let path = dir.join(format!("{name}.dks"));
-                std::fs::create_dir_all(dir).map_err(|e| err!("{}: {e}", dir.display()))?;
-                std::fs::write(&path, &bytes).map_err(|e| err!("{}: {e}", path.display()))?;
-                file = Some(path);
-            }
-        }
-        selected.insert(name, file);
-    }
+    let selected = select_services(root, &device, &modules, pending, closure, dir.as_deref())?;
     for (name, file) in selected {
         let mut line = serde_json::json!({
             "service": name,

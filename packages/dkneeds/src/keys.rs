@@ -87,12 +87,17 @@ pub const SITE_BYTES: usize = 20;
 pub const PAYLOAD_BYTES: usize = 16;
 /// Most `PAYLOADS` items of one file (the loader refuses more with `E_FORMAT`).
 pub const MAX_PAYLOADS: usize = 8;
-/// The low 24 bits of a `HOOKS` entry of a service file are the image offset of the entry; the top byte is the device mask the packer wrote: bit `id - 1` is the device
-/// whose runtime id (`[digikit] id` of its device file) is `id`, no bit is every device. One hook name may have an entry for each of disjoint devices (the port file of a
-/// device gives the site); the loader takes the items for its own device ([`hook_for_device`]) and drops the mask.
-pub const HOOK_ENTRY_MASK: u32 = 0x00ff_ffff;
+/// The entry word of a `HOOKS` item of a service file: bits 0 to 22 are the image offset of the entry ([`HOOK_ENTRY_MASK`]), bit 23 is [`HOOK_OPTIONAL`], the top byte (bits 24 to
+/// 31) is the device mask the packer wrote: bit `id - 1` is the device whose runtime id (`[digikit] id` of its device file) is `id`, no bit is every device. One hook name may
+/// have an entry for each of disjoint devices (the port file of a device gives the site); the loader takes the items for its own device ([`hook_for_device`]) and drops the mask.
+/// Runtime 0.14.0 changed this word (a 0.13 packer wrote bit 23 as part of the offset and [`HOOK_ENTRY_PATCH`] as 0xffffff), so every file of 0.14 carries a need of 0.14.0
+/// and a 0.13 runtime refuses it by version (the loader takes one MINOR only).
+pub const HOOK_ENTRY_MASK: u32 = 0x007f_ffff;
+/// Bit 23 of the entry word of a `HOOKS` item: the hook is `optional` (`[[hook]] optional = true`): some firmware lacks its site. The loader drops such a hook where the port
+/// lists the site as absent and refuses every other hook whose site is absent (the packer refuses it too, from the committed ports, so a file never reaches that).
+pub const HOOK_OPTIONAL: u32 = 1 << 23;
 pub const HOOK_DEVICES_SHIFT: u32 = 24;
-/// The entry word of a `HOOKS` item that is a patch, not a hook: the low 24 bits are all set (no image has an entry there, `HOOK_ENTRY_MASK` is the largest offset a hook
+/// The entry word of a `HOOKS` item that is a patch, not a hook: the offset bits are all set (no image has an entry there, `HOOK_ENTRY_MASK` is the largest offset a hook
 /// entry can have and the packer refuses an image that large). The item names a `patch` site of the port file; the service gives the bytes in `init`
 /// (`dk_service_declare_patch`). The device mask in the top byte works as for a hook.
 pub const HOOK_ENTRY_PATCH: u32 = HOOK_ENTRY_MASK;
@@ -100,6 +105,11 @@ pub const HOOK_ENTRY_PATCH: u32 = HOOK_ENTRY_MASK;
 /// Whether the entry word of a `HOOKS` item (its device mask included) is that of a patch.
 pub fn hook_is_patch(entry: u32) -> bool {
     entry & HOOK_ENTRY_MASK == HOOK_ENTRY_PATCH
+}
+
+/// Whether the entry word of a `HOOKS` item has the [`HOOK_OPTIONAL`] bit.
+pub fn hook_is_optional(entry: u32) -> bool {
+    entry & HOOK_OPTIONAL != 0
 }
 
 /// Whether a `HOOKS` item with entry word `entry` is for the device with runtime id `device_id` (1 to 8).
@@ -1285,7 +1295,7 @@ mod tests {
     }
 
     #[test]
-    fn a_hooks_entry_is_a_patch_by_its_low_24_bits_whatever_the_device_mask() {
+    fn a_hooks_entry_is_a_patch_by_its_offset_bits_whatever_the_device_mask() {
         assert!(hook_is_patch(HOOK_ENTRY_PATCH));
         assert!(hook_is_patch(HOOK_ENTRY_PATCH | 2 << HOOK_DEVICES_SHIFT));
         assert!(
@@ -1313,6 +1323,40 @@ mod tests {
         write_table(&t, &mut out).unwrap();
         let k = Keys::parse(&out).unwrap();
         assert!(k.hooks().eq(hooks.iter().copied()));
+    }
+
+    /// Bit 23 of a hook entry is the optional flag: it is no part of the offset, the device mask and the patch entry do not read it, and it survives the table.
+    #[test]
+    fn the_optional_bit_of_a_hooks_entry_is_apart_from_the_offset_the_mask_and_the_patch_entry() {
+        let entry = 0x40 | HOOK_OPTIONAL | 2 << HOOK_DEVICES_SHIFT;
+        assert!(hook_is_optional(entry) && !hook_is_optional(0x40 | 2 << HOOK_DEVICES_SHIFT));
+        assert_eq!(
+            entry & HOOK_ENTRY_MASK,
+            0x40,
+            "present: the offset without the flag"
+        );
+        assert!(
+            hook_for_device(entry, 2) && !hook_for_device(entry, 1),
+            "the mask is read as before"
+        );
+        assert!(
+            !hook_is_patch(entry),
+            "absent: an optional hook is no patch"
+        );
+        assert_eq!(HOOK_ENTRY_MASK & HOOK_OPTIONAL, 0);
+        assert_eq!(
+            HOOK_OPTIONAL >> HOOK_DEVICES_SHIFT,
+            0,
+            "the flag is below the device byte"
+        );
+        let hooks = [Pair { a: 9, b: entry }];
+        let t = Table {
+            hooks: &hooks,
+            ..Table::default()
+        };
+        let mut out = vec![0u8; table_size(&t)];
+        write_table(&t, &mut out).unwrap();
+        assert!(Keys::parse(&out).unwrap().hooks().eq(hooks.iter().copied()));
     }
 
     fn payload_table(payloads: &[Payload]) -> Vec<u8> {
