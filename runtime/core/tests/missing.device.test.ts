@@ -35,7 +35,10 @@ import { cliInstall, transferCommand } from '@digi/regression/runtime/transfer-c
  * silence of that row is the unit test of the service and the rig case (a track cannot hold the type after a restart without a saved project). Then a live load of `test/sine`
  * takes the parked row back and the machine is its own again (a restart before the stable period ends would start a safe boot, so the test does not restart twice).
  *
- * Replaces the "a plain unload leaves a gap row that plays the first stock machine" assertions of `live.device.test.ts`.
+ * Also replaces `live.device.test.ts` (deleted): its "a plain unload leaves a gap row that plays the first stock machine" assertions, its note held over an unload (here the key stays down over the unload, and a new note follows in the same
+ * capture) and its `wb transfer load` / `unload` events (the load back and the unload before the boot path go through the CLI). The pitch of a swapped note is `reload.device.test.ts`; the LOADS index and state,
+ * the file kept on the card and the capacity in use after an unload and a load are the assembly test `a_packed_module_is_unloaded_loaded_under_a_new_path_and_loaded_again_at_run_time`; the machine type and
+ * voice row kept are `services/machines/tests/contract.rs`.
  *
  * Written, not run (docs/plans/extension-model.md, "Device proof").
  */
@@ -107,6 +110,45 @@ async function notePeak(rt: TestRuntime, artifacts: string, tag: string): Promis
   return peak;
 }
 
+/**
+ * A note held over `UNLOAD` of the machine, then released and played again, in one capture. Returns the peaks over a window after the unload ended with the key still down (`held`) and
+ * over the new note (`fresh`). The windows start 50 blocks after the unload ended and the new note after the release; the capture must hold both (checked).
+ */
+async function unloadWithNoteHeld(rt: TestRuntime, artifacts: string, sinePath: string): Promise<{ held: number; fresh: number }> {
+  const file = path.join(artifacts, 'absent.wav');
+  const trigger = (await frames(rt.session)) + 300;
+  const mark = { end: 0 };
+  await captureNote(rt.session, {
+    file,
+    trigger,
+    tag: 'unload with a note held',
+    length: CAPTURE_BLOCKS,
+    noPress: true,
+    during: async () => {
+      await sendNote(rt, MIDI_CHANNEL, NOTE, 100);
+      await waitClock(rt.clock, 400); // the note sounds before the unload starts
+      const gone = await rt.dk.unloadAndWait(sinePath);
+      expect(gone, 'the unload').toEqual({ result: 0, unloaded: true });
+      mark.end = (await frames(rt.session)) - trigger;
+      await waitClock(rt.clock, 400); // the key stays down after the unload
+      await sendNoteOff(rt, MIDI_CHANNEL, NOTE);
+      await sendNote(rt, MIDI_CHANNEL, NOTE, 100);
+      await waitClock(rt.clock, 600);
+      await sendNoteOff(rt, MIDI_CHANNEL, NOTE);
+    },
+  });
+  const pcm = readFloatWav(file);
+  const perBlock = pcm.length / CAPTURE_BLOCKS;
+  const peak = (a: number, b: number) => {
+    expect(b, `the window ${a}..${b} lies inside the capture of ${CAPTURE_BLOCKS} blocks`).toBeLessThanOrEqual(CAPTURE_BLOCKS);
+    let p = 0;
+    for (let i = Math.floor(a * perBlock); i < Math.floor(b * perBlock); i++) p = Math.max(p, Math.abs(pcm[i]!));
+    return p;
+  };
+  // 1500 blocks a second: the key is held 600 blocks after the unload, the new note starts after that
+  return { held: peak(mark.end + 50, mark.end + 500), fresh: peak(mark.end + 700, mark.end + 1100) };
+}
+
 async function trackWords(rt: TestRuntime, device: Device): Promise<number[] | undefined> {
   const where = KNOB_BYTES[device];
   if (!where) return undefined;
@@ -136,18 +178,19 @@ async function expectMissingAndSilent(rt: TestRuntime): Promise<void> {
   expect(ownShort, 'the loaded machine has its own short name').not.toBe('MISS');
   const stored = await trackWords(rt, device);
 
-  const gone = await rt.dk.unloadAndWait(sinePath);
-  expect(gone, 'the unload').toEqual({ result: 0, unloaded: true });
+  // one capture: a note held over the unload (the key stays down), then a new note on the absent machine
+  const { held, fresh } = await unloadWithNoteHeld(rt, artifacts, sinePath);
+  record(artifacts, 'missing-pcm', { heard, held, fresh });
+  expect(held, `the key held over the unload renders silence (peak ${held.toExponential(2)})`).toBeLessThan(SILENT);
+  expect(fresh, `a new note on the absent machine is silent (peak ${fresh.toExponential(2)})`).toBeLessThan(SILENT);
   expect(await shortName(rt, plan, type), 'the track label of the absent machine').toBe('MISS');
   expect(await listed(rt, plan, type), 'the absent machine is not in the selection list').toBe(false);
-  const silent = await notePeak(rt, artifacts, 'absent');
-  record(artifacts, 'missing-pcm', { heard, silent });
-  expect(silent, `a note on the absent machine is silent (peak ${silent.toExponential(2)})`).toBeLessThan(SILENT);
   await rt.session.expectNoFault('a note on the absent machine');
   expect((await rt.dk.readLog()).filter((e) => e.kind === LOG_KIND.TABLE_BAD), 'a table check failed').toEqual([]);
 
-  const back = await rt.dk.loadAndWait(sinePath);
-  expect(back, 'the load').toEqual({ result: 0, unloaded: false });
+  // the load through the CLI (the one device proof of `wb transfer load`)
+  const back = await transferCommand(rt.session, ['load', sinePath], path.join(artifacts, 'cli-load.log'), 120_000);
+  expect(back.at(-1), 'wb transfer load: the done event lists the path').toMatchObject({ event: 'done', op: 'load', done: [sinePath] });
   expect(await shortName(rt, plan, type), 'the machine has its own short name again').toBe(ownShort);
   const again = await notePeak(rt, artifacts, 'after');
   expect(again, `the machine plays again (peak ${again.toFixed(4)} against ${heard.toFixed(4)} before)`).toBeGreaterThan(heard * 0.5);
@@ -155,7 +198,8 @@ async function expectMissingAndSilent(rt: TestRuntime): Promise<void> {
   if (stored) expect(after, "the kit's stored knob bytes are the bytes before the unload (the load restores the sound only)").toEqual(stored);
 
   // the boot path: the selection is the debug module alone, the machine's number stays in the sticky map, and the machines service parks it once the boot's loads are over
-  await rt.dk.unloadAndWait(sinePath);
+  const down = await transferCommand(rt.session, ['unload', sinePath], path.join(artifacts, 'cli-unload.log'), 120_000);
+  expect(down.at(-1), 'wb transfer unload: the done event lists the path').toMatchObject({ event: 'done', op: 'unload', done: [sinePath] });
   await rt.dk.select([moduleStorePath(device as 'dt2' | 'dn2', DEBUG_MODULE), moduleStorePath(device as 'dt2' | 'dn2', OTHER_ID)]);
   await restart(rt, plan);
   const parked = await pollUntil(rt.clock, () => shortName(rt, plan, type), (n) => n === 'MISS', { withinMs: 30_000, message: 'the absent machine reads MISS after the restart' });

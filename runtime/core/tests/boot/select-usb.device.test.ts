@@ -16,7 +16,7 @@ import { RuntimeEvents } from '@digi/dk-session';
  * module of the selection, in the selection's order.
  *  */
 
-/** The set after the debug module: a code-only fixture with no DSP part and no service (as in live.device.test.ts). */
+/** The set after the debug module: a code-only fixture with no DSP part and no service (as in reload.device.test.ts). */
 const MODULES = ['test/c-demo'];
 const STABLE_BLOCKS = 300;
 
