@@ -92,8 +92,8 @@ const SAVE_BEFORE_LOADING = /^SAVE (?:'.*'|ACTIVE PROJECT) BEFORE LOADING/;
 const CHANGES_LOST = /^ANY CHANGES WILL BE LOST/;
 /** C3 "OVERWRITE '<name>'? Y/N". */
 const OVERWRITE = /^OVERWRITE '/;
-/** The result popups that mean the operation worked: LOAD OK, SAVE OK and SUCCESS (CREATE NEW). */
-const POPUP_OK = /^(?:LOAD OK|SAVE OK|SUCCESS)$/;
+/** The result popups that mean the operation worked: LOAD OK, SAVE OK, SUCCESS (CREATE NEW) and DONE (SAVE PROJECT). */
+const POPUP_OK = /^(?:LOAD OK|SAVE OK|SUCCESS|DONE)$/;
 
 /** The end of a flow that needs a slot of it: the runtime event, or none after an accepted success popup. */
 export function endEvent(event: RuntimeEvent | undefined): RuntimeEvent {
