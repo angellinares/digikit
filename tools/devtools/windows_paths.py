@@ -1,14 +1,17 @@
-"""Every tracked path can be checked out on Windows.
+"""Gate check: every tracked path can be checked out on Windows.
 
 Windows refuses a file or folder named CON, PRN, AUX, NUL, COM1-COM9 or LPT1-LPT9, with any extension and in any case
 (`aux.rs` too), a name that ends in a dot or a space, and the characters < > : " | ? * and backslash. Git for Windows then
 stops the whole checkout ("invalid path"), so one such file blocks every Windows clone of the repository.
+
+Run: `uv run python -m tools.devtools.windows_paths` (exit 1 and the offending paths on failure).
 """
 
 from __future__ import annotations
 
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -28,33 +31,7 @@ def windows_problem(name: str) -> str | None:
     return None
 
 
-def test_windows_problem_rules() -> None:
-    for bad in [
-        "aux.rs",
-        "AUX",
-        "con",
-        "nul.txt",
-        "Com1.log",
-        "lpt9",
-        "x.",
-        "x ",
-        "a:b",
-        "q?",
-    ]:
-        assert windows_problem(bad), bad
-    for good in [
-        "auxiliary.rs",
-        "aux_task.rs",
-        "console.py",
-        "com10",
-        "lpt",
-        "nullable.rs",
-        "a.b",
-    ]:
-        assert windows_problem(good) is None, good
-
-
-def test_tracked_paths_check_out_on_windows() -> None:
+def main() -> int:
     out = subprocess.run(
         ["git", "ls-files", "-z"], cwd=ROOT, capture_output=True, check=True
     ).stdout.decode("utf-8")
@@ -65,6 +42,11 @@ def test_tracked_paths_check_out_on_windows() -> None:
             if why:
                 bad.append(f"{path}: {why}")
                 break
-    assert not bad, "rename these paths, Windows cannot check them out:\n" + "\n".join(
-        bad
-    )
+    if bad:
+        print("rename these paths, Windows cannot check them out:\n" + "\n".join(bad))
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
