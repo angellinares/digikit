@@ -84,6 +84,10 @@
         "files": [
           "heap-claim.device.test.ts"
         ],
+        "devices": [
+          "dt2",
+          "st"
+        ],
         "dsp": "zero",
         "modules": [],
         "plusdrive": true,
