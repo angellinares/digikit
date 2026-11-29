@@ -287,7 +287,7 @@ export async function peerKnobWord(rt: Rt, device: Device, track: number, positi
 
 /**
  * Turn SHOT's SMP knob (position 1, ENC B on the SYN page) of `track` (1 based) down to the first pool entry, as a user does: the panel wire (finding 70) takes the first encoder
- * message after a page change as a display only, and the stock encoder accelerates by event rate, so one message is followed by a fast downward burst. Waits until the track's SMP frame word reads entry 0.
+ * message after a page change as a display only, and the stock encoder accelerates by event rate, so one message is followed by fast downward bursts until the track's SMP frame word reads entry 0.
  */
 export async function turnSmpToFirstSample(rt: Rt & { dk: DkSession }, events: RuntimeEvents, device: Device, track: number): Promise<void> {
   await withViewObserver(rt.dk, events, async (base, generation) => {
@@ -295,8 +295,6 @@ export async function turnSmpToFirstSample(rt: Rt & { dk: DkSession }, events: R
   });
   const turns = scheduledTurns(rt.session, rt.clock);
   await turns.burst('ENC B', 1, -1);
-  await turns.burst('ENC B', 10, -4, 20);
-  await pollEmulated(rt.session, () => peerKnobWord(rt, device, track, 1), (n) => n === 0, {
-    emulatedMs: 3000, message: `the SMP word of track ${track} follows ENC B down to the first entry`,
-  });
+  // The frame word is the stock knob value (0 .. 127 << 8) and the peer maps it onto the pool: a word below one entry step is entry 0.
+  await turns.turnTo('ENC B', () => peerKnobWord(rt, device, track, 1), 0, { tolerance: 0x7f, maxBursts: 24 });
 }
