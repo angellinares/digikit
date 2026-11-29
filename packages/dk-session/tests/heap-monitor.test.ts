@@ -72,9 +72,9 @@ test('restores the switch when the scenario fails', async () => {
 
 test('an old debug module or a missing one refuses before any change', async () => {
   const old = fake(null);
-  await expect(withHeapMonitor(old.session, old.events, async () => {}, { target: 'Test profile' })).rejects.toBeInstanceOf(
-    HeapMonitorUnsupported,
-  );
+  await expect(
+    withHeapMonitor(old.session, old.events, async () => {}, { target: 'Test profile' }),
+  ).rejects.toBeInstanceOf(HeapMonitorUnsupported);
   expect(old.session.setHeapMonitor).not.toHaveBeenCalled();
   const none = fake(false, false);
   await expect(withHeapMonitor(none.session, none.events, async () => {})).rejects.toThrow(
