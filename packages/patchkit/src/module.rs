@@ -1874,6 +1874,32 @@ mod manifest_tests {
     }
 
     #[test]
+    fn a_fill_with_a_capability_filter_is_for_those_devices_only_and_its_slot_mask_drops_the_others()
+     {
+        let fill = "[[fill]]\nslot = \"s\"\nentry = \"f\"\nwhen = { dsp = \"sharc\" }\n";
+        let m: Manifest = toml::from_str(&format!("{HEAD}{fill}")).unwrap();
+        let f = &m.fills[0];
+        let mut devices = entry_devices("fill", &f.devices, &f.when).unwrap();
+        devices.sort();
+        assert_eq!(devices, with_dsp("sharc"));
+        // the packed mask holds the runtime id bit of each matching device and no bit of a device with another DSP
+        let mask = crate::dkm::slot_device_flags(&devices).unwrap();
+        for d in crate::devdata::all()
+            .iter()
+            .filter(|d| d.digikit_id.is_some())
+        {
+            let bit = crate::dkm::slot_device_flags(std::slice::from_ref(&d.short)).unwrap();
+            assert_eq!(
+                mask & bit != 0,
+                d.identity.capabilities.dsp == "sharc",
+                "{}",
+                d.short
+            );
+        }
+        assert!(!with_dsp("peer").is_empty());
+    }
+
+    #[test]
     fn an_object_requires_a_capability_instead_of_naming_devices() {
         let object = |path: &str, line: &str| {
             format!("[[object]]\npath = \"{path}\"\nplace = \"dsp.l2\"\n{line}\n")

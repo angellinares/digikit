@@ -255,8 +255,17 @@ enum Filter {
 
 /// The entries of the list `key` (`hooks`, `fills` or `patches`) of the `service!` call in `dks/src/lib.rs`: (first string, filter).
 fn service_list(lib: &str, key: &str) -> Option<Vec<(String, Option<Filter>)>> {
-    let at = lib.find("service!(")?;
-    let body = &lib[at..];
+    // a call repeated behind `#[cfg(...)]` attributes (one per build feature) lists its own entries: the entries of all calls are the service's
+    let calls: Vec<_> = lib.match_indices("service!(").map(|(at, _)| at).collect();
+    let lists: Vec<_> = calls
+        .iter()
+        .filter_map(|&at| service_list_in(&lib[at..], key))
+        .collect();
+    (!lists.is_empty()).then(|| lists.into_iter().flatten().collect())
+}
+
+/// The entries of the list `key` of the `service!` call that `body` starts with.
+fn service_list_in(body: &str, key: &str) -> Option<Vec<(String, Option<Filter>)>> {
     let open = Regex::new(&format!(r"\b{key}\s*=\s*\["))
         .unwrap()
         .find(body)?

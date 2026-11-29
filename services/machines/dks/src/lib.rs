@@ -71,6 +71,6 @@ dkrt_svc_rt::service!(
     &KINDS_MACHINES,
     parts = [Records, Processor, Tick, Describe],
     hooks = [],
-    fills = [("peer_picker", picker::machines_peer_picker)],
+    fills = [("peer_picker", picker::machines_peer_picker, dsp = "peer")],
     exports = gen_exports::exports()
 );

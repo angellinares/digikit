@@ -213,4 +213,4 @@ devices = ["st"]
 [[fill]]
 slot = "peer_picker"
 entry = "machines_peer_picker"
-devices = ["st"]
+when = { dsp = "peer" }

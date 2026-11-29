@@ -1,4 +1,3 @@
-// device-literals: allow
 //! The `samples` service as a service file (`services/samples.dks`): the crate `dkrt-svc-samples` over the `dkc_*` imports, the nine `dk_sample_pool_*` exports
 //! (`glue.rs`, listed in `gen_exports.rs`) and the two pool event slots the sample-pool adapter calls (`pool_done`, `pool_lost`). The adapter's calls come from its table `sample_pool_info`
 //! (`Pool::from_info`, installed by `Provider::start_in`); the file has no ColdFire hook (docs/plans/runtime-slimming.md, RS-S).
@@ -19,10 +18,8 @@ dkrt_svc_rt::service!(
     parts = [Dsp, Tick, Reentry],
     hooks = [],
     fills = [
-        ("pool_done", glue::pool_done_fill, dt2),
-        ("pool_done", glue::pool_done_fill, dn2),
-        ("pool_lost", glue::pool_lost_fill, dt2),
-        ("pool_lost", glue::pool_lost_fill, dn2)
+        ("pool_done", glue::pool_done_fill, dsp = "sharc"),
+        ("pool_lost", glue::pool_lost_fill, dsp = "sharc")
     ],
     exports = gen_exports::exports()
 );
