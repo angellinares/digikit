@@ -5,6 +5,8 @@
 
 import type { SaveFile, SaveResult } from '@digi/module-ui';
 import type { SystemPackage } from '../runtime/activate-system-package';
+import type { CaptureHost } from '../audition/capture';
+import type { DspQualityProgress } from './dsp-quality.ts';
 
 /** The emulator control RPC (`emu_call`): one protocol method of the controller (docs/CONTROL.md). */
 export interface EmuRpc {
@@ -96,8 +98,35 @@ export interface LibraryHost {
   build(device: string): Promise<LibBuildReport>;
   scan(device: string): Promise<{ path: string; size: number }[]>;
   read(device: string, path: string): Promise<ArrayBuffer>;
+  /** The module ids of the repository's manifests (`module.toml` under the repository's `modules/`); reads no build, packs nothing. */
+  moduleIds(): Promise<string[]>;
   /** The address maps of the device: the ship maps of the images `firmware.prepare` made, and the maps of its built modules (`build` writes them; a module built before has none). */
   readMaps(device: string): Promise<LibMaps>;
+}
+
+/** The folder of imported modules and whether the user chose it (`imported_folder`, imported.rs). */
+export interface ImportedFolder {
+  path: string;
+  /** False: the default folder below the app data folder. */
+  custom: boolean;
+}
+
+/** The `.dkm` and `.dkmod` files the user imported, in one folder on the computer (imported.rs). Names are plain file names. */
+export interface ImportedHost {
+  folder(): Promise<ImportedFolder>;
+  /** Uses the folder `path` (an existing folder) from now on, or the default again with null. */
+  setFolder(path: string | null): Promise<ImportedFolder>;
+  scan(): Promise<{ path: string; size: number }[]>;
+  read(name: string): Promise<ArrayBuffer>;
+  /** Copies a file into the folder (a file of the same name is replaced) and gives its name. */
+  keep(name: string, bytes: Uint8Array): Promise<string>;
+  remove(name: string): Promise<void>;
+}
+
+/** Which edition of the app runs (`app_edition`): a build feature, never a device. */
+export interface AppEdition {
+  /** The developer edition lists the repository's modules besides the imported ones. */
+  listsRepoModules: boolean;
 }
 
 /** The MIDI port the app opens through its Rust side (midir). One port at a time. */
@@ -159,6 +188,8 @@ export interface FirmwareHost {
   /** `dkprof.wasm`: address lookup and load table decoding (the Log pane's names). */
   dkprofWasm(): Promise<ArrayBuffer>;
   sampleWasm(): Promise<ArrayBuffer>;
+  /** A file of the WebAssembly module toolchain (`cc1.wasm`, ..., `toolchain.json`, `inputs.bin`: `patchkit:gcc-wasm`, `patchkit:gcc-wasm-inputs`); throws when the build has none. */
+  toolchainFile(name: string): Promise<ArrayBuffer>;
 }
 
 /** The emulator app shell: the firmware file, the launch, the build. The RPC to the running emulator is `rpc`. */
@@ -197,6 +228,8 @@ export interface EmuHost {
 export interface ShellHost {
   /** Open the card folder (`card.folder`) in the file manager; the path comes from the controller, not from the page. */
   openCardFolder(): Promise<void>;
+  /** Open a finished target run's report folder (`out/runs/dsp-target-*`) in the file manager; `run` is the folder's name, which the controller resolves and checks. */
+  openRunFolder(run: string): Promise<void>;
 }
 
 /** A consecutive window of stereo source samples, before monitor resampling. */
@@ -261,18 +294,32 @@ export interface SymbolsHost {
 export interface DspQualityModule {
   id: string;
   name: string;
+  hasRigCases?: boolean;
+}
+
+export interface DspQualityReport {
+  folder: string;
+  modifiedAtMs: number;
+  outcome: 'pass' | 'fail';
 }
 
 export interface Host {
   sessions?: import('./session.ts').SessionHost;
   symbols?: SymbolsHost;
   analyzer?: AnalyzerHost;
+  dspCapture?: CaptureHost;
   dspQuality?: {
     listModules(): Promise<DspQualityModule[]>;
-    run(module: string): Promise<{ folder: string }>;
+    listReports(module: string): Promise<DspQualityReport[]>;
+    listTargetScenarios?(module: string): Promise<{ name: string; text: string }[]>;
+    targetFixture?: import('./target-fixture.ts').TargetFixtureHost;
+    checkTakes: import('./target-fixture.ts').CheckTakes;
+    run(module: string, onProgress?: (event: DspQualityProgress) => void): Promise<{ folder: string }>;
   };
   fs: FsHost;
   library: LibraryHost;
+  imported: ImportedHost;
+  edition(): Promise<AppEdition>;
   ports: PortsHost;
   firmware: FirmwareHost;
   emu: EmuHost;

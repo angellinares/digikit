@@ -26,7 +26,9 @@ const ANSWERS_NOTHING = new Set([
   'ports.bulk.openOutOnly',
   'ports.bulk.sendOutOnly',
   'ports.bulk.closeOutOnly',
+  'imported.remove',
   'shell.openCardFolder',
+  'shell.openRunFolder',
   'emu.stop',
   'emu.card.reset',
   'emu.card.stage',
@@ -77,8 +79,18 @@ export function createFakeHost(replies: Record<string, Reply> = {}): FakeHost {
       build: leaf('library.build'),
       scan: leaf('library.scan'),
       read: leaf('library.read'),
+      moduleIds: leaf('library.moduleIds'),
       readMaps: leaf('library.readMaps'),
     },
+    imported: {
+      folder: leaf('imported.folder'),
+      setFolder: leaf('imported.setFolder'),
+      scan: leaf('imported.scan'),
+      read: leaf('imported.read'),
+      keep: leaf('imported.keep'),
+      remove: leaf('imported.remove'),
+    },
+    edition: leaf('edition'),
     ports: {
       audio: {
         inputs: leaf('ports.audio.inputs'),
@@ -114,6 +126,7 @@ export function createFakeHost(replies: Record<string, Reply> = {}): FakeHost {
       patchkitWasm: leaf('firmware.patchkitWasm'),
       dkprofWasm: leaf('firmware.dkprofWasm'),
       sampleWasm: leaf('firmware.sampleWasm'),
+      toolchainFile: leaf('firmware.toolchainFile'),
     },
     emu: {
       setSource: leaf('emu.setSource'),
@@ -139,6 +152,6 @@ export function createFakeHost(replies: Record<string, Reply> = {}): FakeHost {
       stageSyx: leaf('emu.stageSyx'),
       card: { reset: leaf('emu.card.reset'), stage: leaf('emu.card.stage'), load: leaf('emu.card.load') },
     },
-    shell: { openCardFolder: leaf('shell.openCardFolder') },
+    shell: { openCardFolder: leaf('shell.openCardFolder'), openRunFolder: leaf('shell.openRunFolder') },
   };
 }

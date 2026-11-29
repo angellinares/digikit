@@ -13,9 +13,11 @@ use elektron_native_boot::Snapshot;
 mod analyzer;
 mod bulk_port;
 mod desktop_runtime;
+mod dsp_capture;
 mod dsp_quality;
 mod files_save;
 mod firmware;
+mod imported;
 mod library;
 mod local;
 mod log_save;
@@ -24,6 +26,8 @@ mod remote_audio;
 mod session;
 mod session_menu;
 mod symbols;
+mod toolchain;
+use dsp_fixture::call_method;
 use serde_json::Value;
 use std::sync::mpsc;
 use tauri::State;
@@ -252,26 +256,6 @@ async fn emu_call(
     tauri::async_runtime::spawn_blocking(move || call_method(&handle, &method, params, session))
         .await
         .map_err(|e| e.to_string())?
-}
-
-fn call_method(
-    handle: &Handle,
-    method: &str,
-    params: Option<Value>,
-    session: Option<u64>,
-) -> Result<Value, String> {
-    if method == "quit" {
-        return Err("quit is not available to the webview".into());
-    }
-    let mut params = params.unwrap_or_else(|| serde_json::json!({}));
-    let Some(fields) = params.as_object_mut() else {
-        return Err("params must be an object".into());
-    };
-    if let Some(session) = session {
-        fields.insert("session".into(), session.into());
-    }
-    // the "(code N)" suffix stays: the webview turns it into `Error.code`
-    handle.call(method, params).map_err(|e| e.to_string())
 }
 
 /// Put the bytes of a firmware file the webview picked (Open...) where the controller can read them: `<run dir>/open/<name>`
@@ -691,6 +675,10 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(session::Mounts::default())
+        .manage(dsp_fixture::Fixtures::default())
+        .manage(
+            dsp_capture::DspCapture::new(host.handle.clone()).expect("start DSP capture worker"),
+        )
         .manage(host)
         .manage(midi_port::MidiPort::default())
         .manage(bulk_port::BulkPort::default())
@@ -736,8 +724,25 @@ fn main() {
             analyzer::analyzer_open,
             analyzer::analyzer_read,
             analyzer::analyzer_close,
+            dsp_capture::dsp_capture_start,
+            dsp_capture::dsp_capture_finish,
             dsp_quality::dsp_quality_modules,
+            dsp_quality::dsp_quality_reports,
             dsp_quality::dsp_quality_run,
+            dsp_quality::dsp_target_scenarios,
+            dsp_quality::target_fixture::dsp_fixture_prepare,
+            dsp_quality::target_fixture::dsp_run_reserve,
+            dsp_quality::target_fixture::dsp_run_open_folder,
+            dsp_quality::target_fixture::dsp_fixture_open,
+            dsp_quality::target_fixture::dsp_fixture_rpc,
+            dsp_quality::target_fixture::dsp_fixture_capture_start,
+            dsp_quality::target_fixture::dsp_fixture_capture_finish,
+            dsp_quality::target_fixture::dsp_fixture_publish_take,
+            dsp_quality::target_fixture::dsp_fixture_publish_report,
+            dsp_quality::target_fixture::dsp_fixture_publish_screen,
+            dsp_quality::target_fixture::dsp_fixture_close,
+            dsp_quality::target_fixture::dsp_fixture_release,
+            dsp_quality::target_fixture::dsp_check_takes,
             emu_startup,
             emu_step,
             emu_tap,
@@ -757,11 +762,20 @@ fn main() {
             symbols::catalog::symbols_catalog_frame,
             log_save::log_save,
             files_save::files_save_with_dialog,
+            imported::app_edition,
+            imported::imported_folder,
+            imported::imported_set_folder,
+            imported::imported_scan,
+            imported::imported_read,
+            imported::imported_keep,
+            imported::imported_remove,
             library::lib_scan,
             library::lib_build,
             library::lib_read,
+            library::lib_module_ids,
             library::lib_maps,
             library::sample_wasm,
+            toolchain::toolchain_file,
             library::patchkit_wasm,
             library::dkprof_wasm,
             local::local_pick_folder,
@@ -790,6 +804,8 @@ fn main() {
     app.run(move |app, event| {
         if let tauri::RunEvent::Exit = event {
             use tauri::Manager;
+            app.state::<dsp_fixture::Fixtures>().shutdown();
+            app.state::<dsp_capture::DspCapture>().shutdown();
             app.state::<remote_audio::RemoteAudio>().shutdown();
             let _ = exit_handle.call("quit", serde_json::json!({}));
         }

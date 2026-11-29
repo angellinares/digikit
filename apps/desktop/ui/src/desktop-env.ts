@@ -11,8 +11,15 @@ import { hostWasmSource } from './desktop-wasm';
 import { TauriBulkLink } from '@digi/workbench-core/host/bulk-link.ts';
 import { EmuUsbTransport, emulatorMode } from '@digi/workbench-core/host/emu-transport.ts';
 import type { LogWriter } from './log-state';
-import { transferEntry } from './log-core';
+import { jobEntry, transferEntry } from './log-core';
 import type { Host, LibBuildReport } from '@digi/workbench-core/host/host.ts';
+import type { BlobStore } from '@digi/workbench-core/blob-store.ts';
+import { importedSource } from '@digi/workbench-core/library/imported-source.ts';
+import { modulesTransferLibrary } from '@digi/workbench-core/library/modules-transfer-library.ts';
+import { toolchainInputsId, wasmModuleCompilerIfAvailable } from '@digi/workbench-core/library/wasm/wasm-compiler.ts';
+import { DkNeeds } from '@digi/workbench-core/modules/dkneeds.ts';
+import type { TransferLibrary } from '@digi/workbench-core/transfer/env.ts';
+import type { WorkerFactory } from '@digi/workbench-core/workers.ts';
 import { MidiPortTransport } from '@digi/workbench-core/host/midi-transport.ts';
 export const PAUSED =
   'The emulator is paused: nothing would run the transfer. Resume it (the Run button of the workbench), then try again.';
@@ -38,6 +45,12 @@ function logBuild(device: string, report: LibBuildReport, logInput: LogWriter['l
   }
 }
 
+/** What the build of imported packages needs from the app: the worker factory of the compile worker and a store for the build cache. */
+export interface ModuleBuildDeps {
+  workers: WorkerFactory<'compile'>;
+  blobs: BlobStore;
+}
+
 /**
  * The Transfer environment of the desktop app over `host`. `app` is the app that will own it (the bulk link uses its
  * target and page state); it is a function because the app is built from the environment.
@@ -48,6 +61,7 @@ export function createDesktopEnv(
   writer: LogWriter,
   samples: SamplesSlot,
   reloadWithRuntime: () => void,
+  modules: ModuleBuildDeps,
 ): TransferEnv {
   const emulatorBulk = EmuBulkLink.opener((method, params) => host.rpc.call(method, params));
   const builds = new Map<string, Promise<void>>();
@@ -64,16 +78,47 @@ export function createDesktopEnv(
     return run;
   };
 
+  const wasm = hostWasmSource(host);
+  /** The repository's built modules, services and port files (the developer edition). */
+  const repo: TransferLibrary = {
+    scan: async (device) => {
+      await buildLibrary(device);
+      return host.library.scan(device);
+    },
+    read: async (device, path) => new Uint8Array(await host.library.read(device, path)),
+  };
+  let inputsId: Promise<string> | undefined;
+  const library = modulesTransferLibrary({
+    base: async () => ((await host.edition()).listsRepoModules ? repo : undefined),
+    baseIds: () => host.library.moduleIds(),
+    imported: importedSource(host.imported),
+    blobs: modules.blobs,
+    async load() {
+      const needs = await DkNeeds.create(await wasm.bytes('patchkit.wasm'));
+      const compiler = await wasmModuleCompilerIfAvailable({ workers: modules.workers, wasm });
+      return { dkmod: { read: (bytes) => needs.dkmod(bytes) }, needsOf: (bytes) => needs.of(bytes), compiler };
+    },
+    async versions() {
+      // the runtime and SDK headers of a build are the ones in the inputs bundle
+      inputsId ??= toolchainInputsId(wasm);
+      const id = await inputsId;
+      return { runtimeVersion: id, sdkVersion: id };
+    },
+    devices: [...runtimeDeviceIds],
+    baseNote: () => 'Building library…',
+    buildFailed: (device, entry, text) =>
+      writer.logInput({
+        source: 'transfer',
+        level: 'error',
+        text: `module ${entry.id} (${entry.path}) did not build for ${device}`,
+        detail: text,
+      }),
+  });
+
   const env: TransferEnv = {
     libraryDevices: [...runtimeDeviceIds],
-    library: {
-      scan: async (device) => {
-        await buildLibrary(device);
-        return host.library.scan(device);
-      },
-      read: async (device, path) => new Uint8Array(await host.library.read(device, path)),
-    },
-    wasm: hostWasmSource(host),
+    library,
+    wasm,
     deviceName: async (device) => deviceNameOf(device),
     // the Emulator target has its own bulk link (the daemon's usb.bulk.in/out), so the pill and the transfers there follow the same path as a device
     bulk: {
@@ -103,6 +148,7 @@ export function createDesktopEnv(
       },
     },
     logRun: (run) => writer.logInput(transferEntry(run)),
+    logJob: (line) => writer.logInput(jobEntry(line)),
     extras: {
       samples,
       reloadWithRuntime,

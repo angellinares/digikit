@@ -3,9 +3,10 @@
 import { batch, createSignal } from 'solid-js';
 import { isDeviceId, runtimeDeviceIds } from '../data/device-profiles';
 import type { JobsApp } from '../jobs/jobs';
-import { addJob, removeJob, updateJob } from '../jobs/jobs-core';
+import { addJob, removeJob, updateJob, type JobGroup } from '../jobs/jobs-core';
 import { remembered, type KeyValue } from '../storage';
 import type { TransferEnv } from './env';
+import { waitingText, type WaitingJob } from './waiting-core';
 import type { LinkState } from './link-core';
 import type { LiveResult } from './live-ops';
 import type { StoreUsage } from '../target-ops/store';
@@ -64,6 +65,7 @@ export function createTransferState({
   const [liveResults, setLiveResults] = createSignal<Record<string, LiveResult>>({});
   const [progress, setProgress] = createSignal<Progress>();
   const [showTests, setShowTests] = createSignal(false);
+  /** The event lines of the running Modules-mode job: the Log entry of its result takes them as detail (they are written to the Log as they happen). */
   const [log, setLog] = createSignal<string[]>([]);
 
   /** The mode of the page (Modules or Samples). */
@@ -101,6 +103,26 @@ export function createTransferState({
   let readAgain = false;
   let stopAsked = false;
   let jobId: number | undefined;
+
+  /** The library side's own busy action ('' when none): a `library`-group job, never held by the target's job or a device read. */
+  const libraryBusy = (): string => jobs.jobs().list.find((j) => j.group === 'library')?.label ?? '';
+  /** The error of the last library action or read (the page's banner); every job's lines go to the Log. */
+  const [libraryError, setLibraryError] = createSignal<string>();
+  let libraryReadSeq = 0;
+  const nextLibraryRead = (): number => ++libraryReadSeq;
+  const isLatestLibraryRead = (id: number): boolean => id === libraryReadSeq;
+  /** Jobs asked for while their group is busy: they wait here (shown as lines) and start when the group is free. */
+  const [waitingList, setWaitingList] = createSignal<WaitingJob[]>([]);
+  const waiting = (): string[] => waitingList().map(waitingText);
+  const queueJob = (job: WaitingJob): void => {
+    setWaitingList((l) => [...l, job]);
+  };
+  /** The next job waiting for `group` (removed from the list), or undefined. */
+  const takeWaiting = (group: JobGroup): WaitingJob | undefined => {
+    const next = waitingList().find((j) => j.group === group);
+    if (next) setWaitingList((l) => l.filter((j) => j !== next));
+    return next;
+  };
 
   /** Start the one busy action `what`; false when another job runs (a read asked for then runs when that job ends: see `endJob`).
    * A write is a job of the shared store (group 'target'); a background read is not. */
@@ -202,6 +224,14 @@ export function createTransferState({
     liveRate,
     setLiveRate,
     busy,
+    libraryBusy,
+    libraryError,
+    setLibraryError,
+    nextLibraryRead,
+    isLatestLibraryRead,
+    waiting,
+    queueJob,
+    takeWaiting,
     error,
     setError,
     beginJob,

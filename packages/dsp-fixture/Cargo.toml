@@ -1,0 +1,27 @@
+[package]
+name = "dsp-fixture"
+license.workspace = true
+repository.workspace = true
+version = "0.0.1"
+edition = "2024"
+publish = false
+description = "Prepared emulator fixtures for DSP target auditions, shared by Workbench and the dsp-fixture CLI"
+
+[features]
+# Local-only SHARC+ coupling: generated DSP code must never be distributed.
+sharc = ["digi-coupled/sharc", "digi-control/sharc"]
+
+[dependencies]
+device-profile = { path = "../emulator/device-profile" }
+digi-control = { path = "../emulator/control" }
+digi-coupled = { path = "../emulator/coupled" }
+dkaudio = { path = "../dkaudio" }
+dsp-quality = { path = "../dsp-quality" }
+patchkit = { path = "../patchkit" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"
+toml = "0.9"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

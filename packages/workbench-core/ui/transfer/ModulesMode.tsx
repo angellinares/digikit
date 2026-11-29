@@ -5,7 +5,7 @@
 // in MODULES on the device, then applies and restarts there. Restart only restarts the device and reports what loaded. Delete removes the
 // ticked files from the card; a loaded module stays loaded until the restart.
 import WaitNotice from './WaitNotice';
-import { For, Show, createMemo, createSignal, type JSX } from 'solid-js';
+import { For, Show, createMemo, createSignal, onCleanup, type JSX } from 'solid-js';
 import CopyErrorButton from '../components/CopyErrorButton';
 import Segmented, { type SegmentedOption } from '../components/Segmented';
 import { errorLine, formatBytes } from '../../src/modules/backend';
@@ -22,10 +22,13 @@ import {
   type PageCtx,
 } from './TransferParts';
 import { pageOpenActions, type ModulePageLinks } from '../../src/module-ui/page-open-action';
+import { bootSelectionText } from '../../src/transfer/boot-selection';
 import { LIVE_LABEL, liveActions, liveResult, serviceAction, type LiveOp } from '../../src/transfer/live-ops';
 import { portLine, unusedServices, unusedServicesText } from '../../src/transfer/pane-groups';
 import { activateSystemPackage } from '../../src/runtime/activate-system-package';
 import { noteActivity } from '../../src/transfer/activity';
+import { readLibrary } from '../../src/transfer/read-library';
+import { runLibrary } from '../../src/transfer/run-library';
 import ModuleFilesArea from './ModuleFilesArea';
 import type { ModuleFileClient } from '@digi/module-ui';
 import { useTransferApp } from '../../src/transfer/app-context';
@@ -79,6 +82,7 @@ export default function ModulesMode(props: {
     delTicks,
     lastView,
     jobProgress,
+    libraryError,
     liveResults,
     setLiveResults,
     progress,
@@ -132,7 +136,11 @@ export default function ModulesMode(props: {
     const p = progress();
     if (p) setProgress(applyEvent(p, e));
     setVerified(applyVerified(verified(), e));
-    if (e.event !== 'result' && e.event !== 'progress') setLog((l) => [...l, eventText(e)]);
+    if (e.event !== 'result' && e.event !== 'progress') {
+      const text = eventText(e);
+      setLog((l) => [...l, text]);
+      env.logJob({ group: 'target', level: 'info', text });
+    }
   };
   /** Run a transfer job with a progress bar: an error shows on the bar and is thrown on; `done` is the text after a success. */
   const job = async (work: () => Promise<void>, done: () => string) => {
@@ -147,6 +155,7 @@ export default function ModulesMode(props: {
     const p = progress();
     if (p) setProgress({ ...p, message: done() });
   };
+  const [loadAtBoot, setLoadAtBoot] = createSignal(false);
   const install = () =>
     run('Installing', async () => {
       const v = lastView();
@@ -166,9 +175,21 @@ export default function ModulesMode(props: {
       let done = DONE_ON_CARD;
       await job(
         async () => {
-          const out = installOutcome(await transferBackend.install(modules, onEvent), DONE_ON_CARD);
+          const res = await transferBackend.install(modules, onEvent);
+          const out = installOutcome(res, DONE_ON_CARD);
           if ('error' in out) throw new Error(out.error);
           done = out.message;
+          if (loadAtBoot()) {
+            const refused = new Set(res.refused.map((x) => x.module));
+            const paths = v.modules
+              .filter((r) => r.id && modules.includes(r.id) && !refused.has(r.id))
+              .map((r) => r.path);
+            if (paths.length) {
+              const sel = await transferBackend.addToBootSelection(paths, onEvent);
+              done = `${out.message} ${bootSelectionText(sel)}`;
+              if (sel.failed.length) throw new Error(done);
+            }
+          }
         },
         () => done,
       );
@@ -188,20 +209,49 @@ export default function ModulesMode(props: {
       setVerified({});
     });
   // the site keeps added files in the list (to install from there); the desktop puts them on the card at once
-  const addToList = () => env.library.addFiles;
-  const addFiles = (files: File[]) =>
-    run(addToList() ? 'Adding' : 'Uploading', async () => {
-      const picked = files.filter((f) => /\.dkm$/i.test(f.name));
-      if (!picked.length) {
-        setError('Only .dkm files can be added.');
+  const addToList = () => env.library.addFiles?.bind(env.library);
+  // what the library is doing that takes a while (building its modules, adding and compiling a package), shown under the buttons
+  const [libraryNote, setLibraryNote] = createSignal<string>();
+  const unsubscribe = env.library.onNote?.(setLibraryNote);
+  onCleanup(() => unsubscribe?.());
+  // The desktop and the site keep an added file in the library (local work: a `library` job, whatever the target does); without that, Add puts it on the card (a target job).
+  const addFiles = (files: File[]) => {
+    const add = addToList();
+    const picked = (list: File[]) => list.filter((f) => (add ? /\.dkmod?$/i : /\.dkm$/i).test(f.name));
+    const read = async (list: File[]) =>
+      Promise.all(list.map(async (f) => ({ name: f.name, data: new Uint8Array(await f.arrayBuffer()) })));
+    const refusal = add ? 'Only .dkm and .dkmod files can be added.' : 'Only .dkm files can be added.';
+    if (add)
+      return runLibrary(app, 'Adding', async () => {
+        const list = picked(files);
+        if (!list.length) throw new Error(refusal);
+        return add(await read(list));
+      });
+    return run('Uploading', async () => {
+      const list = picked(files);
+      if (!list.length) {
+        setError(refusal);
         return;
       }
-      const data = await Promise.all(
-        picked.map(async (f) => ({ name: f.name, data: new Uint8Array(await f.arrayBuffer()) })),
-      );
-      const add = addToList();
-      setLog(add ? await add(data) : await transferBackend.add(data));
+      setLog(await transferBackend.add(await read(list)));
     });
+  };
+
+  /** The ticked library rows the user imported: the only ones Remove acts on (repository modules are not removable). */
+  const removablePaths = () => {
+    const v = lastView();
+    const can = env.library.removable?.bind(env.library);
+    return v && can ? v.modules.filter((r) => ticks().has(rowKey(r)) && can(r.path)).map((r) => r.path) : [];
+  };
+  const removeImported = () => {
+    const paths = removablePaths();
+    const remove = env.library.removeFiles?.bind(env.library);
+    if (!paths.length || !remove) return;
+    setTicks(new Set<string>());
+    return runLibrary(app, paths.length === 1 ? 'Removing 1 module' : `Removing ${paths.length} modules`, () =>
+      remove(paths),
+    );
+  };
 
   const confirm = createConfirm();
   const nDelete = () => {
@@ -236,7 +286,11 @@ export default function ModulesMode(props: {
   /** The rows that the select-all boxes tick: every visible library module, and every file of the device that can be deleted. */
   const localKeys = () => {
     const v = lastView();
-    return v ? available(v, showTests()).flatMap((g) => g.rows.filter((r) => r.id).map(rowKey)) : [];
+    return v
+      ? available(v, showTests()).flatMap((g) =>
+          g.rows.filter((r) => r.id && r.compile_failed === undefined).map(rowKey),
+        )
+      : [];
   };
   const refusals = createMemo(() => {
     const v = lastView();
@@ -275,6 +329,30 @@ export default function ModulesMode(props: {
       const out = await transferBackend.live(op, [path]);
       setLiveResults({ ...liveResults(), [path]: liveResult(op, path, out) });
     });
+  /** Add one module to the boot selection (the old entries stay), restart and report what loaded: for a Load that needs a boot. */
+  const addToBoot = (paths: string[]) =>
+    run('Restarting', async () => {
+      setProgress(startProgress([], true));
+      setLog([]);
+      try {
+        const r = await transferBackend.addToBootSelection(paths, onEvent);
+        setLog([bootSelectionText(r)]);
+        if (r.failed.length) throw new Error(bootSelectionText(r));
+      } catch (e) {
+        const p = progress();
+        if (p) setProgress({ ...p, message: errorLine(e) });
+        throw e;
+      }
+      setLiveResults({});
+      setVerified({});
+    });
+  const bootAction = (path: string) => ({
+    label: 'Add to boot selection and restart',
+    title:
+      'Select the module for the next boot with the modules already selected, restart the device and check that it loaded',
+    disabled: !!busy(),
+    onClick: () => void addToBoot([path]),
+  });
   const rowActions = (op: LiveOp, path: string) => ({
     label: LIVE_LABEL[op],
     title:
@@ -357,7 +435,7 @@ export default function ModulesMode(props: {
     <SplitPane id="transfer">
       <LocalPane
         onDrop={(f) => {
-          if (!coreOnly() && (addToList() || !localOnly())) void addFiles(f);
+          if (addToList() || (!coreOnly() && !localOnly())) void addFiles(f);
         }}
         select={lsel}
         selectAll={
@@ -376,17 +454,16 @@ export default function ModulesMode(props: {
                 label="Show modules for"
                 options={browseOptions()}
                 value={browseDevice()}
-                disabled={!!busy()}
                 onChange={(d) => {
                   setBrowseDevice(d);
-                  void run('Reading', async () => {});
+                  void readLibrary(app);
                 }}
               />
             </Show>
             <input
               ref={input}
               type="file"
-              accept=".dkm"
+              accept={addToList() ? '.dkm,.dkmod' : '.dkm'}
               multiple
               hidden
               onChange={(e) => {
@@ -398,7 +475,7 @@ export default function ModulesMode(props: {
             <button
               type="button"
               class="act small"
-              disabled={!!busy() || coreOnly() || (!addToList() && localOnly())}
+              disabled={addToList() ? false : !!busy() || coreOnly() || localOnly()}
               title={
                 addToList()
                   ? 'Add module files from your computer to this list, then install them'
@@ -406,8 +483,19 @@ export default function ModulesMode(props: {
               }
               onClick={() => input?.click()}
             >
-              Add .dkm…
+              {addToList() ? 'Import .dkm / .dkmod…' : 'Import .dkm…'}
             </button>
+            <Show when={env.library.removeFiles}>
+              <button
+                type="button"
+                class="act small"
+                disabled={removablePaths().length === 0}
+                title="Move the ticked imported modules to the Trash (modules of the repository stay)"
+                onClick={() => void removeImported()}
+              >
+                Remove
+              </button>
+            </Show>
             <span class="drop">or drop files</span>
             <Show when={lastView()?.modules.some((r) => r.test)}>
               <label class="tests toggle">
@@ -420,6 +508,18 @@ export default function ModulesMode(props: {
                 show test modules
               </label>
             </Show>
+            <label
+              class="tests toggle"
+              title="After the upload, add the modules to the boot selection (the modules already selected stay), restart and check they loaded"
+            >
+              <input
+                type="checkbox"
+                role="switch"
+                checked={loadAtBoot()}
+                onChange={(e) => setLoadAtBoot(e.currentTarget.checked)}
+              />{' '}
+              load at boot
+            </label>
             <button
               type="button"
               class="act primary"
@@ -543,6 +643,21 @@ export default function ModulesMode(props: {
             </>
           }
         >
+          <Show when={libraryNote()}>
+            {(text) => (
+              <p class="wait" role="status">
+                <span>{text()}</span>
+              </p>
+            )}
+          </Show>
+          <Show when={libraryError()}>
+            {(text) => (
+              <p class="err" role="alert">
+                <span class="msg">{text()}</span>
+                <CopyErrorButton text={text()} />
+              </p>
+            )}
+          </Show>
           <WaitNotice active={!!busy()} cancel={busy() !== 'Installing' && !readingAfterJob()} />
           <Show when={lastView()}>
             <Show when={port()}>
@@ -637,6 +752,7 @@ export default function ModulesMode(props: {
                             live={{
                               actions: [
                                 ...liveActions(r).map((op) => rowActions(op, r.path)),
+                                ...(liveResults()[r.path]?.needsBoot ? [bootAction(r.path)] : []),
                                 ...pageOpenActions(r, props.pages),
                               ],
                               result: liveResults()[r.path],
@@ -664,7 +780,7 @@ export default function ModulesMode(props: {
       <Show when={coreOnly()}>
         <div class="err" role="status">
           <span class="msg">
-            The target is running in core-only mode.
+            Workbench cannot read module support on this target.
             <Show when={systemPackage}> Install the system package to restore module support.</Show>
           </span>
           <Show when={systemPackage}>

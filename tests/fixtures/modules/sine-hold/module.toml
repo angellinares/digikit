@@ -1,0 +1,49 @@
+[module]
+id = "test/sine-hold"
+version = "0.1.0"
+name = "SINE-HOLD"
+category = "test"
+type = "machine"
+author = "digikit"
+status = "experimental"
+summary = "Sustained probe: the pitched sine of test/sine without its 2 s limit, so a note sounds until its note-off. For target scenarios with a stimulus."
+dynamic = true
+ports = ["dt2-1.17", "dn2-1.12"]
+requires = []
+conflicts = []
+
+[targets]
+"dt2-1.17" = "experimental"
+"dn2-1.12" = "experimental"
+
+# `patchkit pack test/sine-hold --device dt2|dn2 -o sine-hold.dkm` makes the .dkm; the digikit runtime sends the DSP object to the DSP and
+# publishes the voice row and the machine row.
+# The machine is declared by builder calls in init (src/module.c). The id `sine_hold` is what the keys hash; the DSP symbols of src/dsp/sine-hold.s start with `sn`
+# (shared with other fixtures), so `dsp` names the prefix. `[uses.<device>]` is written by `mise run module:check`.
+[[machine]]
+id = "sine_hold"
+dsp = "sn"
+
+[uses.dt2]
+machine_rows = 1
+param_rows = 1
+page_rows = 0
+record_bytes = 204
+dsp_cost_voice = 1798
+
+[uses.dn2]
+machine_rows = 1
+param_rows = 1
+page_rows = 1
+record_bytes = 300
+dsp_cost_voice = 1964
+
+[[object]]
+path = "build/sine-hold-cf.dko.json"
+sources = ["src/module.c"]
+place = "cf.expansion"
+
+[[object]]
+path = "build/sine-hold-dsp.dko.json"
+sources = ["src/dsp/sine-hold.s"]
+place = "dsp.l2"

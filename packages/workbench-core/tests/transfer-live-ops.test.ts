@@ -2,8 +2,9 @@
 import { DkError, type DkInfoFull } from '@digi/dk-session';
 import { CAP } from '@digi/dk-session/gen_proto';
 import { expect, test, vi } from 'vitest';
+import { addToBootSelection, mergeSelection } from '../src/transfer/boot-selection';
 import { runtimeDeviceIds } from '../src/data/device-profiles';
-import { liveModules, type TransferRow, type TransferView } from '../src/modules/dktransfer';
+import { failedModule, liveModules, mergeView, type TransferRow, type TransferView } from '../src/modules/dktransfer';
 import { createFakeSessions, createFakeTransferApp } from '../src/transfer/fake-app';
 import {
   LIVE_LABEL,
@@ -22,6 +23,8 @@ import {
   capacityTag,
   installBytes,
   localTags,
+  installModules,
+  rowKey,
   spaceError,
   available,
   dependencyItems,
@@ -236,7 +239,7 @@ test('a result is done, refused with the runtime reason (nothing changed) or fai
   expect(refused.text).toBe('Busy: a task is still using it. Try again. Nothing changed.');
   expect(refused.detail).toContain('E_BUSY');
   expect(refused.text).not.toContain('E_BUSY');
-  expect(liveResult('load', p, { ...none, refused: [{ path: p, result: -45 }] }).text).toContain('Restart the device');
+  expect(liveResult('load', p, { ...none, refused: [{ path: p, result: -45 }] }).needsBoot).toBe(true);
   const failed = liveResult('reload', p, { ...none, failed: [{ path: p, result: -8 }] });
   expect(failed).toMatchObject({ kind: 'failed' });
   expect(failed.text).toContain('not loaded');
@@ -325,4 +328,70 @@ test('the right-pane header leaves the free space to the storage bar when the vi
   expect(storageLine(v)).toMatch(/ · .+ free$/);
   const usage = { total: null, free: 1000, used: [], overhead: null };
   expect(storageLine({ ...v, usage })).toMatch(/^Modules: \d+ files?, [^·]+$/);
+});
+
+test('a package that did not compile is a row with the log in its tag, ticks nothing to install and adds no bytes', () => {
+  const bad = row({
+    id: 'em/bad',
+    path: 'imported/bad.dkmod',
+    name: 'em/bad',
+    file_size: 0,
+    on_card: 'no',
+    compile_failed: 'error: no such symbol',
+  });
+  const ok = row({ id: 'em/ok', path: 'modules/ok.dkm', name: 'em/ok', file_size: 50, on_card: 'no' });
+  const v = view({ modules: [bad, ok] });
+  const ticks = new Set([rowKey(bad), rowKey(ok)]);
+  expect(localTags(bad)).toEqual([{ text: 'failed to compile', title: 'error: no such symbol', tone: 'warn' }]);
+  expect(localTags(ok).map((t) => t.text)).not.toContain('failed to compile');
+  expect(installModules(v, ticks)).toEqual(['em/ok']);
+  expect(installBytes(v, ticks)).toBe(50);
+});
+
+test('the merged list shows a package that did not compile as a row with its log', () => {
+  const { modules } = mergeView(
+    [failedModule('imported/bad.dkmod', { id: 'em/bad', version: '0.1.0', group: 'Effects', log: 'error: x' })],
+    [],
+    [],
+    null,
+    {},
+  );
+  expect(modules).toHaveLength(1);
+  expect(modules[0]).toMatchObject({
+    id: 'em/bad',
+    group: 'Effects',
+    path: 'imported/bad.dkmod',
+    file_size: 0,
+    on_card: 'no',
+    compile_failed: 'error: x',
+  });
+});
+
+test('a boot selection keeps the old entries, adds without duplicates and refuses more than 8', async () => {
+  expect(mergeSelection(['modules/a.dkm', 'modules/b.dkm'], ['modules/b.dkm', 'modules/c.dkm'])).toEqual([
+    'modules/a.dkm',
+    'modules/b.dkm',
+    'modules/c.dkm',
+  ]);
+  const eight = Array.from({ length: 8 }, (_, i) => `modules/m${i}.dkm`);
+  expect(() => mergeSelection(eight, ['modules/x.dkm'])).toThrow(/at most 8/);
+  const selected: string[][] = [];
+  const state = (name: string, result: number) => ({ index: 0, name, state: 'ACTIVE', result, detail: [0, 0] });
+  const s = {
+    loadStates: async () => [state('debug.dkm', 0), state('ascend.dkm', -73)],
+    list: async () => [{ path: 'modules/debug.dkm' }, { path: 'modules/ascend.dkm' }],
+    select: async (p: string[]) => void selected.push(p),
+    info: async () => ({ runtime: '0.0.0', protocol: 1 }),
+    restart: async () => {},
+    waitForRestart: async () => [{ name: 'debug.dkm' }],
+  };
+  const r = await addToBootSelection(s as never, ['modules/ascend.dkm'], {}).catch((e) => e);
+  expect(selected[0]).toEqual(['modules/debug.dkm', 'modules/ascend.dkm']);
+  const lost = { ...s, list: async () => [{ path: 'modules/ascend.dkm' }] };
+  await expect(addToBootSelection(lost as never, ['modules/x.dkm'], {})).rejects.toThrow(
+    /can't read the boot selection exactly: debug.dkm/,
+  );
+  expect(selected).toHaveLength(1);
+  if (!(r instanceof Error))
+    expect(r.failed).toEqual([{ path: 'modules/ascend.dkm', reason: expect.stringContaining('service') }]);
 });

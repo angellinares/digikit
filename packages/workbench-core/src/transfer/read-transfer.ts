@@ -5,7 +5,7 @@ import { reconcileLiveResults } from './live-ops';
 import { rowKey, storageLine, type TransferView } from './transfer-core';
 
 /** Tick the modules named in the page URL (`?add=`) once the list has them; a row's id is the full module id (`<author>/<name>`). */
-function applyPendingAdd(app: TransferApp, view: TransferView): void {
+export function applyPendingAdd(app: TransferApp, view: TransferView): void {
   const { pendingAdd, setTicks, setPendingAdd } = app.state;
   const pending = pendingAdd();
   if (!pending.length) return;

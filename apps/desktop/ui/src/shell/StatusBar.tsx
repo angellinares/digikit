@@ -2,14 +2,14 @@ import { Show, type JSX } from 'solid-js';
 import type { Job } from '@digi/workbench-core/jobs/jobs-core.ts';
 import type { NativeAudioStatus } from '@digi/workbench-core/runtime/runtime.ts';
 import { percent, type DeviceHealth } from '../device-health';
-import { DOWN, Icon, RELOAD, SPEAKER, UP, WARNING } from '../icons';
+import { DOWN, Icon, SPEAKER, UP, WARNING } from '../icons';
 import type { DrawerName } from '../log-state';
 import { pgoWarning, type BuildInfo } from '../pgo-warning';
 
-function Meter(props: { value: number; worst?: number; tone?: 'teal' | 'amber' }) {
+function Meter(props: { value: number; worst?: number; tone?: 'teal' | 'amber'; indeterminate?: boolean }) {
   const pct = (v: number) => `${Math.max(0, Math.min(100, v))}%`;
   return (
-    <span class="meter" aria-hidden="true">
+    <span class="meter" classList={{ indeterminate: props.indeterminate }} aria-hidden="true">
       <b class={props.tone ?? 'teal'} style={{ width: pct(props.value) }} />
       <Show when={props.worst !== undefined}>
         <u style={{ left: pct(props.worst!) }} />
@@ -32,9 +32,7 @@ export default function StatusBar(props: {
   remoteHealth?: Pick<DeviceHealth, 'cpu' | 'dsp'>;
   currentJob?: Job;
   jobCount: number;
-  now: number;
   reloadNote: string;
-  targetName: string;
   activeDrawer?: DrawerName;
   hasAnalyzer: boolean;
   logKey: string;
@@ -109,28 +107,21 @@ export default function StatusBar(props: {
           }
         >
           {(job) => (
-            <span class="job" title={job().detail ? `${job().label}: ${job().detail}` : job().label}>
-              <Icon d={RELOAD} />
-              <span class="label">
-                {job().group === 'emulator' ? 'Emulator' : props.targetName} · {job().label}
-              </span>
-              <Show when={job().detail}>
-                <span class="detail">{job().detail}</span>
-              </Show>
-              <span>{Math.max(0, Math.round((props.now - job().started) / 1000))} s</span>
+            <button
+              type="button"
+              class="job"
+              title={job().label}
+              aria-label={`${job().label}, open the Log`}
+              onClick={() => props.activeDrawer !== 'Log' && props.onToggleDrawer('Log')}
+            >
+              <Meter value={(job().progress ?? 0) * 100} tone="amber" indeterminate={job().progress === undefined} />
               <Show when={job().progress !== undefined}>
-                <Meter value={job().progress! * 100} tone="amber" />
-                <span>~{Math.round(job().progress! * 100)}%</span>
+                <span>{Math.round(job().progress! * 100)}%</span>
               </Show>
               <Show when={props.jobCount > 1}>
                 <span class="more">+{props.jobCount - 1}</span>
               </Show>
-              <Show when={job().cancel}>
-                <button type="button" class="cancel" onClick={() => job().cancel?.()}>
-                  Cancel
-                </button>
-              </Show>
-            </span>
+            </button>
           )}
         </Show>
       </div>

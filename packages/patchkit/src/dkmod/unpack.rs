@@ -127,6 +127,22 @@ impl Dkmod {
         std::str::from_utf8(&self.files["module.toml"]).unwrap_or_default()
     }
 
+    /// The module's files as one buffer: a u32 (little endian) length of the index, the index as JSON `{path: [offset, length]}` (offsets from
+    /// the end of the index) and the bytes. The browser build reads it (`pk_dkmod_files`); the page bundle is not in it.
+    pub fn files_bundle(&self) -> Vec<u8> {
+        let mut index = serde_json::Map::new();
+        let mut data = Vec::new();
+        for (path, bytes) in &self.files {
+            index.insert(path.clone(), serde_json::json!([data.len(), bytes.len()]));
+            data.extend_from_slice(bytes);
+        }
+        let index = serde_json::Value::Object(index).to_string().into_bytes();
+        let mut out = (index.len() as u32).to_le_bytes().to_vec();
+        out.extend_from_slice(&index);
+        out.extend_from_slice(&data);
+        out
+    }
+
     /// What a library shows of the package: identity, the page's hash, the file list and `module.toml`.
     pub fn summary_json(&self) -> String {
         let m = &self.manifest;

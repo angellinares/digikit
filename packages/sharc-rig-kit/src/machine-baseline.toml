@@ -1,0 +1,83 @@
+# Shared inputs for the TypeScript and native machine conformance runners.
+[limits]
+notes = [0, 24, 48, 60, 72, 96, 127]
+settle = 3
+
+[corners]
+notes = [0, 60, 127]
+
+[modulation]
+notes = [24, 100]
+blocks = 500
+seed = 0xc0ffee
+step = 0.6
+square_note = 60
+
+[long]
+note = 60
+blocks = 2000
+
+[retrigger]
+note = 60
+velocities = [1, 127]
+blocks = 280
+interval = 7
+
+[poly]
+notes = [[24, 60], [60, 100], [100, 127]]
+blocks = 12
+second_voice_block = 4
+max_block = 6
+min_block = 9
+
+[sample]
+# 8000 packed words per plane, whose base addresses are 0x8000 bytes apart.
+frames = 16000
+source_rate = 48000
+pitch = 0x4000
+play_fwd = 0x300 # PLAY mode word: REV=0, REV.L=1, FWD.L=2, FWD=3, scaled by 256.
+
+[[sample.runs]]
+name = "stereo-fwd-oneshot"
+note = 60
+blocks = 300
+
+[[sample.runs]]
+name = "mono-fwd-oneshot"
+note = 60
+blocks = 300
+channels = 1
+
+[[sample.runs]]
+name = "fwd-end-reached"
+note = 60
+blocks = 120
+end = 2000 # Frame 984 at this length, reached after about 31 blocks.
+
+[[sample.runs]]
+name = "fwd-loop"
+note = 60
+blocks = 300
+start = 256 # Frames 126 through 252, about four blocks per loop.
+end = 512
+play = 0x200
+
+[[sample.runs]]
+name = "rev-loop"
+note = 60
+blocks = 300
+start = 256
+end = 512
+play = 0x100
+
+[[sample.runs]]
+name = "pitch-min"
+note = 0
+blocks = 200
+pitch_bound = "min"
+
+[[sample.runs]]
+name = "pitch-max"
+note = 127
+blocks = 200
+pitch_bound = "max"

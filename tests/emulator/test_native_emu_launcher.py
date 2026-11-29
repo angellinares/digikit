@@ -229,6 +229,30 @@ def test_a_coupled_launch_gets_the_libraries_of_both_devices(
     assert scope["core_library_env"](["--cf-only"]) == {}
 
 
+def test_cf_only_desktop_restores_cached_cores_for_the_offline_rig(
+    monkeypatch, tmp_path
+):
+    from tools.devtools import core_store
+
+    first, second = device_data.dsp_shorts()
+    override = f"DIGI_SHARC_CORE_LIB_{first.upper()}"
+    restored = f"DIGI_SHARC_CORE_LIB_{second.upper()}"
+    monkeypatch.setenv(override, "/explicit/core")
+    monkeypatch.delenv(restored, raising=False)
+    library = tmp_path / "core"
+    calls = []
+
+    def restored_library(device):
+        calls.append(device)
+        return library
+
+    monkeypatch.setattr(core_store, "restored_library", restored_library)
+    scope = launcher()
+    assert scope["core_library_env"]([]) == {}
+    assert scope["core_library_env"]([], offline_rig=True) == {restored: str(library)}
+    assert calls == [second]
+
+
 def test_a_missing_library_of_one_device_does_not_stop_the_launch(
     monkeypatch, tmp_path, capsys
 ):
@@ -355,6 +379,9 @@ def test_a_device_that_is_not_a_runtime_target_refuses_runtime(monkeypatch, tmp_
 
 
 def test_workbench_opens_with_a_missing_default_firmware(monkeypatch, tmp_path):
+    from tools.devtools import core_store
+
+    monkeypatch.setattr(core_store, "restored_library", lambda _: None)
     scope, calls, _ = _launch_setup(monkeypatch, tmp_path, None)
     missing = tmp_path / "missing.syx"
     monkeypatch.setenv("DIGI_EMU_SYX", str(missing))

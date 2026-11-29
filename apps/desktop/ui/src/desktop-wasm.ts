@@ -12,6 +12,8 @@ export function hostWasmSource(host: Host): WasmSource {
         case 'dksample.wasm':
           return host.firmware.sampleWasm();
         default:
+          // the module toolchain: `gcc-wasm/cc1.wasm`, `gcc-wasm/inputs.bin`, `gcc-wasm/toolchain.json` ...
+          if (name.startsWith('gcc-wasm/')) return host.firmware.toolchainFile(name.slice('gcc-wasm/'.length));
           return Promise.reject(new Error(`The desktop app has no wasm file ${name}.`));
       }
     },

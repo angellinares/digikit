@@ -1,0 +1,6 @@
+{
+  "name": "web-compile",
+  "dir": "apps/web",
+  "include": "tests/compile/*.test.ts",
+  "testTimeout": 900000
+}

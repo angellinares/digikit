@@ -12,6 +12,7 @@ import { connect, type Client } from '@digi/control-client';
 import { ProcessBulkLink } from '@digi/dk-session';
 import { checkSaveFiles } from '@digi/module-ui';
 import { ProcessTransport } from '@digi/dk-session/process-transport';
+import { lazyFixturePort, type FixtureLauncher } from './fixture-port.ts';
 import type {
   BulkHost,
   BulkListed,
@@ -23,6 +24,7 @@ import type {
   LibraryHost,
   LocalListing,
   MidiHost,
+  ImportedHost,
   ShellHost,
 } from '../host/host.ts';
 
@@ -43,6 +45,8 @@ export interface NodeHostOptions {
   dkmidiBin?: string;
   /** The `dkbulk` bridge binary (`mise run dkbulk:build`). */
   dkbulkBin?: string;
+  /** Starts the `dsp-fixture` binary for a device (command, env with its SHARC core library, folder), at the first `prepare`; without it `dspQuality` is absent. */
+  dspFixture?: FixtureLauncher;
   /** The control socket of a running emulator, for `rpc`. */
   socket?: string;
   /** Where the library's `.dkm` files are (`<device>/**.dkm`); default `out/modules` of `root`. */
@@ -142,6 +146,7 @@ function nodeLibrary(root: string, libraryDir?: string): LibraryHost {
   return {
     build: unsupported('library.build'),
     readMaps: unsupported('library.readMaps'),
+    moduleIds: unsupported('library.moduleIds'),
     async scan(device) {
       const dir = deviceDir(device);
       const out: { path: string; size: number }[] = [];
@@ -316,6 +321,7 @@ function nodeFirmware(root: string, outDir: string | undefined): FirmwareHost {
     save: (bytes, name) => saveTo(outDir, 'firmware.save', bytes, name),
     patchkitWasm: () => wasm('patchkit.wasm'),
     sampleWasm: () => wasm('dksample.wasm'),
+    toolchainFile: unsupported('firmware.toolchainFile'),
     dkprofWasm: () => wasm('dkprof.wasm'),
   };
 }
@@ -357,19 +363,47 @@ const nodeEmu: EmuHost = {
   },
 };
 
-const nodeShell: ShellHost = { openCardFolder: unsupported('shell.openCardFolder') };
+/** A command line has no folder of imported modules: it reads the repository's library. */
+const nodeImported: ImportedHost = {
+  folder: unsupported('imported.folder'),
+  setFolder: unsupported('imported.setFolder'),
+  scan: unsupported('imported.scan'),
+  read: unsupported('imported.read'),
+  keep: unsupported('imported.keep'),
+  remove: unsupported('imported.remove'),
+};
 
-/** A Host for a command line. `close()` ends the control socket, if it was used. */
-export function createNodeHost(options: NodeHostOptions): Host & { close(): void } {
+const nodeShell: ShellHost = {
+  openCardFolder: unsupported('shell.openCardFolder'),
+  openRunFolder: unsupported('shell.openRunFolder'),
+};
+
+/** A Host for a command line. `close()` ends the control socket and the fixture binary, if they were used. */
+export function createNodeHost(options: NodeHostOptions): Host & { close(): Promise<void> } {
   const rpc = nodeRpc(options.socket);
+  const fixture = options.dspFixture ? lazyFixturePort(options.dspFixture) : undefined;
   return {
     fs: nodeFs(options.outDir),
     library: nodeLibrary(options.root, options.libraryDir),
+    imported: nodeImported,
+    edition: async () => ({ listsRepoModules: true }),
     ports: { midi: nodeMidi(options.dkmidiBin), bulk: nodeBulk(options.dkbulkBin) },
     firmware: nodeFirmware(options.root, options.outDir),
     emu: nodeEmu,
     rpc,
     shell: nodeShell,
-    close: () => rpc.close(),
+    ...(fixture && {
+      dspQuality: {
+        listModules: unsupported('dspQuality.listModules'),
+        listReports: unsupported('dspQuality.listReports'),
+        run: unsupported('dspQuality.run'),
+        checkTakes: fixture.checkTakes,
+        targetFixture: fixture,
+      },
+    }),
+    async close() {
+      rpc.close();
+      await fixture?.shutdown();
+    },
   };
 }

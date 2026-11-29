@@ -123,3 +123,24 @@ fn a_page_entry_needs_its_page_record_and_the_other_way() {
 fn a_file_that_is_no_archive_is_refused() {
     assert!(Dkmod::read(b"not a zip at all, not even close").is_err());
 }
+
+#[test]
+fn the_files_bundle_gives_each_file_by_its_index_entry() {
+    let a = archive_of(
+        &[("module.toml", M), ("src/a.c", b"int a;"), ("b", b"")],
+        &[("module.toml", M), ("src/a.c", b"int a;"), ("b", b"")],
+        |s| s,
+    );
+    let out = Dkmod::read(&a).unwrap().files_bundle();
+    let n = u32::from_le_bytes(out[..4].try_into().unwrap()) as usize;
+    let index: serde_json::Value = serde_json::from_slice(&out[4..4 + n]).unwrap();
+    let data = &out[4 + n..];
+    let get = |path: &str| {
+        let [off, len] = [0, 1].map(|i| index[path][i].as_u64().unwrap() as usize);
+        &data[off..off + len]
+    };
+    assert_eq!(get("module.toml"), M);
+    assert_eq!(get("src/a.c"), b"int a;");
+    assert_eq!(get("b"), b"");
+    assert!(index.get("package.toml").is_none());
+}

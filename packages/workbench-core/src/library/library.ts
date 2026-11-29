@@ -14,7 +14,7 @@ import { CompileError, type ModuleCompiler } from './module-compiler.ts';
 
 /** What the library asks of the target: which device, and the versions the build cache keys on. */
 export interface LibraryTarget {
-  /** The device id (`dt2`, `dn2`). */
+  /** The device id (`[device] short` of a `devices/*.toml` file). */
   device: string;
   runtimeVersion: string;
   sdkVersion: string;
@@ -30,9 +30,20 @@ export interface ImportedFile {
   name: string;
 }
 
+/** An imported file whose module id is already in the library (`LibraryDeps.refuseKnown`). */
+export class AlreadyInLibraryError extends Error {
+  constructor(
+    readonly id: string,
+    name: string,
+  ) {
+    super(`${name} was not added: ${id} is already in the library`);
+    this.name = 'AlreadyInLibraryError';
+  }
+}
+
 export interface Library {
-  /** The entries of every source for the target, each with its compatibility. A package is compiled for the device first (from the cache when it was built before). */
-  list(target: LibraryTarget): Promise<LibraryEntry[]>;
+  /** The entries of every source for the target, each with its compatibility. A package is compiled for the device first (from the cache when it was built before). With `only`, just the entries of those sources (an import refreshes its own source and leaves the others unread). */
+  list(target: LibraryTarget, only?: { sources: string[] }): Promise<LibraryEntry[]>;
   /** Keeps a `.dkm` or a `.dkmod` the user adds; throws a readable error for another file. */
   importFile(bytes: Uint8Array, name: string): Promise<ImportedFile>;
   /** Removes an imported file from its source; a package's cached builds go with it. */
@@ -49,9 +60,14 @@ export interface LibraryDeps {
   dkmod?: DkmodReader;
   /** The needs of a `.dkm` (`DkNeeds.of`); without it modules have none and no fit verdict. */
   needsOf?: (file: Uint8Array) => Needs | null;
+  /**
+   * Refuse an import whose module id is already in the library (`AlreadyInLibraryError`), as `patchkit dkmod import` refuses a known id without
+   * `--replace`. The ids of the library are those of the files of every source for these devices.
+   */
+  refuseKnown?: { devices: string[] };
 }
 
-/** The device ids a package lists in `[module] ports` (`dt2-1.17` is device `dt2`); empty when it lists none (any device). */
+/** The device ids a package lists in `[module] ports` (`<id>-<firmware>` is device `<id>`); empty when it lists none (any device). */
 function devicesOf(moduleToml: string): string[] {
   const ports = ((parse(moduleToml) as { module?: { ports?: unknown } }).module?.ports ?? []) as unknown[];
   return [...new Set(ports.filter((p): p is string => typeof p === 'string').map((p) => p.split('-')[0]!))];
@@ -59,7 +75,7 @@ function devicesOf(moduleToml: string): string[] {
 
 type Pending = Omit<LibraryEntry, 'compatibility'> & { settled?: Compatibility };
 
-export function createLibrary({ sources, blobs, compiler, dkmod, needsOf }: LibraryDeps): Library {
+export function createLibrary({ sources, blobs, compiler, dkmod, needsOf, refuseKnown }: LibraryDeps): Library {
   const cache = createBuildCache(blobs);
 
   /** The package's `.dkm` for the target's device: from the cache, else built and kept. */
@@ -114,10 +130,38 @@ export function createLibrary({ sources, blobs, compiler, dkmod, needsOf }: Libr
     }
   }
 
+  /** The module ids of the files in the library (built files by their header, packages by their manifest). */
+  async function knownIds(devices: string[]): Promise<Set<string>> {
+    const ids = new Set<string>();
+    for (const source of sources) {
+      if (source.knownIds) {
+        for (const id of await source.knownIds()) ids.add(id);
+        continue;
+      }
+      for (const device of devices)
+        for (const f of await source.scan(device)) {
+          if (f.path.endsWith(SERVICE_EXT) || f.path.endsWith(PORT_EXT)) continue;
+          const bytes = await source.read(device, f.path);
+          if (f.path.endsWith('.dkmod')) {
+            try {
+              if (dkmod) ids.add(dkmod.read(bytes).id);
+            } catch {
+              // not a package: no id
+            }
+          } else {
+            const h = headerInfo(bytes);
+            if (h) ids.add(h.name);
+          }
+        }
+    }
+    return ids;
+  }
+
   return {
-    async list(target) {
+    async list(target, only) {
       const pending: Pending[] = [];
       for (const source of sources) {
+        if (only && !only.sources.includes(source.id)) continue;
         for (const f of await source.scan(target.device)) {
           if (f.path.endsWith(SERVICE_EXT) || f.path.endsWith(PORT_EXT)) continue;
           const bytes = await source.read(target.device, f.path);
@@ -172,6 +216,8 @@ export function createLibrary({ sources, blobs, compiler, dkmod, needsOf }: Libr
         if (!h) throw new Error(`${name} is not a .dkm module file.`);
         imported = { kind: 'built', id: h.name, version: h.version, name };
       }
+      if (refuseKnown && (await knownIds(refuseKnown.devices)).has(imported.id))
+        throw new AlreadyInLibraryError(imported.id, name);
       await source.keep!(name, bytes);
       return imported;
     },

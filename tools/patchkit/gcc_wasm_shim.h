@@ -3,6 +3,9 @@
    tools never spawn processes, so every stub fails with ENOSYS. */
 #ifndef WASI_SHIM_H
 #define WASI_SHIM_H
+/* gcc's build-side tools (libcpp, fixincludes, genattr...) inherit CFLAGS and are compiled by the native clang, whose glibc headers
+   declare these functions differently: the stubs are for the wasm host only. */
+#ifdef __wasi__
 #include <errno.h>
 #include <sys/types.h>
 #ifdef __cplusplus
@@ -52,4 +55,5 @@ static inline int kill(pid_t p, int s)
 #ifdef __cplusplus
 }
 #endif
+#endif /* __wasi__ */
 #endif

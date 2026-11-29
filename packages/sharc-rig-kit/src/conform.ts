@@ -13,6 +13,7 @@ import {
 } from './checks.ts';
 import { fxCases, fxWordsAt, machineCases, wordsAt, type Case, type FxCase } from './cases.ts';
 import { P0, FxRig, type FxBlock, type FxRigOptions } from './fx.ts';
+import { MACHINE_BASELINE } from './machine-baseline.ts';
 import { MachineRig, type MachineBlock, type MachineRigOptions } from './machine.ts';
 import type { RigOpener } from './ops.ts';
 import { buildFx, buildMachine } from './place.ts';
@@ -120,12 +121,9 @@ export async function runMachineCase(
   }
 }
 
-export const POLY_BLOCKS = 12;
-export const POLY_NOTES: [number, number][] = [
-  [24, 60],
-  [60, 100],
-  [100, 127],
-];
+const poly = MACHINE_BASELINE.poly;
+export const POLY_BLOCKS = poly.blocks;
+export const POLY_NOTES = poly.notes;
 
 /**
  * Two voices on one core, notes `notes` (voice 1 starts four blocks late), all parameters at their defaults, then at their maxima from
@@ -146,14 +144,14 @@ export async function runPoly(
     let k = 0;
     for (; k < POLY_BLOCKS && !failure; k++)
       for (const t of [0, 1]) {
-        const level = k >= 6 && k < 9 ? 'hi' : k >= 9 ? 'lo' : null;
+        const level = k >= poly.min_block ? 'lo' : k >= poly.max_block ? 'hi' : null;
         rig.use(t);
         if (level) rig.setParams(sp.params.map((p) => [p.id, level === 'hi' ? p.hi : p.lo] as const));
-        if (k === 4 * t) {
+        if (k === poly.second_voice_block * t) {
           rig.setNote(notes[t]!, 100);
           rig.trigger();
         }
-        if (k < 4 * t) continue; // voice 1 has not started
+        if (k < poly.second_voice_block * t) continue; // voice 1 has not started
         const b = await rig.block();
         if (!b.returned || b.foreign.length) {
           const why = b.foreign.join('; ') || 'the call did not return';

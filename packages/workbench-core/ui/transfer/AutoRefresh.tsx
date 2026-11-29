@@ -8,6 +8,8 @@ import { errorLine } from '../../src/modules/backend';
 
 export default function AutoRefresh(props: {
   busy: () => string;
+  /** Read the library alone (local work: it runs even while a device read or a target job is busy). */
+  readLibrary?: () => void;
   /** Read both sides now. */
   read: () => void;
   /** Also read on a visible, idle poll when this returns true. */
@@ -19,7 +21,12 @@ export default function AutoRefresh(props: {
   const { activeMode, setError } = state;
   let lastFocusRead: number | undefined;
   const visible = () => document.visibilityState === 'visible';
+  let lastLibraryRead: number | undefined;
   const back = () => {
+    if (visible() && focusReadDue(lastLibraryRead, Date.now())) {
+      lastLibraryRead = Date.now();
+      props.readLibrary?.();
+    }
     if (!canAutoRefresh(visible(), props.busy())) return;
     const now = Date.now();
     if (!focusReadDue(lastFocusRead, now)) return;

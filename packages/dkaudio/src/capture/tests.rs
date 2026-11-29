@@ -22,3 +22,18 @@ fn sink_captures_the_first_pair_unmodified_and_signals_readiness_on_the_first_fr
         [0.5, -0.5, 0.25, -0.25]
     );
 }
+
+#[test]
+fn finish_bytes_returns_interleaved_stereo_f32le() {
+    let recorder = Recorder::new();
+    let (tx, _) = mpsc::sync_channel(1);
+    let mut sink = recorder.sink(tx);
+    sink.write(&[0.5_f32, -0.25, 1.0].repeat(RATE as usize), 3);
+    drop(sink);
+
+    let pcm = recorder.finish_bytes(Duration::from_secs(1)).unwrap();
+    assert_eq!(pcm.len(), RATE as usize * 8);
+    let first_frame = [0x00, 0x00, 0x00, 0x3f, 0x00, 0x00, 0x80, 0xbe];
+    assert_eq!(&pcm[..8], &first_frame);
+    assert_eq!(&pcm[pcm.len() - 8..], &first_frame);
+}

@@ -57,6 +57,8 @@ members = [
     "ports/bindings/rs",
     "packages/patchkit",
     "packages/sharc-rig",
+    "packages/dsp-quality",
+    "packages/dsp-fixture",
     "apps/desktop/src-tauri",
 ]
 exclude = [

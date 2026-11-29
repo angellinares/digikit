@@ -1124,6 +1124,8 @@ dependencies = [
  "dkaudio",
  "dkbulk",
  "dkmidi",
+ "dsp-fixture",
+ "dsp-quality",
  "elektron-native-boot",
  "emmc-card",
  "fixed-resample",
@@ -1470,6 +1472,39 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d8b14ccef22fc6f5a8f4d7d768562a182c04ce9a3b3157b91390b52ddfdf1a76"
 dependencies = [
  "serde",
+]
+
+[[package]]
+name = "dsp-fixture"
+version = "0.0.1"
+dependencies = [
+ "device-profile",
+ "digi-control",
+ "digi-coupled",
+ "dkaudio",
+ "dsp-quality",
+ "libc",
+ "patchkit",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "toml 0.9.12+spec-1.1.0",
+]
+
+[[package]]
+name = "dsp-quality"
+version = "0.0.1"
+dependencies = [
+ "device-profile",
+ "dkprof",
+ "patchkit",
+ "serde",
+ "serde_json",
+ "sha2",
+ "sharc-native",
+ "sharc-peer",
+ "sharc-rig",
+ "toml 0.9.12+spec-1.1.0",
 ]
 
 [[package]]

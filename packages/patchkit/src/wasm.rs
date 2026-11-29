@@ -281,6 +281,17 @@ pub unsafe extern "C" fn pk_dkmod_read(dkmod: *const u8, dkmod_len: usize) -> i3
     set(crate::dkmod::Dkmod::read(dkmod).map(|d| (vec![], d.summary_json())))
 }
 
+/// The files of a `.dkmod` (every check of `dkmod::Dkmod::read`, without `package.toml` and the page bundle) as one buffer in `pk_out_*` (`Dkmod::files_bundle`:
+/// u32 index length, JSON `{path: [offset, length]}`, bytes), or the reason in `pk_err_*` (1). The browser build compiles from these files.
+///
+/// # Safety
+/// The range must be readable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn pk_dkmod_files(dkmod: *const u8, dkmod_len: usize) -> i32 {
+    let dkmod = unsafe { slice(dkmod, dkmod_len) };
+    set(crate::dkmod::Dkmod::read(dkmod).map(|d| (d.files_bundle(), String::new())))
+}
+
 /// The key rules of a `.dkm` (`keys_check_json` in dkm.rs): JSON `{repeat, shared, missing}` in `pk_plan_*`, or the reason in `pk_err_*` (1). `other_len` 0 means no other file
 /// (`shared` and `missing` are null).
 ///

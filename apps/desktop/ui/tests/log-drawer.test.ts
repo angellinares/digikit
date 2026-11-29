@@ -1,10 +1,22 @@
 import { describe, expect, test } from 'vitest';
 import { memoryKeyValue } from '@digi/workbench-core/storage.ts';
 import { createLogDrawer } from '../src/log-state.ts';
+import { filterEntries, transferEntry } from '../src/log-core.ts';
 
 const workbench = (storage = memoryKeyValue()) => createLogDrawer(storage);
 
 describe('Workbench log drawer', () => {
+  test('a finished or failed Transfer run (Add of a package) is an entry of the Transfer source and an error counts on the Log button', () => {
+    const { drawer, log, logWriter } = workbench();
+    const run = { what: 'Adding', target: 'the device', lines: ['Added hello.dkmod (you/hello 0.1.0) to the list'] };
+    logWriter.logInput(transferEntry(run));
+    expect(filterEntries(log.entries(), { source: 'transfer', errorsOnly: false })).toHaveLength(1);
+    expect(drawer.active()).toBeUndefined();
+    logWriter.logInput(transferEntry({ ...run, lines: [], error: 'The module compiler did not answer within 10 s' }));
+    expect(log.entries()).toHaveLength(2);
+    expect(log.unread()).toBe(1);
+  });
+
   test('ordinary errors are unread and leave the drawer closed', () => {
     const { drawer, log, logWriter } = workbench();
 

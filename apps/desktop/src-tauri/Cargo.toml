@@ -7,10 +7,14 @@ edition = "2024"
 publish = false
 
 [features]
+# The developer edition: the Transfer library also lists the repository's modules (`lib_build`, `lib_scan`). A packaged app builds with
+# `--no-default-features` and lists only the modules the user imported (`app_edition` says which).
+default = ["repo-modules"]
+repo-modules = []
 # Run-time switchable ColdFire profile (`cf.profile {enable}`); off until asked, so every workbench build has it.
 cf-profile = ["digi-control/cf-profile"]
 # Local-only SHARC+ coupling: generated DSP code must never be distributed.
-sharc = ["digi-coupled/sharc", "digi-control/sharc"]
+sharc = ["digi-coupled/sharc", "digi-control/sharc", "dsp-fixture/sharc"]
 # Playback through the default output device.
 play = ["digi-coupled/play", "digi-control/play"]
 
@@ -37,10 +41,15 @@ digi-coupled = { path = "../../../packages/emulator/coupled" }
 digi-control = { path = "../../../packages/emulator/control" }
 device-profile = { path = "../../../packages/emulator/device-profile" }
 patchkit = { path = "../../../packages/patchkit" }
+dsp-quality = { path = "../../../packages/dsp-quality" }
+dsp-fixture = { path = "../../../packages/dsp-fixture" }
 dkmidi = { path = "../../../packages/dkmidi" }
 dkaudio = { path = "../../../packages/dkaudio" }
 dkbulk = { path = "../../../packages/dkbulk" }
 dkaddrmap = { path = "../../../packages/dkaddrmap" }
+
+[dev-dependencies]
+tauri = { version = "2.9.1", features = ["custom-protocol", "test"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = "0.6"

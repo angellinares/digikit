@@ -1,5 +1,7 @@
 // The running jobs of the workbench: one per group at a time. Pure state; jobs.ts holds the signal.
-export type JobGroup = 'emulator' | 'target';
+// `target`: work bound to the selected target and its connection (the device side of Transfer, firmware, the emulator view). `library`: local work
+// that never depends on the target (the library side of Transfer: import, compile, remove). docs/DEVELOPMENT.md "Target-bound and local operations".
+export type JobGroup = 'emulator' | 'target' | 'library';
 /** The controller's `status.job` (docs/CONTROL.md). */
 export interface ControllerJob {
   kind: string;

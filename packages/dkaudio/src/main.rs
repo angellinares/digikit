@@ -1,16 +1,12 @@
 //! Capture bridge. The caller owns the workload, WAV formatting and report.
-mod capture;
-
 use std::io::{self, Write};
 use std::path::Path;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use cpal::traits::StreamTrait;
-use dkaudio::{exact_device, inputs, open_input, stereo_config};
+use dkaudio::{LIMIT, RATE, Recorder, exact_device, inputs, open_input, stereo_config};
 use serde_json::json;
-
-use capture::{LIMIT, RATE, Recorder};
 
 fn emit(value: serde_json::Value) -> Result<(), String> {
     let mut stdout = io::stdout().lock();

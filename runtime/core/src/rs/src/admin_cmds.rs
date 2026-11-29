@@ -7,7 +7,7 @@ use crate::platform::{rd32, tx_in_flight, wr32};
 use crate::{boot, card, dlog};
 use core::ptr::addr_of_mut;
 use dkrt_sdk::proto::*;
-use dkrt_sdk::{logk, OK, RUNTIME_VERSION};
+use dkrt_sdk::{logk, OK, RUNTIME_VERSION, SEL_MAX};
 use crate::transport::*;
 use crate::transport::MAX_CHUNK;
 use crate::store_cmds::state;
@@ -26,7 +26,8 @@ pub(crate) unsafe fn cmd_info(seq: u32, buf: *mut u8) -> i32 {
     wr32(rb.add(4), crate::platform::device_name()); // the device's short name from its device file
     put32(1 + 8, free);
     put32(1 + 12, MAX_CHUNK);
-    let flags = (boot::info().safe & 1)
+    let b = boot::info();
+    let flags = (b.safe & 1)
         | if sw::is_open() { 2 } else { 0 }
         | if card::writable() { 0 } else { 4 }
         | if dlog::sink_present() { 8 } else { 0 }
@@ -37,7 +38,7 @@ pub(crate) unsafe fn cmd_info(seq: u32, buf: *mut u8) -> i32 {
     wr32(rb.add(21), 0);
     // appended after the log range: the whole packed runtime version (bytes 2-3 keep its low 16 bits) and the capability bits
     wr32(rb.add(25), RUNTIME_VERSION);
-    // the firmware identity of the image (the key of the port file), when the image has it: INFO ends with it
+    // the firmware identity of the image (the key of the port file), when the image has it
     let fw_id = dkrt_abi::fw_id::image_fw_id(&crate::platform::RealPlatform);
     let fw_cap = if fw_id.is_some() { CAP_FW_ID } else { 0 };
     let log_caps = if dlog::sink_present() { CAP_LOG | CAP_PEEK | CAP_LOGCFG } else { 0 };
@@ -78,7 +79,27 @@ pub(crate) unsafe fn cmd_info(seq: u32, buf: *mut u8) -> i32 {
         wr32(rb.add(n + 8 + 4 * k), g[k]);
         k += 1;
     }
-    reply(CMD_INFO, seq, OK, n + 8 + 24)
+    n += 8 + 24;
+    // The optional boot report follows the guard words, even when there is no guard in the image.
+    if b.magic == boot::INFO_MAGIC {
+        let selected = (b.count as usize).min(SEL_MAX);
+        wr32(rb.add(n), 0x444b_4231); // DKB1
+        wr32(rb.add(n + 4), b.seq);
+        wr32(rb.add(n + 8), b.counter);
+        wr32(rb.add(n + 12), b.reason);
+        wr32(rb.add(n + 16), b.core_cause);
+        wr32(rb.add(n + 20), (b.stable != 0) as u32);
+        wr32(rb.add(n + 24), selected as u32);
+        wr32(rb.add(n + 28), b.loaded);
+        n += 32;
+        let mut k = 0;
+        while k < selected {
+            wr32(rb.add(n + 4 * k), b.results[k] as u32);
+            k += 1;
+        }
+        n += 4 * selected;
+    }
+    reply(CMD_INFO, seq, OK, n)
 }
 
 /// SETTINGS (read only): the settings record as the runtime holds it (docs/design/digikit-store.md, "The settings record"). Body: `u32 offset`, `u16 length`

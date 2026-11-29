@@ -93,6 +93,11 @@ cardRigs('core-only boots and recovery', { uploads: true, roots: RT, symbols: CA
 
   test('RETRY clears the counter without an upload, and the next boot runs the package', async () => {
     const rt = await coreOnly(await h.card({ selection: [], counter: CORE_ONLY_AFTER }), CORE_CRASHES, 'crashes');
+    expect(await h.usb(rt, (dk) => dk.info()), 'resident INFO reports the boot without a debug log sink').toMatchObject({
+      safe_mode: true,
+      log_sink: false,
+      boot: { reason: SAFE_CORE_ONLY, coreCause: CORE_CRASHES, counter: CORE_ONLY_AFTER, selected: 0, loaded: 0 },
+    });
     const before = await h.usb(rt, (dk) => dk.list());
     await h.usb(rt, (dk) => dk.retry());
     expect(await counter(), 'RETRY clears the counter').toBe(0);

@@ -5,7 +5,7 @@
   "license": "AGPL-3.0-or-later",
   "scripts": {
     "dev": "tauri dev --release",
-    "build": "tauri build",
+    "build": "tauri build --config src-tauri/tauri.bundle.conf.json",
     "build:ui": "vite build ui",
     "check:ui": "tsc -p ui",
     "typecheck": "tsc -p ui/tests/tsconfig.json"

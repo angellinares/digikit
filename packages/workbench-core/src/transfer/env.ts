@@ -6,8 +6,10 @@
 import type { JSX } from 'solid-js';
 import type { BulkOpener } from '@digi/dk-session/bulk-select';
 import type { DkTransport } from '@digi/dk-session';
+import type { JobLogLine } from '../jobs/jobs';
 import type { WasmSource } from '../wasm-source';
 import type { SystemPackage } from '../runtime/activate-system-package';
+import type { Group } from '../modules/module-path';
 import type { Target } from './target';
 import type { BarInfo } from './transfer-core';
 import type { PageCtx } from '../../ui/transfer/TransferParts';
@@ -16,6 +18,11 @@ import type { PageCtx } from '../../ui/transfer/TransferParts';
 export interface LibraryFile {
   path: string;
   size: number;
+  /**
+   * A source package that did not compile for the device: it has no `.dkm` (`size` 0, nothing to read) and is listed as a row that cannot be installed,
+   * with the compiler's log. It is gone from the list when a later scan compiles it.
+   */
+  compileFailed?: { id: string; version: string; group: Group; log: string };
 }
 
 /** The modules the app can offer for install, per device id. */
@@ -32,6 +39,18 @@ export interface TransferLibrary {
    * its Add puts the files on the card at once. Throws a readable error for a file that is not a .dkm.
    */
   addFiles?(files: { name: string; data: Uint8Array }[]): Promise<string[]>;
+  /** Whether the file at `path` (of `scan`) is one the user imported and can remove (`removeFiles`). */
+  removable?(path: string): boolean;
+  /**
+   * Removes the imported files among `paths` (others are ignored) and their cached builds; the desktop moves the files to the Trash. Gives the lines
+   * for the Log.
+   */
+  removeFiles?(paths: string[]): Promise<string[]>;
+  /**
+   * What the library is doing that takes a while (reading or building its modules, compiling an added package), as a short line for the page, and
+   * undefined when it is idle. Calls the listener at once with the current line; returns the unsubscribe.
+   */
+  onNote?(listener: (text: string | undefined) => void): () => void;
 }
 
 /** The read-only sources of the library's modules (the site ships them; the desktop's library has none). */
@@ -130,6 +149,8 @@ export interface TransferEnv {
   moduleFiles?(id: string): ModuleFilesSpec | undefined;
   /** The app's log of what happened (a run that ended, with its result). */
   logRun(run: TransferRun): void;
+  /** The app's Log, one line of a running job (its start, a note, a library result): the page keeps no run lines of its own. */
+  logJob(line: JobLogLine): void;
   /** The devices whose library can be browsed before a device answers. */
   libraryDevices?: string[];
   /** Only the desktop app has these; the pane shows a part only when it is given. */
