@@ -60,9 +60,12 @@ impl Companion for PeerCompanion {
     }
     fn report(&self, emulator: &Emulator) -> Value {
         let peer = emulator.peer_report();
-        let missing = peer
-            .as_ref()
-            .map_or(0, |p| p.frames_due.saturating_sub(p.blocks_captured));
+        let missing = peer.as_ref().map_or(0, |p| {
+            missing_blocks(
+                p.frames_delivered + p.frames_merged + p.frames_dropped,
+                p.blocks_captured,
+            )
+        });
         let mut report = json!({
             "schema_version": 1, "peer": "coldfire", "sample_rate": SOURCE_RATE,
             "frames": self.samples / 2 / FRAMES_PER_BLOCK, "missing_blocks": missing, "halted": null,
@@ -84,6 +87,12 @@ impl Companion for PeerCompanion {
     fn as_any_mut(&mut self) -> &mut dyn Any {
         self
     }
+}
+
+/// Blocks lost: the frames whose deadline settled (delivered, merged or dropped) that no block was captured for. The frame that
+/// still waits for MAIN is counted in `frames_due` but is no loss.
+fn missing_blocks(settled_frames: u64, blocks_captured: u64) -> u64 {
+    settled_frames.saturating_sub(blocks_captured)
 }
 
 /// The companion of `emulator`'s second ColdFire and the output it needs, or `None` when the device has none.
@@ -142,6 +151,14 @@ mod tests {
     #[test]
     fn pace_target_is_above_the_refill_threshold() {
         assert!(pace_seconds(PACE_SECONDS) > REFILL_SECONDS);
+    }
+
+    #[test]
+    fn a_pending_frame_is_no_missing_block() {
+        // five deadlines passed, one frame still waits for MAIN, the four delivered ones were all captured
+        let (due, pending, captured) = (5u64, 1u64, 4u64);
+        assert_eq!(missing_blocks(due - pending, captured), 0);
+        assert_eq!(missing_blocks(due - pending + 2, captured), 2, "a merged and a dropped frame");
     }
 
     #[test]
