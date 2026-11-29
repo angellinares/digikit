@@ -1,4 +1,5 @@
-import { RuntimeEvents, type WaitRecord } from '@digi/dk-session';
+import { RuntimeEvents, traceBind, type WaitRecord } from '@digi/dk-session';
+import { expect } from 'vitest';
 import { emulatorClock, panelInput } from '@digi/test-support';
 import { Ui } from './runtime/ui.ts';
 import type { PatchedSession, TestRuntime } from './test-runtime.ts';
@@ -14,6 +15,7 @@ export function withWaitApi(ps: PatchedSession): TestRuntime {
   const { session, dk } = ps;
   const clock = emulatorClock(session);
   let current: RuntimeEvents | undefined;
+  traceBind({ now: () => clock.now(), test: () => expect.getState().currentTestName });
   return {
     ...ps,
     clock,
