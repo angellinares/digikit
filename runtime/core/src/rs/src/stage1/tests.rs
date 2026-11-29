@@ -92,7 +92,8 @@ pub(crate) struct RecordingPlacer {
 }
 
 impl Placer for RecordingPlacer {
-    fn begin(&mut self, size: u32, head: &[u8]) -> Result<(), i32> {
+    type Memory = ();
+    fn begin(&mut self, size: u32, head: &[u8], _memory: &mut ()) -> Result<(), i32> {
         if self.full {
             return Err(E_TOO_BIG);
         }
@@ -153,7 +154,7 @@ fn run_with(storage: &FakeStorage, chunk: usize, faults: Faults) -> (PackageStat
     let mut source = StorageSource::new(storage);
     source.faults = faults;
     let mut s = Stage1::new(source, RecordingPlacer::default(), &mut buf);
-    let status = unsafe { s.load() };
+    let status = unsafe { s.load(&mut ()) };
     (status, s.placer)
 }
 
@@ -242,7 +243,7 @@ fn a_placer_that_cannot_hold_the_body_leaves_the_package_unusable() {
     let mut buf = vec![0u8; 512];
     let placer = RecordingPlacer { full: true, ..Default::default() };
     let mut s = Stage1::new(StorageSource::new(&storage), placer, &mut buf);
-    assert_eq!(unsafe { s.load() }, PackageStatus::Damaged);
+    assert_eq!(unsafe { s.load(&mut ()) }, PackageStatus::Damaged);
 }
 
 #[test]
@@ -251,7 +252,7 @@ fn a_package_that_cannot_be_made_runnable_is_damaged_and_abandoned() {
     let mut buf = vec![0u8; 512];
     let placer = RecordingPlacer { unfinishable: true, ..Default::default() };
     let mut s = Stage1::new(StorageSource::new(&storage), placer, &mut buf);
-    assert_eq!(unsafe { s.load() }, PackageStatus::Damaged);
+    assert_eq!(unsafe { s.load(&mut ()) }, PackageStatus::Damaged);
     assert!(s.placer().abandoned && s.placed().is_none());
 }
 
@@ -261,14 +262,14 @@ fn a_placed_package_gives_its_entry_and_the_minor_it_was_built_against_and_a_ref
     let storage = card_with(&package(RESIDENT_TABLE_MAJOR, 0, &b));
     let mut buf = vec![0u8; 512];
     let mut s = Stage1::new(StorageSource::new(&storage), RecordingPlacer::default(), &mut buf);
-    assert_eq!(unsafe { s.load() }, PackageStatus::Ok);
+    assert_eq!(unsafe { s.load(&mut ()) }, PackageStatus::Ok);
     assert_eq!(s.placed(), Some((DevAddr::new(ENTRY), 0)));
     // the placer saw the start of the body before the rest of it, and `finish` came after the hash matched
     assert_eq!(s.placer().head, b[..512 - HEADER_BYTES]);
     assert!(s.placer().finished);
     let storage = card_with(&package(RESIDENT_TABLE_MAJOR, RESIDENT_TABLE_MINOR + 1, &b));
     let mut s = Stage1::new(StorageSource::new(&storage), RecordingPlacer::default(), &mut buf);
-    assert_eq!(unsafe { s.load() }, PackageStatus::Incompatible);
+    assert_eq!(unsafe { s.load(&mut ()) }, PackageStatus::Incompatible);
     assert!(s.placed().is_none() && !s.placer().finished);
 }
 

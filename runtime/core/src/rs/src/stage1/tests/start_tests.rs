@@ -84,12 +84,12 @@ fn load_checked_logs_a_refused_table_and_abandons_the_package_but_keeps_one_that
     unsafe {
         // a table that fits: placed, kept
         let mut s = Stage1::new(super::StorageSource::new(&storage), super::RecordingPlacer::default(), &mut buf);
-        assert_eq!(s.load_checked(&TABLE), PackageStatus::Ok);
+        assert_eq!(s.load_checked(&TABLE, &mut ()), PackageStatus::Ok);
         assert!(s.placed().is_some() && !s.placer().abandoned);
         // a table the check refuses (none): logged with its reason, abandoned, not placed
         let mut s = Stage1::new(super::StorageSource::new(&storage), super::RecordingPlacer::default(), &mut buf);
-        assert_eq!(s.load_checked(core::ptr::null()), PackageStatus::Incompatible);
-        assert!(s.placed().is_none() && s.placer().abandoned, "the block goes back");
+        assert_eq!(s.load_checked(core::ptr::null(), &mut ()), PackageStatus::Incompatible);
+        assert!(s.placed().is_none() && s.placer().abandoned, "the package is forgotten");
         assert_eq!(last_log(), "resident: no table");
     }
 }

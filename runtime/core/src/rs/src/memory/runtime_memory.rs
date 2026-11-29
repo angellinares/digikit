@@ -1,25 +1,27 @@
 //! `RuntimeMemory`: the owner of the runtime's arena and system package block.
 //!
-//! One `claim` at boot asks a `MemorySource` for a single block that holds both (`[guard][arena][guard] [guard][package][guard]`) and carves it; `arena()` and `package()` give a
-//! block's device address and length; `check_guards` finds a write that ran off either block. Before a claim, and after a refused one, both blocks are empty (null, 0), so the
-//! package placer finds no room and the boot runs core-only (`stage1`: a package that has no room is damaged).
+//! It owns one `MemorySource` (chosen once at boot from the device file's `[memory] runtime_buffers`, `DeviceSource`) and asks it for each block as the boot needs it: `claim_arena`
+//! at boot, `claim_package(need)` when stage 1 has read the package's header, so the package block is as long as the package needs (a static reserve gives its fixed block, a
+//! heap one of the package's own size). Each block lies between two guards (`[guard][block][guard]`); `arena()` and `package()` give a block's device address and length;
+//! `check_guards` finds a write that ran off either block. A block that is not claimed (before its claim, or after a refused one) is empty (null, 0): an empty arena runs the boot
+//! core-only, and an empty package block leaves the package no room (`stage1`), with the arena whole either way. `RuntimeMemory` never asks which kind of source it has.
 //!
-//! The state is one `repr(C)` cell, `DKRT_MEM`, that host tools read by symbol: the arena's base and length, then the package's base and length, then `broken` (0, or the `MemoryRefusal::code` of the first broken guard that `check_guards` found), all
-//! device addresses and byte counts (the offsets are the `[cell]` table of `runtime/core/memory.toml`, which the tools read and a test checks against the struct). The cell holds the claimed addresses wherever the source put them, so a tool needs no link-time symbol of a buffer. A block is claimed
-//! when it is not empty: there is no separate flag.
+//! The state is one `repr(C)` cell, `DKRT_MEM`, that host tools read by symbol: the arena's base and length, then the package's base and length, then `broken` (0, or the
+//! `MemoryRefusal::code` of the first broken guard that `check_guards` found), all device addresses and byte counts (the offsets are the `[cell]` table of
+//! `runtime/core/memory.toml`, which the tools read and a test checks against the struct); the source follows them and is private. The cell holds the claimed addresses wherever
+//! the source put them, so a tool needs no link-time symbol of a buffer. A block is claimed when it is not empty: there is no separate flag.
 //!
-//! Owners: the boot claims (`claim_for_device`) and audits (`audit`), both in this module's crate path through `owner()`, which is private to `memory`; the rest of the runtime
-//! reads through `runtime_memory()`, a shared view with no way to claim, release or write.
+//! Owners: the boot claims (`claim_for_device`, and stage 1's placer through `boot_memory()`) and audits (`audit`); the rest of the runtime reads through `runtime_memory()`, a
+//! shared view with no way to claim, release or write. The length of the package block has one writer, `claim_package`, which sets the cell and `DkrtBootInfo.package_block_bytes`
+//! together: they are views of what this owner holds.
 
+use super::device_source::DeviceSource;
 use super::guarded_block::{End, GuardedBlock};
 use super::refusal::MemoryRefusal;
-use super::source::MemorySource;
+use super::source::{Block, MemorySource, Span};
 use core::ptr::{addr_of, addr_of_mut};
 use dkrt_abi::dev_addr::DevAddr;
-use dkrt_sdk::{ARENA_BYTES, PACKAGE_BYTES};
-
-/// The bytes of the one block the runtime claims: the arena and the package block with their guards.
-pub(super) const CLAIM_BYTES: u32 = GuardedBlock::span(ARENA_BYTES as u32) + GuardedBlock::span(PACKAGE_BYTES as u32);
+use dkrt_sdk::{DkrtBootInfo, ARENA_BYTES};
 
 /// Whether the runtime's blocks can be trusted. `Damaged` is entered when a guard check fails (the code is the first broken guard's `MemoryRefusal::code`) and left only by a restart:
 /// nothing resets it, because a write that ran off a block may have hit what lies beyond it.
@@ -30,51 +32,85 @@ pub(crate) enum MemoryState {
 }
 
 #[repr(C)]
-pub(crate) struct RuntimeMemory {
+pub struct RuntimeMemory<S: MemorySource> {
     arena: GuardedBlock,
     package: GuardedBlock,
     broken: u32,
+    source: S,
 }
 
+/// The runtime's memory over the source of the device it runs on.
+pub type DeviceMemory = RuntimeMemory<DeviceSource>;
+
 #[no_mangle]
-pub static mut DKRT_MEM: RuntimeMemory = RuntimeMemory::unclaimed();
+pub static mut DKRT_MEM: DeviceMemory = RuntimeMemory::new(DeviceSource::LINKED);
 
 /// The runtime's memory, read-only: the blocks and the first broken guard.
-pub(crate) fn runtime_memory() -> &'static RuntimeMemory {
-    // SAFETY: the cell is written only through `owner()` (the claim, once, early in the boot task, before any reader asks, and the guard audit, which sets `broken` once); a reader
+pub(crate) fn runtime_memory() -> &'static DeviceMemory {
+    // SAFETY: the cell is written only through `boot_memory()` (the claims, early in the boot task, before any reader asks, and the guard audit, which sets `broken` once); a reader
     // takes plain words, so a read that races the audit sees `broken` one pass late and nothing else.
     unsafe { &*addr_of!(DKRT_MEM) }
 }
 
-/// The mutable owner, for the boot's claim and the guard audit only: private to `memory`.
-pub(super) unsafe fn owner() -> &'static mut RuntimeMemory {
+/// The mutable owner, for the boot's claims, stage 1's placer (which the boot hands it) and the guard audit only.
+pub(crate) unsafe fn boot_memory() -> &'static mut DeviceMemory {
     &mut *addr_of_mut!(DKRT_MEM)
 }
 
-impl RuntimeMemory {
-    pub(crate) const fn unclaimed() -> RuntimeMemory {
-        RuntimeMemory { arena: GuardedBlock::EMPTY, package: GuardedBlock::EMPTY, broken: 0 }
+impl<S: MemorySource> RuntimeMemory<S> {
+    pub(crate) const fn new(source: S) -> RuntimeMemory<S> {
+        RuntimeMemory { arena: GuardedBlock::EMPTY, package: GuardedBlock::EMPTY, broken: 0, source }
     }
 
-    /// Claim the arena and the package block from `source`, once. A refusal leaves both blocks empty.
-    pub(super) unsafe fn claim<S: MemorySource>(&mut self, source: &mut S) -> Result<(), MemoryRefusal> {
+    /// Take `source` as the one to claim from. Before the arena's claim only: the source of a claimed memory stays.
+    pub(super) fn choose_source(&mut self, source: S) {
+        if !self.is_claimed() {
+            self.source = source;
+        }
+    }
+
+    /// Claim the arena from the source, once (the boot). A refusal leaves it empty.
+    pub(crate) unsafe fn claim_arena(&mut self) -> Result<(), MemoryRefusal> {
         if self.is_claimed() {
             return Err(MemoryRefusal::AlreadyClaimed);
         }
-        let span = source.claim(CLAIM_BYTES).ok_or(MemoryRefusal::NoBlock)?;
-        if span.base.is_null() || span.len < CLAIM_BYTES || span.base.get() & 15 != 0 {
-            return Err(MemoryRefusal::UnfitBlock);
-        }
+        let span = Self::fit(&mut self.source, Block::Arena, GuardedBlock::span(ARENA_BYTES as u32))?;
         let arena = GuardedBlock::within(span.base, ARENA_BYTES as u32);
-        let package = GuardedBlock::within(span.base.add(GuardedBlock::span(ARENA_BYTES as u32)), PACKAGE_BYTES as u32);
         arena.seal();
-        package.seal();
         self.arena = arena;
-        self.package = package;
         Ok(())
     }
 
-    /// Has a claim succeeded? (Both blocks are empty until one has.)
+    /// Claim the package block for a package that needs `need` bytes placed, once per boot: the source is asked for `need` rounded up to 16 bytes with the two guards, and the
+    /// block is what it gave between them (a static reserve gives its fixed block, a heap the rounded need). A refusal leaves the package block empty and the arena as it is. The
+    /// block's length is published here, in the one place that sets it: the cell (this struct) and `DkrtBootInfo.package_block_bytes`, which the capacity report reads.
+    pub(crate) unsafe fn claim_package(&mut self, need: u32) -> Result<&GuardedBlock, MemoryRefusal> {
+        if !self.package.base().is_null() {
+            return Err(MemoryRefusal::AlreadyClaimed);
+        }
+        // a refused arena leaves both blocks empty (the boot is core-only): the package block is claimed after the arena, never beside a missing one
+        if !self.is_claimed() {
+            return Err(MemoryRefusal::NoArena);
+        }
+        let len = need.checked_add(15).ok_or(MemoryRefusal::NoBlock)? & !15;
+        let span = Self::fit(&mut self.source, Block::Package, GuardedBlock::span(len))?;
+        let package = GuardedBlock::within(span.base, span.len - 2 * GuardedBlock::GUARD);
+        package.seal();
+        self.package = package;
+        crate::boot::info().package_block_bytes = package.len();
+        Ok(&self.package)
+    }
+
+    /// A span of at least `bytes` from `source` for `block` that is not null and is 16-byte aligned.
+    unsafe fn fit(source: &mut S, block: Block, bytes: u32) -> Result<Span, MemoryRefusal> {
+        let span = source.claim(block, bytes).ok_or(MemoryRefusal::NoBlock)?;
+        if span.base.is_null() || span.len < bytes || span.base.get() & 15 != 0 {
+            return Err(MemoryRefusal::UnfitBlock);
+        }
+        Ok(span)
+    }
+
+    /// Has the arena been claimed? (Both blocks are empty until their claim.)
     fn is_claimed(&self) -> bool {
         !self.arena.base().is_null()
     }
@@ -84,9 +120,19 @@ impl RuntimeMemory {
         (self.arena.base(), self.arena.len())
     }
 
-    /// The system package block: its device address and its length (null and 0 before a claim).
+    /// The system package block: its device address and its length (null and 0 before its claim).
     pub(crate) fn package(&self) -> (DevAddr, u32) {
         (self.package.base(), self.package.len())
+    }
+
+    /// The system package block, `None` before its claim.
+    #[cfg(test)]
+    pub(crate) fn package_block(&self) -> Option<&GuardedBlock> {
+        if self.package.base().is_null() {
+            None
+        } else {
+            Some(&self.package)
+        }
     }
 
     /// Are the guards of both blocks whole? The refusal names the broken one; the first is kept in `broken`.
@@ -133,10 +179,12 @@ impl RuntimeMemory {
         Ok(())
     }
 
-    /// Back to unclaimed, for a host test that claims again.
+    /// Back to unclaimed over `source`, for a host test that claims again.
     #[cfg(test)]
-    pub(super) fn release(&mut self) {
-        *self = RuntimeMemory::unclaimed();
+    pub(super) fn release(&mut self, source: S) {
+        *self = RuntimeMemory::new(source);
+        // SAFETY: a host test, which holds the boot info as the claims do
+        unsafe { crate::boot::info().package_block_bytes = 0 };
     }
 }
 

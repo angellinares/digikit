@@ -6,6 +6,7 @@ import { parse } from 'smol-toml';
 import { deviceProfile } from './device-data.ts';
 import { patchkit } from './patchkit.ts';
 import { servicesSidecar } from './service-files.ts';
+import { systemPackagePlacedBytes } from './system-package.ts';
 import { planSymbol, type RuntimePlan } from './runtime-plan.ts';
 
 /**
@@ -111,7 +112,10 @@ export interface Geometry {
   dspFirst: number;
   /** Bytes of the arena's one free block at the start (header included). */
   arenaFree: number;
-  /** `PACKAGE_BYTES` of runtime/core/abi.toml: the system package block, which is not in the arena. */
+  /**
+   * The system package block, which is not in the arena: `PACKAGE_BYTES` of runtime/core/abi.toml on a device whose `[memory] runtime_buffers` is "static", the package's own
+   * placed bytes rounded up to 16 on a "heap" device (the block is claimed by need).
+   */
   packageBytes: number;
 }
 
@@ -158,7 +162,8 @@ export function geometryOf(device: Device, plan: RuntimePlan): Geometry {
     typeFirst: first,
     dspFirst: -dspBase & 7,
     arenaFree: lim.arena_bytes! & ~15,
-    packageBytes: abiConst('PACKAGE_BYTES'),
+    packageBytes:
+      profile.memory?.runtime_buffers === 'heap' ? (systemPackagePlacedBytes() + 15) & ~15 : abiConst('PACKAGE_BYTES'),
   };
 }
 

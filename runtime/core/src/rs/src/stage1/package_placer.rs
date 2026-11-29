@@ -1,20 +1,25 @@
 use super::Placer;
+use crate::memory::{MemorySource, RuntimeMemory};
 use dkrt_abi::dev_addr::DevAddr;
 use dkrt_sdk::syspkg::body::{relocate, BodyHeader, HEADER_BYTES};
-use dkrt_sdk::{E_FORMAT, E_TOO_BIG};
+use dkrt_sdk::{E_FORMAT, E_NOMEM, E_TOO_BIG};
 
-/// The placer of the device: the package body goes to the package block (`state::package_block`, `PACKAGE_BYTES` of its own, outside the module arena) and stays there for
-/// the whole boot. The body is placed as it is read (body header, image, relocation table); `finish` relocates the image where it lies, clears the bss after it (over the
-/// relocation table, which has done its work) and flushes both caches over the block. The image starts at `HEADER_BYTES` (32) from the block, which is 16-byte aligned, so
-/// the image is aligned as its header asks. A body whose `placed_bytes` are over `PACKAGE_BYTES` is refused (`E_TOO_BIG`) and nothing is written.
-pub struct PackagePlacer {
+/// The placer of the device: the package body goes to the package block, which `begin` claims from the `RuntimeMemory` it is handed once it has read the body header and so knows the
+/// package's need (`placed_bytes`); the block is outside the module arena and stays for the whole boot. The placer holds no memory and no constant of a block's size and makes
+/// no choice between kinds of memory (the memory's source does). The body is placed as it is read (body header, image, relocation table); `finish` relocates the image
+/// where it lies, clears the bss after it (over the relocation table, which has done its work) and flushes both caches over the block. The image starts at `HEADER_BYTES` (32)
+/// from the block, which is 16-byte aligned, so the image is aligned as its header asks. A body whose header does not read is `E_FORMAT`, one that needs more than 4 GiB
+/// `E_TOO_BIG`, and a memory that has no block for it `E_NOMEM` (stage 1: the memory cause, not a damaged file): nothing is written in any case. `S` is the memory's source: the
+/// device's `DeviceSource`, a fake in a test.
+pub struct PackagePlacer<S: MemorySource> {
     block: DevAddr,
     header: Option<BodyHeader>,
+    source: core::marker::PhantomData<S>,
 }
 
-impl PackagePlacer {
-    pub const fn new() -> PackagePlacer {
-        PackagePlacer { block: DevAddr::NULL, header: None }
+impl<S: MemorySource> PackagePlacer<S> {
+    pub const fn new() -> PackagePlacer<S> {
+        PackagePlacer { block: DevAddr::NULL, header: None, source: core::marker::PhantomData }
     }
 
     /// The block the package was placed in, `[lo, hi)`: from the block start to the end of what `begin` asked for, rounded to 16 bytes. `None` before `begin`
@@ -35,14 +40,19 @@ impl PackagePlacer {
     }
 }
 
-impl Placer for PackagePlacer {
-    fn begin(&mut self, size: u32, head: &[u8]) -> Result<(), i32> {
+impl<S: MemorySource> Placer for PackagePlacer<S> {
+    type Memory = RuntimeMemory<S>;
+
+    fn begin(&mut self, size: u32, head: &[u8], memory: &mut RuntimeMemory<S>) -> Result<(), i32> {
         let h = BodyHeader::peek(head, size).map_err(|_| E_FORMAT)?;
         let need = u32::try_from(h.placed_bytes()).map_err(|_| E_TOO_BIG)?;
-        let (block, bytes) = crate::state::package_block();
-        if block.is_null() || need > bytes {
-            return Err(E_TOO_BIG);
-        }
+        // SAFETY: stage 1 runs in the boot task, which owns the claim.
+        let block = unsafe { memory.claim_package(need) }
+            .map_err(|refusal| {
+                unsafe { refusal.report() };
+                E_NOMEM
+            })?
+            .base();
         self.block = block;
         self.header = Some(h);
         // the one owner of the placed size: the capacity report reads it from the state
@@ -76,3 +86,6 @@ impl Placer for PackagePlacer {
         Ok(base.add(h.entry))
     }
 }
+
+#[cfg(test)]
+mod tests;

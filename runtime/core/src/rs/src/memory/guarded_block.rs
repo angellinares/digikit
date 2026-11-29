@@ -33,6 +33,9 @@ pub(super) const BASE_OFFSET: usize = core::mem::offset_of!(GuardedBlock, base);
 pub(super) const LEN_OFFSET: usize = core::mem::offset_of!(GuardedBlock, len);
 
 impl GuardedBlock {
+    /// The bytes of one guard.
+    pub(crate) const GUARD: u32 = GUARD;
+
     /// No block.
     pub(crate) const EMPTY: GuardedBlock = GuardedBlock { base: 0, len: 0 };
 

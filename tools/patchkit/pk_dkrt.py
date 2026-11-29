@@ -508,16 +508,21 @@ def proof(
     heap_device = pk_device.load(device)["memory"]["runtime_buffers"] == "heap"
     lo, hi = rt["reserve"]
     package = be32(mem, MEM_PACKAGE_BASE)
-    # a static device claims inside its reserve; a heap device claims one block of the firmware's heap, so neither block is in the reserve and the package follows the arena
+    package_len = be32(mem, MEM_PACKAGE_LEN)
+    # a static device claims inside its reserve, a package block of PACKAGE_BYTES; a heap device claims its arena at boot and a package block of the package's own need (a
+    # non-empty multiple of 16) when stage 1 has read the header, each from the firmware's heap, so neither is in the reserve
     where = (
         not (lo <= arena < hi)
         and not (lo <= package < hi)
-        and package >= arena + ARENA_BYTES
+        and package_len > 0
+        and package_len % 16 == 0
         if heap_device
-        else lo <= arena and package + PACKAGE_BYTES <= hi
+        else lo <= arena
+        and package + PACKAGE_BYTES <= hi
+        and package_len == PACKAGE_BYTES
     )
     check(f"runtime memory claimed: the arena and the package block in the {'firmware heap' if heap_device else 'reserve'}",
-          arena != 0 and be32(mem, MEM_ARENA_LEN) == ARENA_BYTES and be32(mem, MEM_PACKAGE_LEN) == PACKAGE_BYTES
+          arena != 0 and be32(mem, MEM_ARENA_LEN) == ARENA_BYTES
           and where and be32(mem, MEM_BROKEN) == 0,
           f"cell {mem.hex()}")  # fmt: skip
     arena_lo, arena_hi = arena, arena + be32(mem, MEM_ARENA_LEN)

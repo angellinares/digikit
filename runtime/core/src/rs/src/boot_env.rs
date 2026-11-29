@@ -5,7 +5,7 @@ use crate::platform::RealPlatform;
 use crate::fault;
 use crate::level::PackageStatus;
 use crate::hooks;
-use crate::memory::MemoryRefusal;
+use crate::memory::{boot_memory, DeviceSource, MemoryRefusal};
 use crate::stage1::{self, PackagePlacer, Placer, Stage1, StoreSource, PACKAGE_PATH};
 use crate::state::DKRT_STAGE;
 use core::cell::{Cell, RefCell};
@@ -37,7 +37,7 @@ pub(crate) trait BootEnv {
     /// Give the placed package the resident table and take its hooks (`stage1::start`). Only after `load_package` gave `Ok`, and only when the level runs the package.
     /// False when the package gave no hooks: the boot then runs core-only.
     unsafe fn start_package(&self) -> bool;
-    /// The placed package is not going to run this boot (core-only by crashes, or it gave no hooks): its block is free again. Harmless when nothing was placed.
+    /// The placed package is not going to run this boot (core-only by crashes, or it gave no hooks): the package is forgotten (its block stays claimed for this boot). Harmless when nothing was placed.
     unsafe fn abandon_package(&self);
     /// A safe boot: the installer writes nothing.
     unsafe fn set_safe(&self);
@@ -53,8 +53,8 @@ pub(crate) trait BootEnv {
 /// resident table minor it was built against.
 pub(crate) struct RealBootEnv {
     placed: Cell<Option<(DevAddr, u16)>>,
-    /// The placer of stage 1: it keeps the package's block, so that the boot can give it back (`abandon_package`) after stage 1 is done.
-    placer: RefCell<PackagePlacer>,
+    /// The placer of stage 1: it keeps the package's block, so that the boot can abandon the package (`abandon_package`) after stage 1 is done.
+    placer: RefCell<PackagePlacer<DeviceSource>>,
 }
 
 impl RealBootEnv {
@@ -87,7 +87,7 @@ impl BootEnv for RealBootEnv {
         let chunk = &mut (*addr_of_mut!(DKRT_STAGE)).0;
         let mut placer = self.placer.borrow_mut();
         let mut stage1 = Stage1::new(StoreSource::new(PACKAGE_PATH), &mut *placer, chunk);
-        let status = stage1.load_checked(&crate::resident::TABLE);
+        let status = stage1.load_checked(&crate::resident::TABLE, boot_memory());
         self.placed.set(stage1.placed());
         status
     }

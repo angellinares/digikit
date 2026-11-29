@@ -119,6 +119,16 @@ fn a_package_needing_the_heap_row_is_refused_by_a_2_5_resident() {
     assert!(open(&copy(), 5).is_ok());
 }
 
+/// The package block length came with 2.7 (`DkrtBootInfo.package_block_bytes`): a package built for it is refused by a 2.6 resident, and a 2.6 package runs on a 2.7 one.
+#[test]
+fn a_package_reading_the_package_block_length_is_refused_by_a_2_6_resident() {
+    assert!(RESIDENT_MINOR >= 7);
+    let mut resident_2_6 = copy();
+    resident_2_6.header.minor = 6;
+    assert_eq!(open(&resident_2_6, 7).err().map(|r| r.reason), Some(Reason::Minor));
+    assert!(open(&copy(), 6).is_ok());
+}
+
 /// A group one byte short of the package's layout is refused with its name and both sizes, for every group (the first and the last of the table included), and nothing
 /// is copied.
 #[test]
