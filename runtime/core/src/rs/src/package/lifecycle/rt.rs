@@ -110,6 +110,15 @@ impl DspDown {
         }
     }
 
+    /// A take-down of another record answered busy and starts a wait. The manager's one pending take-down is the abandoned record's (the new one was refused with
+    /// `RestorePending` and waits with it), so its completion settles that record: the wait keeps the abandoned `rec`, not the new one, and the settle is not lost.
+    fn wait(&mut self, mut wait: DspWait) {
+        if let Self::Abandoned { rec } = *self {
+            wait.rec = rec;
+        }
+        *self = Self::Waiting(wait);
+    }
+
     /// The manager has no take-down pending (another path ended it): an abandoned wait has nothing left to settle.
     fn nothing_pending(&mut self) {
         if matches!(self, Self::Abandoned { .. }) {
@@ -680,7 +689,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
 
     /// The take-down of a DSP part waits for a busy restore: remember it, the DSP load stays pending.
     fn wait_down(&mut self, rec: usize, idx: u32, code: i32, in_flight: bool) {
-        self.dsp_down = DspDown::Waiting(DspWait {
+        self.dsp_down.wait(DspWait {
             in_flight,
             rec,
             idx,
@@ -952,6 +961,47 @@ mod tests {
             d.retried(true, false, 4),
             Retried::Settle { rec: 3, end: None }
         );
+    }
+
+    #[test]
+    fn a_wait_that_starts_over_an_abandoned_one_keeps_its_record_to_settle() {
+        let mut d = wait(true);
+        assert!(matches!(d.retried(false, false, 4), Retried::Give(_)));
+        d.wait(DspWait {
+            in_flight: true,
+            rec: 7,
+            idx: 2,
+            code: -6,
+            tries: 0,
+        });
+        let Retried::Settle { rec, end: Some(w) } = d.retried(true, false, 4) else {
+            panic!("settles and ends")
+        };
+        assert_eq!(
+            rec, 3,
+            "the abandoned record, whose take-down the manager holds"
+        );
+        assert_eq!(
+            (w.idx, w.code),
+            (2, -6),
+            "the new wait still reports its own code"
+        );
+    }
+
+    #[test]
+    fn a_wait_with_nothing_abandoned_keeps_its_own_record() {
+        let mut d = DspDown::None;
+        d.wait(DspWait {
+            in_flight: false,
+            rec: 7,
+            idx: 2,
+            code: -6,
+            tries: 0,
+        });
+        assert!(matches!(
+            d.retried(true, false, 4),
+            Retried::Settle { rec: 7, .. }
+        ));
     }
 
     #[test]
