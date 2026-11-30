@@ -87,6 +87,10 @@ apply = "restart"
 # The Brain pointer global (the port anchor cf.view.value.brain, checked against ports by tests/regression/host/device-facts.test.ts). 1.42 evidence: the Brain getter 0x4016e044 tests it
 # (`tst.l` at +8), allocates 0xf0 bytes and stores the pointer there. The view stack offsets are those of the Digitakt II: the manager getter (0x40008392) returns Brain + 0x40, and the
 # controller push (0x40100d86) walks the list from controller + 0x14 (the sentinel), takes each node's next at +0 and its View pointer at +8. The top view is the node before the sentinel.
+# The SETTINGS item list the device tests count (readTopMenuItems) needs no key here: the menu structs of ports/fw/menu.toml hold for this firmware **[D]**. The Menu base constructor 0x400f9fc6 and
+# `Menu::addItem` 0x400fa082 and `clearItems` 0x400fa1a4 are the same code as the Digitakt II's (0x401151be, 0x4011527a, 0x4011539c; same instructions, only the vtable and branch addresses differ): items_begin +4 and
+# items_end +8, two words per `shared_ptr<MenuItem>`. The CompactVerticalMenuView constructor 0x400f53e0 stores the View sub-object at +0x38 as the DT2's 0x40110624 does, and
+# DiddySettingsMenu (0x4005f1a0) builds its VerticalMenuView 0x400fed6c on the same Menu base (view at +0x38).
 [ui]
 brain_ptr = 0x444e2334
 view_manager_off = 0x40
