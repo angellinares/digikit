@@ -7,7 +7,7 @@ import { expect, test } from "vitest";
 const directory = import.meta.dirname;
 const root = join(directory, "../../../../..");
 const peerAudio = join(root, "runtime/platform/peer-audio");
-// The real SHOT pack of the peer-CPU build, made by `digikit/shot:pack` (the `test-host` target of this project depends on it).
+// The real SHOT pack of the peer-CPU build, made by `digikit/shot:pack` (the `test-host-integration` target of this project depends on it).
 const shotPack = join(root, "dist/modules/st/shot.dkm");
 
 test("the MAIN voice host streams, refuses, binds, retires and shares the mailbox as VoiceHost 1.0 says", () => {

@@ -146,7 +146,9 @@ export const createNodesV2 = [
           !t.endsWith('.manual.device.test.ts') &&
           !testOwners.some(([pf]) => join(root, t).startsWith(dirname(pf) + '/')),
       );
-      const hostTests = tests.filter((t) => !t.endsWith('.device.test.ts') && !t.endsWith('.rig.test.ts'));
+      const hostTests = tests.filter(
+        (t) => !t.endsWith('.device.test.ts') && !t.endsWith('.rig.test.ts') && !t.endsWith('.pack.test.ts'),
+      );
       const rigTests = tests.filter((t) => t.endsWith('.rig.test.ts'));
       const deviceTests = tests.filter((t) => t.endsWith('.device.test.ts')).sort();
       const shipped = !isFixture(m);

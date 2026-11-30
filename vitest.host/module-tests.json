@@ -4,6 +4,7 @@
   "include": "{modules,runtime,services}/**/tests/**/*.test.ts",
   "exclude": [
     "**/*.rig.test.ts",
-    "**/*.page.test.ts"
+    "**/*.page.test.ts",
+    "**/*.pack.test.ts"
   ]
 }
