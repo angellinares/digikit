@@ -1,4 +1,4 @@
-import { emulatorRead, pollUntil, readViewStack, readWord, viewStackFacts, type Device, type Session } from '@digi/test-support';
+import { emulatorRead, frameRows, litPixels, pollUntil, readViewStack, readWord, viewStackFacts, type Device, type Session } from '@digi/test-support';
 import { expect, test } from 'vitest';
 import { cardRig } from '@digi/regression/runtime/card-rig.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
@@ -22,6 +22,31 @@ const PAGE_INDEX = 0x90;
 /** The stock machines that have a sample view on a second page, and the list positions (from the top of the SRC list) that reach them. */
 const STOCK_SAMPLE_TYPES = [0, 1, 3];
 const STOCK_POSITIONS = [0, 1, 2, 3, 4, 5, 6];
+
+/** The page dots of the SRC page: the right edge, pixel rows 30 to 43 (the old scenario's 4x region 496..512 by 120..172). */
+const hasDots = (frame: Uint8Array): boolean => litPixels(frame, 124, 128, 30, 43) > 0;
+/** The sample view: a line across the waveform area, pixel row 39 more than 75 of 128 columns lit (the knob page has no long line there). */
+const hasSampleView = (frame: Uint8Array): boolean => litPixels(frame, 0, 128, 39, 40) > 75;
+/** The frame body starts below the header (pixel row 11): the header shows the project name, a popup or the machine name by timing. */
+const BODY_ROW = 11;
+
+/** The frame once the screen holds still: two reads 100 ms of emulated time apart are equal. */
+async function stableFrame(rt: Rt): Promise<Uint8Array> {
+  let last: string | undefined;
+  const { frame } = await pollUntil(
+    rt.clock,
+    async () => {
+      const frame = await rt.session.frameBytes();
+      const key = Buffer.from(frame).toString('hex');
+      const stable = key === last;
+      last = key;
+      return { frame, stable };
+    },
+    (r) => r.stable,
+    { withinMs: 5000, intervalMs: 100, message: 'the SRC frame holds still for 100 ms of emulated time' },
+  );
+  return frame;
+}
 
 async function pageState(session: Session): Promise<{ pages: number; index: number }> {
   const read = emulatorRead(session);
@@ -60,8 +85,12 @@ describeOn('dt2', `DT2 ${FIRMWARE.dt2} the SRC page of a run-time machine has on
       seen.push(type);
       await rt.ui.tap('SRC', { until: { drained: true } });
       expect(await settledPages(rt, 2), `${when}: stock type ${type} has two pages`).toMatchObject({ index: 0 });
+      const first = await stableFrame(rt);
       await rt.ui.tap('SRC', { until: { drained: true } });
       expect((await pageState(rt.session)).index, `${when}: stock type ${type}: SRC again flips to the second page`).toBe(1);
+      const second = await stableFrame(rt);
+      expect([hasDots(first), hasDots(second)], `${when}: stock type ${type} draws the page dots on both pages`).toEqual([true, true]);
+      expect(hasSampleView(first) || hasSampleView(second), `${when}: stock type ${type} draws the sample view on one page`).toBe(true);
     }
     expect(seen.sort(), `${when}: the sample machines were reached`).toEqual(STOCK_SAMPLE_TYPES);
   }
@@ -75,9 +104,15 @@ describeOn('dt2', `DT2 ${FIRMWARE.dt2} the SRC page of a run-time machine has on
     expect(await trackType(rt.session, 1), 'track 1 holds the run-time machine').toBe(type);
     await rt.ui.tap('SRC', { until: { drained: true } });
     expect(await settledPages(rt, 1), 'one page, on page 0').toMatchObject({ index: 0 });
+    const idle = await stableFrame(rt);
+    expect(hasDots(idle), 'the added machine draws no page dots').toBe(false);
+    expect(hasSampleView(idle), 'the added machine draws no sample view').toBe(false);
     for (const key of ['SRC', 'DOWN', 'UP']) {
       await rt.ui.tap(key, { until: { drained: true } });
       expect(await pageState(rt.session), `${key} does not flip the page of an added machine`).toEqual({ pages: 1, index: 0 });
+      const frame = await stableFrame(rt);
+      expect(frameRows(frame, BODY_ROW) === frameRows(idle, BODY_ROW), `${key} leaves the frame body unchanged`).toBe(true);
+      expect([hasDots(frame), hasSampleView(frame)], `${key}: still no dots and no sample view`).toEqual([false, false]);
     }
 
     await expectStockTwoPages(rt, 'after the added machine was on the track');

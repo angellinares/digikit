@@ -696,6 +696,12 @@ export class Session {
   frameHash(): Promise<string> {
     return this.client.frameHash();
   }
+  /** The current OLED as its 1024 decoded bytes (layout: workbench-core `oled-frame.ts`; read pixels with `litPixels` and `frameRows`). */
+  async frameBytes(): Promise<Uint8Array> {
+    const r = await this.client.framebufferGet();
+    if (!r.data_b64) throw new Error('framebuffer.get returned no data');
+    return Buffer.from(r.data_b64, 'base64');
+  }
   /** The current OLED as a grayscale PNG (4x scale). */
   async framePng(): Promise<Buffer> {
     const r = await this.client.framebufferGet();
