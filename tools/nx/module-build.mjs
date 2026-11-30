@@ -118,7 +118,7 @@ export const packTarget = (workspaceRoot, byId, m, devices) => {
     ]),
     options: {
       commands: [
-        'mkdir -p dist/modules/dt2 dist/modules/dn2',
+        'mkdir -p dist/modules/dt2 dist/modules/dn2 dist/modules/st',
         ...devices.map(
           (d) =>
             `${PK} pack ${m.id} ${manifestArgs(manifests)} --device ${d} --addrmap ${packMap(d, m)} -o ${packOut(d, m)} && ${PK} services --device ${d} ${packOut(d, m)} > ${servicesOut(d, m)}`,
@@ -225,7 +225,7 @@ export const packAliasesTarget = (workspaceRoot, byId, recs) => {
     dependsOn: ['patchkit:cli', ...[...aliasSources].map((s) => `${s}:pack`)],
     outputs: aliasOutputs,
     options: {
-      commands: ['mkdir -p dist/modules/dt2 dist/modules/dn2', ...aliasCmds],
+      commands: ['mkdir -p dist/modules/dt2 dist/modules/dn2 dist/modules/st', ...aliasCmds],
       parallel: false,
       cwd: '.',
     },

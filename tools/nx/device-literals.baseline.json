@@ -1051,7 +1051,7 @@
   "tools/nx/fixed-waits.baseline.json": 7,
   "tools/nx/gate.mjs": 9,
   "tools/nx/module-build.mjs": 4,
-  "tools/nx/module-manifests.mjs": 4,
+  "tools/nx/module-manifests.mjs": 2,
   "tools/nx/modules.mjs": 1,
   "tools/nx/rust-env.mjs": 6,
   "tools/nx/stock-section-hash.mjs": 1,
