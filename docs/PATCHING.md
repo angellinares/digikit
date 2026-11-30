@@ -472,7 +472,6 @@ Modules never contain addresses. A firmware site is a named **anchor** (`dsp.mas
   anchor is a code anchor of `len` bytes at `offset` (default 0) in the function that call reaches; the port anchor's `src` is the call. The rule that finds the project paste
   in `ports/fw/project.toml`: `rule.dt2 = { kind = "cf_call", hash = "74201c46da5dc856daae9e5957420079", call = 0x16, len = 8 }`.
   `cf_literal` is `cf_ptr` for a RAM variable outside the image: a `value` anchor whose address is the literal and whose `src` is the instruction that reads it. `cf_sram_literal` is the same for an address in the on-chip SRAM window (0x80000000 to 0x80040000), checked by range: `cf.usb.value.qh_ep1_in`, the EP1 IN queue head the USB connect body stores to first, whose list base differs between firmwares.
-  `cf_literal` is `cf_ptr` for a RAM variable outside the image: a `value` anchor whose address is the literal and whose `src` is the instruction that reads it.
 - `cf_imm` reads one number out of a function: the `len` bytes (1, 2 or 4, an unsigned big-endian value) at `offset` in a function found by `hash` and `ordinal`, as `cf_func` finds
   it. It is a `value` anchor whose address is that number, for a struct offset or displacement that changes with the firmware build (the first listing record of
   `MmcFs`, `cf.project.value.rec_base`: 0x10 on DT2 and DN2, 0xc on Syntakt, read from the displacement byte of the slot-exists accessor). It is safe because the function's
