@@ -257,7 +257,7 @@ export async function prepareRuntimePlan(
   patchExec?: PatchExec,
 ): Promise<RuntimePlan> {
   const { options } = session;
-  const { image } = rigPlan(options.device, undefined);
+  const { image } = rigPlan(options.device, { patchSet: options.runtime?.patchSet });
   // a device with no prebuilt images builds the emulator patch set image with the test's patchkit runner (a live test)
   if (image === 'patchExec' && !patchExec)
     throw new Error(

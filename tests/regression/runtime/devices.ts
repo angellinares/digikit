@@ -154,12 +154,18 @@ export const hasPrebuiltImages = hasReadyDir;
 export interface RigPlan {
   image: 'listed' | 'patchExec';
   dsp: 'zero' | 'sharc' | 'cold' | undefined;
+  /** The patch set a `patchExec` image is built from. */
+  patchSet: PatchSet;
 }
 
-/** The image source and DSP mode of a rig on `device`, from device data alone: no `[acceptance]` ready dir builds its own image, and no SHARC DSP (so no ready snapshot) cold-boots whatever `dsp` was asked. */
-export const rigPlan = (device: Device, requested: RigPlan['dsp']): RigPlan => ({
+/** A patch set name of the device's `patchSets` (devices/*.toml): `emulator` is the default, `device` the set for a real unit. */
+export type PatchSet = 'emulator' | 'device' | (string & {});
+
+/** The image source, patch set and DSP mode of a rig on `device`, from device data alone: no `[acceptance]` ready dir builds its own image, and no SHARC DSP (so no ready snapshot) cold-boots whatever `dsp` was asked. */
+export const rigPlan = (device: Device, requested: { dsp?: RigPlan['dsp']; patchSet?: PatchSet } = {}): RigPlan => ({
   image: hasPrebuiltImages(device) ? 'listed' : 'patchExec',
-  dsp: hasDsp(device) ? requested : 'cold',
+  dsp: hasDsp(device) ? requested.dsp : 'cold',
+  patchSet: requested.patchSet ?? 'emulator',
 });
 
 /** The emulator options of a device: its firmware image and daemon binary. */
