@@ -448,7 +448,7 @@
   "runtime/core/tests/machines/machines-kit.ts": 10,
   "runtime/core/tests/machines/project.json": 7,
   "runtime/core/tests/machines/roundtrip.device.test.ts": 29,
-  "runtime/core/tests/missing.device.test.ts": 23,
+  "runtime/core/tests/missing.device.test.ts": 25,
   "runtime/core/tests/modules-capacity.device.test.ts": 3,
   "runtime/core/tests/project.json": 2,
   "runtime/core/tests/reload-fx.device.test.ts": 6,

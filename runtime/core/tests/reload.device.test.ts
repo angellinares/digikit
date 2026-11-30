@@ -30,12 +30,13 @@ import { cliInstall } from '@digi/regression/runtime/transfer-cli.ts';
  * placeholder is left over (the voice rows in use are those the modules' row masks name: a placeholder row would count in use and be in no mask); and the machine selection view
  * the hook remembered is still there (the `machine_view` entry of core/ui names the variable and the builder, and the variable is not 0: the rebuild of the list at the end of a reload
  * has a view to rebuild). The rebuilt list itself is not read. What the runtime keeps on the host is not read here: the job's steps, state and counters are unit tests
- * (`reload.rs`, `loader`), a service's rows and numbers across a reload are the service contract suite (`dkrt_test_support::contract`, case 12b; `services/machines/tests/contract.rs`).
+ * (`reload.rs`, `loader`), a service's rows and numbers across a reload are the service contract suite (`dkrt_test_support::contract`, case 12b).
  *
  * - (a) a code-only module (`test/lfo-shape`) reloads.
  * - (b) the machine `test/sine`, with a note held by MIDI over the reload and the PCM captured: the level before the reload is audible, at least 3 windows in a row inside the
  *   swap (queued to the new note; the AMP hold is set to NOTE by CC so a held note does not fade by itself) are below 1% of it (the placeholder row, not a stock sound), a control capture of the same note and span without a reload stays above that threshold over the whole
  *   span (so decay alone cannot make the quiet run), and a new note after the swap is audible again. The peaks per window are in the assertion messages and `pcm-windows.json`.
+ *   The machine type keeps its number and its voice row.
  * - (c) the reload is refused while the transport plays (`E_RELOAD_PLAYING`, the old module is live and the counter did not move) and goes through after STOP. This is the one
  *   proof that the firmware's transport state reaches the refusal; the order and wording of the refusals are unit tests.
  * - project (DT2): a project that uses `test/sine` on track 1 (two parameter values, a trig with a p-lock and a sound lock, built on the panel) is saved, the machine is reloaded, the
@@ -43,8 +44,8 @@ import { cliInstall } from '@digi/regression/runtime/transfer-cli.ts';
  *   firmware's; the type number the reload keeps is (b) above.
  * - the pitch soak (docs/plans/extension-model.md E5b item 8): two builds of `test/sine` with the same module id and keys that differ in one constant (`packModuleVariant`: the DSP
  *   phase increment, one octave), put on the card alternately and reloaded with a note held, 5 cycles in the gate and 20 in the full tier (`DIGIKIT_TIER=full`). Each cycle: the
- *   pitch of a new note after the swap is that of the build just loaded (220 Hz or 440 Hz, within 2%), so a reload that kept the old DSP image would fail it; the guard's fault count and the
- *   capacity in use are as they were. This is the only pitch check of a swapped note; the machine type and its voice row kept are the service contract suite.
+ *   pitch of a new note after the swap is that of the build just loaded (220 Hz or 440 Hz, within 2%), so a reload that kept the old DSP image would fail it; the machine type, its
+ *   voice row and the guard's fault count are as they were.
  *
  * Run only with the go of the owner (docs/plans/extension-model.md, "Device proof").
  */
@@ -214,6 +215,10 @@ async function expectReloadLive(rt: TestRuntime): Promise<void> {
   expect(best, `(b) a run of at least 3 quiet windows inside the swap: peaks per window ${swap.map((p) => p.toFixed(4)).join(' ')} against ${pre.toFixed(4)} before`).toBeGreaterThanOrEqual(3);
   expect(Math.min(...control), `(b) the control without a reload stays audible over the same span: peaks ${control.map((p) => p.toFixed(4)).join(' ')} against ${controlPre.toFixed(4)}`).toBeGreaterThan(controlPre * 0.01);
   expect(post, `(b) the new module plays again (peak ${post.toFixed(4)} after, ${pre.toFixed(4)} before)`).toBeGreaterThan(pre * 0.1);
+  const again = (await moduleRows(rt)).find((m) => m.name === 'test/sine')!;
+  record(artifacts, 'sine-after', again);
+  expect(again.types, '(b) the machine type keeps its number').toEqual(sine.types);
+  expect(again.rows, '(b) the voice row is the one it had (the placeholder row is taken over)').toBe(sine.rows);
 
   // (c) refused while the transport plays; the old module stays and nothing is counted
   await rt.ui.tap('PLAY', { until: { ms: 300, why: 'the transport starts' } });
@@ -247,6 +252,7 @@ async function expectReloadPitchSoak(rt: TestRuntime): Promise<void> {
   await cliInstall(rt.session, 'test/sine', artifacts, 300_000, [DEBUG_MODULE]);
   const plan = await prepareRuntimePlan(rt.session, artifacts, ['DKRT_BOOT', 'ui_machine_view_info']);
   const epoch = await epochOf(rt);
+  const sine = (await moduleRows(rt)).find((m) => m.name === 'test/sine')!;
   // what the image accounts for: a reload that leaks DSP area, arena or a row per cycle shows here only (the contract suite runs over a fake core)
   const start = await rt.dk.capacity();
   await pickSine(rt);
@@ -289,6 +295,8 @@ async function expectReloadPitchSoak(rt: TestRuntime): Promise<void> {
     seen.push(hz);
     expect(Math.abs(hz / hzOf[which]! - 1), `soak cycle ${cycle}: the pitch after the swap is ${hz.toFixed(1)} Hz, the build just loaded plays ${hzOf[which]} Hz`).toBeLessThan(0.02);
     const m = (await moduleRows(rt)).find((x) => x.name === 'test/sine')!;
+    expect(m.types, `cycle ${cycle}: the machine type moved`).toEqual(sine.types);
+    expect(m.rows, `cycle ${cycle}: the voice row moved`).toBe(sine.rows);
     expect(m.faults, `cycle ${cycle}: the guard counted a fault`).toBe(0);
     await expectReloadLeftNothing(rt, plan, `soak cycle ${cycle}`, epoch);
     const cap = await rt.dk.capacity();
