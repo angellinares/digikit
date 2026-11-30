@@ -47,14 +47,6 @@ const SHOTS = [
     kind: 'scene',
   },
   {
-    file: 'docs/images/workbench-remote.png',
-    scene: 'readme-remote',
-    alt: 'The workbench Remote page',
-    caption: 'Press keys and turn encoders from your computer',
-    kind: 'scene',
-    inReadme: false, // the README table no longer lists it; the image is still produced
-  },
-  {
     file: 'docs/images/workbench-analyzer.png',
     scene: 'readme-analyzer',
     alt: 'Analyzer with scope and metrics',
@@ -163,9 +155,8 @@ async function main() {
   const cell = (s) =>
     `    <td align="center" valign="top"><a href="${s.file}"><img src="${s.thumb}" alt="${s.alt}" width="${s.kind === 'device' ? 256 : 280}"></a><br><sub>${s.caption}</sub></td>`;
   const table = (list) => `<table>\n  <tr>\n${list.map(cell).join('\n')}\n  </tr>\n</table>`;
-  const listed = SHOTS.filter((s) => s.inReadme !== false);
   const tables = [];
-  for (let i = 0; i < listed.length; i += 2) tables.push(table(listed.slice(i, i + 2)));
+  for (let i = 0; i < SHOTS.length; i += 2) tables.push(table(SHOTS.slice(i, i + 2)));
 
   const readme = abs('README.md');
   const text = fs.readFileSync(readme, 'utf8');

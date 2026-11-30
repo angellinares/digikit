@@ -2109,12 +2109,6 @@ const SCENES = [
       );
     },
   },
-  {
-    name: 'readme-remote',
-    q: 'page=remote&frame=device-digikit',
-    size: WIDE,
-    steps: async (p) => p.wait(800),
-  },
   // The repository's social preview (GitHub Settings > Social preview), the README banner and the site's og:image: 1280x640 at scale 1.
   // About as one deterministic frame (`about-still=t,wave`: scene seconds and the board-wide pulse phase). The scene sets
   // data-ready on its host once the frame is drawn, so the picture never shows the fade-in or a half-built board.
