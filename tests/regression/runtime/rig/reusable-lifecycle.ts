@@ -4,17 +4,17 @@ import path from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach } from 'vitest';
 import { DkSession, EmuUsbTransport, type EmuRpcCall } from '@digi/dk-session';
 import { Session, withinRuntimeDeadline, type RuntimeBaseline, type SessionOptions } from '@digi/test-support';
-import { aggregate } from './aggregate-error.ts';
-import { fileTemp } from './file-temp.ts';
-import { emulatedOptions } from './runtime/waits.ts';
-import { removeEntry, type RunDirClaim } from './runtime/run-claim.ts';
-import type { RuntimeCase } from './test-runtime.ts';
-import { recordPhase, setTimingContext, timePhase } from './timing.ts';
-import { startNoProgressWatchdog, type Watchdog } from './watchdog.ts';
-import { withWaitApi } from './wait-api.ts';
+import { aggregate } from '../../aggregate-error.ts';
+import { fileTemp } from '../../file-temp.ts';
+import { emulatedOptions } from '../waits.ts';
+import { removeEntry, type RunDirClaim } from '../run-claim.ts';
+import type { RuntimeCase } from '../../test-runtime.ts';
+import { recordPhase, setTimingContext, timePhase } from '../../timing.ts';
+import { startNoProgressWatchdog, type Watchdog } from '../../watchdog.ts';
+import { withWaitApi } from '../../wait-api.ts';
 
-/** Opt-in fixture: independent cases reload pristine firmware/card state in one owned daemon. */
-export function withReusablePatchedSession(
+/** The reusable lifecycle of a rig (`lifecycle: 'reusable'`): independent cases reload pristine firmware/card state in one owned daemon. */
+export function reusableLifecycle(
   opts: Omit<SessionOptions, 'runtime' | 'dsp'> & {
     patchSet?: string;
     dsp?: 'zero' | 'sharc' | 'cold';

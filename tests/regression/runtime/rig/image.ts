@@ -1,5 +1,5 @@
 import type { Device } from '@digi/test-support';
-import { hasPrebuiltImages } from '../devices.ts';
+import { rigPlan, type RigPlan } from '../devices.ts';
 import type { PatchExec } from '../runtime-plan.ts';
 import type { RigImageRequest } from './rig-options.ts';
 
@@ -18,42 +18,33 @@ export interface ResolvedImage {
   hasRuntime: boolean;
 }
 
-/** The device facts the rule reads. */
-export interface ImageFacts {
-  hasPrebuiltImages(device: Device): boolean;
-}
-
-export const IMAGE_FACTS: ImageFacts = { hasPrebuiltImages };
-
 const RUNTIME_SYMBOLS = ['DKRT_BOOT'];
 
 /**
- * The device-data rule: a device without prebuilt images builds its own image at test time (roots are ignored; the caller's runner builds it: a default here
- * would import patchkit.ts, and the test-key scan follows even a literal dynamic import); any other takes the requested source. Pure.
+ * The image source and patch set come from `rigPlan` (the one rule of image, DSP and patch set; pass `plan` to inject it): a `daemon` image is the daemon's own patching on any device; a device whose plan builds its image
+ * (`patchExec`) takes the caller's runner (roots are ignored; a default here would import patchkit.ts, and the test-key scan follows even a literal dynamic import); any other takes the requested source. Pure.
  */
 export function resolveImage(
   device: Device,
   requested: RigImageRequest = { kind: 'listed' },
-  facts: ImageFacts = IMAGE_FACTS,
+  plan: RigPlan = rigPlan(device, { patchSet: 'patchSet' in requested ? requested.patchSet : undefined }),
 ): ResolvedImage {
   const hasRuntime = requested.kind !== 'plain';
   const own = requested.kind === 'daemon' ? [] : (requested.symbols ?? []);
   const symbols = [...new Set([...(hasRuntime && requested.kind !== 'daemon' ? RUNTIME_SYMBOLS : []), ...own])];
-  if (!facts.hasPrebuiltImages(device))
+  // the daemon patches stock itself: there is no image to build or copy, whatever the device
+  if (requested.kind === 'daemon') return { source: 'daemon', patchSet: plan.patchSet, symbols, hasRuntime };
+  if (plan.image === 'patchExec' || requested.kind === 'patchExec')
     return {
       source: 'patchExec',
-      exec: requested.kind === 'patchExec' ? requested.exec : undefined,
+      exec:
+        requested.kind === 'listed' || requested.kind === 'patchExec' || requested.kind === 'plain'
+          ? requested.exec
+          : undefined,
       symbols,
       hasRuntime,
     };
-  switch (requested.kind) {
-    case 'daemon':
-      return { source: 'daemon', patchSet: requested.patchSet, symbols, hasRuntime };
-    case 'patchExec':
-      return { source: 'patchExec', exec: requested.exec, symbols, hasRuntime };
-    case 'listed':
-      return { source: 'listed', roots: requested.roots, patchSet: requested.patchSet, symbols, hasRuntime };
-    case 'plain':
-      return { source: 'listed', symbols, hasRuntime };
-  }
+  return requested.kind === 'listed'
+    ? { source: 'listed', roots: requested.roots, patchSet: plan.patchSet, symbols, hasRuntime }
+    : { source: 'listed', roots: requested.roots, symbols, hasRuntime };
 }

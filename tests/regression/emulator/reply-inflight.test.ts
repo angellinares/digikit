@@ -2,9 +2,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, test } from 'vitest';
-import { FIRMWARE } from '../runtime/devices.ts';
+import { daemonBinary, FIRMWARE } from '../runtime/devices.ts';
 import { startEmulator } from '../runtime/emulator/start-emulator.ts';
-import { liveOptions } from '../runtime/live-options.ts';
+import { liveSessionFiles } from '../runtime/rig/live-session.ts';
 
 /** Stock firmware with the reply-record check on (SHARC_REPLY_INFLIGHT, docs/INSTRUMENTATION.md): the firmware builds the next record while the
  * previous one is sent, so the core must not change the record that the transfer is reading. The check runs in `fail` mode; the daemon prints a progress
@@ -28,7 +28,9 @@ for (const device of ['dt2'] as const) {
     test('stock firmware changes no word of the record while it is sent', async () => {
       const runDir = fs.mkdtempSync(path.join(os.tmpdir(), 'digi-reply-inflight-'));
       const emulator = await startEmulator(device, {
-        ...liveOptions(device),
+        firmware: FIRMWARE[device],
+        binary: daemonBinary(device),
+        ...liveSessionFiles(device, 'cached'),
         dsp: 'sharc',
         runDir,
         scope: 'reply record in flight',

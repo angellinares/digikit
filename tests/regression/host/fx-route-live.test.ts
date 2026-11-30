@@ -24,9 +24,9 @@ const fake = vi.hoisted(() => ({
 vi.mock('node:child_process', () => ({
   execFile: Object.assign(vi.fn(), { [Symbol.for('nodejs.util.promisify.custom')]: fake.exec }),
 }));
-vi.mock('../reusable-session.ts', async (original) => ({
+vi.mock('../runtime/rig/reusable-lifecycle.ts', async (original) => ({
   ...(await original<object>()),
-  withReusablePatchedSession: fake.fixture,
+  reusableLifecycle: fake.fixture,
 }));
 vi.mock('../free-region-guard.ts', async (original) => ({
   ...(await original<object>()),
