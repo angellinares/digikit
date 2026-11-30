@@ -11,7 +11,7 @@ summary = "The UI adapter behind <dk/platform/ui.h>: menus, text pages, lists wi
 requires = ["core/runtime"]
 conflicts = []
 ports = ["dt2-1.17", "dn2-1.12", "st-1.42"]
-# The anchors of module screens (views, text input): a port without them (st-1.42) still takes core/ui, and a module's view or text input is refused there.
+# The anchors of module screens (views, text input): a port without them still takes core/ui, and a module's view or text input is refused there.
 optional_anchors = ["cf.text.fn.width", "cf.view.fn.view_ctor", "cf.window.fn.name_ctor", "cf.window.site.name_cb_vptr_lit", "cf.text.data.font_large", "cf.menu.fn.settings_list_rebuild", "cf.menu.data.settings_vtable", "cf.menu.fn.settings_dtor", "cf.menu.hook.settings_dtor"]
 # The key ids of the firmware's key events (build/gen/ui-<dev>.inc): a device without the table would give zeros.
 needs_device = ["input.keys"]

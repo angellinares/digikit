@@ -32,8 +32,9 @@ doc = "Draws printf-formatted text in a cleared box next to `x`, `y`: `align` 0 
 name = "cf.text.fn.width"
 cpu = "cf"
 sig = "i32 (u8 *fontdata, i32 maxlen, const u32 *str)"
-rule = { kind = "cf_func", hash = "2f0ac4fb5a0288476cf5cb7b92630562", offset = 0x0, len = 4 }
-devices = ["dt2", "dn2"]
+rule.dt2 = { kind = "cf_func", hash = "2f0ac4fb5a0288476cf5cb7b92630562", offset = 0x0, len = 4 }
+rule.dn2 = { kind = "cf_func", hash = "2f0ac4fb5a0288476cf5cb7b92630562", offset = 0x0, len = 4 }
+rule.st = { kind = "cf_func", hash = "2f0ac4fb5a0288476cf5cb7b92630562", offset = 0x0, len = 4, mark = "V" }
 mark = "D"
 users = ["core/ui"]
 doc = "Pixel width of a COW `std::string` (pointer to the one-word object) in a FontData; `maxlen` -1 for all characters. DT2 0x4011467a, DN2 0x40115fee."
@@ -51,7 +52,6 @@ doc = "The ROM font header. Word 0 is not the glyph width (the stock font's widt
 [[data]]
 name = "cf.text.data.font_large"
 cpu = "cf"
-devices = ["dt2", "dn2"]
 rule = { kind = "cf_words", words = [0x7, 0x0002000f, "*", "*", "*"] }
 mark = "V"
 users = ["core/ui"]

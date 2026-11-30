@@ -1119,13 +1119,14 @@
           {
             "addr": "0x4011c79c"
           }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x40101498"
+          }
         ]
       },
       "cpu": "cf",
-      "devices": [
-        "dt2",
-        "dn2"
-      ],
       "doc": "core/input's walker decides (it offers the event to its key subscribers, `input_keys_info`: the services that react to a key subscribe, none takes the site). Consume: `moveq #1,%d0; rts` (the event reaches no view and no release callback; the runner's idle reset and the Brain+0x94 listeners already ran). Pass: the displaced `lea; movem` and a jump to the end of the site (the tail). Strict liveness at the tail: only the flags (N, Z, V, C) are dead; D0, D1, A0 and A1 are live (the stock code calls a function that may read them), so a routine saves them; D2 and A2 are saved by the displaced `movem` itself.",
       "file": "devices/fw/input.toml",
       "kind": "hook",
@@ -1224,10 +1225,16 @@
             "addr": "0x4011c79c",
             "len": 8
           }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x40101498",
+            "len": 8
+          }
         ]
       },
       "cpu": "cf",
-      "doc": "Entry of `bool f(ViewController *vc, KeyEvent *ev)`, the walker every key event passes: it runs the release callbacks of the key code, then offers the event to the views top down. DT2 0x4011c79c, DN2 0x4011e110. `lea (-0x60,SP),SP; movem.l {D2-D7 A2-A6},(SP)` (8 bytes, no PC-relative form). 4(SP) = vc, 8(SP) = KeyEvent (+0xc code, +0x10 flags, bit 0 set on a press).",
+      "doc": "Entry of `bool f(ViewController *vc, KeyEvent *ev)`, the walker every key event passes: it runs the release callbacks of the key code, then offers the event to the views top down. DT2 0x4011c79c, DN2 0x4011e110, Syntakt 1.42 0x40101498 (the same strict hash). `lea (-0x60,SP),SP; movem.l {D2-D7 A2-A6},(SP)` (8 bytes, no PC-relative form). 4(SP) = vc, 8(SP) = KeyEvent (+0xc code, +0x10 flags, bit 0 set on a press).",
       "file": "devices/fw/input.toml",
       "kind": "site",
       "mark": "V",
@@ -1241,6 +1248,12 @@
         "dt2": {
           "kind": "cf_func",
           "len": 8,
+          "offset": 0
+        },
+        "st": {
+          "kind": "cf_func",
+          "len": 8,
+          "mark": "D",
           "offset": 0
         }
       },
@@ -21399,6 +21412,12 @@
             "addr": "0x402a764c",
             "len": 20
           }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x402a7b80",
+            "len": 20
+          }
         ]
       },
       "bindings": {
@@ -21406,10 +21425,6 @@
         "rust": "dkfw::text::FONT_LARGE"
       },
       "cpu": "cf",
-      "devices": [
-        "dt2",
-        "dn2"
-      ],
       "doc": "The large ROM font (FontData header, 20 bytes): box height 15, glyph widths 2 to 8, two bytes for each glyph column; it has A to Z, 0 to 9, the space and `~!@#$%^&()_+-=`. The header words are 7, 0x0002000f and three pointers (width table, glyph offset table in columns, glyph data); the header is unique in the image. Finding 155 section 5.",
       "file": "devices/fw/text.toml",
       "kind": "data",
@@ -21420,6 +21435,9 @@
           "kind": "cf_words"
         },
         "dt2": {
+          "kind": "cf_words"
+        },
+        "st": {
           "kind": "cf_words"
         }
       },
@@ -21632,6 +21650,12 @@
             "addr": "0x4011467a",
             "len": 4
           }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x400f9482",
+            "len": 4
+          }
         ]
       },
       "bindings": {
@@ -21639,10 +21663,6 @@
         "rust": "dkfw::text::width"
       },
       "cpu": "cf",
-      "devices": [
-        "dt2",
-        "dn2"
-      ],
       "doc": "Pixel width of a COW `std::string` (pointer to the one-word object) in a FontData; `maxlen` -1 for all characters. DT2 0x4011467a, DN2 0x40115fee.",
       "file": "devices/fw/text.toml",
       "kind": "fn",
@@ -21657,6 +21677,12 @@
         "dt2": {
           "kind": "cf_func",
           "len": 4,
+          "offset": 0
+        },
+        "st": {
+          "kind": "cf_func",
+          "len": 4,
+          "mark": "V",
           "offset": 0
         }
       },
@@ -22912,6 +22938,12 @@
             "addr": "0x4011b06e",
             "len": 4
           }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x400ffd6a",
+            "len": 4
+          }
         ]
       },
       "bindings": {
@@ -22919,10 +22951,6 @@
         "rust": "dkfw::view::view_ctor"
       },
       "cpu": "cf",
-      "devices": [
-        "dt2",
-        "dn2"
-      ],
       "doc": "`View::View(this, name)`: DT2 0x4011b06e, DN2 0x4011c9e2. Builds the handler bases and secondary vptrs, stores `name` (not copied) at +0x28 and the View vptr at +0, zeroes +0x1c..+0x24, +0x2c and +0x34..+0x48. It does not clear +0x14, +0x16, +0x17 or +0x30: allocate zeroed.",
       "file": "devices/fw/view.toml",
       "kind": "fn",
@@ -22935,6 +22963,11 @@
           "offset": 0
         },
         "dt2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "st": {
           "kind": "cf_func",
           "len": 4,
           "offset": 0
@@ -23625,6 +23658,12 @@
             "addr": "0x40117ac2",
             "len": 4
           }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x400fc8b6",
+            "len": 4
+          }
         ]
       },
       "bindings": {
@@ -23632,10 +23671,6 @@
         "rust": "dkfw::window::name_ctor"
       },
       "cpu": "cf",
-      "devices": [
-        "dt2",
-        "dn2"
-      ],
       "doc": "`NameView(this, prompt, initial, number, maxlen, show_number, number_fmt, done)`: DT2 0x40117ac2, DN2 0x40119436. The strings are pointers to COW `std::string` (copied); `done` is a `std::function<void(std::string, int)>` cloned to +0x7c; on YES it runs before the close with (storage, std::string *, number), NO closes without calling it. An empty text is refused unless byte +0x94 is set. Size 0xa0 (the View is at +0). The 7-argument wrapper (hash 0e537b985689c8d97a905c64f74eb485) omits number_fmt.",
       "file": "devices/fw/window.toml",
       "kind": "fn",
@@ -23648,6 +23683,11 @@
           "offset": 0
         },
         "dt2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "st": {
           "kind": "cf_func",
           "len": 4,
           "offset": 0
@@ -24032,13 +24072,15 @@
             "addr": "0x401ef190",
             "len": 4
           }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x401cbb0c",
+            "len": 4
+          }
         ]
       },
       "cpu": "cf",
-      "devices": [
-        "dt2",
-        "dn2"
-      ],
       "doc": "The 4-byte vtable literal of the `_Sp_counted_ptr_inplace<NameView>` control block (DT2 0x401ef190, DN2 0x401e0fd8): the immediate of `move.l #vptr,(a5)` in the function at DT2 0x4007f086 / DN2 0x400795ba; the anchor is that vtable. Block: vptr, use 1, weak 1, object pointer (block+0x10).",
       "file": "devices/fw/window.toml",
       "kind": "site",
@@ -24053,6 +24095,12 @@
         "dt2": {
           "kind": "cf_ptr",
           "len": 4,
+          "offset": 282
+        },
+        "st": {
+          "kind": "cf_ptr",
+          "len": 4,
+          "mark": "V",
           "offset": 282
         }
       },

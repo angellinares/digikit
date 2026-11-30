@@ -183,7 +183,6 @@ name = "cf.view.fn.view_ctor"
 cpu = "cf"
 sig = "void (u8 *this, const char *name)"
 rule = { kind = "cf_func", hash = "25fcb970d10a1353214d124c7922d34c", offset = 0x0, len = 4 }
-devices = ["dt2", "dn2"]
 mark = "V"
 users = ["core/ui"]
 doc = "`View::View(this, name)`: DT2 0x4011b06e, DN2 0x4011c9e2. Builds the handler bases and secondary vptrs, stores `name` (not copied) at +0x28 and the View vptr at +0, zeroes +0x1c..+0x24, +0x2c and +0x34..+0x48. It does not clear +0x14, +0x16, +0x17 or +0x30: allocate zeroed."
