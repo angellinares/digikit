@@ -144,7 +144,6 @@ name = "cf.window.fn.name_ctor"
 cpu = "cf"
 sig = "void (u8 *this, const u32 *prompt, const u32 *initial, i32 number, i32 maxlen, u8 show_number, const u32 *number_fmt, const std_function *done)"
 rule = { kind = "cf_func", hash = "c4d23607647ee2f926e547f94aa0401a", offset = 0x0, len = 4 }
-devices = ["dt2", "dn2"]
 mark = "V"
 users = ["core/ui"]
 doc = "`NameView(this, prompt, initial, number, maxlen, show_number, number_fmt, done)`: DT2 0x40117ac2, DN2 0x40119436. The strings are pointers to COW `std::string` (copied); `done` is a `std::function<void(std::string, int)>` cloned to +0x7c; on YES it runs before the close with (storage, std::string *, number), NO closes without calling it. An empty text is refused unless byte +0x94 is set. Size 0xa0 (the View is at +0). The 7-argument wrapper (hash 0e537b985689c8d97a905c64f74eb485) omits number_fmt."
@@ -152,8 +151,9 @@ doc = "`NameView(this, prompt, initial, number, maxlen, show_number, number_fmt,
 [[site]]
 name = "cf.window.site.name_cb_vptr_lit"
 cpu = "cf"
-rule = { kind = "cf_ptr", hash = "83705ec89c59ddd441f57691b6c1b89a", offset = 0x11a, len = 4 }
-devices = ["dt2", "dn2"]
+rule.dt2 = { kind = "cf_ptr", hash = "83705ec89c59ddd441f57691b6c1b89a", offset = 0x11a, len = 4 }
+rule.dn2 = { kind = "cf_ptr", hash = "83705ec89c59ddd441f57691b6c1b89a", offset = 0x11a, len = 4 }
+rule.st = { kind = "cf_ptr", hash = "3d95dd2ce5434761c2d664298084cbd5", offset = 0x11a, len = 4, mark = "V" }
 mark = "D"
 users = ["core/ui"]
 doc = "The 4-byte vtable literal of the `_Sp_counted_ptr_inplace<NameView>` control block (DT2 0x401ef190, DN2 0x401e0fd8): the immediate of `move.l #vptr,(a5)` in the function at DT2 0x4007f086 / DN2 0x400795ba; the anchor is that vtable. Block: vptr, use 1, weak 1, object pointer (block+0x10)."

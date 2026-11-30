@@ -142,3 +142,24 @@ export function formatDivergence(d: Divergence): string {
     `  B ${cut(d.b)}`,
   ].join('\n');
 }
+
+export type TraceFileResult =
+  | { name: string; status: 'equal' | 'missing in before' | 'missing in after' }
+  | { name: string; status: 'differs'; divergence: Divergence };
+
+/** Two folders of traces (file name to ndjson text), compared file by file in name order. */
+export function compareTraceSets(
+  before: ReadonlyMap<string, string>,
+  after: ReadonlyMap<string, string>,
+  opts: { context?: number } = {},
+): TraceFileResult[] {
+  const names = [...new Set([...before.keys(), ...after.keys()])].sort();
+  return names.map((name): TraceFileResult => {
+    const a = before.get(name);
+    const b = after.get(name);
+    if (a === undefined) return { name, status: 'missing in before' };
+    if (b === undefined) return { name, status: 'missing in after' };
+    const divergence = compareTraces(parseTrace(a), parseTrace(b), opts);
+    return divergence ? { name, status: 'differs', divergence } : { name, status: 'equal' };
+  });
+}

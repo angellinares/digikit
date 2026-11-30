@@ -1,4 +1,4 @@
-// Lint check (run by `pnpm lint`): test code starts patchkit in one place, tests/regression/runtime/patchkit-exec.ts, which refuses to
+// Lint check (run by `pnpm lint`): test code starts patchkit in one place, packages/test-support/src/rig/patchkit-exec.ts, which refuses to
 // run unless the Nx task is marked live (DIGI_PATCHKIT_LIVE, set by tools/nx/device-tests.mjs from the same rule that puts the patchkit
 // binary in the cache key). Scanned: the .ts and .mjs files of the test dirs and of the helper packages the device tests import. Outside
 // patchkit-exec.ts and its re-export patchkit.ts:
@@ -13,7 +13,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const SPAWN_POINT = new Set(['tests/regression/runtime/patchkit-exec.ts', 'tests/regression/runtime/patchkit.ts']);
+const SPAWN_POINT = new Set(['packages/test-support/src/rig/patchkit-exec.ts', 'tests/regression/runtime/patchkit.ts']);
 const DIRS = [
   'tests/**',
   '{modules,runtime,services}/**/tests/**',
@@ -42,7 +42,7 @@ for (const file of files) {
       problems.push(`${at}: patchkitBinary is for patchkit-exec.ts only; call patchkit()`);
     if (
       /patchkitCovered/.test(line) &&
-      file !== 'tests/regression/runtime/runtime-plan.ts' &&
+      file !== 'packages/test-support/src/rig/runtime-plan.ts' &&
       !file.startsWith('tests/regression/host/')
     )
       problems.push(`${at}: patchkitCovered is for runtime-plan.ts only`);

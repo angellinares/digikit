@@ -11,6 +11,7 @@
         "files": [
           "ui-views.device.test.ts"
         ],
+        "devices": { "where": "patch_sets.emulator", "contains": "core/ui" },
         "modules": [
           "digikit/debug",
           "test/ui-views"

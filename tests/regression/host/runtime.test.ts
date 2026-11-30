@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
+import os from 'node:os';
 import path from 'node:path';
 import { beforeEach, expect, test, vi } from 'vitest';
 
@@ -38,9 +39,28 @@ vi.mock('../../../packages/test-support/src/boot-window-emulator.ts', async (ori
   ...(await original<object>()),
   settleEmulatorBootWindow: fake.settleBootWindow,
 }));
-import { PRE_SOCKET_HANG_MS, Session, type Device } from '@digi/test-support';
-import { startPatchedSession } from '../patched-session.ts';
+import { PRE_SOCKET_HANG_MS, Session, type Device, type SessionOptions } from '@digi/test-support';
+import { runtimeRig, type RigSteps } from '../runtime/rig/runtime-rig.ts';
 import { startNoProgressWatchdog } from '../watchdog.ts';
+
+/** A fresh rig runtime on the fake daemon: the rig's start sequence around a `Session.start` of these options (no image, no run dir claim). */
+function startRuntime(opts: SessionOptions & { patchSet?: string }) {
+  const { patchSet, ...session } = opts;
+  const steps: RigSteps = {
+    replayRequested: () => false,
+    claimRunDir: () => undefined,
+    makeArtifacts: () => fs.mkdtempSync(path.join(os.tmpdir(), 'digi-runtime-test-')),
+    prepareImage: async () => undefined,
+    startSession: ({ onSession }) => Session.start({ ...session, onSession, runtime: { patchSet } }),
+    startWatchdog: (started) => startNoProgressWatchdog(started),
+  };
+  return runtimeRig(
+    opts.device,
+    'host runtime',
+    { lifecycle: 'fresh', image: { kind: 'daemon' }, safety: { policy: 'off' } },
+    steps,
+  ).runtime();
+}
 
 const identity = {
   patched: true as const,
@@ -113,7 +133,7 @@ test('a device without boot window facts keeps the daemon press of NO and settle
 });
 
 test('patched fixture preserves zero-DSP startup while loading the runtime firmware', async () => {
-  const runtime = await startPatchedSession({ device: 'dn2', firmware: '1.12', dsp: 'zero' });
+  const runtime = await startRuntime({ device: 'dn2', firmware: '1.12', dsp: 'zero' });
   try {
     expect(fake.coupledEnv).not.toHaveBeenCalled();
     expect(fake.client.firmwareLoad).toHaveBeenCalledWith(
@@ -125,7 +145,7 @@ test('patched fixture preserves zero-DSP startup while loading the runtime firmw
 });
 
 test('a mirrored runtime owns its mirror inside the temporary run directory', async () => {
-  const runtime = await startPatchedSession({
+  const runtime = await startRuntime({
     device: 'dn2',
     firmware: '1.12',
     dsp: 'sharc',
@@ -151,7 +171,7 @@ test('a mirrored runtime owns its mirror inside the temporary run directory', as
 });
 
 test('patched fixture loads the card, requests runtime auto boot and free mode, and wires USB RPC', async () => {
-  const runtime = await startPatchedSession({
+  const runtime = await startRuntime({
     device: 'dt2',
     firmware: '1.17',
     dsp: 'sharc',
@@ -201,14 +221,14 @@ test('patched fixture loads the card, requests runtime auto boot and free mode, 
 for (const failure of ['firmwareLoad', 'watchdogConfig', 'call'] as const) {
   test(`startup ${failure} failure closes its daemon`, async () => {
     fake.client[failure].mockRejectedValueOnce(new Error('startup failed'));
-    await expect(startPatchedSession({ device: 'dn2', firmware: '1.12' })).rejects.toThrow('startup failed');
+    await expect(startRuntime({ device: 'dn2', firmware: '1.12' })).rejects.toThrow('startup failed');
     expect(fake.close).toHaveBeenCalledTimes(1);
   });
 }
 
 test('daemon spawn failure keeps the owned temporary run directory for diagnostics', async () => {
   fake.spawn.mockRejectedValueOnce(new Error('spawn failed'));
-  await expect(startPatchedSession({ device: 'dn2', firmware: '1.12' })).rejects.toThrow('spawn failed');
+  await expect(startRuntime({ device: 'dn2', firmware: '1.12' })).rejects.toThrow('spawn failed');
   const runDir = fake.spawn.mock.calls[0]?.[0].runDir;
   expect(runDir).toBeTruthy();
   expect(fs.existsSync(runDir)).toBe(true);
@@ -273,7 +293,7 @@ test('concurrent fixture and Session closes await the same daemon cleanup', asyn
         finishClose = resolve;
       }),
   );
-  const runtime = await startPatchedSession({ device: 'dn2', firmware: '1.12' });
+  const runtime = await startRuntime({ device: 'dn2', firmware: '1.12' });
   const first = runtime.close();
   const second = runtime.close();
   expect(second).toBe(first);

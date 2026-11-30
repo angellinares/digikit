@@ -118,6 +118,16 @@ mark = "D"
 rule = "fw/input:cf_func"
 
 [[anchor]]
+name = "cf.input.site.key_event_walk"
+cpu = "cf"
+kind = "code"
+addr = 0x40101498
+len = 8
+sha256 = "3d25d06bf11f3a7bccef894d0016b52adbb4ae468a0f475dd497d7b5966e2694"
+mark = "D"
+rule = "fw/input:cf_func"
+
+[[anchor]]
 name = "cf.link.site.block_isr.counter_lit"
 cpu = "cf"
 kind = "code"
@@ -2583,6 +2593,16 @@ mark = "D"
 rule = "fw/string:cf_func"
 
 [[anchor]]
+name = "cf.text.data.font_large"
+cpu = "cf"
+kind = "data"
+addr = 0x402a7b80
+len = 20
+sha256 = "7bfc8175614cb16b71b191cb5a856bb86d4a5e8ece99ab300a554319be3afc81"
+mark = "V"
+rule = "fw/text:cf_words"
+
+[[anchor]]
 name = "cf.text.fn.draw"
 cpu = "cf"
 kind = "code"
@@ -2610,6 +2630,16 @@ addr = 0x400f8bd0
 len = 4
 sha256 = "f88a5638ad9d3568653cf1237c4f5dfbaa69278b8fef4895f61411923397600d"
 mark = "D"
+rule = "fw/text:cf_func"
+
+[[anchor]]
+name = "cf.text.fn.width"
+cpu = "cf"
+kind = "code"
+addr = 0x400f9482
+len = 4
+sha256 = "23201b350b902ad73d89ce6a89eee29dfa14dd42612057eede16e4b546dc6759"
+mark = "V"
 rule = "fw/text:cf_func"
 
 [[anchor]]
@@ -2821,6 +2851,16 @@ mark = "D"
 rule = "fw/view:cf_ptr"
 
 [[anchor]]
+name = "cf.view.fn.view_ctor"
+cpu = "cf"
+kind = "code"
+addr = 0x400ffd6a
+len = 4
+sha256 = "945e33bb4b14d28a5813755f8106ac0c2dbec82302f81140d3b1bf6fc964d321"
+mark = "V"
+rule = "fw/view:cf_func"
+
+[[anchor]]
 name = "cf.view.fn.view_push"
 cpu = "cf"
 kind = "code"
@@ -2882,6 +2922,16 @@ mark = "D"
 rule = "fw/window:cf_func"
 
 [[anchor]]
+name = "cf.window.fn.name_ctor"
+cpu = "cf"
+kind = "code"
+addr = 0x400fc8b6
+len = 4
+sha256 = "3f2a7a23497cd06e30629c3e1ea8ba643f614ea616aba5feafae54b013ae9750"
+mark = "V"
+rule = "fw/window:cf_func"
+
+[[anchor]]
 name = "cf.window.fn.toast"
 cpu = "cf"
 kind = "code"
@@ -2932,6 +2982,23 @@ len = 4
 sha256 = "8eec9a3b88ec1a2c27362042d5db3189319dcecf6cb1a3a36c63eb1a75ca2e08"
 mark = "O"
 rule = "fw/window:cf_ptr"
+
+[[anchor]]
+name = "cf.window.site.name_cb_vptr_lit"
+cpu = "cf"
+kind = "data"
+addr = 0x401cbb0c
+src = 0x4004b08c
+len = 4
+sha256 = "16fac54e398dcdf671061654aad3d164a7c6f55b2d57b7d99045eb77ad4ae70f"
+mark = "V"
+rule = "fw/window:cf_ptr"
+
+[[hook]]
+name = "cf.input.hook.key_event"
+site = "cf.input.site.key_event_walk"
+mode = "before"
+clobbers = ["ccr"]
 
 [[hook]]
 name = "cf.machine.hook.dispatch"

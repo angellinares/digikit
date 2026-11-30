@@ -1,5 +1,5 @@
 // Semantic trace recorder (dormant test tooling, docs/TESTING.md "Semantic traces"): a recorder of what a device test does and sees, at the level of meaning and not of bytes.
-// DIGI_TRACE=path turns it on (ndjson, one record per line):
+// DIGI_TRACE=path turns it on (ndjson, one record per line); a path ending in `/` is a directory: each test file and device writes its own `<dir>/<traceFileName>`:
 //   input  a panel input of the test (tap/button/turn)
 //   req    one host command of the dk protocol with its reply (status, body); LOG pages are not requests, they feed `event`
 //   event  one runtime log event, once (de-duplicated by its identity), stamped with its firmware time `t`
@@ -13,9 +13,26 @@ import { hexOf } from './bytes.ts';
 
 const path = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.DIGI_TRACE;
 export const traceEnabled = path !== undefined && path !== '';
+const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
+const traceIsDir = traceEnabled && path!.endsWith('/');
+
+/** The file name of one test file and device in directory mode: the repo-relative path with `/` as `-`, then the stem, then the device (`modules-kind-author-name-tests--case-a--devb.ndjson`). */
+export function traceFileName(testPath: string | undefined, root: string, device: string | undefined): string {
+  const safe = (x: string) => x.replace(/[^A-Za-z0-9._-]+/g, '-');
+  const rel =
+    testPath === undefined ? undefined : testPath.startsWith(root + '/') ? testPath.slice(root.length + 1) : testPath;
+  const dev = safe(device || 'nodev');
+  if (rel === undefined) return `trace--${dev}.ndjson`;
+  const at = rel.lastIndexOf('/');
+  const dir = safe(at < 0 ? '' : rel.slice(0, at).replace(/^\/+/, ''));
+  const stem = safe(rel.slice(at + 1).replace(/(\.device)?\.test\.[cm]?[jt]sx?$|\.[cm]?[jt]sx?$/, ''));
+  return `${dir ? dir + '--' : ''}${stem}--${dev}.ndjson`;
+}
 
 let nowMs: (() => Promise<number>) | undefined;
 let testName: (() => string | undefined) | undefined;
+let testFile: (() => string | undefined) | undefined;
+let target: string | undefined;
 let lastTest: string | undefined;
 let section: string | undefined;
 /** Records written until `traceSection(undefined)` belong to a section of their own (the setup of a suite), not to the running test. */
@@ -28,17 +45,40 @@ let fs: typeof import('node:fs') | undefined;
 let chain: Promise<void> = Promise.resolve();
 
 /** The test clock (emulated ms) and the name of the running test: set once by the harness. */
-export function traceBind(opts: { now?: () => Promise<number>; test?: () => string | undefined }): void {
+export function traceBind(opts: {
+  now?: () => Promise<number>;
+  test?: () => string | undefined;
+  file?: () => string | undefined;
+}): void {
   if (!traceEnabled) return;
   if (opts.now) nowMs = opts.now;
   if (opts.test) testName = opts.test;
+  if (opts.file) testFile = opts.file;
 }
 
 function write(rec: Record<string, unknown>): void {
   fs ??= (
     globalThis as unknown as { process: { getBuiltinModule(n: string): typeof import('node:fs') } }
   ).process.getBuiltinModule('node:fs');
-  fs.appendFileSync(path!, JSON.stringify(rec) + '\n');
+  if (target === undefined) {
+    if (!traceIsDir) target = path!;
+    else {
+      // the repo root: the nearest parent of the working directory holding pnpm-workspace.yaml
+      let root = (globalThis as unknown as { process: { cwd(): string } }).process.cwd();
+      for (let d = root; ;) {
+        if (fs.existsSync(`${d}/pnpm-workspace.yaml`)) {
+          root = d;
+          break;
+        }
+        const up = d.slice(0, d.lastIndexOf('/'));
+        if (up === d || up === '') break;
+        d = up;
+      }
+      fs.mkdirSync(path!, { recursive: true });
+      target = path + traceFileName(testFile?.(), root, env?.DIGI_DEVICE);
+    }
+  }
+  fs.appendFileSync(target, JSON.stringify(rec) + '\n');
 }
 
 /** Records are written in the order the calls were made (the stamp is awaited inside a chain). */

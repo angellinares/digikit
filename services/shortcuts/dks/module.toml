@@ -10,12 +10,14 @@ type = "raw"
 author = "digikit"
 status = "experimental"
 summary = "The shortcuts service of the runtime as a service file"
+ports = ["dt2-1.17", "dn2-1.12", "st-1.42"]
 requires = []
 conflicts = []
 
 [targets]
 "dt2-1.17" = "experimental"
 "dn2-1.12" = "experimental"
+"st-1.42" = "experimental"
 
 # The functions the file exports to other modules are not listed here: they are the `provided = true` imports of the service in sdk/sdk.toml (`patchkit gen` writes
 # `dks/src/gen_exports.rs`, and `service!` takes `exports = gen_exports::exports()`).

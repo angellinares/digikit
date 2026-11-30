@@ -4,10 +4,10 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { MS, deviceIds, emulatorClock, waitClock, type Device, type Session, word } from '@digi/test-support';
 import { trackSetup, withViewObserver, type RuntimeEvents } from '@digi/dk-session';
 import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
-import { rigPlan, selectDevices, skipEmptyHalf } from '@digi/regression/runtime/devices.ts';
+import { selectDevices, skipEmptyHalf } from '@digi/regression/runtime/devices.ts';
 import { installWithDebug } from '@digi/regression/runtime/debug-install.ts';
 import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
-import { liveOptions } from '@digi/regression/runtime/live-options.ts';
+import { runtimeRig } from '@digi/regression/runtime/rig/runtime-rig.ts';
 import { viewWatch } from '@digi/regression/runtime/machine-list.ts';
 import { pickSine } from '@digi/regression/runtime/panel-waits.ts';
 import { initTrackSounds } from '@digi/regression/runtime/sound-init.ts';
@@ -15,7 +15,6 @@ import { machineHash } from '@digi/regression/runtime/project-kit.ts';
 import { dynamicRange } from '@digi/regression/runtime/synth.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
-import { withPatchedSession } from '@digi/regression/patched-session.ts';
 import { measure, parseFloatWav } from '../../../../packages/sharc-rig-kit/src/pcmpin.ts';
 
 // The voice path of the one fixture machine `test/sine`, end to end on every device: the same three facts on the SHARC devices (the SHARC voice) and on the
@@ -48,10 +47,13 @@ for (const device of selected) {
   const profile = deviceProfile(device);
   const peer = profile.capabilities.dsp === 'peer';
   describe(`Voice path of ${fixture} on ${device}`, () => {
-    const handle = withPatchedSession(
-      { ...liveOptions(device, { fresh: true }), dsp: rigPlan(device, { dsp: 'sharc' }).dsp },
-      `voice path ${device}`,
-    );
+    const handle = runtimeRig(device, `voice path ${device}`, {
+      lifecycle: 'fresh',
+      image: { kind: 'daemon' },
+      fresh: true,
+      dsp: 'sharc',
+      safety: { policy: 'off' },
+    }).fresh();
     const file = { name: moduleStorePath(device, fixture), artifact: moduleArtifact(device, fixture) };
     let events: RuntimeEvents;
     let stock: Note;

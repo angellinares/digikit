@@ -1,6 +1,7 @@
 //! Host tests of the shortcuts service over `FakeCore`: the builder call and its commit, the rule for the records, `Records::check` and `Records::apply`, `Provider::detach`, and
 //! the entry for the key-dispatch hook. Each test starts its own owner object (`Provider::start_in`): nothing is shared between tests.
 use core::ffi::c_void;
+use dkrt_abi::platform::{DeviceProfile, KEY_SLOTS};
 use dkrt_abi::profiles::ALL;
 use dkrt_abi::provider::{Consumer, ConsumerId, Provider, Records, Ticker};
 use dkrt_abi::service::{check_step, commit_phase, CheckCtx, ModuleCommitCtx, RecordSink};
@@ -8,6 +9,7 @@ use dkrt_sdk::records::{KIND_SHORTCUT, LEN_SHORTCUT};
 use dkrt_sdk::*;
 use dkrt_svc_shortcuts::bindings::Callback;
 use dkrt_svc_shortcuts::builder::ShortcutDef;
+use dkrt_svc_shortcuts::records::lacks_key;
 use dkrt_svc_shortcuts::rule::{at, check_set, BODY_LEN};
 use dkrt_svc_shortcuts::shortcuts::{self, Verdict};
 use dkrt_svc_shortcuts::unwired_keys::UnwiredKeys;
@@ -57,6 +59,20 @@ fn hint() -> ShortcutDef {
         code(0x100),
         code(0x110),
     )
+}
+
+/// A device id that no profile of `ALL` has.
+const UNKNOWN_DEVICE: u32 = 999;
+
+#[test]
+fn a_profile_without_key_codes_lacks_every_key() {
+    let keyless = DeviceProfile {
+        key_codes: [0; KEY_SLOTS],
+        ..ALL[0]
+    };
+    assert!(lacks_key(Some(&keyless), [TRK as u8, YES as u8]));
+    assert!(lacks_key(None, [TRK as u8, YES as u8]));
+    assert!(!lacks_key(Some(&ALL[0]), [TRK as u8, YES as u8]));
 }
 
 fn fresh() -> (Shortcuts, FakeCore) {
@@ -481,7 +497,7 @@ fn the_dispatch_entry_translates_the_panel_code_with_the_device_profile() {
     pass(&mut s, dkrt_abi::service::tick_phase::EARLY);
     assert_eq!(*CALLS.lock().unwrap(), ["on", "off"]);
     // a device the table does not know passes everything
-    core.device = 999;
+    core.device = UNKNOWN_DEVICE;
     assert_eq!(s.dispatch(&core, p.key_code(yes), down), Verdict::Pass);
     detach(&mut s, &core, 1);
 }
@@ -490,12 +506,8 @@ fn the_dispatch_entry_translates_the_panel_code_with_the_device_profile() {
 fn a_binding_with_a_key_the_device_lacks_is_disabled_and_never_keeps_the_pair() {
     let (mut s, mut core) = fresh();
     let rec = one_record(&mut s, &core, &hint());
-    // a device with no key names: the keys have no panel code
-    let bare = ALL
-        .iter()
-        .find(|p| p.key_code(TRK) == 0)
-        .expect("a profile without key names");
-    core.device = bare.id;
+    // a device the profile table does not know has no key names: the keys have no panel code
+    core.device = UNKNOWN_DEVICE;
     assert_eq!(apply(&mut s, &core, 1, &rec), OK, "the module loads");
     let b = s.table().get(0).unwrap();
     assert!(b.disabled && b.inactive);

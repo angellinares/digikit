@@ -21,44 +21,44 @@ dkrt_dev:
     .long 0x0    /* key_codes[0]: the panel code of logical key 0 (0: none) */
     .long 0x0    /* key_codes[1]: the panel code of logical key 1 (0: none) */
     .long 0x0    /* key_codes[2]: the panel code of logical key 2 (0: none) */
-    .long 0x0    /* key_codes[3]: the panel code of logical key 3 (0: none) */
-    .long 0x0    /* key_codes[4]: the panel code of logical key 4 (0: none) */
-    .long 0x0    /* key_codes[5]: the panel code of logical key 5 (0: none) */
+    .long 0x15    /* key_codes[3]: the panel code of logical key 3 (0: none) */
+    .long 0x16    /* key_codes[4]: the panel code of logical key 4 (0: none) */
+    .long 0x7    /* key_codes[5]: the panel code of logical key 5 (0: none) */
     .long 0x0    /* key_codes[6]: the panel code of logical key 6 (0: none) */
     .long 0x0    /* key_codes[7]: the panel code of logical key 7 (0: none) */
-    .long 0x0    /* key_codes[8]: the panel code of logical key 8 (0: none) */
-    .long 0x0    /* key_codes[9]: the panel code of logical key 9 (0: none) */
+    .long 0x6    /* key_codes[8]: the panel code of logical key 8 (0: none) */
+    .long 0x8    /* key_codes[9]: the panel code of logical key 9 (0: none) */
     .long 0xc    /* key_codes[10]: the panel code of logical key 10 (0: none) */
-    .long 0x0    /* key_codes[11]: the panel code of logical key 11 (0: none) */
+    .long 0xe    /* key_codes[11]: the panel code of logical key 11 (0: none) */
     .long 0xd    /* key_codes[12]: the panel code of logical key 12 (0: none) */
-    .long 0x0    /* key_codes[13]: the panel code of logical key 13 (0: none) */
-    .long 0x0    /* key_codes[14]: the panel code of logical key 14 (0: none) */
+    .long 0x10    /* key_codes[13]: the panel code of logical key 13 (0: none) */
+    .long 0xf    /* key_codes[14]: the panel code of logical key 14 (0: none) */
     .long 0x11    /* key_codes[15]: the panel code of logical key 15 (0: none) */
-    .long 0x0    /* key_codes[16]: the panel code of logical key 16 (0: none) */
-    .long 0x0    /* key_codes[17]: the panel code of logical key 17 (0: none) */
+    .long 0x1    /* key_codes[16]: the panel code of logical key 16 (0: none) */
+    .long 0x2    /* key_codes[17]: the panel code of logical key 17 (0: none) */
     .long 0x0    /* key_codes[18]: the panel code of logical key 18 (0: none) */
-    .long 0x0    /* key_codes[19]: the panel code of logical key 19 (0: none) */
-    .long 0x0    /* key_codes[20]: the panel code of logical key 20 (0: none) */
-    .long 0x0    /* key_codes[21]: the panel code of logical key 21 (0: none) */
-    .long 0x0    /* key_codes[22]: the panel code of logical key 22 (0: none) */
-    .long 0x0    /* key_codes[23]: the panel code of logical key 23 (0: none) */
+    .long 0x9    /* key_codes[19]: the panel code of logical key 19 (0: none) */
+    .long 0xa    /* key_codes[20]: the panel code of logical key 20 (0: none) */
+    .long 0xb    /* key_codes[21]: the panel code of logical key 21 (0: none) */
+    .long 0x12    /* key_codes[22]: the panel code of logical key 22 (0: none) */
+    .long 0x3    /* key_codes[23]: the panel code of logical key 23 (0: none) */
     .long 0x0    /* key_codes[24]: the panel code of logical key 24 (0: none) */
-    .long 0x0    /* key_codes[25]: the panel code of logical key 25 (0: none) */
-    .long 0x0    /* key_codes[26]: the panel code of logical key 26 (0: none) */
-    .long 0x0    /* key_codes[27]: the panel code of logical key 27 (0: none) */
-    .long 0x0    /* key_codes[28]: the panel code of logical key 28 (0: none) */
-    .long 0x0    /* key_codes[29]: the panel code of logical key 29 (0: none) */
-    .long 0x0    /* key_codes[30]: the panel code of logical key 30 (0: none) */
-    .long 0x0    /* key_codes[31]: the panel code of logical key 31 (0: none) */
-    .long 0x0    /* key_codes[32]: the panel code of logical key 32 (0: none) */
-    .long 0x0    /* key_codes[33]: the panel code of logical key 33 (0: none) */
-    .long 0x0    /* key_codes[34]: the panel code of logical key 34 (0: none) */
-    .long 0x0    /* key_codes[35]: the panel code of logical key 35 (0: none) */
-    .long 0x0    /* key_codes[36]: the panel code of logical key 36 (0: none) */
-    .long 0x0    /* key_codes[37]: the panel code of logical key 37 (0: none) */
-    .long 0x0    /* key_codes[38]: the panel code of logical key 38 (0: none) */
-    .long 0x0    /* key_codes[39]: the panel code of logical key 39 (0: none) */
-    .long 0x0    /* key_codes[40]: the panel code of logical key 40 (0: none) */
+    .long 0x18    /* key_codes[25]: the panel code of logical key 25 (0: none) */
+    .long 0x19    /* key_codes[26]: the panel code of logical key 26 (0: none) */
+    .long 0x1a    /* key_codes[27]: the panel code of logical key 27 (0: none) */
+    .long 0x1b    /* key_codes[28]: the panel code of logical key 28 (0: none) */
+    .long 0x1c    /* key_codes[29]: the panel code of logical key 29 (0: none) */
+    .long 0x1d    /* key_codes[30]: the panel code of logical key 30 (0: none) */
+    .long 0x1e    /* key_codes[31]: the panel code of logical key 31 (0: none) */
+    .long 0x1f    /* key_codes[32]: the panel code of logical key 32 (0: none) */
+    .long 0x20    /* key_codes[33]: the panel code of logical key 33 (0: none) */
+    .long 0x21    /* key_codes[34]: the panel code of logical key 34 (0: none) */
+    .long 0x22    /* key_codes[35]: the panel code of logical key 35 (0: none) */
+    .long 0x23    /* key_codes[36]: the panel code of logical key 36 (0: none) */
+    .long 0x24    /* key_codes[37]: the panel code of logical key 37 (0: none) */
+    .long 0x25    /* key_codes[38]: the panel code of logical key 38 (0: none) */
+    .long 0x26    /* key_codes[39]: the panel code of logical key 39 (0: none) */
+    .long 0x27    /* key_codes[40]: the panel code of logical key 40 (0: none) */
     .long 0x0    /* key_codes[41]: the panel code of logical key 41 (0: none) */
     .long 0x0    /* key_codes[42]: the panel code of logical key 42 (0: none) */
     .long 0x0    /* key_codes[43]: the panel code of logical key 43 (0: none) */

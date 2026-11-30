@@ -1,14 +1,13 @@
 import fs from 'node:fs';
 import { probeInput, type Device } from '@digi/test-support';
 import { describe, expect, test } from 'vitest';
-import { startPatchedSession } from '@digi/regression/patched-session.ts';
 import { timePhase, timingContext } from '@digi/regression/timing.ts';
 import { prepareRuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
 import { openDigikitMenu, openRuntimeAbout } from '@digi/regression/runtime/flows/menu.ts';
 import { meaningfulAboutRows } from '@digi/regression/runtime/runtime-menu.ts';
 import { liveArtifacts, record } from '@digi/regression/runtime/artifacts.ts';
 import { DEVICES, FIRMWARE } from '@digi/regression/runtime/devices.ts';
-import { liveOptions } from '@digi/regression/runtime/live-options.ts';
+import { runtimeRig } from '@digi/regression/runtime/rig/runtime-rig.ts';
 import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
 import { liveProtocol } from '@digi/regression/runtime/protocol.ts';
 import { expectRuntimeUi } from '@digi/regression/runtime/ready.ts';
@@ -20,7 +19,12 @@ async function expectInputAdapter(device: Device): Promise<void> {
   const bytes = fs.readFileSync(moduleArtifact(device, 'test/input-probe'));
   const results: { frames: Record<string, string>; rows: string[] }[] = [];
   for (const source of ['panel', 'probe'] as const) {
-    const runtime = await startPatchedSession({ ...liveOptions(device), autoNo: false }, `input adapter ${source}`);
+    const runtime = await runtimeRig(device, `input adapter ${source}`, {
+      lifecycle: 'fresh',
+      image: { kind: 'daemon' },
+      autoNo: false,
+      safety: { policy: 'off' },
+    }).runtime();
     const { session } = runtime;
     let protocol = liveProtocol(session);
     const artifacts = liveArtifacts(session, 'input-adapter');

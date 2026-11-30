@@ -1,8 +1,10 @@
 import { RANGES } from '@digi/dk-session/gen_proto';
-import { emulatorRead, readTopMenuItems, readViewStack, viewStackFacts, type Device } from '@digi/test-support';
+import { emulatorRead, emulatorSetHas, readTopMenuItems, readViewStack, viewStackFacts, type Device } from '@digi/test-support';
 import { expect } from 'vitest';
 import type { TestRuntime } from '@digi/regression/test-runtime.ts';
 import { REDRAW } from '@digi/regression/runtime/panel-waits.ts';
+import { devicesOf } from '@digi/regression/runtime/devices.ts';
+import { patchkit } from '@digi/regression/runtime/patchkit.ts';
 import { installWithDebug } from '@digi/regression/runtime/debug-install.ts';
 import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { expectRuntimeReady } from '@digi/regression/runtime/ready.ts';
@@ -102,7 +104,7 @@ async function expectUiViews(rt: TestRuntime): Promise<void> {
   const { session, dk } = rt;
   const device = session.options.device as Device;
   const fw = firmware(rt);
-  await expectRuntimeReady(session);
+  await expectRuntimeReady(session, patchkit);
   const tap = tapOf(rt);
   // the events core/ui logs when a module view is pushed and when it leaves the stack, and for the naming screen: what the test waits on (the firmware's view stack is read only to compare identities)
   // the fixture goes in with the debug module (the log commands exist only while it is loaded) in one selection and one restart: a second restart would count a second
@@ -259,4 +261,5 @@ async function expectUiViews(rt: TestRuntime): Promise<void> {
 
 runtimeTests('a content module adds SETTINGS rows, opens a full-screen view and an overlay, takes text input, and an unload closes its view and rows', expectUiViews, {
   dsp: 'zero',
+  devices: devicesOf((device) => emulatorSetHas(device, 'core/ui')),
 });
