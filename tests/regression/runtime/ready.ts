@@ -6,8 +6,10 @@ import { liveArtifacts, record } from './artifacts.ts';
 import { planSymbol, prepareRuntimePlan, type PatchExec, type RuntimePlan } from './runtime-plan.ts';
 import { pollEmulated } from './waits.ts';
 
-/** Wait for the runtime's normal UI hook on a fresh free-running daemon, before the first install. */
-/** `patchExec` (the `patchkit` runner of runtime/patchkit.ts) is for a device with no prebuilt images: it builds the image the plan reads. */
+/**
+ * Wait for the runtime's normal UI hook on a fresh free-running daemon, before the first install.
+ * `patchExec` (the `patchkit` runner of runtime/patchkit.ts) is for a device with no prebuilt images: it builds the image the plan reads.
+ */
 export async function expectRuntimeReady(session: Session, patchExec?: PatchExec): Promise<void> {
   const artifacts = liveArtifacts(session, 'runtime-ready');
   const plan = await prepareRuntimePlan(session, artifacts, ['DKRT_BOOT'], patchExec);
