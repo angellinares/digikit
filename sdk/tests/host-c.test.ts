@@ -1,25 +1,8 @@
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { buildCHarness } from '@digi/test-support/c-harness';
 import { it } from 'vitest';
 
-const root = fileURLToPath(new URL('../../', import.meta.url));
-
 function runHostC(source: string, ...extra: string[]) {
-  const scratch = mkdtempSync(join(tmpdir(), 'digikit-sdk-host-'));
-  try {
-    const binary = join(scratch, 'host');
-    execFileSync('cc', ['-std=c11', '-Wall', '-Wextra', '-Werror', '-Isdk/include', source, ...extra, '-o', binary], {
-      cwd: root,
-      timeout: 25_000,
-      stdio: 'pipe',
-    });
-    execFileSync(binary, { timeout: 10_000, stdio: 'pipe' });
-  } finally {
-    rmSync(scratch, { recursive: true, force: true });
-  }
+  buildCHarness({ sources: [source, ...extra], includes: ['sdk/include'] }).run({ timeoutMs: 10_000 });
 }
 
 it('draws the page widgets inside their bounds', () => {
