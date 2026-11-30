@@ -1,5 +1,5 @@
 {
- "_comment": "Every SHARC_* and DIGI_* environment name that the Rust, TypeScript and Python sources mention as a string literal. owner: language and directory of the first mention. Checked by tools/devtools/env_registry.py (mise run check:env); names built at run time are in prefixes; not_env lists look-alikes that are not variables.",
+ "_comment": "Every SHARC_* and DIGI_* environment name that the Rust, TypeScript and Python sources mention as a string literal. owner: language and directory of the first mention. Checked by tools/nx/env-registry.mjs (`workspace:env-registry`, a dependency of `lint`); names built at run time are in prefixes; not_env lists look-alikes that are not variables.",
  "vars": {
   "DIGI_ALLOW_STALE_GEN": {
    "owner": "python:tests/emulator",

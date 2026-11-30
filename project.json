@@ -13,6 +13,21 @@
       },
       "description": "Device ids and names outside the allowed places may not grow beyond tools/nx/device-literals.baseline.json (reads every tracked file: not cached, and any tracked-file change selects it in the affected gate; `lint` depends on it)."
     },
+    "env-registry": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "inputs": [
+        "{workspaceRoot}/**/*",
+        "{workspaceRoot}/config/env-registry.json",
+        { "runtime": "git ls-files" }
+      ],
+      "outputs": [],
+      "options": {
+        "command": "node tools/nx/env-registry.mjs",
+        "cwd": "."
+      },
+      "description": "Every SHARC_* and DIGI_* name the Rust, TypeScript and Python sources mention is in config/env-registry.json (reads every tracked source: not cached; `lint` depends on it)."
+    },
     "fixed-waits": {
       "executor": "nx:run-commands",
       "cache": true,
@@ -145,7 +160,7 @@
       "description": "Selector rules of the merge gate (platform areas, port-declaration users, device files) over fixture file lists."
     },
     "lint": {
-      "dependsOn": ["device-literals", "fixed-waits", "key-abi", "test-source", "vitest-host", "device-keys", "runtime-areas"],
+      "dependsOn": ["device-literals", "env-registry", "fixed-waits", "key-abi", "test-source", "vitest-host", "device-keys", "runtime-areas"],
       "executor": "nx:run-commands",
       "cache": true,
       "outputs": [],
