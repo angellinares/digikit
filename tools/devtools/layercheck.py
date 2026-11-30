@@ -647,8 +647,11 @@ SC_ALLOWED_PREFIXES = (
 )
 # Runtime integration acceptance uses shipped modules as fixtures. Only this test
 # and the runtimeAcceptance metadata may name them; runtime implementation may not.
-# The device-literal baseline lists file paths, among them module directories.
-SC_PATH_LIST = "tools/nx/device-literals.baseline.json"
+# The device-literal and fixed-wait baselines list file paths, among them module directories.
+SC_PATH_LISTS = (
+    "tools/nx/device-literals.baseline.json",
+    "tools/nx/fixed-waits.baseline.json",
+)
 # Generated lockfiles list every workspace package by path (generated file).
 SC_GENERATED = ("pnpm-lock.yaml",)
 SC_RUNTIME_TEST = "runtime/core/tests/capacity/inferred/inferred-needs.device.test.ts"
@@ -1456,7 +1459,7 @@ def sc_hits(root: Path, mods: list[Module]) -> list[tuple[str, int, Module, str]
         if (
             f.endswith(".md")
             or f.startswith(SC_ALLOWED_PREFIXES)
-            or f in (SC_RUNTIME_TEST, SC_PATH_LIST, *SC_GENERATED)
+            or f in (SC_RUNTIME_TEST, *SC_PATH_LISTS, *SC_GENERATED)
         ):
             continue
         data = (root / f).read_bytes()
