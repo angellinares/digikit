@@ -92,7 +92,7 @@
     "tests/regression/runtime/panel-ops.ts": 1,
     "tests/regression/runtime/panel-project.ts": 8,
     "tests/regression/runtime/panel-waits.ts": 5,
-    "tests/regression/runtime/project-menus.ts": 24,
+    "tests/regression/runtime/project-menus.ts": 22,
     "tests/regression/runtime/runtime-menu.ts": 1
   }
 }
