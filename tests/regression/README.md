@@ -94,6 +94,8 @@ prepared artifacts, the plusdrive builder and the native patchkit CLI used by st
 runs the SHARC probe modules and compares RECIPS, RSQRTS and the dsp-facts values with the device measurements
 in `tests/fixtures/sharc/`.
 
+The rig, the daemon start, the card builders, the write safety and the guest readers live in `packages/test-support/src/{emulator,rig,card,safety,guest}/` (import `@digi/test-support/<folder>/<file>`); the old paths under `tests/regression` are one-line re-exports of them, and `runtime/rig/runtime-rig.ts` is the wrapper that gives the rig the trace replay (`RigHost`), which stays here. `cards.cardImage` is a fresh rig's own first card.
+
 Helpers in `runtime/devices.ts`, `runtime/rig/`, `ready.ts`, `waits.ts`, `module-artifact.ts`, `module-install.ts`, `artifacts.ts`, `protocol.ts`:
 
 - `runtimeTests(name, body, opts)`: one test per device, after `expectRuntimeBoot`.

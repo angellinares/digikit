@@ -14,7 +14,7 @@ const dir = vi.hoisted(() => {
 });
 
 // the device table reads repository files when it loads; the test needs only its firmware versions
-vi.mock('../runtime/devices.ts', () => ({ FIRMWARE: { dt2: '1.17', dn2: '1.12' } }));
+vi.mock('../../../packages/test-support/src/emulator/devices.ts', () => ({ FIRMWARE: { dt2: '1.17', dn2: '1.12' } }));
 vi.mock('../runtime/addrmap.ts', () => ({ readLoadTable: vi.fn() }));
 vi.mock('@digi/test-support', async (original) => ({
   ...(await original<object>()),

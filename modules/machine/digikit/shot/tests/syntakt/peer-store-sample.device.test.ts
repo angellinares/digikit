@@ -8,7 +8,7 @@ import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
 import { describeOn } from '@digi/regression/runtime/devices.ts';
 import { sampleWav } from '@digi/regression/runtime/fixtures.ts';
 import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
-import { liveOptions } from '@digi/regression/runtime/live-options.ts';
+import { runtimeRig } from '@digi/regression/runtime/rig/runtime-rig.ts';
 import { machineHash, seedSettingsCard } from '@digi/regression/runtime/project-kit.ts';
 import { neededServices, cardPortFile, servicePath } from '@digi/regression/runtime/service-files.ts';
 import { initTrackSounds } from '@digi/regression/runtime/sound-init.ts';
@@ -16,7 +16,6 @@ import { landOnPage, peerKnobWord, storedKnobWord, viewWatch } from '@digi/regre
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { dynamicRange } from '@digi/regression/runtime/synth.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
-import { withPatchedSession } from '@digi/regression/patched-session.ts';
 import { measure, parseFloatWav } from '../../../../../../packages/sharc-rig-kit/src/pcmpin.ts';
 import { MS, emulatorClock, scheduledTurns, repoRoot, waitClock, word } from '@digi/test-support';
 import { afterAll, expect, test } from 'vitest';
@@ -53,10 +52,13 @@ describeOn('st', 'SHOT with a digikit store sample on the Syntakt', () => {
     const pack = (id: string) => ({ name: moduleStorePath(device, id), file: moduleArtifact(device, id) });
     const shotPack = pack(shot);
     const debugPack = pack(debug);
-    const handle = withPatchedSession({
-      ...liveOptions(device, { fresh: true }),
+    const handle = runtimeRig(device, 'SHOT with a store sample', {
+      lifecycle: 'fresh',
+      image: { kind: 'daemon' },
+      fresh: true,
       dsp: 'cold',
-      async cardImage() {
+      safety: { policy: 'off' },
+      cards: { async cardImage() {
         dir = fs.mkdtempSync(path.join(os.tmpdir(), 'peer-store-sample-'));
         const wasm = path.join(repoRoot(), 'apps/web/public/dksample.wasm');
         const sample = await Sample.create(Uint8Array.from(fs.readFileSync(wasm)));
@@ -73,8 +75,8 @@ describeOn('st', 'SHOT with a digikit store sample on the Syntakt', () => {
         // The pool entry that SHOT's SMP default selects (entry 0) holds the store sample.
         seedSettingsCard(card, device, [[`${shot}/pool.0`, Buffer.from(samplePath).toString('hex')]]);
         return card;
-      },
-    }, 'SHOT with a store sample');
+      } },
+    }).fresh();
 
     /** TUNE of the voice that plays `track`: knob position 0 of MAIN's copy of the MAIN-to-peer frame (finding 164: voice v plays track v + 1). */
     const tuneWord = (track: number) => peerKnobWord(handle.runtime, device, track, 0);

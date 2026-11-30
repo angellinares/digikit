@@ -17,7 +17,10 @@ const fake = vi.hoisted(() => ({
 vi.mock('node:timers/promises', () => ({
   setTimeout: (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
 }));
-vi.mock('../runtime/patchkit-exec.ts', () => ({ patchkit: fake.exec, patchkitCovered: fake.exec }));
+vi.mock('../../../packages/test-support/src/rig/patchkit-exec.ts', () => ({
+  patchkit: fake.exec,
+  patchkitCovered: fake.exec,
+}));
 vi.mock('node:fs', async (original) => ({
   ...(await original<object>()),
   default: {
@@ -34,7 +37,7 @@ vi.mock('../../../packages/test-support/src/firmware-inputs.ts', async (original
   resolveInputs: () => ({ syx: '/stock.syx' }),
 }));
 // the faked device has prebuilt images (the real one reads the device files, which this file's fs fake does not serve)
-vi.mock('../runtime/devices.ts', async (original) => ({
+vi.mock('../../../packages/test-support/src/emulator/devices.ts', async (original) => ({
   ...(await original<object>()),
   rigPlan: () => ({ image: 'listed', dsp: undefined }),
 }));

@@ -6,17 +6,17 @@
       "why": "host-side daemon sync after a reset (not guest time)"
     },
     {
-      "file": "tests/regression/watchdog.ts",
+      "file": "packages/test-support/src/emulator/watchdog.ts",
       "match": "let timeout: ReturnType<typeof setTimeout>",
       "why": "hang guard: a status call that does not answer within one interval counts as no progress"
     },
     {
-      "file": "tests/regression/watchdog.ts",
+      "file": "packages/test-support/src/emulator/watchdog.ts",
       "match": "timeout = setTimeout(",
       "why": "hang guard: the same status timeout"
     },
     {
-      "file": "tests/regression/watchdog.ts",
+      "file": "packages/test-support/src/emulator/watchdog.ts",
       "match": "setInterval(",
       "why": "hang guard: the no-progress watchdog tick"
     }
@@ -35,6 +35,7 @@
     "modules/tool/digikit/usb-fast/tests/usb-fast-mode.device.test.ts": 3,
     "modules/tool/digikit/usb-fast/tests/usb-fast-support.ts": 3,
     "modules/tool/digikit/usb-fast/tests/usb-fast.device.test.ts": 1,
+    "packages/test-support/src/rig/ui.ts": 1,
     "runtime/core/tests/boot/safe-mode.device.test.ts": 1,
     "runtime/core/tests/diag/debug-guard.device.test.ts": 10,
     "runtime/core/tests/diag/fault-trace.device.test.ts": 1,
@@ -92,7 +93,6 @@
     "tests/regression/runtime/panel-project.ts": 8,
     "tests/regression/runtime/panel-waits.ts": 5,
     "tests/regression/runtime/project-menus.ts": 24,
-    "tests/regression/runtime/runtime-menu.ts": 1,
-    "tests/regression/runtime/ui.ts": 1
+    "tests/regression/runtime/runtime-menu.ts": 1
   }
 }
