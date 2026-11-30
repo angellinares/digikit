@@ -1,6 +1,6 @@
 // The module manifests of a repository root, read for the layer rules.
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative, sep } from 'node:path';
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { parse } from 'smol-toml';
 
 // Roots of `tools/patchkit/modroots.py`: the two core roots, the shipped roots and every repository root.
@@ -9,6 +9,26 @@ export const REPO_ROOTS = ['modules', ...CORE_ROOTS, 'tests/fixtures/modules'];
 
 /** Path relative to `root`, with `/` separators. */
 export const rel = (root, p) => relative(root, p).split(sep).join('/');
+
+/** Path relative to `root`, or the path itself outside it (Python's `relative_to` with its fallback). */
+export const relOrAbs = (root, p) => {
+  const r = relative(root, p);
+  return r.startsWith('..') || resolve(r) === r ? p.split(sep).join('/') : r.split(sep).join('/');
+};
+
+/** Python's non-strict `Path.resolve()`: symlinks of the part that exists are followed, the rest stays as written. */
+export function realPath(p) {
+  const abs = resolve(p);
+  try {
+    return realpathSync(abs);
+  } catch {
+    const up = dirname(abs);
+    return up === abs ? abs : join(realPath(up), abs.slice(up.length + (up.endsWith(sep) ? 0 : 1)));
+  }
+}
+
+/** True when `target` lies below `dir` (Python's `dir in target.parents`). */
+export const below = (dir, target) => target.startsWith(dir.endsWith(sep) ? dir : dir + sep);
 
 const byParts = (a, b) => {
   const x = a.split(sep);

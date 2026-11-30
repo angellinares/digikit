@@ -3,7 +3,7 @@ import { classify, rel } from './modules.mjs';
 import { lineOf, violation } from './violation.mjs';
 
 // The moved folders keep their manifest roles.
-const FOLDER_ROLES = [
+export const FOLDER_ROLES = [
   ['runtime/core', 'runtime'],
   ['runtime/platform/expansion', 'installer'],
   ['runtime/platform', 'adapter'],
