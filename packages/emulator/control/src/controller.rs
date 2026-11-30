@@ -807,13 +807,19 @@ struct Actor {
     /// DSP blocks, instructions and idle-skipped instructions the worker had counted when `sharc.profile` started counting.
     sharc_profile_base: (u64, u64, u64),
     /// `cf.profile` and `sharc.profile` were switched on and not off since: a new runtime (firmware load, restart) starts them again.
+    #[cfg(feature = "cf-profile")]
     cf_profile_wanted: bool,
+    #[cfg(feature = "cf-profile")]
     cf_profile_peer_wanted: bool,
+    #[cfg(feature = "sharc-profile")]
     sharc_profile_wanted: bool,
     /// How many times a new runtime re-armed each profile since the last explicit `enable` of that profile: the counters of a
     /// read restarted that many times, and the reader can tell its recording has a gap.
+    #[cfg(feature = "cf-profile")]
     cf_profile_restarts: u64,
+    #[cfg(feature = "cf-profile")]
     cf_profile_peer_restarts: u64,
+    #[cfg(feature = "sharc-profile")]
     sharc_profile_restarts: u64,
     /// The session id the webview protocol checks.
     session: u64,
@@ -995,11 +1001,17 @@ impl Actor {
             runtime: None,
             pcm_source: config.pcm_source,
             sharc_profile_base: (0, 0, 0),
+            #[cfg(feature = "cf-profile")]
             cf_profile_wanted: false,
+            #[cfg(feature = "cf-profile")]
             cf_profile_peer_wanted: false,
+            #[cfg(feature = "sharc-profile")]
             sharc_profile_wanted: false,
+            #[cfg(feature = "cf-profile")]
             cf_profile_restarts: 0,
+            #[cfg(feature = "cf-profile")]
             cf_profile_peer_restarts: 0,
+            #[cfg(feature = "sharc-profile")]
             sharc_profile_restarts: 0,
             session: 0,
             epoch: 0,
@@ -4634,7 +4646,9 @@ impl Actor {
             initial_buttons,
             reply,
         )? {
+            #[cfg(feature = "sharc")]
             CoupledLoad::Done => return Ok(false),
+            #[cfg(feature = "sharc")]
             CoupledLoad::Started => return Ok(true),
             CoupledLoad::Unavailable(why) => {
                 if initial_buttons.is_some() {
@@ -4791,8 +4805,10 @@ fn decode_hex(text: &str) -> Result<Vec<u8>, String> {
 /// What `load_patched_coupled` did.
 enum CoupledLoad {
     /// Installed now (a cached ready pair).
+    #[cfg(feature = "sharc")]
     Done,
     /// A worker is cold booting; the reply comes when it is ready.
+    #[cfg(feature = "sharc")]
     Started,
     /// No coupled inputs for this base; the ColdFire-only path takes over.
     Unavailable(String),
@@ -4823,6 +4839,7 @@ struct PatchBooted {
 
 const PHASE_DSP: u8 = 0;
 const PHASE_COLDFIRE: u8 = 1;
+#[cfg(feature = "sharc")]
 const PHASE_STARTING: u8 = 2;
 
 struct PatchJob {
@@ -5410,6 +5427,7 @@ impl Actor {
                     initial_buttons.as_deref(),
                     &reply,
                 ) {
+                    #[cfg(feature = "sharc")]
                     Ok(CoupledLoad::Started) => {
                         self.patch_job.as_mut().expect("started").flash_boot = job.flash_boot;
                         return;
