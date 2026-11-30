@@ -29,10 +29,10 @@ const SAFE_FLAG = 3;
 /** Modes of `test/dyn-crash` (`cfg/crash-after.bin`, byte 4). */
 const CRASH_HANG_UI = 3;
 const CRASH_RESET_IN_INIT = 4;
-/** Scenario safe-fault: the module that follows `fault` on the card of the safe-once flag. */
-const FLAG_MODULES: Record<Device, string[]> = { dt2: ['test/sine'], dn2: ['test/dyn-dn2'], st: [] };
+/** The module of the safe-once flag card and the modules of the power cut cards: code-only (no DSP part), since these tests run without the SHARC. */
+const FLAG_MODULES: Record<Device, string[]> = { dt2: ['test/c-demo'], dn2: ['test/c-demo'], st: [] };
 /** `cut-selection.toml`. */
-const CUT_MODULES: Record<Device, string[]> = { dt2: ['test/sine'], dn2: ['test/dyn-dn2', 'test/sine'], st: [] };
+const CUT_MODULES: Record<Device, string[]> = { dt2: ['test/c-demo', 'test/entry-demo'], dn2: ['test/c-demo', 'test/entry-demo'], st: [] };
 /** Scenario safe-late-fault: the stable period is shortened to 9,000 blocks; the module hangs the UI task 8,000 or 10,000 blocks in. */
 const LATE = { stable: 9000, early: 8000, late: 10000 };
 /** `cut-selection.toml` cases: the copies A and B, and what the boot uses. */
@@ -42,6 +42,7 @@ const CUT_CASES = [
 ] as const;
 
 
+// the voice rows are read from the DSP registry, which needs the SHARC (the first test)
 cardRigs('safe mode', { dsp: 'sharc', full: true, relaxFs: true, roots: RT, symbols: [...CARD_SYMBOLS, 'voices.rows', 'dyndsp_info'] }, (h) => {
   test(
     'a module that resets the machine in its init: two boots never reach the UI loop, the third boots in safe mode',
@@ -220,6 +221,11 @@ for (const held of [true, false]) {
           expect(shown.equals(safeFrame('counter')), 'never the counter frame').toBe(false);
           const info = held ? first : await bootInfoLoaded(h.session, h.plan);
           expect(info).toMatchObject({ loaded: held ? 0 : 1 });
+          if (held) {
+            // a safe boot skips every selected module and reports it (the checks of the deleted counter-2 test of a module that resets in its init)
+            expect(info.allResults[0], 'safe mode reports the module').toBe(E_SAFE_MODE);
+            expect(stateName(info.states[0]!), 'and skips it').toBe('SKIPPED');
+          }
           await rpc(h.session, 'run.mode', { mode: 'free' });
           try {
             if (held) await rpc(h.session, 'input.button', { code: button('RECORD'), down: false });
@@ -239,7 +245,7 @@ for (const held of [true, false]) {
 
 cardRigs(
   'power cut between the selection record copies',
-  { dsp: 'sharc', full: true, roots: RT, symbols: CARD_SYMBOLS },
+  { full: true, roots: RT, symbols: CARD_SYMBOLS },
   (h) => {
     const modules = () => CUT_MODULES[h.device].map((id, i) => h.mod(id, `m${i}`));
 

@@ -1,4 +1,4 @@
-import { be32, hasCap } from '@digi/dk-session';
+import { be32, decodeFault, hasCap, readSettingsRecord, settingsValue } from '@digi/dk-session';
 import { expect, test } from 'vitest';
 import { bootInfo, cardInfo, crashInfo } from '@digi/regression/runtime/guest-mailbox.ts';
 import { currentRecord } from '@digi/regression/runtime/card-record.ts';
@@ -133,6 +133,10 @@ cardRigs(
               loaded: 0,
             });
           }
+          // the card keeps the fault as the settings key dk/fault: kind CPU crash, the module, and the PC the log's CRASH_FOUND event reports
+          const fault = decodeFault(settingsValue(await pausedProtocol(h.runtime, (dk) => readSettingsRecord(dk)), 'dk/fault') ?? new Uint8Array());
+          expect(fault, 'dk/fault is in the settings record').toMatchObject({ kind: 'cpu', at: rec.pc });
+          expect(fault?.module, 'dk/fault names the crashing module').toBe('dyn-crash');
           expect(b2.info.uiReached, 'the safe boot reaches the UI loop').toBe(1);
           expect(b2.sel?.paths, 'and keeps the selection').toEqual([debug.name, crash.name]);
         },

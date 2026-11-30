@@ -18,16 +18,8 @@
         "dsp": "sharc",
         "modules": [
           "test/c-demo",
-          "test/dyn-dn2",
-          "test/dyn-crash",
-          "test/sine",
-          "core/services/machines"
-        ],
-        "incidental": [
-          {
-            "module": "core/services/machines",
-            "reason": "loaded as the machine host the fixtures need; the machines service is not exercised here"
-          }
+          "test/entry-demo",
+          "test/dyn-crash"
         ],
         "plusdrive": true
       },
