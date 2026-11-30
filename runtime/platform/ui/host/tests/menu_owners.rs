@@ -25,6 +25,9 @@ extern "C" {
     fn mo_released(menu: c_int) -> c_int;
     fn mo_release_owner() -> usize;
     fn mo_pending_slots() -> c_int;
+    fn mo_leaks() -> c_int;
+    fn mo_stucks() -> c_int;
+    fn mo_stuck_polls() -> c_int;
     fn mo_order_n() -> c_int;
     fn mo_order(i: c_int) -> c_int;
 }
@@ -196,7 +199,16 @@ fn a_table_without_release_only_tells_and_leaves_the_menu() {
         assert_eq!(mo_detach(1), 1);
         assert_eq!((mo_retires(), mo_pending()), (1, 0));
         assert_eq!(mo_sweep(), 0);
-        assert_eq!(mo_released(0), 0, "the old behaviour: the menu stays in the heap");
+        assert_eq!(
+            mo_released(0),
+            0,
+            "the old behaviour: the menu stays in the heap"
+        );
+        assert_eq!(
+            mo_leaks(),
+            1,
+            "a port that cannot release says the menu is left"
+        );
     }
 }
 
@@ -223,7 +235,42 @@ fn a_full_pending_list_leaves_the_extra_menu_told_but_unqueued() {
             mo_record(i, owner);
         }
         assert_eq!(mo_detach(owner), slots as u32);
-        assert_eq!(mo_pending() as i32, cap, "the list is full, the rest are only told");
-        assert!(left < slots);
+        assert_eq!(
+            mo_pending() as i32,
+            cap,
+            "the list is full, the rest are only told"
+        );
+        assert_eq!(
+            mo_retires(),
+            cap + slots,
+            "every menu of the overflow batch is told"
+        );
+        assert_eq!(
+            mo_leaks(),
+            slots,
+            "each menu of the overflow batch says it is left in the heap"
+        );
+        for i in 0..slots {
+            mo_set_idle(i, 1);
+        }
+        assert_eq!(mo_sweep() as i32, cap, "only the queued menus are released");
+        assert_eq!(mo_sweep(), 0, "a leaked menu is never released later");
+        assert_eq!(mo_pending(), 0);
+    }
+}
+
+#[test]
+fn a_menu_that_stays_busy_is_reported_stuck_once() {
+    let _g = fresh();
+    unsafe {
+        mo_record(0, 1);
+        assert_eq!(mo_detach(1), 1);
+        for _ in 0..mo_stuck_polls() + 10 {
+            assert_eq!(mo_sweep(), 0);
+        }
+        assert_eq!(mo_stucks(), 1, "told once, at the poll limit");
+        assert_eq!(mo_pending(), 1, "it keeps waiting");
+        mo_set_idle(0, 1);
+        assert_eq!(mo_sweep(), 1, "released when it lets go");
     }
 }

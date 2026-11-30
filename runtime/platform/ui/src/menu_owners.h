@@ -36,11 +36,19 @@ typedef struct ui_menu_ops {
     /* Give back the view and the plain allocations of the menu (rows, panel, shared_ptr). The record `menu` stays as a tombstone. Called once per retired menu, only when `idle`.
        0: menus are never released. */
     void (*release)(void *ctx, uintptr_t owner, void *menu);
+    /* Optional (0: not told). Called once per retired menu that is left in the heap for good: `release` is 0 or the pending list is full. */
+    void (*leaked)(void *ctx, uintptr_t owner, void *menu);
+    /* Optional (0: not told). Called once per pending menu that is still not idle after UI_MENU_STUCK_POLLS sweeps: something holds its view for good. */
+    void (*stuck)(void *ctx, uintptr_t owner, void *menu);
 } ui_menu_ops;
+
+/* Sweeps (UI polls) a pending menu may stay busy before `stuck` is told. */
+#define UI_MENU_STUCK_POLLS 4096
 
 typedef struct ui_menu_slot {
     void *menu; /* 0: free */
     uintptr_t owner;
+    uint32_t polls; /* pending entries: sweeps that found the menu busy */
 } ui_menu_slot;
 
 typedef struct ui_menu_owners {

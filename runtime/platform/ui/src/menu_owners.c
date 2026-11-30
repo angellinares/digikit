@@ -40,18 +40,21 @@ int ui_menu_owners_record(ui_menu_owners *p, void *menu, uintptr_t owner)
     return 0;
 }
 
-/* A retired menu waits for its release; with no release op or no free entry it is left in the heap. */
+/* A retired menu waits for its release; with no release op or no free entry it is left in the heap and `leaked` says so. */
 static void queue_release(ui_menu_owners *p, void *menu, uintptr_t owner)
 {
-    if (!p->ops->release)
-        return;
-    for (uint32_t i = 0; i < UI_MENU_PENDING; i++) {
-        if (!p->pending[i].menu) {
-            p->pending[i].menu = menu;
-            p->pending[i].owner = owner;
-            return;
+    if (p->ops->release) {
+        for (uint32_t i = 0; i < UI_MENU_PENDING; i++) {
+            if (!p->pending[i].menu) {
+                p->pending[i].menu = menu;
+                p->pending[i].owner = owner;
+                p->pending[i].polls = 0;
+                return;
+            }
         }
     }
+    if (p->ops->leaked)
+        p->ops->leaked(p->ops->ctx, owner, menu);
 }
 
 uint32_t ui_menu_owners_detach(ui_menu_owners *p, uintptr_t owner)
@@ -95,8 +98,13 @@ uint32_t ui_menu_owners_sweep(ui_menu_owners *p)
     uint32_t n = 0;
     for (uint32_t i = 0; i < UI_MENU_PENDING; i++) {
         ui_menu_slot *s = &p->pending[i];
-        if (!s->menu || !p->ops->idle(p->ops->ctx, s->menu))
+        if (!s->menu)
             continue;
+        if (!p->ops->idle(p->ops->ctx, s->menu)) {
+            if (++s->polls == UI_MENU_STUCK_POLLS && p->ops->stuck)
+                p->ops->stuck(p->ops->ctx, s->owner, s->menu);
+            continue;
+        }
         void *menu = s->menu;
         uintptr_t owner = s->owner;
         s->menu =

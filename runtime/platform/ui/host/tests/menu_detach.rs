@@ -206,7 +206,11 @@ fn a_retired_menu_gives_back_its_view_and_plain_allocations_once_the_view_stack_
             4,
             "sp, panel rows, panel and rows are freed exactly once each"
         );
-        assert_eq!(dt_has_allocs(0), 0, "the tombstone keeps no pointer to a freed block");
+        assert_eq!(
+            dt_has_allocs(0),
+            0,
+            "the tombstone keeps no pointer to a freed block"
+        );
         assert_eq!(dt_events(), 2);
         assert_eq!(
             (dt_event(1, 0), dt_event(1, 1), dt_event(1, 2)),
@@ -237,7 +241,11 @@ fn a_released_menu_stays_a_tombstone_that_opens_nothing_for_a_stale_core_row() {
         dt_detach(1);
         dt_sweep();
         assert_eq!(dt_views_freed(), 1);
-        assert_eq!(dt_has_sub(1, ROW_SUBMENU), 1, "the core row still points at the record");
+        assert_eq!(
+            dt_has_sub(1, ROW_SUBMENU),
+            1,
+            "the core row still points at the record"
+        );
         dt_run(1, ROW_SUBMENU);
         assert_eq!(dt_ui_open(0), -1);
         poke_all(0);

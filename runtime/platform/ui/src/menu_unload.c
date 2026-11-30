@@ -14,11 +14,17 @@
 #define UI_MENU_CAP                                                                                \
     3 /* DK_LOG_MENU action: dk_ui_menu_new refused a menu because UI_MENU_SLOTS menus of unloadable owners exist (said once; arg: the owner handle) */
 
+#define UI_MENU_LEAKED                                                                             \
+    5 /* DK_LOG_MENU action: a retired menu is left in the heap for good, no release op or UI_MENU_PENDING menus wait (said once; arg: the owner handle) */
+#define UI_MENU_STUCK                                                                              \
+    6 /* DK_LOG_MENU action: a retired menu's view is still referenced after UI_MENU_STUCK_POLLS polls (said once; arg: the owner handle) */
 #define UI_MENU_RELEASED                                                                           \
     4 /* DK_LOG_MENU action: a retired menu's view and plain allocations were given back (arg: the owner handle) */
 
 static ui_menu_owners g_menu_owners;
 static int g_menu_cap_told;
+static int g_menu_leak_told;
+static int g_menu_stuck_told;
 
 /* A menu cannot be recorded because the table is full: said once, as the other menu events are. */
 static void menu_cap_tell(uintptr_t owner)
@@ -74,6 +80,27 @@ static void menu_event(uint32_t action, uintptr_t owner)
     dk_log_event(DK_LOG_MENU, 0, args);
 }
 
+/* A menu that can never be released: said once, so a leak shows in the log. */
+static void menu_ops_leaked(void *unused, uintptr_t owner, void *menu)
+{
+    (void)unused;
+    (void)menu;
+    if (g_menu_leak_told)
+        return;
+    g_menu_leak_told = 1;
+    menu_event(UI_MENU_LEAKED, owner);
+}
+
+static void menu_ops_stuck(void *unused, uintptr_t owner, void *menu)
+{
+    (void)unused;
+    (void)menu;
+    if (g_menu_stuck_told)
+        return;
+    g_menu_stuck_told = 1;
+    menu_event(UI_MENU_STUCK, owner);
+}
+
 static void menu_ops_retire(void *unused, uintptr_t owner, void *menu)
 {
     (void)unused;
@@ -126,7 +153,9 @@ static const ui_menu_ops g_menu_ops = {0,
                                        menu_ops_unlink,
                                        menu_ops_retire,
                                        menu_ops_idle,
-                                       menu_ops_release};
+                                       menu_ops_release,
+                                       menu_ops_leaked,
+                                       menu_ops_stuck};
 
 void ui_menu_unload_init(void)
 {

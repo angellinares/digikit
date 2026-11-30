@@ -21,6 +21,8 @@ static ui_menu_owners table;
 static int order[CALLS];
 static int order_n;
 static int retires;
+static int leaks;
+static int stucks;
 static uintptr_t retire_owner;
 static uintptr_t release_owner;
 static int release_order_n;
@@ -81,9 +83,27 @@ static void f_release(void *ctx, uintptr_t owner, void *menu)
     release_order_n++;
 }
 
-static const ui_menu_ops ops = {0, f_close, f_cut, f_unlink, f_retire, f_idle, f_release};
+static void f_leaked(void *ctx, uintptr_t owner, void *menu)
+{
+    (void)ctx;
+    (void)owner;
+    (void)menu;
+    leaks++;
+}
+
+static void f_stuck(void *ctx, uintptr_t owner, void *menu)
+{
+    (void)ctx;
+    (void)owner;
+    (void)menu;
+    stucks++;
+}
+
+static const ui_menu_ops ops = {0,      f_close,   f_cut,    f_unlink, f_retire,
+                                f_idle, f_release, f_leaked, f_stuck};
 /* the table of a port that cannot release: menus are only told */
-static const ui_menu_ops ops_no_release = {0, f_close, f_cut, f_unlink, f_retire, f_idle, 0};
+static const ui_menu_ops ops_no_release = {0,      f_close, f_cut,    f_unlink, f_retire,
+                                           f_idle, 0,       f_leaked, 0};
 
 void mo_reset(void)
 {
@@ -91,6 +111,8 @@ void mo_reset(void)
         menus[i] = (fake_menu){0};
     order_n = 0;
     retires = 0;
+    leaks = 0;
+    stucks = 0;
     retire_owner = 0;
     release_owner = 0;
     release_order_n = 0;
@@ -188,4 +210,17 @@ int mo_order_n(void)
 int mo_order(int i)
 {
     return order[i];
+}
+
+int mo_leaks(void)
+{
+    return leaks;
+}
+int mo_stucks(void)
+{
+    return stucks;
+}
+int mo_stuck_polls(void)
+{
+    return UI_MENU_STUCK_POLLS;
 }
