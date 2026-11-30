@@ -46,7 +46,8 @@ const PROXIES = [
     // the key of its core library; a device without a DSP follows dist/bytes/daemon-nodsp.sha256, the hash of its binary. The path in daemons.json moves
     // with the build key, which holds more (patchkit sources), so the test key changes whenever the binary a test sees changes.
     match: (path, inputs) =>
-      path === 'dist/daemons.json' && (holds(inputs, 'dist/bytes/daemon-test-*.key') || holds(inputs, 'dist/bytes/daemon-nodsp.sha256')),
+      path === 'dist/daemons.json' &&
+      (holds(inputs, 'dist/bytes/daemon-test-*.key') || holds(inputs, 'dist/bytes/daemon-nodsp.sha256')),
   },
   {
     category: 'proxy:firmware',
@@ -220,7 +221,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   // the inputs of each task, four `nx show` at a time; DIGI_READ_AUDIT_INPUTS=<file> keeps them between runs (a run after a key change must not use it)
   const saved = process.env.DIGI_READ_AUDIT_INPUTS;
   const inputs = new Map(saved && existsSync(saved) ? Object.entries(JSON.parse(readFileSync(saved, 'utf8'))) : []);
-  const tasks = [...new Set(records.map((audit) => `${audit.project}:${audit.target}`))].filter((key) => !inputs.has(key));
+  const tasks = [...new Set(records.map((audit) => `${audit.project}:${audit.target}`))].filter(
+    (key) => !inputs.has(key),
+  );
   let next = 0;
   await Promise.all(
     Array.from({ length: 4 }, async () => {

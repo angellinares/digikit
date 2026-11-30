@@ -29,7 +29,9 @@ export const cardBuilderSources = (base = '.') => {
   const text = readFileSync(join(base, CARD_CACHE_DIR, 'card-cache.ts'), 'utf8');
   const list = /const BUILDER_SOURCES = \[([^\]]*)\]/.exec(text)?.[1];
   if (!list) throw new Error('card-cache.ts: BUILDER_SOURCES not found (device-test-keys.mjs reads it)');
-  return [...list.matchAll(/'([^']+)'/g)].map(([, name]) => `{workspaceRoot}/${posix.normalize(`${CARD_CACHE_DIR}/${name}`)}`);
+  return [...list.matchAll(/'([^']+)'/g)].map(
+    ([, name]) => `{workspaceRoot}/${posix.normalize(`${CARD_CACHE_DIR}/${name}`)}`,
+  );
 };
 
 // Files that tests read by path and do not import. The import walk (ts-imports.mjs) cannot see them.
