@@ -2,7 +2,7 @@
 // resolves the rig with the pure rules (image source, patchkit runner), then checks that every artifact the half's record declares
 // (the DIGI_DECLARED_ARTIFACTS list, the one the undeclared-artifact guard uses) exists or is built by a dependency of the half.
 // Reads device data and the Nx graph only; never a device name.
-//   node tools/nx/rig-preflight.mjs <project>:test-device--<file>--<dev> ...   named halves (a no-op parent expands to its halves)
+//   node tools/nx/rig-preflight.mjs <project>:test-device[--<file>]--<dev> ...   named halves (a no-op parent expands to its halves)
 //   node tools/nx/rig-preflight.mjs --all                                      every device half in the graph
 import { globSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -10,7 +10,8 @@ import { fileURLToPath } from 'node:url';
 import { cellShorts } from './device-files.mjs';
 
 const WS = '{workspaceRoot}/';
-const HALF = /^test-device--.+--[a-z0-9]+$/;
+// a device half: `test-device--<file>--<dev>`, or `test-device--<dev>` for a project with one device test file
+const HALF = /^test-device--(?:.+--)?[a-z0-9]+$/;
 
 /**
  * The rig rule, in one place (mirror of tests/regression/runtime/rig/image.ts `resolveImage` over `hasPrebuiltImages`, which is
@@ -148,7 +149,7 @@ const main = async () => {
   const root = resolve(fileURLToPath(import.meta.url), '../../..');
   const args = process.argv.slice(2);
   if (!args.length || args.some((a) => a.startsWith('-') && a !== '--all')) {
-    console.error('usage: node tools/nx/rig-preflight.mjs --all | <project>:test-device--<file>--<dev> ...');
+    console.error('usage: node tools/nx/rig-preflight.mjs --all | <project>:test-device[--<file>]--<dev> ...');
     process.exit(2);
   }
   const projects = loadProjects(root);

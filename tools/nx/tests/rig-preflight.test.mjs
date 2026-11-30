@@ -1,7 +1,7 @@
 // The rig preflight on synthetic graphs: a declared pack needs a file or a building dependency, a device without prebuilt images needs
 // the patchkit runner and build, and a normal half passes.
 import { describe, expect, it } from 'vitest';
-import { halfProblems, preflight } from '../rig-preflight.mjs';
+import { allHalves, halfProblems, preflight } from '../rig-preflight.mjs';
 
 const facts = (files = []) => ({
   cells: new Set(['devx', 'devy']),
@@ -73,5 +73,15 @@ describe('rig preflight', () => {
     const { halves, problems } = preflight(['p:test-device--a'], configs, facts());
     expect(halves).toEqual(['p:test-device--a--devy']);
     expect(problems[0]).toMatchObject({ file: 'p/a.device.test.ts', half: 'p:test-device--a--devy' });
+  });
+
+  it('checks the half of a project with one device test file (no file part in the target)', () => {
+    const configs = new Map(graph(half('devy', { declared: 'pack:mod' })));
+    const single = configs.get('p')['test-device--a--devy'];
+    configs.set('p', { 'test-device--devy': single });
+    expect(allHalves(configs)).toEqual(['p:test-device--devy']);
+    const { halves, problems } = preflight(['p:test-device--devy'], configs, facts());
+    expect(halves).toEqual(['p:test-device--devy']);
+    expect(problems[0]?.problem).toMatch(/pack mod for devy/);
   });
 });
