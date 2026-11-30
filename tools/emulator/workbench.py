@@ -64,12 +64,12 @@ def exec_argv(
         "tauri",
         "dev",
         "--release",
-        "--no-default-features",
         "--features",
         FEATURES,
         *(["--target", pgo_target] if pgo_target else []),
         "--",
         "--locked",
+        "--no-default-features",
         "--target-dir",
         target_dir,
         "--",
@@ -147,12 +147,24 @@ def fast_tiers(env: dict[str, str]) -> None:
     print(emulator_config.startup_line("workbench", env, first, context), flush=True)
 
 
+def building(marker: pathlib.Path) -> bool:
+    """Is the background assets build of an earlier launch still running (the marker holds its pid)?"""
+    try:
+        os.kill(int(marker.read_text().strip()), 0)
+    except (OSError, ValueError):
+        return False
+    return True
+
+
 def start_assets(env: dict[str, str]) -> None:
-    """Build patchkit wasm, ports and services in the background; the marker exists while it runs."""
+    """Build patchkit wasm, ports and services in the background; the marker exists, holding the builder's pid, while it
+    runs. A build still running from an earlier launch is kept rather than started twice."""
+    if building(MARKER):
+        print(f"assets already building in the background: {LOG}", flush=True)
+        return
     LOG.parent.mkdir(parents=True, exist_ok=True)
-    MARKER.unlink(missing_ok=True)
     MARKER.write_text("")
-    subprocess.Popen(
+    proc = subprocess.Popen(
         [
             "sh",
             "-c",
@@ -165,6 +177,7 @@ def start_assets(env: dict[str, str]) -> None:
         env=env,
         start_new_session=True,
     )
+    MARKER.write_text(str(proc.pid))
     print(f"assets building in the background: {LOG}", flush=True)
 
 

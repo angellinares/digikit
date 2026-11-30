@@ -91,22 +91,38 @@ It needs the shared core (`mise run gen:core`). The files go to the `[acceptance
 ## Desktop emulator
 
 ```sh
-mise run workbench                # build once and open the app (`-- --build-only` builds only)
-mise run workbench -- FILE.syx    # load that firmware at start (else the Emulator page's "Auto-load firmware" tick loads the last opened file)
-mise run workbench:inputs         # prepare the Workbench artifacts (the workbench runs it first)
+mise run wb                       # dev loop: tauri dev, Vite on localhost:5174 with hot reload
+mise run wb -- FILE.syx           # arguments go straight to the app: load that firmware at start
+mise run wb:assets                # build the wasm, ports and services the app reads (wb runs it in the background)
+mise run wb:toolchain             # gcc-wasm and its inputs (slow when cold)
+mise run wb:app                   # production mode: the UI is built into the binary (PGO training, timing)
 mise run wasm:dkprof              # only public/dkprof.wasm (`wb` addrmap, module and profile commands load it)
-mise run workbench -- --cf-only --plus-drive DIR firmware/Digitakt_II_OS1.17.syx   # a +Drive folder (default: plus_drive/<device>/; --samples is the same option)
-mise run workbench -- --dsp-patch FILE  # overlay a DSP patch (DN2 audio)
-mise run workbench -- --cf-only   # ColdFire only: no DSP, no audio (a build without the DSP core)
-mise run workbench -- --no-dsp    # start with the "DSP" tick off: ColdFire only, a peer CPU is replaced by the mailbox responder; the tick turns it on again
+mise run wb:app -- --cf-only --plus-drive DIR firmware/Digitakt_II_OS1.17.syx   # a +Drive folder (default: plus_drive/<device>/; --samples is the same option)
+mise run wb:app -- --dsp-patch FILE  # overlay a DSP patch (DN2 audio)
+mise run wb:app -- --cf-only      # ColdFire only: no DSP, no audio (a build without the DSP core)
+mise run wb -- --no-dsp           # start with the "DSP" tick off: ColdFire only, a peer CPU is replaced by the mailbox responder; the tick turns it on again
 ```
 
-A ColdFire-only launch can run offline DSP reports when the generated core libraries are already
-in the local store. The launcher restores those paths for the report runner.
+`mise run wb` (alias of `workbench`) runs `tools/emulator/workbench.py`. It sets only the environment and then runs
+`tauri dev --release --features repo-modules,sharc,play,cf-profile -- --no-default-features` (without the default
+`custom-protocol` feature, so the window loads the Vite server instead of a UI built into the binary): the PGO flags and target
+directory when a profile exists (a stale profile is still used), the core libraries for DN2 and DT2 from the core store,
+the fast tiers for both core slots, and `DIGI_EMU_PEER_AUDIO`. Vite serves the UI with hot reload, including the
+workspace packages (their exports point at `src`). A change in the desktop crate makes tauri rebuild and relaunch the app.
 
-`mise run workbench:inputs` builds the desktop UI in `apps/desktop/ui/dist`, the Patchkit, upload and sample Wasm
-files in `apps/web/public`, the port files in `dist/ports`, the production services in `dist/modules/<device>`,
-and the system package at `dist/syspkg/runtime/system.dksp` for card construction and testing. Nx restores unchanged
+The window opens with no emulator. The emulator starts when a firmware is loaded, from the file chooser or by the
+"Auto-load firmware" tick with Target = Emulator. At load the app resolves the coupled-audio inputs of the device from
+`[acceptance].ready_dir` in `devices/*.toml` (`DIGI_EMU_READY_DIR` or `DIGI_EMU_READY_DIR_<DEV>` override it). A missing or
+mismatched ready set reports `mise run emu:ready -- <dev>` and the load runs ColdFire-only.
+
+The assets (Nx `@digi/desktop:wb-assets`: the patchkit wasm, ports and services) build in the background. The marker
+`out/native/run/wb-assets.pending` exists while they build, and the log is `out/native/run/wb-assets.log`. `--no-assets`
+skips the build.
+
+`mise run wb:app` is the old launch through `tools/emulator/native_emu.py` and `workbench:inputs`. `mise run workbench:inputs` builds the desktop UI in `apps/desktop/ui/dist`, the Patchkit, upload and sample Wasm
+files in `apps/web/public`, the port files in `dist/ports`, the production services in `dist/modules/<device>` and the
+module toolchain. The system package for card construction and testing (`dist/syspkg/runtime/system.dksp`) is
+`pnpm nx:pilot run core/runtime:package`; the desktop builds its own from the committed runtime objects. Nx restores unchanged
 artifacts from cache. Desktop Workbench and the native Patchkit CLI link their install package from the checkout's
 runtime package and DIGIKIT menu objects. Both drive the actions from `patchkit::syspkg::install_plan` over their own
 device sessions. See [Patching](PATCHING.md#patch-a-firmware) for paired firmware and package outputs and
@@ -432,7 +448,7 @@ The desktop app and the site compile an imported `.dkmod` with the module toolch
 
 - Build: `pnpm nx:pilot run patchkit:gcc-wasm` runs `tools/patchkit/gcc_wasm_build.sh out/gcc-wasm` (pins in `tools/patchkit/gcc-wasm.lock.json`: wasi-sdk per host, gmp, mpfr, mpc, all by sha256; gcc and binutils sources from `tools/patchkit/toolchain/pins.toml`) and `gcc_wasm_pack.sh`, and writes `dist/gcc-wasm/` (the five `.wasm` tools, `include/`, `libgcc-cf54418.a`, `toolchain.json` with the version and hash the compiler keys its build cache on). It needs the native m68k toolchain (`uv run python -m tools.patchkit.pk_toolchains m68k`), because gcc's configure probes its assembler. A cold build takes tens of minutes; the target is cached on the recipe files, the pins and the native toolchain's identity (`tools/patchkit/gcc_wasm_identity.mjs`), so it replays from the local and the shared Nx cache otherwise. The work folder `out/gcc-wasm` keeps finished steps: after a recipe change that must redo a step, delete that step's output there.
 - Inputs: `pnpm nx:pilot run patchkit:gcc-wasm-inputs` adds the repository's side of the build (the include folders, `sdk/src`, `sdk/dsp`, gcc's headers and libgcc) as `dist/gcc-wasm-inputs/inputs.bin`.
-- Desktop: `@digi/desktop:workbench-inputs` depends on `patchkit:gcc-wasm-inputs`; in development the app reads `dist/gcc-wasm/` and `dist/gcc-wasm-inputs/inputs.bin` of the checkout (`apps/desktop/src-tauri/src/toolchain.rs`). `pnpm --filter @digi/desktop build` merges `src-tauri/tauri.bundle.conf.json`, which builds the inputs first and bundles the files as resources under `gcc-wasm/`; the app prefers them over the checkout.
+- Desktop: `mise run wb:toolchain` builds both (slow when cold); `@digi/desktop:workbench-inputs`, which `wb:app` runs, depends on `patchkit:gcc-wasm-inputs`; in development the app reads `dist/gcc-wasm/` and `dist/gcc-wasm-inputs/inputs.bin` of the checkout (`apps/desktop/src-tauri/src/toolchain.rs`). `pnpm --filter @digi/desktop build` merges `src-tauri/tauri.bundle.conf.json`, which builds the inputs first and bundles the files as resources under `gcc-wasm/`; the app prefers them over the checkout.
 - Proof: `pnpm nx:pilot run @digi/web:test-compile` compiles the `.dkmod` of `test/c-demo` (its `dkmod-export` target) with `WasmModuleCompiler` in the real compile worker on `dist/gcc-wasm` and compares each device's `.dkm` byte for byte with the native `test/c-demo:pack` output (Vitest project `web-compile`, `apps/web/tests/compile/`).
 - Compile: `WasmModuleCompiler` (`packages/workbench-core/src/library/wasm/`) runs the build in a worker of kind `compile` (`compile-worker.ts`) from the files its `WasmSource` names: `gcc-wasm/{cc1,as,ld,nm,objcopy}.wasm`, `gcc-wasm/inputs.bin`, `gcc-wasm/toolchain.json` and `patchkit.wasm`. The site loads the compiler only where those files exist: `pnpm nx:pilot run @digi/web:gcc-wasm-public` copies the toolchain and `inputs.bin` to `apps/web/public/gcc-wasm/` (git-ignored); the Pages workflow runs it before the site build and restores `.nx/cache` for the `gcc-wasm` step, so the toolchain is rebuilt only when its recipe, pins or native toolchain change.
 

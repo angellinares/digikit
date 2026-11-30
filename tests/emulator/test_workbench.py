@@ -56,7 +56,12 @@ def test_exec_argv_puts_user_args_after_second_separator():
     assert command[command.index("--target") + 1] == native_pgo.TRIPLE
     first = command.index("--")
     second = command.index("--", first + 1)
-    assert command[first + 1 : second] == ["--locked", "--target-dir", "/t"]
+    assert command[first + 1 : second] == [
+        "--locked",
+        "--no-default-features",
+        "--target-dir",
+        "/t",
+    ]
     assert command[second + 1 :] == ["FILE.syx"]
 
 
