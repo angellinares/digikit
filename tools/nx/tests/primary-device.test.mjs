@@ -58,6 +58,11 @@ describe('rotation', () => {
     expect(new Set(bases.map((b) => sliceOfBase(b, N)))).toEqual(new Set([0, 1, 2, 3]));
   });
 
+  it('takes the slice from DIGI_ROTATION_SEED when set', () => {
+    const seed = { DIGI_ROTATION_SEED: bases[5] };
+    expect(sliceOfBase(bases[9], N, seed)).toBe(sliceOfBase(bases[5], N, {}));
+  });
+
   it('puts a file in exactly one slice, so the slices partition the files', () => {
     const per = [0, 1, 2, 3].map((k) =>
       run(k)

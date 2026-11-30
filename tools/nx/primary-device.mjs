@@ -29,8 +29,9 @@ const hex8 = (text) => parseInt(text.slice(0, 8), 16);
 /** The slice (0..n-1) of a device test file, stable over runs. */
 export const sliceOfFile = (t, n) => hex8(createHash('sha1').update(`${t.project}/${t.file}`).digest('hex')) % n;
 
-/** The slice of a run: the merge base commit sha mod n. */
-export const sliceOfBase = (mergeBase, n) => hex8(mergeBase) % n;
+/** The slice of a run: the merge base commit sha mod n. `DIGI_ROTATION_SEED` (a sha) replaces it, so a plan replay with synthetic
+ * commits stays deterministic (tools/nx/test-plans.mjs sets it to the sample's merge commit). */
+export const sliceOfBase = (mergeBase, n, env = process.env) => hex8(env.DIGI_ROTATION_SEED || mergeBase) % n;
 
 /** The device of a leaf target (`test-device--<file>--<dev>`), or undefined. */
 export const deviceOfLeaf = (target) => DEVICES.find((d) => target.endsWith(`--${d}`));
