@@ -97,6 +97,7 @@
           "digikit/debug",
           "test/sine",
           "test/native-page",
+          "test/c-demo",
           "core/services/machines"
         ],
         "incidental": [
