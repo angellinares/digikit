@@ -56,7 +56,7 @@ def test_test_key_ignores_files_of_a_device_without_a_cell(tmp_path: Path) -> No
     devices = tmp_path / "devices"
     devices.mkdir()
     (devices / "cell.toml").write_text(
-        '[device]\nshort = "c1"\n[acceptance]\nready_dir = "x"\n'
+        '[device]\nshort = "c1"\n[acceptance]\nfirmware = "1.0"\nready_dir = "x"\n'
     )
     (devices / "nocell.toml").write_text('[device]\nshort = "n1"\n')
     names = ["devices/cell.toml", "devices/nocell.toml"]
@@ -68,9 +68,23 @@ def test_test_key_ignores_files_of_a_device_without_a_cell(tmp_path: Path) -> No
     (devices / "nocell.toml").write_text('[device]\nshort = "n1"\n# edit\n')
     assert key() == base
     (devices / "cell.toml").write_text(
-        '[device]\nshort = "c1"\n[acceptance]\nready_dir = "y"\n'
+        '[device]\nshort = "c1"\n[acceptance]\nfirmware = "1.0"\nready_dir = "y"\n'
     )
     assert key() != base
+
+
+def test_a_cell_without_ready_dir_is_a_cell(tmp_path: Path) -> None:
+    devices = tmp_path / "devices"
+    devices.mkdir()
+    (devices / "cold.toml").write_text(
+        '[device]\nshort = "c3"\n[acceptance]\nfirmware = "1.0"\nsample_card = false\n'
+    )
+    names = ["devices/cold.toml"]
+    base = emud_key.test_key_of(make(tmp_path), names, "", tmp_path)
+    (devices / "cold.toml").write_text(
+        '[device]\nshort = "c3"\n[acceptance]\nfirmware = "2.0"\nsample_card = false\n'
+    )
+    assert emud_key.test_key_of(make(tmp_path), names, "", tmp_path) != base
 
 
 def test_test_key_of_a_device_ignores_files_of_every_other_device(
@@ -80,7 +94,7 @@ def test_test_key_of_a_device_ignores_files_of_every_other_device(
     devices.mkdir()
     for stem, short in (("one", "c1"), ("two", "c2")):
         (devices / f"{stem}.toml").write_text(
-            f'[device]\nshort = "{short}"\n[acceptance]\nready_dir = "x"\n'
+            f'[device]\nshort = "{short}"\n[acceptance]\nfirmware = "1.0"\nready_dir = "x"\n'
         )
     names = ["devices/one.toml", "devices/two.toml"]
 
@@ -89,7 +103,7 @@ def test_test_key_of_a_device_ignores_files_of_every_other_device(
 
     base = {short: key(short) for short in ("c1", "c2")}
     (devices / "two.toml").write_text(
-        '[device]\nshort = "c2"\n[acceptance]\nready_dir = "y"\n'
+        '[device]\nshort = "c2"\n[acceptance]\nfirmware = "1.0"\nready_dir = "y"\n'
     )
     assert key("c1") == base["c1"]
     assert key("c2") != base["c2"]
