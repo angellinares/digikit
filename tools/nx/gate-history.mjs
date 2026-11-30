@@ -146,7 +146,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     console.log(retrySummary(args[1]));
     process.exit(0);
   }
-  const flag = (name, fallback) => Number(args[args.indexOf(name) + 1] || fallback);
+  const flag = (name, fallback) => (args.includes(name) ? Number(args[args.indexOf(name) + 1] || fallback) : fallback);
   const since = args.includes('--since') ? flag('--since') : Date.now() - flag('--days', 14) * 86400000;
   if (args.includes('--all-lanes')) {
     console.log(allLanesReport(listWorktrees(), since, flag('--top', 10)));

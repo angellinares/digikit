@@ -57,7 +57,7 @@ describe('lanes', () => {
     expect(found).toHaveLength(2);
     expect(found[0]).toMatchObject({ wall: 25000, summed: 38000, tailMs: 15000, tailTasks: ['c'] });
     expect(found[0].parallelism).toBeCloseTo(1.52);
-    expect(found[1]).toMatchObject({ wall: 4000, tailMs: 4000, tailTasks: ['later'] });
+    expect(found[1]).toMatchObject({ wall: 4000, tailMs: 0, tailTasks: [] });
   });
 
   it('reports every worktree with a database, ignores runs over 2 h and says so', () => {
@@ -66,8 +66,7 @@ describe('lanes', () => {
     const empty = mkdtempSync(join(tmpdir(), 'gate-lanes-'));
     dirs.push(empty);
     const text = allLanesReport([a, b, empty], 0, 5);
-    expect(text).toContain('2 worktrees with task history, 3 task runs');
-    expect(text).toContain('1 over 2 h ignored as abandoned');
+    expect(text).toContain('2 worktrees with task history, 2 task runs (1 run clusters over 2 h ignored as abandoned)');
     expect(text).toMatch(/4\.0s .*x:t/);
     expect(text).toContain('alone: x:t');
   });
