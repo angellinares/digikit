@@ -365,6 +365,10 @@
    "owner": "ts:tools/nx",
    "purpose": "Wall-time limit in ms of the no-progress watchdog in device tests (default 120000; 0 turns it off)."
   },
+  "DIGI_PHASE_LOG": {
+   "owner": "ts:packages/test-support",
+   "purpose": "File path; every runtime-phase record of a device test is also appended to it as one JSON line (default: phases.jsonl in the run dir, else out/regression/phases/<pid>.jsonl)"
+  },
   "DIGI_PANEL_TX_LOG": {
    "owner": "rust:packages/emulator",
    "purpose": "File path; the emulator appends one line per front-panel UART8 drain and per injected panel button."

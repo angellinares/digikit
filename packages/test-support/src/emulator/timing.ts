@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 import type { Session } from '../index.ts';
+import { appendPhaseRecord } from './phase-log.ts';
 
 export interface TimingContext {
   scope?: string;
@@ -37,18 +38,18 @@ export async function timePhase<T>(phase: string, action: () => Promise<T>, cont
     });
   } finally {
     try {
-      console.info(
-        JSON.stringify({
-          event: 'runtime-phase',
-          ...fields,
-          phase,
-          span,
-          parentSpan: parentSpan ?? null,
-          durationMs: performance.now() - start,
-          durationKind: 'inclusive',
-          outcome,
-        }),
-      );
+      const record = {
+        event: 'runtime-phase',
+        ...fields,
+        phase,
+        span,
+        parentSpan: parentSpan ?? null,
+        durationMs: performance.now() - start,
+        durationKind: 'inclusive',
+        outcome,
+      };
+      console.info(JSON.stringify(record));
+      appendPhaseRecord(record);
     } catch {
       // Diagnostics must preserve the operation's original return value or error.
     }
@@ -60,19 +61,19 @@ export function recordPhase(phase: string, durationMs: number, extra: Record<str
   const parent = spans.getStore();
   const { span: parentSpan, ...inherited } = parent ?? { span: undefined };
   try {
-    console.info(
-      JSON.stringify({
-        event: 'runtime-phase',
-        ...inherited,
-        phase,
-        span: randomUUID(),
-        parentSpan: parentSpan ?? null,
-        durationMs,
-        durationKind: 'inclusive',
-        outcome: 'success',
-        ...extra,
-      }),
-    );
+    const record = {
+      event: 'runtime-phase',
+      ...inherited,
+      phase,
+      span: randomUUID(),
+      parentSpan: parentSpan ?? null,
+      durationMs,
+      durationKind: 'inclusive',
+      outcome: 'success',
+      ...extra,
+    };
+    console.info(JSON.stringify(record));
+    appendPhaseRecord(record);
   } catch {
     // Diagnostics must not change the result of the operation.
   }
