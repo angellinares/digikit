@@ -104,8 +104,10 @@ fn the_dsp_host_table_of_the_peer_image_is_a_version_1_peer_table_with_voice_and
         Some(E_MISSING)
     );
 
-    // the device publishes the table only with the peer host in the set
-    let (modules, _) = lib.with_requires(&target.patch_sets["device"]).unwrap();
+    // the peer image alone (the first-flash set) publishes the table only with the peer host in the set
+    let (modules, _) = lib
+        .with_requires(&target.patch_sets["device-peer"])
+        .unwrap();
     let image = apply::apply(&raw, &registry, &lib, &modules).unwrap();
     assert!(image.plan.info.iter().all(|entry| entry.name != "dsp_host"));
 }

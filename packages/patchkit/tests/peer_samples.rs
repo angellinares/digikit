@@ -49,7 +49,7 @@ fn the_peer_samples_artifacts_agree_on_the_emulator_backing() {
             .all(|slot| !dkneeds::keys::slot_for_device(slot.flags, device_id))
     );
 
-    for (set, has_peer) in [("device", false), ("emulator", true)] {
+    for (set, has_peer) in [("device-peer", false), ("emulator", true), ("device", true)] {
         let (modules, _) = lib.with_requires(&target.patch_sets[set]).unwrap();
         let image = apply::apply(&raw, &registry, &lib, &modules).unwrap();
         for (name, header) in [
