@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { deviceTargets } from '../device-tests.mjs';
+import { forDevice, PATCHKIT_IF_NO_IMAGES } from '../device-test-keys.mjs';
 import { fullTierFlags, TIERS } from '../gate.mjs';
 import { invocations } from '../test-subset.mjs';
 
@@ -75,5 +76,41 @@ describe('uncached runs', () => {
     expect(calls[1]).toEqual(['run-many', '-t', 'device', '-p', 'gate-device-smoke', '--skip-nx-cache']);
     expect(invocations([pairs[1]], projects)).toEqual([calls[1]]);
     expect(invocations([pairs[0]], projects).flat()).not.toContain('--skip-nx-cache');
+  });
+});
+
+describe('patchkit key of a device without prebuilt images', () => {
+  const holdsKey = (inputs, device) =>
+    forDevice(inputs, device).some((i) => i?.dependentTasksOutputFiles === `dist/bytes/patchkit-test-${device}.key`);
+  it('is added for a device without ready_dir and not for one with it', () => {
+    const inputs = [PATCHKIT_IF_NO_IMAGES];
+    expect(holdsKey(inputs, 'st')).toBe(true);
+    expect(holdsKey(inputs, 'dn2')).toBe(false);
+    expect(holdsKey(inputs, 'dt2')).toBe(false);
+  });
+
+  it('reaches the halves of a file by device', () => {
+    const t = deviceTargets(
+      'test-device',
+      root,
+      ['a.device.test.ts'],
+      [{ files: ['a.device.test.ts'], devices: ['dn2', 'st'] }],
+      null,
+      importInputs,
+      () => [],
+      false,
+      {
+        base,
+        own: [],
+        services: new Set(),
+        subjects: [],
+        subjectRoots: {},
+        projectDevices: ['dn2', 'st'],
+      },
+    );
+    const has = (half, device) =>
+      t[half].inputs.some((i) => i?.dependentTasksOutputFiles === `dist/bytes/patchkit-test-${device}.key`);
+    expect(has('test-device--st', 'st')).toBe(true);
+    expect(has('test-device--dn2', 'dn2')).toBe(false);
   });
 });

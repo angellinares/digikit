@@ -1059,6 +1059,7 @@
   "tools/nx/stock-section-hash.mjs": 1,
   "tools/nx/test-ledger.mjs": 14,
   "tools/nx/test-levels.mjs": 17,
+  "tools/nx/tests/one-key.test.mjs": 20,
   "tools/nx/wasm.mjs": 1,
   "tools/patchkit/dsp_master_hook.py": 9,
   "tools/patchkit/dsp_patch.py": 1,
