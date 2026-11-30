@@ -70,6 +70,15 @@ users = ["core/usb-bulk"]
 doc = "The connect body of the USB MIDI port (`FUN_400043e2`, 0x400043e2): sets the EP1 queue heads, ENDPTCTRL1 and primes EP1 OUT."
 
 [[fn]]
+name = "cf.usb.fn.midi_connect"
+cpu = "cf"
+sig = "void ()"
+rule = { kind = "cf_func", hash = "d0dbc2ee72aef43a6e50337f56612da5", ordinal = 0, offset = 0x0, len = 4 }
+mark = "D"
+users = ["core/usb-bulk"]
+doc = "The stock connect callback of port entry 2 (USB MIDI), a 10-byte stub (`FUN_400044b8`; Syntakt 1.42 `FUN_400047a4`) that calls `cf.usb.fn.connect` with hs = 1. The adapter has not taken the entry over while the table still holds it; the emulator bulk link compares the entry with it."
+
+[[fn]]
 name = "cf.usb.fn.disconnect"
 cpu = "cf"
 sig = "void ()"

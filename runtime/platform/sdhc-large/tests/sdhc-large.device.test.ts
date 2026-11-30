@@ -6,6 +6,7 @@ import { describe, expect, test } from 'vitest';
 import { overlayArgs, plusdriveBinary } from '@digi/regression/runtime/card-store.ts';
 import { cardRig } from '@digi/regression/runtime/card-rig.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
+import { emuBulkAddresses } from '@digi/regression/runtime/device-data.ts';
 import { devicesOf, FIRMWARE, selectDevices } from '@digi/regression/runtime/devices.ts';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import { SETTLE } from '@digi/regression/runtime/panel-waits.ts';
@@ -31,6 +32,7 @@ const hasSdhcLarge = (device: Device) => patchSetHas(device, 'device', 'core/sdh
 
 for (const device of selectDevices(devicesOf(hasSdhcLarge))) {
   const dt2 = device === 'dt2';
+  const ports = emuBulkAddresses(device, FIRMWARE[device]);
   describe(`${device.toUpperCase()} ${FIRMWARE[device]} core/sdhc-large`, () => {
     const rig = cardRig(device, 'sdhc-large', {
       dsp: 'zero',
@@ -54,9 +56,9 @@ for (const device of selectDevices(devicesOf(hasSdhcLarge))) {
       const mod = rig.mod('digikit/usb-fast');
       const dk = await rig.pausedBoot(await rig.card({ name: 'sl-base', modules: [mod], selection: [mod.name] }));
       if (dt2) await rig.runtime.ui.wait({ ms: 2000, why: SETTLE }); // the boot recovery of the staging folder
-      for (let i = 0; i < 100 && (await EmuBulkLink.connectCallback(call)) === undefined; i++) await rig.runtime.ui.wait({ ms: 100, why: SETTLE });
+      for (let i = 0; i < 100 && (await EmuBulkLink.connectCallback(call, ports)) === undefined; i++) await rig.runtime.ui.wait({ ms: 100, why: SETTLE });
       const notes: string[] = [];
-      const choice = await chooseBulk(dk, EmuBulkLink.opener(call, { stepInstructions: 100_000 }), (l) => notes.push(l), { timeoutMs: 20_000, resyncMs: 200, log: (l) => notes.push(l) });
+      const choice = await chooseBulk(dk, EmuBulkLink.opener(call, ports, { stepInstructions: 100_000 }), (l) => notes.push(l), { timeoutMs: 20_000, resyncMs: 200, log: (l) => notes.push(l) });
       expect(choice, `a bulk link is negotiated: ${notes.join('; ')}`).toBeDefined();
       return { dk, bulk: choice! };
     };

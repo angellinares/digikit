@@ -159,7 +159,6 @@
   "packages/devices/src/parse.ts": 1,
   "packages/dk-session/src/dksample.ts": 1,
   "packages/dk-session/src/dkupload-core.ts": 1,
-  "packages/dk-session/src/emu-bulk-link.ts": 2,
   "packages/dk-session/src/gen_proto.ts": 1,
   "packages/dk-session/src/identify.ts": 2,
   "packages/dk-session/src/log-names.ts": 2,

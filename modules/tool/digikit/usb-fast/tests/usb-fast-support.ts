@@ -17,7 +17,7 @@ import { overlayArgs, plusdriveBinary } from '@digi/regression/runtime/card-stor
 import { cardRig } from '@digi/regression/runtime/card-rig.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
 import { type CardRig } from '@digi/regression/runtime/card-rig-api.ts';
-import { portDeclaration } from '@digi/regression/runtime/device-data.ts';
+import { emuBulkAddresses, portDeclaration } from '@digi/regression/runtime/device-data.ts';
 import { devicesOf, FIRMWARE, FULL_TIER, selectDevices } from '@digi/regression/runtime/devices.ts';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
@@ -110,6 +110,7 @@ export const speedMask = async (dk: DkSession, bit?: number, on?: number) =>
 /** Everything the usb-fast device tests share: a card rig of the module, the destination folder of each device and the helpers that boot, connect and read the files. */
 function build(device: Device) {
   const dt2 = device === 'dt2';
+  const ports = emuBulkAddresses(device, FIRMWARE[device]);
   const rig: CardRig = cardRig(device, 'usb-fast', {
     dsp: 'zero',
     roots: [...RT, 'core/usb-bulk', 'core/usb-bulk-audio', 'core/sdhc-large', ...(dt2 ? ['core/plusdrive-write'] : [])],
@@ -209,10 +210,10 @@ function build(device: Device) {
       recovered.add(dk);
       await rig.runtime.ui.wait({ ms: 2000, why: SETTLE }); // the boot recovery of the staging folder
     }
-    for (let i = 0; i < 100 && (await mode.callback(call)) === undefined; i++)
+    for (let i = 0; i < 100 && (await mode.callback(call, ports)) === undefined; i++)
       await rig.runtime.ui.wait({ ms: 100, why: SETTLE });
     const notes: string[] = [];
-    const opener = mode.opener(call, { stepInstructions: options.stepInstructions ?? STEP, zlp: options.zlp });
+    const opener = mode.opener(call, ports, { stepInstructions: options.stepInstructions ?? STEP, zlp: options.zlp });
     const choice = await chooseBulk(dk, opener, (l) => notes.push(l), {
       timeoutMs: options.timeoutMs ?? 20_000,
       resyncMs: 200,
@@ -246,7 +247,7 @@ function build(device: Device) {
     await rpc(rig.session, 'mem.cf.poke', { addr: a.port - 4, value: a.table + value * 0x28 });
     await rpc(rig.session, 'mem.cf.poke', { addr: a.port, value });
     if (value !== 2 && value !== 5) return;
-    const connect = await (value === 5 ? EmuOutOnlyLink : EmuBulkLink).connectCallback(call);
+    const connect = await (value === 5 ? EmuOutOnlyLink : EmuBulkLink).connectCallback(call, ports);
     if (connect !== undefined) await rpc(rig.session, 'usb.bulk.in', { connect });
   };
   /** Boot, put the device in the mode's USB port (the boot is in USB MIDI) and negotiate the link. */
@@ -274,6 +275,7 @@ function build(device: Device) {
     rig,
     rp,
     call,
+    ports,
     baseCard,
     state,
     expectFile,

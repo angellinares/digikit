@@ -3337,6 +3337,16 @@ mark = "D"
 rule = "fw/usb:cf_func"
 
 [[anchor]]
+name = "cf.usb.fn.midi_connect"
+cpu = "cf"
+kind = "code"
+addr = 0x400044b8
+len = 4
+sha256 = "4b4c7fcfe2ed260bbe125c60cff26cc97fd5e24eee0db5704b6f9040af5aa17e"
+mark = "D"
+rule = "fw/usb:cf_func"
+
+[[anchor]]
 name = "cf.usb.fn.queue_td"
 cpu = "cf"
 kind = "code"

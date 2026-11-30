@@ -24,7 +24,7 @@ import {
  * the hardware run.
  */
 
-ufSuite('upload', ({ dt2, rig, rp, call, baseCard, state, expectFile, unchanged, connect, boot }) => {
+ufSuite('upload', ({ dt2, rig, rp, call, ports, baseCard, state, expectFile, unchanged, connect, boot }) => {
   test.each(MODES)(
     '$label: uploads reach the DN2 store or the DT2 +Drive with their hash; INFO carries the nonce and the replies-over-SysEx flag; VERIFY is reserved; REPLACE and E_EXISTS',
     async (mode) => {
@@ -284,7 +284,7 @@ ufSuite('upload', ({ dt2, rig, rp, call, baseCard, state, expectFile, unchanged,
       // a bus reset while the file is open (the host's request is lost): the module aborts the file and clears the parser; the host fails the upload and resyncs
       const reset = await connect(dk, { timeoutMs: 1500, mode });
       const big = pattern(600_000, 6);
-      const connectAddr = await mode.callback(call);
+      const connectAddr = await mode.callback(call, ports);
       let cut = false;
       const failed = await reset.session
         .put(SAMPLES, rp('reset.bin'), big, {
@@ -432,7 +432,7 @@ ufSuite('upload', ({ dt2, rig, rp, call, baseCard, state, expectFile, unchanged,
 
       // a bus reset while the ring is full: nothing is committed, the next upload works on a new link
       const reset = await connect(dk, { timeoutMs: 1500, mode });
-      const connectAddr = await mode.callback(call);
+      const connectAddr = await mode.callback(call, ports);
       let cut = false;
       const failed = await reset.session
         .put(SAMPLES, rp('ring-reset.bin'), pattern(4 << 20, 23), {
