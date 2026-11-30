@@ -1,7 +1,7 @@
 // Semantic trace normaliser and comparison (dormant test tooling, docs/TESTING.md "Semantic traces").
 // A raw trace (trace-recorder.ts) keeps what a replay needs. The normal form keeps what a run MEANT: it drops the firmware time and sequence number of events,
 // the emulated stamp `ms` and the action counter `a`, wall times and temp paths in strings, the bytes of a memory read beyond the requested ones, and the
-// replies of polled commands (they are marked `polled`; their values are kept apart in `polled`, in order, for a replay). Consecutive equal lines collapse:
+// replies of polled commands (they are marked `polled`; their values are kept apart in `polled`, in order, for a replay). The random ticket of a module query (MODULE_UI call and poll requests) is masked. Consecutive equal lines collapse:
 // how many times a test polled is timing, not meaning.
 import { CMD, SERVICE_CMD } from './gen_proto.ts';
 
@@ -16,6 +16,7 @@ export interface TraceRecord {
 export const POLLED_COMMANDS: ReadonlySet<number> = new Set([
   CMD.RELOAD_STATE,
   CMD.LOADS,
+  CMD.MODULES, // its reply header word 0 is a counter that grows with each poll
   SERVICE_CMD.PROFILE_STATE,
   SERVICE_CMD.REMOTE_STATE,
 ]);
@@ -36,6 +37,13 @@ export function parseTrace(text: string): TraceRecord[] {
 
 const TEMP_PATH = /(?:\/private)?\/(?:var\/folders|tmp)\/[^\s"',)]*/g;
 const WALL_TIME = /\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z?\b/g;
+
+// MODULE_UI call (5) and poll (4): `[verb][slot][instance u32][ticket u32]...` in hex; the ticket is random per call and the reply does not echo it.
+const QUERY_VERBS = new Set(['04', '05']);
+function maskTicket(cmd: number, body: string): string {
+  if (cmd !== CMD.MODULE_UI || !QUERY_VERBS.has(body.slice(0, 2)) || body.length < 20) return body;
+  return `${body.slice(0, 12)}<ticket>${body.slice(20)}`;
+}
 const scrub = (s: string): string => s.replace(TEMP_PATH, '<tmp>').replace(WALL_TIME, '<time>');
 
 function line(r: TraceRecord, polled: NormalisedTest['polled']): string | undefined {
@@ -63,7 +71,7 @@ function line(r: TraceRecord, polled: NormalisedTest['polled']): string | undefi
         const n = parseInt(reply.slice(8, 12), 16);
         if (Number.isFinite(n)) reply = reply.slice(0, 12 + 2 * n);
       }
-      return scrub(`${head} body ${r.body} reply ${reply}`);
+      return scrub(`${head} body ${maskTicket(cmd, String(r.body))} reply ${reply}`);
     }
     default:
       return undefined;
