@@ -5,6 +5,8 @@
 // tests/regression/read-audit-setup.ts writes <dir>/<test file>.<device>.json ({ testFile, project, target, reads, modules }); this reads the inputs
 // of that task with `nx show target inputs <project>:<target> --json` (its `files` and `depOutputs`) and reports every read or loaded module that is
 // no input. A read of a directory (`name/`) is covered when any input lies below it. Exit 1 when something is uncovered.
+// `--compact` prints one line per uncovered read (`file: half: read PATH — add to the record's sources/modules`) and one summary line;
+// `--warn-only` exits 0 whatever it found (the gate's passive step, tools/nx/gate.mjs: report first, switch to failing with DIGI_GATE_READ_AUDIT=fail).
 import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -33,7 +35,7 @@ export const auditRecords = (dir) =>
     .map((name) => ({ name, ...JSON.parse(readFileSync(join(dir, name), 'utf8')) }));
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const taskInputs = (project, target) => {
+export const taskInputs = (project, target) => {
   const out = execFileSync('node', ['tools/nx/nx.mjs', 'show', 'target', 'inputs', `${project}:${target}`, '--json'], {
     cwd: root,
     encoding: 'utf8',
@@ -42,11 +44,48 @@ const taskInputs = (project, target) => {
   return JSON.parse(out.slice(out.indexOf('{')));
 };
 
+/**
+ * The compact report of the records of a directory: one line per uncovered read or module, `file: half: read PATH — add to the record's sources/modules`
+ * (a module: `module PATH`), then a summary line. `inputsOf(project, target)` gives `{ files, depOutputs }`. Records without an Nx task are counted, not listed.
+ */
+export function compactReport(records, inputsOf) {
+  const cache = new Map();
+  const lines = [];
+  let count = 0;
+  let noTask = 0;
+  for (const audit of records) {
+    if (!audit.project || !audit.target) {
+      noTask++;
+      continue;
+    }
+    const key = `${audit.project}:${audit.target}`;
+    if (!cache.has(key)) cache.set(key, inputsOf(audit.project, audit.target));
+    const miss = uncovered(audit, cache.get(key));
+    const half = audit.device ?? 'x';
+    for (const path of miss.reads)
+      lines.push(`${audit.testFile}: ${half}: read ${path} — add to the record's sources/modules`);
+    for (const path of miss.modules)
+      lines.push(`${audit.testFile}: ${half}: module ${path} — add to the record's sources/modules`);
+    count += miss.reads.length + miss.modules.length;
+  }
+  lines.push(
+    `read audit: ${records.length} records, ${count} uncovered reads${noTask ? `, ${noTask} without an Nx task` : ''}`,
+  );
+  return { lines, count };
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const flags = process.argv.slice(3);
   const dir = process.argv[2];
-  if (!dir) {
-    console.error('usage: node tools/nx/read-audit.mjs <audit dir>');
+  if (!dir || dir.startsWith('--')) {
+    console.error('usage: node tools/nx/read-audit.mjs <audit dir> [--compact] [--warn-only]');
     process.exit(2);
+  }
+  const warnOnly = flags.includes('--warn-only');
+  if (flags.includes('--compact')) {
+    const { lines, count } = compactReport(auditRecords(dir), taskInputs);
+    for (const line of lines) console.log(line);
+    process.exit(count && !warnOnly ? 1 : 0);
   }
   const cache = new Map();
   let bad = 0;
@@ -68,5 +107,5 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     for (const path of miss.reads) console.log(`  read    ${path}`);
     for (const path of miss.modules) console.log(`  module  ${path}`);
   }
-  process.exit(bad ? 1 : 0);
+  process.exit(bad && !warnOnly ? 1 : 0);
 }

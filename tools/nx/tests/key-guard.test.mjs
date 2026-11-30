@@ -3,7 +3,8 @@
 import { describe, expect, it } from 'vitest';
 import { artifactReaderProblems } from '../check-artifact-readers.mjs';
 import { declaredArtifacts } from '../device-test-keys.mjs';
-import { uncovered } from '../read-audit.mjs';
+import { readAuditComparison, readAuditMode, readAuditRecording } from '../gate-read-audit.mjs';
+import { compactReport, uncovered } from '../read-audit.mjs';
 
 const inputs = {
   files: ['sdk/sdk.toml', 'tests/regression/runtime/fixtures.ts', 'modules/a/b/src/x.c'],
@@ -32,6 +33,50 @@ describe('read audit comparison', () => {
       reads: ['devices/other/', 'dist/modules/dev/sine.dkm'],
       modules: ['tests/regression/runtime/synth.ts'],
     });
+  });
+});
+
+describe('compact read audit report', () => {
+  const records = [
+    {
+      testFile: 'a/x.test.ts',
+      device: 'dn2',
+      project: 'p',
+      target: 't',
+      reads: ['sdk/sdk.toml', 'devices/other/'],
+      modules: ['m/y.ts'],
+    },
+    { testFile: 'b/z.test.ts', device: 'dt2', reads: ['q'], modules: [] },
+  ];
+
+  it('lists one line per uncovered read or module and counts the records without a task', () => {
+    const { lines, count } = compactReport(records, () => inputs);
+    expect(count).toBe(2);
+    expect(lines).toEqual([
+      "a/x.test.ts: dn2: read devices/other/ — add to the record's sources/modules",
+      "a/x.test.ts: dn2: module m/y.ts — add to the record's sources/modules",
+      'read audit: 2 records, 2 uncovered reads, 1 without an Nx task',
+    ]);
+  });
+});
+
+describe('the gate read audit step', () => {
+  it('records by default, can fail or be switched off, and leaves a hand-set recording alone', () => {
+    expect(readAuditMode({})).toBe('warn');
+    expect(readAuditMode({ DIGI_GATE_READ_AUDIT: 'fail' })).toBe('fail');
+    expect(readAuditMode({ DIGI_GATE_READ_AUDIT: '0' })).toBe('off');
+    expect(readAuditMode({ DIGI_READ_AUDIT: '/x' })).toBe('off');
+    expect(readAuditRecording('/t', { DIGI_GATE_READ_AUDIT: '0' })).toBeUndefined();
+    expect(readAuditRecording('/t', {})).toEqual({ dir: '/t/reads', env: { DIGI_READ_AUDIT: '/t/reads' } });
+  });
+
+  it('compares only when records exist, and warns without failing unless asked', () => {
+    const rec = { dir: '/t/reads', env: {} };
+    const has = () => true;
+    expect(readAuditComparison(rec, 'warn', () => false)).toBeUndefined();
+    expect(readAuditComparison(rec, 'warn', has, () => ['nx.log'])).toBeUndefined();
+    expect(readAuditComparison(rec, 'warn', has, () => ['a.json'])).toContain('--warn-only');
+    expect(readAuditComparison(rec, 'fail', has, () => ['a.json'])).not.toContain('--warn-only');
   });
 });
 

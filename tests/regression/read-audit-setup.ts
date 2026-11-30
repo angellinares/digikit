@@ -63,9 +63,16 @@ function loadedModules(): string[] {
   const worker = (globalThis as { __vitest_worker__?: { evaluatedModules?: { idToModuleMap?: Map<string, unknown> } } })
     .__vitest_worker__;
   const ids = [...(worker?.evaluatedModules?.idToModuleMap?.keys() ?? [])];
-  return ids
-    .map((id) => repoPath(id.replace(/^\/@fs/, '').split('?')[0]))
-    .filter((p): p is string => p !== null && !p.includes('node_modules/'));
+  return (
+    ids
+      .map((id) => id.replace(/^\/@fs/, '').split('?')[0]!)
+      // a Node builtin (`crypto`, `node:fs`) is no file: a relative id would resolve against the working directory; this file only records
+      .filter((id) => path.isAbsolute(id))
+      .map((id) => repoPath(id))
+      .filter(
+        (p): p is string => p !== null && !p.includes('node_modules/') && p !== 'tests/regression/read-audit-setup.ts',
+      )
+  );
 }
 
 if (dir) {
