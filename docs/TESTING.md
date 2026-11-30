@@ -234,6 +234,29 @@ outcomes and skip reasons test by test after moving tests.
 
 `node tools/nx/device-timings.mjs [LOG] [--md] [--top N] [--audit audit.md]` prints the measured run time of each device half of one gate run: half, minutes, coupled or zero-DSP, project, file, and whether it ran or was cached; then the summed run time (coupled and zero-DSP) next to the wall of the run. LOG is a launcher run log (`out/runs/nx/*.log`; default: the newest); run it from the checkout whose `.nx/workspace-data` holds the project graph. The seconds are the ones `tools/devtools/emu-slot.mjs` records when a passed task leaves its emulator slot (`<git common dir>/emu-slots/durations/`, slot wait excluded): Nx's own task spans include the slot wait and cannot rank tests. A file is overwritten by the next passed run, so a row marked `*` was written outside the log's run window; a cached or failed half has no seconds of this run. `--md` prints every half; `--audit` adds the files whose minutes differ from a suite audit table by more than 2x.
 
+### Machine status
+
+`mise run status` shows where machine time goes while Nx test runs are active (`tools/nx/status.mjs`, read-only: it kills and deletes nothing). It works from a clean checkout and reads the process table, `<git common dir>/emu-slots/`, `out/.benchlock.d/` of the main checkout and the worktrees' `out/runs/nx/*.log`. `-- --watch` redraws every 2 s; `-- --json` prints the snapshot object.
+
+```text
+digikit status 09:14:02  16 cores (12 P + 4 E)  load 3.1  busy 22% (P 27%, E 8%)
+emulator budget 4/12 cores in use  (reserve 4 cores)  admit: idle >= 5 for zero, 7 for coupled
+
+RUNS        lane / command / age / tasks ok fail cached
+  desktop-seam  tools/nx/nx.mjs run-many -t test-device  12m04s  31 ok 0 fail 9 cached
+EMULATORS   slot lane target mode cores cpu age last-pass
+  #0  desktop-seam  core/fx:test-device--dn2  sharc  3  212%  8m10s  4m02s ⚠ over by 4m08s
+WAITING     lane target mode cores waited reason
+  desktop-seam  core/lfo:test-device--dn2  sharc  3  1m52s  idle 5.2 < 7 (reserve 4 + 3)
+WHY IDLE    1 waiting on the idle check: idle 5.2 < 7; biggest other load: rustc 380% in package-from-need
+```
+
+The sections are the runs (launcher and gate processes with the task counts of their log), the emulator slot holders (lane, target, mode, cores, CPU of the `digi-emud` below the holder, age, the last passing duration and an over-by flag past 1.5 times it), the waiters with their last admission decision, benchlock holders and waiters, cargo/rustc and other processes above 50% CPU, and leftovers: idle `digi-emud` with no parent (the patchkit dev-reload run dirs, kept on purpose, apart from orphans) and Nx daemons. `emu-slot.mjs` writes the identity and the decision: `holder-<pid>.json` beside the slot lock, and `target`, `lane`, `mode` and `decision` in the waiter ticket.
+
+How to read WHY IDLE: `tail: <target>` means nothing waits and the named emulators are the last of the run (a long tail: split or start that target earlier); `N waiting on the idle check` gives the idle cores against what the waiter needs (reserve plus its cores) and the biggest process outside the slots, usually a build in another lane; another reason is the last decision the waiter wrote (`behind a higher-priority waiter`, `cores 10 in use + 3 > budget 12`, `all N slots in use`); `the runs are on tasks that need no slot` means lint, build or unit tasks are what is running.
+
+`node tools/nx/gate-history.mjs --all-lanes [--days N] [--top N]` reads the newest task-history database of every worktree and prints the targets with the highest median passing duration (runs and max beside it), and per run cluster (tasks of one worktree grouped by overlapping time) the wall time, summed task time, effective parallelism (summed over wall) and the tail, the last stretch where one task ran alone. Clusters over 2 hours are ignored as abandoned and counted in the first line; worktrees without a database are skipped.
+
 ### Service contract suite
 
 `dkrt_test_support::provider_contract::<Recipe>(&Fixture)` (`runtime/core/test-support/src/contract.rs`) proves for a service (an owner object behind the part tables of its row) that a module can be loaded, unloaded and loaded again (docs/plans/extension-model.md 3.5). Each service crate runs it in `tests/contract.rs` for the DT2 and the DN2 profile; it is part of the crate's `rust-tests` (about a second): `pnpm nx:pilot run dkrt-svc-lfo:rust-tests` (and `-fx`, `-machines`, `-samples`).
