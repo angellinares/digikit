@@ -979,10 +979,29 @@ body {
 .about-scene {
   position: absolute;
   inset: 0;
+  z-index: 0;
+}
+.about-screen::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse at 50% 45%,
+    transparent 45%,
+    color-mix(in srgb, var(--ground) 78%, transparent) 100%
+  );
+  box-shadow: inset 0 0 120px 40px color-mix(in srgb, black 45%, transparent);
 }
 .about-canvas {
   position: absolute;
   inset: 0;
+  opacity: 0;
+  transition: opacity 300ms ease-out;
+}
+.about-canvas.loaded {
+  opacity: 1;
 }
 .about-canvas canvas {
   width: 100%;
@@ -1003,6 +1022,7 @@ body {
 }
 .about-content {
   position: absolute;
+  z-index: 2;
   left: 0;
   right: 0;
   top: calc(42% + 19vmin + 28px);

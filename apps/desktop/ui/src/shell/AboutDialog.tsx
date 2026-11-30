@@ -1,6 +1,9 @@
 import { Show, createEffect, createSignal, onCleanup } from 'solid-js';
 import DigikitMark from '@digi/workbench-core/ui/brand/DigikitMark.tsx';
 
+/** How long the dark background may stand alone before the static mark appears. */
+const FALLBACK_AFTER = 1500;
+
 /** "github.com/org/repo" from the repository address. */
 const shown = (url: string) => url.replace(/^[a-z]+:\/\//i, '').replace(/(\.git)?\/*$/, '');
 
@@ -15,6 +18,7 @@ export default function AboutDialog(props: {
   let screen: HTMLDivElement | undefined;
   let scene: HTMLDivElement | undefined;
   const [loaded, setLoaded] = createSignal(false);
+  const [fallback, setFallback] = createSignal(false);
 
   createEffect(() => {
     if (!props.open) return;
@@ -28,23 +32,35 @@ export default function AboutDialog(props: {
 
   createEffect(() => {
     const mount = props.mountScene;
-    if (!props.open || !scene || !mount) return;
+    if (!props.open || !scene) return;
+    // Only the dark background shows while the scene loads; the static mark is for a scene that fails or is late.
+    if (!mount) {
+      setFallback(true);
+      return;
+    }
     let cancelled = false;
     let mounted: { destroy(): void } | undefined;
+    const late = setTimeout(() => setFallback(true), FALLBACK_AFTER);
     mount(scene).then(
       (result) => {
         if (cancelled) result.destroy();
         else {
           mounted = result;
+          clearTimeout(late);
           setLoaded(true);
         }
       },
-      () => {},
+      () => {
+        clearTimeout(late);
+        if (!cancelled) setFallback(true);
+      },
     );
     onCleanup(() => {
       cancelled = true;
+      clearTimeout(late);
       mounted?.destroy();
       setLoaded(false);
+      setFallback(false);
     });
   });
 
@@ -60,8 +76,8 @@ export default function AboutDialog(props: {
         onClick={() => props.onClose()}
       >
         <div class="about-scene" aria-hidden="true">
-          <div class="about-canvas" ref={scene} />
-          <Show when={!loaded()}>
+          <div class="about-canvas" classList={{ loaded: loaded() }} ref={scene} />
+          <Show when={fallback() && !loaded()}>
             <div class="about-fallback">
               <DigikitMark size={160} />
             </div>

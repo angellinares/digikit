@@ -5,9 +5,12 @@ export const DX = [1, 1, 0, -1, -1, -1, 0, 1];
 export const DY = [0, 1, 1, 1, 0, -1, -1, -1];
 
 const COVER = 2;
+export const LAYERS = 2;
+
+export const dirIndex = (dx: number, dy: number) => DX.findIndex((v, i) => v === dx && DY[i] === dy);
 
 /**
- * The routing grid: one cell per trace pitch. A cell is free (0), blocked (-1) or owned by a trace (its id).
+ * The routing grid: one cell per trace pitch and layer. A cell is free (0), blocked (-1) or owned by a trace (its id).
  * Occupied cells also mark their surroundings as covered, which measures how full the board looks.
  */
 export class Grid {
@@ -15,7 +18,7 @@ export class Grid {
   readonly rows: number;
   readonly originX: number;
   readonly originY: number;
-  private readonly cells: Int32Array;
+  private readonly cells: Int32Array[];
   private readonly cover: Uint8Array;
   private readonly usable: Uint8Array;
   private usableCount = 0;
@@ -30,7 +33,7 @@ export class Grid {
     this.rows = Math.max(1, Math.floor(height / pitch));
     this.originX = (width - this.cols * pitch) / 2;
     this.originY = (height - this.rows * pitch) / 2;
-    this.cells = new Int32Array(this.cols * this.rows);
+    this.cells = Array.from({ length: LAYERS }, () => new Int32Array(this.cols * this.rows));
     this.cover = new Uint8Array(this.cols * this.rows);
     this.usable = new Uint8Array(this.cols * this.rows);
   }
@@ -43,12 +46,12 @@ export class Grid {
     return cx >= 0 && cy >= 0 && cx < this.cols && cy < this.rows;
   }
 
-  cell(index: number): number {
-    return this.cells[index]!;
+  cell(index: number, layer = 0): number {
+    return this.cells[layer]![index]!;
   }
 
-  isFree(cx: number, cy: number): boolean {
-    return this.inside(cx, cy) && this.cells[this.index(cx, cy)] === 0;
+  isFree(cx: number, cy: number, layer = 0): boolean {
+    return this.inside(cx, cy) && this.cells[layer]![this.index(cx, cy)] === 0;
   }
 
   centerX(cx: number): number {
@@ -78,7 +81,8 @@ export class Grid {
         const x = this.centerX(cx);
         const y = this.centerY(cy);
         const inside = x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h;
-        if (inside !== outside && this.cells[this.index(cx, cy)] === 0) this.cells[this.index(cx, cy)] = -1;
+        if (inside === outside) continue;
+        for (const layer of this.cells) if (layer[this.index(cx, cy)] === 0) layer[this.index(cx, cy)] = -1;
       }
     }
   }
@@ -86,15 +90,16 @@ export class Grid {
   /** Counts the cells still free as the board's usable area; call once after the keep-outs are blocked. */
   freeze() {
     this.usableCount = 0;
-    for (let i = 0; i < this.cells.length; i++) {
-      this.usable[i] = this.cells[i] === 0 ? 1 : 0;
+    const top = this.cells[0]!;
+    for (let i = 0; i < top.length; i++) {
+      this.usable[i] = top[i] === 0 ? 1 : 0;
       this.usableCount += this.usable[i]!;
     }
   }
 
   /** Marks a cell as owned (id > 0) or blocked (-1) and covers its surroundings. */
-  occupy(cx: number, cy: number, id: number) {
-    this.cells[this.index(cx, cy)] = id;
+  occupy(cx: number, cy: number, id: number, layer = 0) {
+    this.cells[layer]![this.index(cx, cy)] = id;
     for (let dy = -COVER; dy <= COVER; dy++) {
       for (let dx = -COVER; dx <= COVER; dx++) {
         if (!this.inside(cx + dx, cy + dy)) continue;
@@ -104,8 +109,13 @@ export class Grid {
     }
   }
 
-  vacate(cx: number, cy: number) {
-    this.cells[this.index(cx, cy)] = 0;
+  /** Blocks the cell on every layer (a part, a pad or a via). */
+  occupyAll(cx: number, cy: number, id: number) {
+    for (let layer = 0; layer < LAYERS; layer++) this.occupy(cx, cy, id, layer);
+  }
+
+  vacate(cx: number, cy: number, layer = 0) {
+    this.cells[layer]![this.index(cx, cy)] = 0;
     for (let dy = -COVER; dy <= COVER; dy++) {
       for (let dx = -COVER; dx <= COVER; dx++) {
         if (!this.inside(cx + dx, cy + dy)) continue;
@@ -120,24 +130,11 @@ export class Grid {
     return this.usableCount === 0 ? 1 : this.coveredCount / this.usableCount;
   }
 
-  /** Usable cells within `radius` cells of (cx, cy) that nothing covers yet. */
-  uncoveredNear(cx: number, cy: number, radius: number): number {
-    let count = 0;
-    for (let y = cy - radius; y <= cy + radius; y++) {
-      for (let x = cx - radius; x <= cx + radius; x++) {
-        if (!this.inside(x, y)) continue;
-        const i = this.index(x, y);
-        if (this.usable[i] && this.cover[i] === 0) count++;
-      }
-    }
-    return count;
-  }
-
-  /** A diagonal step may not cut the corner between two cells of one trace (that trace would cross it). */
-  diagonalBlocked(cx: number, cy: number, dir: number): boolean {
-    const a = this.cells[this.index(cx + DX[dir]!, cy)]!;
-    const b = this.cells[this.index(cx, cy + DY[dir]!)]!;
-    return (a > 0 && a === b) || a < 0 || b < 0;
+  /** A diagonal step may not cut between two occupied cells (the traces there would cross it). */
+  diagonalBlocked(cx: number, cy: number, dir: number, layer = 0): boolean {
+    const a = this.cells[layer]![this.index(cx + DX[dir]!, cy)]!;
+    const b = this.cells[layer]![this.index(cx, cy + DY[dir]!)]!;
+    return (a > 0 && b > 0) || a < 0 || b < 0;
   }
 
   /** The corner points of a path of cells, with collinear cells dropped. */

@@ -1,4 +1,4 @@
-import { Application, Container, Graphics, Sprite, Texture } from 'pixi.js';
+import { Application, Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
 import 'pixi.js/unsafe-eval';
 import { markTokens, resolveMark } from '../app-icon';
 import { bars, board, pointAt, waveform, type Board, type Rect, type Trace } from './about-board';
@@ -11,6 +11,7 @@ const WAVE_SAMPLES = 32;
 const cut = (svg: string, id: string) => svg.replace(new RegExp(`<g id="${id}"[\\s\\S]*?</g>`), '');
 const RESIZE_DELAY = 150;
 const WAVE_HOP = 0.28;
+const FIRST_PULSE = 1.2;
 const range = (low: number, high: number) => low + Math.random() * (high - low);
 
 /** The chip alone: the SVG without its background, waveform and spectrum, rasterized at 1024 px. */
@@ -75,7 +76,8 @@ export async function mountAboutScene(
   glow.addChild(...glowCircles);
   const traceLayer = new Container();
   const traceGraphic = new Graphics();
-  traceLayer.addChild(traceGraphic);
+  const silkLayer = new Container();
+  traceLayer.addChild(traceGraphic, silkLayer);
   const pulseGraphic = new Graphics();
   pulseGraphic.blendMode = 'add';
   const chipLayer = new Container();
@@ -100,14 +102,23 @@ export async function mountAboutScene(
   };
   let palette = css();
   let layout: { width: number; height: number; x: number; y: number; scale: number };
-  let pcb: Board = { traces: [], vias: [], pads: [], parts: [], pitch: 8, origin: { x: 0, y: 0 } };
+  let pcb: Board = {
+    traces: [],
+    vias: [],
+    pads: [],
+    parts: [],
+    holes: [],
+    labels: [],
+    pitch: 8,
+    origin: { x: 0, y: 0 },
+  };
   let weights: number[] = [];
   let maxHops = 1;
   let wave = -1;
   let resizeTimer: ReturnType<typeof setTimeout> | undefined;
   let pulses: Pulse[] = [];
   let time = 0;
-  let nextBoard = range(8, 15);
+  let nextBoard = FIRST_PULSE;
   const target = { x: 0, y: 0 };
   const current = { x: 0, y: 0 };
 
@@ -129,9 +140,19 @@ export async function mountAboutScene(
     pcb = board(width, height, { x, y, scale }, { seed: 0x5eed, keepOut: [text] });
     let total = 0;
     weights = pcb.traces.map((trace) => {
-      total += 1 / trace.hops;
+      total += trace.length / trace.hops;
       return total;
     });
+    for (const old of silkLayer.removeChildren()) old.destroy();
+    const size = Math.max(7, Math.min(10, pcb.pitch * 0.85));
+    for (const label of pcb.labels) {
+      const text = new Text({
+        text: label.text,
+        style: { fontFamily: 'ui-monospace, monospace', fontSize: size, fill: 0xffffff },
+      });
+      text.position.set(label.x, label.y);
+      silkLayer.addChild(text);
+    }
     maxHops = pcb.traces.reduce((m, trace) => Math.max(m, trace.hops), 1);
   }
 
@@ -150,25 +171,67 @@ export async function mountAboutScene(
         .fill({ color: palette.glow, alpha: 0.06 });
     });
     traceGraphic.clear();
-    for (const trace of pcb.traces) {
-      const [first, ...rest] = trace.points;
-      traceGraphic.moveTo(first!.x, first!.y);
-      for (const p of rest) traceGraphic.lineTo(p.x, p.y);
-      traceGraphic.stroke({ color: palette.trace, width: trace.width, alpha: 0.5, join: 'round', cap: 'round' });
+    traceGraphic.roundRect(8, 8, width - 16, height - 16, 14).stroke({ color: palette.trace, width: 1.5, alpha: 0.3 });
+    // Bottom layer first, dimmer and thinner; the top layer over it. Everything dims away from the chip.
+    for (const layer of [1, 0] as const) {
+      for (const trace of pcb.traces) {
+        if (trace.layer !== layer) continue;
+        const [first, ...rest] = trace.points;
+        const last = trace.points[trace.points.length - 1]!;
+        const k = fade((first!.x + last.x) / 2, (first!.y + last.y) / 2);
+        traceGraphic.moveTo(first!.x, first!.y);
+        for (const p of rest) traceGraphic.lineTo(p.x, p.y);
+        traceGraphic.stroke({
+          color: palette.trace,
+          width: trace.width * (layer === 1 ? 0.8 : 1),
+          alpha: (layer === 1 ? 0.28 : 0.45) * k,
+          join: 'round',
+          cap: 'round',
+        });
+      }
     }
     for (const via of pcb.vias) {
-      traceGraphic.circle(via.x, via.y, via.r).stroke({ color: palette.trace, width: 1.4, alpha: 0.7 });
+      const k = fade(via.x, via.y);
+      traceGraphic.circle(via.x, via.y, via.r).stroke({ color: palette.trace, width: 1.4, alpha: 0.7 * k });
       traceGraphic.circle(via.x, via.y, via.r * 0.45).fill({ color: palette.hole });
     }
-    const padRects = [...pcb.pads, ...pcb.parts.flatMap((part) => part.pads)];
-    for (const r of padRects) traceGraphic.rect(r.x, r.y, r.w, r.h);
-    traceGraphic.fill({ color: palette.accent, alpha: 0.65 });
+    for (const r of [...pcb.pads, ...pcb.parts.flatMap((part) => part.pads)]) {
+      traceGraphic
+        .rect(r.x, r.y, r.w, r.h)
+        .fill({ color: palette.accent, alpha: 0.65 * fade(r.x + r.w / 2, r.y + r.h / 2) });
+    }
     for (const part of pcb.parts) {
       const o = part.outline;
       traceGraphic
         .roundRect(o.x, o.y, o.w, o.h, Math.min(3, o.h / 3))
-        .stroke({ color: palette.trace, width: 1.2, alpha: 0.6 });
+        .stroke({ color: palette.trace, width: 1, alpha: 0.25 * fade(o.x + o.w / 2, o.y + o.h / 2) });
     }
+    for (const hole of pcb.holes) {
+      const k = fade(hole.x, hole.y);
+      traceGraphic.circle(hole.x, hole.y, hole.r * 1.7).stroke({ color: palette.trace, width: 2, alpha: 0.5 * k });
+      traceGraphic.circle(hole.x, hole.y, hole.r).fill({ color: palette.hole });
+      traceGraphic.circle(hole.x, hole.y, hole.r).stroke({ color: palette.trace, width: 1, alpha: 0.4 * k });
+    }
+    pcb.labels.forEach((label, i) => {
+      const text = silkLayer.children[i];
+      if (!text) return;
+      text.tint = palette.trace;
+      text.alpha = 0.25 * fade(label.x, label.y);
+    });
+  }
+
+  /** 1 near the chip, easing down to 0.4 at the farthest corner. */
+  function fade(x: number, y: number): number {
+    const { width, height, x: cx, y: cy } = layout;
+    const near = 0.35 * Math.min(width, height);
+    const far = Math.max(
+      Math.hypot(cx, cy),
+      Math.hypot(width - cx, cy),
+      Math.hypot(cx, height - cy),
+      Math.hypot(width - cx, height - cy),
+    );
+    const u = Math.min(1, Math.max(0, (Math.hypot(x - cx, y - cy) - near) / Math.max(1, far - near)));
+    return 1 - 0.6 * u * u * (3 - 2 * u);
   }
 
   /** A random trace, favouring those near the chip (few hops). */
@@ -218,11 +281,11 @@ export async function mountAboutScene(
     for (const pulse of pulses) {
       if (pulse.delay > 0) continue;
       const f = pulse.distance / pulse.trace.length;
-      const fade = Math.min(f / 0.1, 1) * Math.min((1 - f) / 0.15, 1);
+      const fadeIn = Math.min(f / 0.1, 1) * Math.min((1 - f) / 0.15, 1);
       const p = pointAt(pulse.trace, pulse.distance);
       const k = pulse.bright ? 1.4 : 1;
-      pulseGraphic.circle(p.x, p.y, 7 * k).fill({ color: palette.glow, alpha: 0.25 * fade * k });
-      pulseGraphic.circle(p.x, p.y, 2.5 * k).fill({ color: palette.core, alpha: fade });
+      pulseGraphic.circle(p.x, p.y, 7 * k).fill({ color: palette.glow, alpha: 0.25 * fadeIn * k * fade(p.x, p.y) });
+      pulseGraphic.circle(p.x, p.y, 2.5 * k).fill({ color: palette.core, alpha: fadeIn });
     }
   }
 

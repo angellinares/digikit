@@ -1,5 +1,5 @@
 export { board, boardPitch } from './board-router';
-export type { Board, BoardOptions, Chip, Part, Point, Rect, Trace, Via } from './board-types';
+export type { Board, BoardOptions, Chip, Hole, Label, Part, Point, Rect, Trace, Via } from './board-types';
 import type { Point, Trace } from './board-types';
 
 /** The point `distance` along the trace, clamped to its ends. */
