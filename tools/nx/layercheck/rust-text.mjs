@@ -43,3 +43,16 @@ export function rustFiles(root, base) {
 export const rustLines = (path) => splitlines(rustWithoutComments(readFileSync(path, 'utf8')));
 
 export const isFile = (p) => existsSync(p) && statSync(p).isFile();
+
+/** A host-test file of the runtime crate: `tests.rs`, `*_tests.rs`, a `tests/` folder, the fakes and the test lock. */
+export function isRuntimeTestFile(r) {
+  const parts = r.split('/');
+  const name = parts[parts.length - 1];
+  return (
+    parts.includes('tests') ||
+    name === 'tests.rs' ||
+    name.endsWith('_tests.rs') ||
+    name.startsWith('fake_') ||
+    name === 'test_lock.rs'
+  );
+}

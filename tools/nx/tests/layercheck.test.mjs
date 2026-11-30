@@ -1,5 +1,5 @@
 // The ported layer rules (tools/nx/layercheck/) on small fixture trees: de-naming (the cases of the Python boundary tests), roles,
-// spans, apps, imports and the Rust text scans (arrows, platform, service-crates, kind-free).
+// spans, apps, imports and the Rust text scans (arrows, platform, service-crates, kind-free) and the resident boundary.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -11,6 +11,7 @@ import { checkImports } from '../layercheck/imports.mjs';
 import { checkKindFree } from '../layercheck/kind-free.mjs';
 import { loadModules } from '../layercheck/modules.mjs';
 import { checkPlatform } from '../layercheck/platform.mjs';
+import { checkResidentBoundary } from '../layercheck/resident-boundary.mjs';
 import { checkRoles } from '../layercheck/roles.mjs';
 import { checkServiceCrates } from '../layercheck/service-crates.mjs';
 import { checkSpans } from '../layercheck/spans.mjs';
@@ -287,5 +288,211 @@ describe('kind-free', () => {
 
   it('passes a clean tree', () => {
     expect(checkKindFree(tree({ 'sdk/sdk.toml': sdk, [`${RT}/a.rs`]: 'fn f() {}\n' }))).toEqual([]);
+  });
+});
+
+describe('resident boundary', () => {
+  const SRC = 'runtime/core/src/rs/src/';
+  const found = (files) => {
+    const prefixed = Object.fromEntries(Object.entries(files).map(([k, v]) => [SRC + k, v]));
+    return checkResidentBoundary(tree(prefixed)).map((v) => [v.rule, v.where.split('src/').pop().split(':')[0]]);
+  };
+  const sorted = (a) => [...a].sort((x, y) => `${x}`.localeCompare(`${y}`));
+
+  it('flags resident code reaching package code except through hooks', () => {
+    expect(
+      found({
+        'lib.rs': 'mod package;\nmod tick;\nmod hooks;\n',
+        'tick.rs': 'fn t() { crate::package::boot_steps::run(); }\n',
+        'hooks.rs': 'use crate::package::entry;\n',
+        'package/entry.rs': '',
+      }),
+    ).toEqual([['boundary-hook', 'tick.rs']]);
+  });
+
+  it('lets package code reach resident code only through resident.rs', () => {
+    expect(
+      found({
+        'dlog.rs': '',
+        'settings.rs': '',
+        'package/files.rs': 'use crate::{dlog, settings::rows};\nuse dkrt_abi::MAX_MODULES;\n',
+        'package/resident.rs': 'use crate::dlog;\nuse crate::settings::rows;\n',
+        'package/loader.rs': 'use crate::package::files;\nuse super::files;\n',
+      }),
+    ).toEqual([
+      ['boundary-table', 'package/files.rs'],
+      ['boundary-table', 'package/files.rs'],
+    ]);
+  });
+
+  it('sends a type that crosses to the abi crate', () => {
+    expect(
+      sorted(
+        found({
+          'state.rs': 'pub struct Rec;\npub const REC_MAX: u8 = 1;\npub fn reset() {}\n',
+          'api.rs': 'use crate::package::loader::Plan;\nfn f() { let _ = crate::package::loader::run(); }\n',
+          'package/loader.rs': 'pub struct Plan;\npub fn run() {}\nuse crate::state::{Rec, REC_MAX};\n',
+          'package/resident.rs': 'use crate::state::Rec;\nuse crate::state::reset;\n',
+        }),
+      ),
+    ).toEqual(
+      sorted([
+        ['boundary-abi', 'api.rs'],
+        ['boundary-hook', 'api.rs'],
+        ['boundary-abi', 'package/loader.rs'],
+        ['boundary-table', 'package/loader.rs'],
+        ['boundary-abi', 'package/resident.rs'],
+      ]),
+    );
+  });
+
+  it('does not read host tests and inline test modules', () => {
+    expect(
+      found({
+        'dlog.rs': '',
+        'tick.rs': '#[cfg(test)]\nmod tests {\n    use crate::package::x::y;\n}\n',
+        'store_tests.rs': 'use crate::package::files;\n',
+        'package/files_tests.rs': 'use crate::dlog;\n',
+      }),
+    ).toEqual([]);
+  });
+
+  it('resolves super chains against the module path', () => {
+    expect(
+      sorted(
+        found({
+          'dlog.rs': '',
+          'package/mod.rs': '',
+          'package/loader/mod.rs': '',
+          'package/loader/plan.rs': 'use super::super::super::dlog;\nfn f() { super::super::super::dlog::w(); }\n',
+          'package/loader/ok.rs':
+            'use super::plan;\nuse super::super::loader::plan as p;\nfn f() { super::plan::run(); }\n',
+          'tick.rs': 'fn f() { self::x(); }\n',
+          'ui/mod.rs': 'use super::package::files;\n',
+          'package/files.rs': '',
+        }),
+      ),
+    ).toEqual(
+      sorted([
+        ['boundary-hook', 'ui/mod.rs'],
+        ['boundary-table', 'package/loader/plan.rs'],
+        ['boundary-table', 'package/loader/plan.rs'],
+      ]),
+    );
+  });
+
+  it('flags inline crate paths inside package', () => {
+    expect(
+      found({
+        'dlog.rs': '',
+        'package/files.rs': 'fn f() { crate::dlog::write(); crate::package::scan::run(); }\n',
+        'package/resident.rs': 'fn f() { crate::dlog::write(); }\n',
+      }),
+    ).toEqual([['boundary-table', 'package/files.rs']]);
+  });
+
+  it('flags each crossing of a use tree mixing both sides', () => {
+    expect(
+      sorted(
+        found({
+          'dlog.rs': '',
+          'tick.rs': 'use crate::{dlog, package::files};\n',
+          'package/files.rs': 'use crate::{dlog, package::scan};\nuse dkrt_abi::X;\n',
+        }),
+      ),
+    ).toEqual(
+      sorted([
+        ['boundary-hook', 'tick.rs'],
+        ['boundary-table', 'package/files.rs'],
+      ]),
+    );
+  });
+
+  it('takes type and item from declarations, not the case', () => {
+    expect(
+      sorted(
+        found({
+          'state.rs':
+            'pub struct Rec;\nimpl Rec { pub fn new() {} }\npub enum Kind { A }\npub const MAX: u8 = 1;\npub fn Odd() {}\npub type Alias = u8;\n',
+          'package/a.rs': 'fn f() { crate::state::Rec::new(); }\n',
+          'package/b.rs': 'fn f() { let _ = crate::state::Kind::A; }\n',
+          'package/c.rs': 'fn f() { crate::state::Odd(); let _ = crate::state::MAX; }\n',
+          'package/d.rs': 'use crate::state::Alias;\n',
+        }),
+      ),
+    ).toEqual(
+      sorted([
+        ['boundary-abi', 'package/a.rs'],
+        ['boundary-abi', 'package/b.rs'],
+        ['boundary-abi', 'package/d.rs'],
+        ['boundary-table', 'package/c.rs'],
+        ['boundary-table', 'package/c.rs'],
+      ]),
+    );
+  });
+
+  it('exempts functions only and reads lib.rs', () => {
+    expect(
+      sorted(
+        found({
+          'lib.rs': 'mod package;\npub use package::loader::Plan;\nfn init() { package::boot::run(); }\n',
+          'hooks.rs':
+            'use crate::package::boot;\nfn f() { crate::package::boot::run(); let _: crate::package::loader::Plan; }\n',
+          'state.rs': 'pub struct Rec;\npub fn reset() {}\n',
+          'package/loader.rs': 'pub struct Plan;\n',
+          'package/resident.rs': 'use crate::state::reset;\nfn f(_: crate::state::Rec) {}\n',
+        }),
+      ),
+    ).toEqual(
+      sorted([
+        ['boundary-abi', 'hooks.rs'],
+        ['boundary-abi', 'lib.rs'],
+        ['boundary-abi', 'package/resident.rs'],
+        ['boundary-hook', 'lib.rs'],
+      ]),
+    );
+  });
+
+  it('does not read items behind cfg(test) on one line or several', () => {
+    expect(
+      found({
+        'dlog.rs': '',
+        'package/a.rs':
+          '#[cfg(test)] mod t { use crate::dlog; }\n#[cfg(test)]\nuse crate::dlog;\n' +
+          '#[cfg(test)]\npub(crate) use crate::dlog as d;\n' +
+          '#[cfg(test)]\n#[allow(dead_code)]\nfn f() {\n    crate::dlog::w();\n}\n' +
+          '#[cfg(all(test, unix))] fn g() { crate::dlog::w(); }\n',
+        'package/b.rs': '#[cfg(not(test))]\nfn f() { crate::dlog::w(); }\n',
+      }),
+    ).toEqual([['boundary-table', 'package/b.rs']]);
+  });
+
+  it('treats a method as no module item', () => {
+    // `Box::reset` names a type's function (an abi crossing); `api::reset` is declared by nobody at the top level, so it is a plain table crossing
+    expect(
+      sorted(
+        found({
+          'lib.rs': 'mod package;\nmod api;\n',
+          'api.rs': 'pub struct Box;\nimpl Box { pub fn reset() {} }\nmod inner { pub struct Plan; }\n',
+          'package/a.rs': 'fn f() { crate::api::Box::reset(); }\nfn g() { crate::api::reset(); }\n',
+        }),
+      ),
+    ).toEqual(
+      sorted([
+        ['boundary-abi', 'package/a.rs'],
+        ['boundary-table', 'package/a.rs'],
+      ]),
+    );
+  });
+
+  it('knows the lib.rs alias of the package and path modules', () => {
+    expect(
+      found({
+        'lib.rs': '#[path = "aux_task.rs"]\npub mod aux;\nuse package::loader;\nmod package;\n',
+        'aux_task.rs': 'pub fn run() {}\n',
+        'package/files.rs': 'fn f() { crate::aux::run(); }\n',
+        'package/loader.rs': '',
+      }),
+    ).toEqual([['boundary-table', 'package/files.rs']]);
   });
 });

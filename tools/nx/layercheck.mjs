@@ -2,7 +2,7 @@
 //
 //   node tools/nx/layercheck.mjs [--root DIR]        (workspace:layercheck-ts, run by `lint`)
 //
-// Ported rules (same messages as the Python reference, which still runs every rule): roles, spans, apps, imports, de-naming, arrows, platform, service-crates, kind-free.
+// Ported rules (same messages as the Python reference, which still runs every rule): roles, spans, apps, imports, de-naming, arrows, platform, resident boundary, service-crates, kind-free.
 // Every violation prints as `file:line: rule: what is wrong. Instead: what to do.`; exit 1 when there is one.
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,6 +13,7 @@ import { checkImports } from './layercheck/imports.mjs';
 import { checkKindFree } from './layercheck/kind-free.mjs';
 import { loadModules } from './layercheck/modules.mjs';
 import { checkPlatform } from './layercheck/platform.mjs';
+import { checkResidentBoundary } from './layercheck/resident-boundary.mjs';
 import { checkRoles } from './layercheck/roles.mjs';
 import { checkServiceCrates } from './layercheck/service-crates.mjs';
 import { checkSpans } from './layercheck/spans.mjs';
@@ -29,6 +30,7 @@ export function check(root) {
     ...checkImports(root),
     ...checkArrows(root),
     ...checkPlatform(root),
+    ...checkResidentBoundary(root),
     ...checkServiceCrates(root),
     ...checkKindFree(root),
     ...checkDeNaming(root),
