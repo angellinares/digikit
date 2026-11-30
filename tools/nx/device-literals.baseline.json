@@ -1045,7 +1045,7 @@
   "tools/nx/device-owners.mjs": 3,
   "tools/nx/device-test-keys.mjs": 2,
   "tools/nx/device-tests.mjs": 10,
-  "tools/nx/fixed-waits.baseline.json": 7,
+  "tools/nx/fixed-waits.baseline.json": 8,
   "tools/nx/gate.mjs": 9,
   "tools/nx/module-manifests.mjs": 2,
   "tools/nx/modules.mjs": 1,
