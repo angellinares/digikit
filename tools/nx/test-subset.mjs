@@ -96,7 +96,20 @@ export const modeSummary = (tests, work = workCores()) => {
 
 // The `run-many` calls for the selection. One call when the cross product of its projects and targets is exact (a project that does not
 // have a target is skipped by Nx); else one call per target.
-export const invocations = (pairs, projects) => {
+// The smoke set is the canary for key gaps: its call runs uncached (`--skip-nx-cache`), alone, so no other task skips the cache with it.
+export const invocations = (all, projects) => {
+  const isSmoke = (p) => p.project === DEVICE_SMOKE.project && p.target === DEVICE_SMOKE.target;
+  const smoke = all.filter(isSmoke);
+  const calls = cachedInvocations(
+    all.filter((p) => !isSmoke(p)),
+    projects,
+  );
+  return smoke.length
+    ? [...calls, ['run-many', '-t', DEVICE_SMOKE.target, '-p', DEVICE_SMOKE.project, '--skip-nx-cache']]
+    : calls;
+};
+const cachedInvocations = (pairs, projects) => {
+  if (!pairs.length) return [];
   const have = new Map(projects.map((p) => [p.name, new Set(p.targets)]));
   const wanted = new Set(pairs.map((p) => `${p.project}:${p.target}`));
   const names = [...new Set(pairs.map((p) => p.project))];
