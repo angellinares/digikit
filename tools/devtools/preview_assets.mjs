@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Regenerates the preview images: the README's screenshots and the image table between the README markers, the About image,
-// and the social card (the repository's social preview and the site's og:image).
+// Regenerates the preview images: the README's screenshots and the image table between the README markers,
+// and the social card (the README banner, the repository's social preview and the site's og:image).
 // The device screens come from apps/web/public/images (recaptured with --device, about 2.5 min, boots the emulator).
 // The workbench screens come from the UI preview through tools/devtools/ui_shots.mjs: a full image and a half-size thumbnail each.
 //
@@ -52,14 +52,6 @@ const SHOTS = [
     alt: 'The workbench Remote page',
     caption: 'Press keys and turn encoders from your computer',
     kind: 'scene',
-  },
-  {
-    file: 'docs/images/workbench-about.png',
-    scene: 'readme-about',
-    alt: 'The workbench About screen',
-    caption: 'About: the digikit chip on its board',
-    kind: 'scene',
-    scale: 1,
   },
 ];
 for (const s of SHOTS) s.thumb = s.kind === 'device' ? s.file : s.file.replace(/\.png$/, '-thumb.png');
@@ -156,7 +148,7 @@ async function main() {
   const cell = (s) =>
     `    <td align="center" valign="top"><a href="${s.file}"><img src="${s.thumb}" alt="${s.alt}" width="${s.kind === 'device' ? 256 : 280}"></a><br><sub>${s.caption}</sub></td>`;
   const table = (list) => `<table>\n  <tr>\n${list.map(cell).join('\n')}\n  </tr>\n</table>`;
-  const tables = `${table(SHOTS.slice(0, 2))}\n\n${table(SHOTS.slice(2, 5))}\n\n${table(SHOTS.slice(5))}`;
+  const tables = `${table(SHOTS.slice(0, 2))}\n\n${table(SHOTS.slice(2))}`;
 
   const readme = abs('README.md');
   const text = fs.readFileSync(readme, 'utf8');

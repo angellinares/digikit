@@ -1,4 +1,4 @@
-<p align="center"><img src="packages/workbench-core/ui/brand/digikit.svg" width="128" alt="DigiKit logo"></p>
+<p align="center"><img src="apps/web/public/images/social-preview.png" width="640" alt="digikit: firmware, DSP, emulation"></p>
 
 # digikit
 
@@ -25,12 +25,6 @@ digikit patches your own copy of the stock firmware once, with a small runtime. 
     <td align="center" valign="top"><a href="docs/images/workbench-emulator.png"><img src="docs/images/workbench-emulator-thumb.png" alt="The workbench emulator page" width="280"></a><br><sub>The real firmware on your computer</sub></td>
     <td align="center" valign="top"><a href="docs/images/workbench-transfer.png"><img src="docs/images/workbench-transfer-thumb.png" alt="The workbench Transfer page" width="280"></a><br><sub>Install modules over USB</sub></td>
     <td align="center" valign="top"><a href="docs/images/workbench-remote.png"><img src="docs/images/workbench-remote-thumb.png" alt="The workbench Remote page" width="280"></a><br><sub>Press keys and turn encoders from your computer</sub></td>
-  </tr>
-</table>
-
-<table>
-  <tr>
-    <td align="center" valign="top"><a href="docs/images/workbench-about.png"><img src="docs/images/workbench-about-thumb.png" alt="The workbench About screen" width="280"></a><br><sub>About: the digikit chip on its board</sub></td>
   </tr>
 </table>
 <!-- preview-assets:end -->
