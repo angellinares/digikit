@@ -64,10 +64,11 @@ export async function presetBaselines(
           record(artifacts, `settings-${tag}`, seedSettingsCard(out, device, preset.settings));
       },
     });
-    if (!prepared?.preparedImage) throw new Error('explicit route plan lacks prepared image identity');
+    if (inventory.pinImage && !prepared?.preparedImage)
+      throw new Error('explicit route plan lacks prepared image identity');
     baselines.set(tag, {
       cardImage,
-      preparedImage: prepared.preparedImage,
+      ...(inventory.pinImage ? { preparedImage: prepared!.preparedImage! } : {}),
       // A targeted run-time invariant guard, not the legacy launch-time expansion write-watch/flush proof.
       guard: bootIdentityGuard(prepared, true),
     });

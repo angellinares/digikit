@@ -21,7 +21,13 @@ export interface RigCards {
   /** Named cards of a prepared session (an FX route suite); each is built once into the card cache. Needs `inventory`. */
   presets?: Record<string, FxCardPreset>;
   /** The module files every preset card holds (each preset selects among them), the card cache kind and the name of a file on the card (default `m<index>.dkm`). */
-  inventory?: { modules: string[]; kind: string; fileName?: (id: string, index: number) => string };
+  inventory?: {
+    modules: string[];
+    kind: string;
+    fileName?: (id: string, index: number) => string;
+    /** Every baseline names the prepared image (its boot must load that image). */
+    pinImage?: boolean;
+  };
   /** The preset the first baseline is. */
   initialPreset?: string;
   /** Seed every card with the stock firmware's project. */

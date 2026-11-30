@@ -54,7 +54,7 @@ export function withPreparedFxSession(device: Device, scope: string, config: Pre
     dsp: 'sharc', // effects run on the DSP
     cards: {
       presets: config.presets,
-      inventory: { modules: inventory, kind: 'fx-route-preset' },
+      inventory: { modules: inventory, kind: 'fx-route-preset', pinImage: true },
       initialPreset: config.initial,
     },
     safety: { policy },

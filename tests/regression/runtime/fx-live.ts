@@ -21,7 +21,12 @@ export function withGainFxSession(device: Device, scope: string, config: GainFxS
     image: { kind: 'listed', symbols: ['DKRT_MEM', 'fx.rows', '_dl_area'], patchSet: config.patchSet },
     dsp: 'sharc', // effects run on the DSP
     cards: {
-      inventory: { modules: [SINE, GAIN], kind: 'fx-live-reuse', fileName: (id) => `${id.split('/')[1]}.dkm` },
+      inventory: {
+        modules: [SINE, GAIN],
+        kind: 'fx-live-reuse',
+        pinImage: false,
+        fileName: (id) => `${id.split('/')[1]}.dkm`,
+      },
       presets: {
         dry: { selection: ['modules/sine.dkm'] },
         wet: { selection: ['modules/sine.dkm', 'modules/dyn-fx-gain.dkm'] },

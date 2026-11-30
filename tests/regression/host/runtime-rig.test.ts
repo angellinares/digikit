@@ -30,7 +30,7 @@ test('a device with prebuilt images takes the requested image source', () => {
   expect(resolveImage(prebuilt!, { kind: 'listed', roots: ['a/b/c'], symbols: ['X'] }, imageFacts)).toEqual({
     source: 'listed',
     roots: ['a/b/c'],
-    symbols: ['DKRT_BOOT', 'DKRT_HOST_DIR', 'X'],
+    symbols: ['DKRT_BOOT', 'X'],
     hasRuntime: true,
   });
   expect(resolveImage(prebuilt!, { kind: 'daemon', patchSet: 'p' }, imageFacts)).toMatchObject({

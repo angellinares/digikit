@@ -177,15 +177,12 @@ for (const image of ['routes', 'track', 'track-base', 'plain', 'kit'] as const) 
       const commonSymbols = ['DKRT_BOOT', 'fx.rows', '_dl_area'];
       const roots = ['core/runtime', 'core/rows', 'core/dyndsp'];
       // every FX session also asks for DKRT_MEM: the runtime's claimed spans for the write-safety check (runtime-claims.ts, #845)
-      // the rig plans the runtime's own symbols (DKRT_BOOT, DKRT_HOST_DIR) of every runtime image first
       const expectedSymbols = [
-        'DKRT_BOOT',
-        'DKRT_HOST_DIR',
         ...(plain
-          ? []
+          ? ['DKRT_BOOT']
           : image === 'track-base' || image === 'track'
-            ? commonSymbols.slice(1).concat('rows_info')
-            : commonSymbols.slice(1)),
+            ? [...commonSymbols, 'rows_info']
+            : [...commonSymbols, 'DKRT_HOST_DIR']),
         'DKRT_MEM',
       ];
       expect(requestedSymbols).toEqual(expectedSymbols);

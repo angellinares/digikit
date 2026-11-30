@@ -25,7 +25,7 @@ export interface ImageFacts {
 
 export const IMAGE_FACTS: ImageFacts = { hasPrebuiltImages };
 
-const RUNTIME_SYMBOLS = ['DKRT_BOOT', 'DKRT_HOST_DIR'];
+const RUNTIME_SYMBOLS = ['DKRT_BOOT'];
 
 /**
  * The device-data rule: a device without prebuilt images builds its own image at test time (roots are ignored; the caller's runner builds it: a default here
