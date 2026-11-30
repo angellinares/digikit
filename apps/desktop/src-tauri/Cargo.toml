@@ -6,6 +6,10 @@ version = "0.1.0"
 edition = "2024"
 publish = false
 
+[[bin]]
+name = "digikit"
+path = "src/main.rs"
+
 [features]
 # The developer edition: the Transfer library also lists the repository's modules (`lib_manifests`, `lib_package`). A packaged app builds with
 # `--no-default-features` and lists only the modules the user imported (`app_edition` says which).

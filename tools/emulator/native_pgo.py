@@ -1178,7 +1178,7 @@ def pgo_binary(
 ) -> pathlib.Path:
     """The app binary the launcher's PGO build produces for DEVICE's profile."""
     target = native_target().target_dir("", pgo_variant(environ, device))
-    return pathlib.Path(target) / TRIPLE / "release" / "digiemu-desktop"
+    return pathlib.Path(target) / TRIPLE / "release" / "digikit"
 
 
 def verify_binary(
@@ -1260,7 +1260,7 @@ def build_tests(
         "run",
         TOOLCHAIN,
         "cargo",
-        *(["build", "--bin", "digiemu-desktop"] if app else ["test", "--no-run"]),
+        *(["build", "--bin", "digikit"] if app else ["test", "--no-run"]),
         "--release",
         "--locked",
         "--manifest-path",

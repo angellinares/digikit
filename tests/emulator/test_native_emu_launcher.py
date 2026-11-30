@@ -386,7 +386,7 @@ def test_workbench_opens_with_a_missing_default_firmware(monkeypatch, tmp_path):
     missing = tmp_path / "missing.syx"
     monkeypatch.setenv("DIGI_EMU_SYX", str(missing))
     scope["main"]([])
-    assert Path(calls[-1][0]).name == "digiemu-desktop"
+    assert Path(calls[-1][0]).name == "digikit"
     assert str(missing) not in calls[-1]
     with pytest.raises(SystemExit, match="cannot tell which device"):
         scope["main"](["--daemon"])

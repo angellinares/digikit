@@ -10,7 +10,7 @@ fn main() {
         let path = std::path::PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap())
             .join("Info.plist");
         println!(
-            "cargo:rustc-link-arg-bin=digiemu-desktop=-Wl,-sectcreate,__TEXT,__info_plist,{}",
+            "cargo:rustc-link-arg-bin=digikit=-Wl,-sectcreate,__TEXT,__info_plist,{}",
             path.display()
         );
     }
