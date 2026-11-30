@@ -7,6 +7,7 @@ import { ProjectUser } from '../../../tests/fixtures/modules/project-user/workbe
 import { pollUntil } from '@digi/test-support';
 import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
 import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
+import { patchkit } from '@digi/regression/runtime/patchkit.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
 import { devicesOf } from '@digi/regression/runtime/devices.ts';
 import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
@@ -49,6 +50,8 @@ cardRigs(
   {
     dsp: 'zero',
     roots: RT,
+    // a device without a SHARC has no prebuilt images: the rig builds the emulator patch set image at test time (the service files come from the card)
+    patchExec: patchkit,
     symbols: CARD_SYMBOLS,
     initial: () => ({}),
     project: true,
