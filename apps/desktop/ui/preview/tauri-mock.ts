@@ -99,6 +99,12 @@ export async function invoke<T>(cmd: string, args?: any, _options?: { headers?: 
       return (await firmware.midi.recv(Number(args?.timeoutMs))) as T;
     case 'bulk_list':
       return [] as T;
+    case 'imported_folder':
+      return { path: '', custom: false } as T;
+    case 'imported_scan':
+      return [] as T;
+    case 'app_edition':
+      return { listsRepoModules: false } as T;
     case 'dkprof_wasm':
       return (await (await fetch(dkprofUrl)).arrayBuffer()) as T;
     case 'sample_wasm':

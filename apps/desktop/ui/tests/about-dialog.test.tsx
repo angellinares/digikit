@@ -66,9 +66,7 @@ test('a scene is mounted on the scene host and destroyed on close', async () => 
   document.body.append(root);
   const [open, setOpen] = createSignal(true);
   render(
-    () => (
-      <AboutDialog open={open()} onOpenRepository={() => {}} onClose={() => {}} mountScene={mountScene} />
-    ),
+    () => <AboutDialog open={open()} onOpenRepository={() => {}} onClose={() => {}} mountScene={mountScene} />,
     root,
   );
   expect(mountScene).toHaveBeenCalledWith(root.querySelector('.about-scene'));

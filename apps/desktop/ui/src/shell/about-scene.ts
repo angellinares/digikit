@@ -19,9 +19,7 @@ const chipSvg = (svg: string) =>
   );
 
 async function chipTexture(svg: string, root: HTMLElement): Promise<Texture> {
-  const url = URL.createObjectURL(
-    new Blob([resolveMark(chipSvg(svg), markTokens(root))], { type: 'image/svg+xml' }),
-  );
+  const url = URL.createObjectURL(new Blob([resolveMark(chipSvg(svg), markTokens(root))], { type: 'image/svg+xml' }));
   try {
     const image = new Image();
     image.src = url;
@@ -112,7 +110,9 @@ export async function mountAboutScene(
     grid.stroke({ color: palette.line, width: 1, alpha: 0.35 });
     const radius = Math.min(width, height);
     [0.5, 0.33, 0.2].forEach((fraction, i) => {
-      glowCircles[i]!.clear().circle(x, y, radius * fraction).fill({ color: palette.glow, alpha: 0.06 });
+      glowCircles[i]!.clear()
+        .circle(x, y, radius * fraction)
+        .fill({ color: palette.glow, alpha: 0.06 });
     });
     traceGraphic.clear();
     for (const trace of list) {
