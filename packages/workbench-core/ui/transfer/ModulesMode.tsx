@@ -320,11 +320,14 @@ export default function ModulesMode(props: {
     const v = lastView();
     return v ? portLine(v) : undefined;
   });
+  /** The platform modules the manifest of the module at `path` requires: what an E_IMPORT of its live change names. */
+  const platformRequiresOf = (path: string): readonly string[] =>
+    lastView()?.modules.find((r) => r.path === path)?.platform_requires ?? [];
   /** One live change of a module or service file on the card: one click, no confirm; the result stays on the row, then the card is read again. */
   const live = (op: LiveOp, path: string) =>
     run(`${LIVE_LABEL[op]}ing`, async () => {
       const out = await transferBackend.live(op, [path]);
-      setLiveResults({ ...liveResults(), [path]: liveResult(op, path, out) });
+      setLiveResults({ ...liveResults(), [path]: liveResult(op, path, out, platformRequiresOf(path)) });
     });
   /** Add one module to the boot selection (the old entries stay), restart and report what loaded: for a Load that needs a boot. */
   const addToBoot = (paths: string[]) =>
@@ -363,15 +366,15 @@ export default function ModulesMode(props: {
   });
   /** The popover lines of a module on the card: each service, with its Reload and the last result. */
   const cardDependencies = (r: TransferRow) => {
-    const badge = dependencyBadge(r.card_services);
+    const badge = dependencyBadge(r.card_services, r.platform_requires);
     if (!badge) return undefined;
-    const items: DependencyItem[] = dependencyItems(r.card_services).map((it, i) => {
-      const sv = (r.card_services ?? [])[i]!;
-      const act = serviceAction(sv);
+    const items: DependencyItem[] = dependencyItems(r.card_services, r.platform_requires).map((it, i) => {
+      const sv = (r.card_services ?? [])[i];
+      const act = sv && serviceAction(sv);
       return {
         line: it.line,
         ...(act
-          ? { action: { ...rowActions(act.op, act.path), title: `Reload the ${sv.label} file on the card` } }
+          ? { action: { ...rowActions(act.op, act.path), title: `Reload the ${sv?.label} file on the card` } }
           : {}),
         ...(act && liveResults()[act.path] ? { result: liveResults()[act.path] } : {}),
       };
@@ -586,7 +589,7 @@ export default function ModulesMode(props: {
                               name={label(r)}
                               title={r.id ?? r.path}
                               tags={localTags(r)}
-                              dependencies={dependencyBadge(r.services)}
+                              dependencies={dependencyBadge(r.services, r.platform_requires)}
                               version={r.version ?? ''}
                               size={r.file_size ? formatBytes(r.file_size) : '—'}
                               action={sourceAction(r)}

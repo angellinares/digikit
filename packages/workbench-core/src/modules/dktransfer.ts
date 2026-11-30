@@ -73,6 +73,8 @@ export interface TransferRow {
   dsp?: number;
   /** What a load of the module takes, inferred from its contents (docs/design/digikit-dkm.md, "Needs are inferred"); `file_size` is its size. */
   needs?: Needs;
+  /** The platform modules the module's manifest requires (a source module only): ids the firmware image must carry, shown in the dependency popover. */
+  platform_requires?: string[];
   on_card: 'yes' | 'no' | 'other version';
   loaded: boolean;
   /** Why the module is not loaded although the last boot selected it (`moduleStateText`): the boot plan's refusal or the load's failure; set only for such a file. */
@@ -173,7 +175,7 @@ export interface LibraryModule extends HeaderInfo {
   /** Whether the target accepts the module (library/compatibility.ts); set when the view is built against a target. */
   compatibility?: Compatibility;
   /** A source module (package or repository folder) that is not compiled yet: its header fields come from its manifest, `bytes` are empty, `hash` is '', `file_size` is the cached build's size or 0. The install compiles it (`TransferLibrary.read`). */
-  uncompiled?: { needs: ManifestNeed[] };
+  uncompiled?: { needs: ManifestNeed[]; requires: string[] };
 }
 
 const MAGIC = [0x44, 0x4b, 0x4d, 0x46]; // "DKMF"
@@ -232,6 +234,8 @@ export function uncompiledModule(u: {
   version: string;
   group: Group;
   needs: ManifestNeed[];
+  /** The platform modules the manifest requires (`ModuleManifest.requires`). */
+  requires: string[];
   /** The size of the cached build, 0 when there is none. */
   size?: number;
 }): LibraryModule {
@@ -258,7 +262,7 @@ export function uncompiledModule(u: {
     hash: '',
     file_size: u.size ?? 0,
     bytes: new Uint8Array(0),
-    uncompiled: { needs: u.needs },
+    uncompiled: { needs: u.needs, requires: u.requires },
   };
 }
 
@@ -439,6 +443,7 @@ export function mergeView(
       loaded: loaded.includes(m.name),
       ...whyNot(m.path, loaded.includes(m.name)),
       ...cardServices(m.path),
+      ...(m.uncompiled?.requires.length ? { platform_requires: m.uncompiled.requires } : {}),
     };
     const refusal = serviceRefusalOf(m.compatibility);
     if (refusal) row.service_refusal = refusal;

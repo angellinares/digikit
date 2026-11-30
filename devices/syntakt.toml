@@ -349,12 +349,12 @@ knob_invert_skip = [0x25, 0x2c]
 #     without it the image is 32 KB over the container limit), and the peer DSP: core/peer-audio and core/rows (ports since #870). The workbench Firmware page flashes this set.
 #   `device-peer`: core/peer-image alone (core/expansion comes with it), no runtime: an optional first flash that proves the packed section 7 on its
 #     own, with `patchkit flash STOCK.syx --port NAME --set device-peer`.
-#   `emulator`: the same, without core/usb-bulk. No content module is built into the image.
+#   `emulator`: the same, without core/sdhc-large; it has core/usb-bulk and core/usb-bulk-audio so usb-fast loads. No content module is built into the image.
 # There is no `device-introblank`: the boot screen module has no Syntakt port.
 [patch_sets]
 device = ["core/runtime", "core/card-guard", "core/ui", "core/health", "core/input", "core/peer-image", "core/peer-audio", "core/rows", "core/usb-bulk", "core/usb-bulk-audio", "core/sdhc-large"]
 device-peer = ["core/peer-image"]
-emulator = ["core/runtime", "core/card-guard", "core/ui", "core/health", "core/input", "core/peer-image", "core/peer-audio", "core/rows"]
+emulator = ["core/runtime", "core/card-guard", "core/ui", "core/health", "core/input", "core/peer-image", "core/peer-audio", "core/rows", "core/usb-bulk", "core/usb-bulk-audio"]
 
 # Explicit transport-only diagnostic set and the compatibility name for the former rows preview.
 emulator-peer = ["core/runtime", "core/card-guard", "core/ui", "core/health", "core/input", "core/peer-image", "core/peer-audio"]

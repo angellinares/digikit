@@ -73,7 +73,11 @@ export async function addToBootSelection(
     return [
       {
         path,
-        reason: st ? liveReason(st.result) : loaded.includes(name) ? 'Not reported.' : 'Not in the boot selection.',
+        reason: st
+          ? liveReason(st.result, undefined, st.needs ? [`core/${st.needs}`] : [])
+          : loaded.includes(name)
+            ? 'Not reported.'
+            : 'Not in the boot selection.',
       },
     ];
   });

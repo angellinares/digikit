@@ -204,6 +204,7 @@ export function createLibrary({
               type: info.type,
               ports: [],
               needs: [],
+              requires: [],
               runtime: true,
             };
             pending.push({

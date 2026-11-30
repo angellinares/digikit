@@ -104,7 +104,7 @@ const reader = {
     type: 'machine',
     page_sha256: null,
     files: [],
-    manifest: { id: 'em/demo', version: '1.0.0', type: 'machine', ports: [], needs: [], runtime: true },
+    manifest: { id: 'em/demo', version: '1.0.0', type: 'machine', ports: [], needs: [], requires: [], runtime: true },
     module_toml: '[module]\nid = "em/demo"\n',
   }),
 };

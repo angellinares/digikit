@@ -197,6 +197,7 @@ export function modulesTransferLibrary(deps: ModulesTransferDeps): TransferLibra
               version: e.version,
               group: (await library.compiledGroup(device, e.id)) ?? groupOfType(e.manifest.type),
               needs: e.manifest.needs,
+              requires: e.manifest.requires,
             },
           });
         }

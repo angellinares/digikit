@@ -55,7 +55,7 @@ export const manifest = (
   ports: string[] = [`${A}-1.17`, `${B}-1.12`],
   needs: ManifestNeed[] = [],
   type = 'raw',
-): ModuleManifest => ({ id, version: '0.1.0', type, ports, needs, runtime: true });
+): ModuleManifest => ({ id, version: '0.1.0', type, ports, needs, requires: [], runtime: true });
 
 /** A `.dkmod` for the tests is the JSON of what the reader returns; a file that is not JSON is no package. */
 export const pkg = (

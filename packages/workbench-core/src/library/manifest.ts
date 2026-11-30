@@ -15,6 +15,8 @@ export interface ModuleManifest {
   /** `[module] ports` (`<device>-<firmware>`): the devices the module is for; empty means any device. */
   ports: string[];
   needs: ManifestNeed[];
+  /** `[module] requires`: the platform modules (ids such as `core/usb-bulk`) the firmware image must carry. */
+  requires: string[];
   /** Loaded at run time from the card (a `.dkm` or `.dks`), not patched in. */
   runtime: boolean;
 }
