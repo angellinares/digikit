@@ -85,9 +85,9 @@ export async function savePanelProject(
   { events, from = 0 }: ProjectFlow = {},
 ): Promise<RuntimeEvent | undefined> {
   const since = await events?.mark();
+  const open = await rt.ui.stack(); // the stack the dialog returns to (viewlog: the save dialog is not deeper than the menu it was opened from, so a stack taken after the menu keys ends the wait early)
   await rt.ui.tap('SETTINGS', { until: viewChange('SETTINGS list'), held: 'FUNC' });
   await rt.ui.tap('YES', { until: viewChange('slot list or confirmation') }); // the slot (opens the name editor), or the confirmation (saves)
-  const open = await rt.ui.stack();
   await rt.ui.tap('YES', { until: { drained: true } }); // the name editor: save; or nothing on the main screen
   if (events) {
     const saved = await events.until('PROJECT_SAVED', forSlot(from), { since, what: `PROJECT_SAVED slot ${from}` });
@@ -106,9 +106,9 @@ export async function loadPanelProject(
 ): Promise<RuntimeEvent | undefined> {
   const { session } = rt;
   const since = await events?.mark();
+  const open = await rt.ui.stack(); // the stack the dialog returns to
   await rt.ui.tap('SETTINGS', { until: viewChange('SETTINGS list') });
   for (let i = 0; i < 3; i++) await rt.ui.tap('YES', { until: viewChange('next settings view') });
-  const open = await rt.ui.stack();
   await rt.ui.tap('YES', { until: { drained: true } });
   // No firmware word or runtime event marks the end of `loadProjectFromMmc` (only the popup text); callers read the loaded state afterwards. Measure before shortening.
   let loaded: RuntimeEvent | undefined;
@@ -136,13 +136,12 @@ export async function saveProjectAs(
   const since = await events?.mark();
   await openProjectItem(rt, 1);
   await slotCursor(rt, from, slot);
-  await rt.ui.tap('YES', { until: viewChange('name editor') }); // the slot: opens the name editor
-  const open = await rt.ui.stack();
+  await rt.ui.tap('YES', { until: { ms: 500, why: REDRAW } }); // the slot: opens the name editor (the tap leaves the view stack unchanged, viewlog)
   await rt.ui.tap('YES', { until: { drained: true } }); // the name editor: save (the save returns to the PROJECT menu)
   let saved: RuntimeEvent | undefined;
   if (events) {
     saved = await events.until('PROJECT_SAVED', forSlot(slot), { since, what: `PROJECT_SAVED slot ${slot}` });
-    await dialogCloses(rt, open, 'save');
+    await rt.ui.wait({ ms: DIALOG_MS, why: SETTLE }); // the dialog is closed inside the PROJECT menu: its depth is not shown to differ from the open menu
   } else await rt.ui.wait({ ms: 3500, why: SETTLE });
   await leaveMenus(rt);
   return saved;
@@ -165,12 +164,11 @@ export async function loadProject(
   const since = await events?.mark();
   await openProjectItem(rt, 0);
   await slotCursor(rt, at, to);
-  const open = await rt.ui.stack();
   await rt.ui.tap('YES', { until: { drained: true } }); // the project: loads
   let loaded: RuntimeEvent | undefined;
   if (events) {
     loaded = await events.until('PROJECT_LOADED', forSlot(slot), { since, what: `PROJECT_LOADED slot ${slot}` });
-    await dialogCloses(rt, open, 'load');
+    await rt.ui.wait({ ms: DIALOG_MS, why: SETTLE }); // as in saveProjectAs: no view change shown
   } else await rt.ui.wait({ ms: 6000, why: SETTLE });
   await leaveMenus(rt);
   return loaded;
