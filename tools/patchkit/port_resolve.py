@@ -74,6 +74,9 @@ Rule kinds (SHARC rules use the image's sharcdb through tools/sharc_dev/sharc.py
                  (kind data, `src` = the literal, `len` bytes of the table hashed).
   cf_literal     as cf_ptr, but the target is a RAM variable outside the image: a `value` anchor (addr = the literal, src = where it is read, the 4 bytes at src hashed)
 
+  cf_sram_literal as cf_literal, but the literal is an address in the on-chip SRAM window (0x80000000 up, 256 KB) that the code reaches by an absolute operand
+                 (the USB queue-head list of the controller, whose base differs between firmwares): a `value` anchor (addr = the literal).
+
   cf_reset_init_calls   the two reset-path calls (copy helper, clear helper) at the start of the reset code, found by
                  tools/coldfire/regions.py `reset_facts` (a masked signature of the clear helper plus the call sites):
                  an 8-byte code anchor.
@@ -705,15 +708,19 @@ def resolve_cf_anchor(cf: CfFacts, rule: dict) -> dict:
             "src": src,
             "sha256": sha(cf.bytes_at(target, n)),
         }
-    if kind == "cf_literal":
-        # a RAM variable the code reaches through an absolute 32-bit literal: the anchor value is the literal (the variable's address) and
-        # `src` the literal at entry + offset of the function `hash`; the 4 bytes at `src` are hashed
+    if kind in ("cf_literal", "cf_sram_literal"):
+        # a variable the code reaches through an absolute 32-bit literal: the anchor value is the literal (the variable's address) and
+        # `src` the literal at entry + offset of the function `hash`; the 4 bytes at `src` are hashed. cf_literal: main-OS RAM;
+        # cf_sram_literal: the on-chip SRAM window
         src = cf_func_addr(cf, rule)
         target = int.from_bytes(cf.bytes_at(src, 4), "big")
-        if not 0x4000_0000 <= target < 0x5000_0000:
-            raise ResolveError(
-                f"{rule['name']}: the literal {target:#x} is not a main-OS RAM address"
-            )
+        lo, hi, what = (
+            (0x4000_0000, 0x5000_0000, "a main-OS RAM address")
+            if kind == "cf_literal"
+            else (0x8000_0000, 0x8004_0000, "an on-chip SRAM address")
+        )
+        if not lo <= target < hi:
+            raise ResolveError(f"{rule['name']}: the literal {target:#x} is not {what}")
         return {
             "kind": "value",
             "addr": target,

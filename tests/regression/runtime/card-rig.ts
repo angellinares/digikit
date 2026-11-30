@@ -35,15 +35,7 @@ import { withPausedFxProtocol } from './paused-fx-protocol.ts';
 import { refusePausedProtocol, RigMode } from './paused-protocol.ts';
 import { emulatorDk, pollEmulated } from './waits.ts';
 import { record } from './artifacts.ts';
-import {
-  FIRMWARE,
-  FULL_TIER,
-  claimRunDir,
-  hasPrebuiltImages,
-  rigDsp,
-  selectDevices,
-  skipEmptyHalf,
-} from './devices.ts';
+import { FIRMWARE, FULL_TIER, claimRunDir, rigPlan, selectDevices, skipEmptyHalf } from './devices.ts';
 import { moduleArtifact, moduleStorePath } from './module-artifact.ts';
 import { serviceEntries } from './card-builder.ts';
 import { cardPortFile, requireCoupledForServices } from './service-files.ts';
@@ -120,7 +112,7 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
   const symbols = [...(o.plain ? [] : ['DKRT_BOOT', 'DKRT_HOST_DIR']), ...(o.symbols ?? [])];
 
   // a device with prebuilt images copies the listed roots' image; any other builds the emulator patch set image with `o.patchExec`
-  const listed = o.roots !== undefined && hasPrebuiltImages(device);
+  const listed = o.roots !== undefined && rigPlan(device, o).image === 'listed';
   const baseline = (cardImage: string, deliverExceptions = o.deliverExceptions): RuntimeBaseline => {
     if (listed && !prepared.preparedImage) throw new Error('the explicit runtime plan lacks a prepared image identity');
     const boot = o.plain ? 0 : planSymbol(prepared.plan, 'DKRT_BOOT');
@@ -190,21 +182,23 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
       runDirClaim: () => claimRunDir(device),
       protocolCall: (call) => refusePausedProtocol(call, mode),
       ...(o.stallMs !== undefined ? { stallMs: o.stallMs } : {}),
-      dsp: o.initial === 'small' ? 'cold' : rigDsp(device, o.dsp),
+      dsp: o.initial === 'small' ? 'cold' : rigPlan(device, o).dsp,
+      patchSet: rigPlan(device, o).patchSet,
       startEmpty: o.startEmpty,
       env: async () => {
         artifacts = fs.mkdtempSync(
           path.join(os.tmpdir(), `digi-${scope.split(':')[0]!.replace(/\W+/g, '-')}-${device}-`),
         );
         console.info('card scenario artifacts:', artifacts);
-        const target = { device, firmware: FIRMWARE[device] };
-        if (!hasPrebuiltImages(device) && !o.patchExec)
+        const target = { device, firmware: FIRMWARE[device], runtime: { patchSet: rigPlan(device, o).patchSet } };
+        if (rigPlan(device, o).image === 'patchExec' && !o.patchExec)
           throw new Error(`${device} has no prebuilt images: the rig needs patchExec to build its image`);
-        prepared = !hasPrebuiltImages(device)
-          ? await prepareOfflineWith(o.patchExec!, target, artifacts, artifacts, symbols)
-          : o.roots
-            ? await prepareRuntimePlanListedOffline(target, artifacts, artifacts, symbols, { modules: o.roots })
-            : await prepareRuntimePlanOffline(target, artifacts, artifacts, symbols);
+        prepared =
+          rigPlan(device, o).image === 'patchExec'
+            ? await prepareOfflineWith(o.patchExec!, target, artifacts, artifacts, symbols)
+            : o.roots
+              ? await prepareRuntimePlanListedOffline(target, artifacts, artifacts, symbols, { modules: o.roots })
+              : await prepareRuntimePlanOffline(target, artifacts, artifacts, symbols);
         watchOutput = path.join(artifacts, 'writewatch.jsonl');
         // a plain image has no runtime areas to watch
         const env = o.plain ? {} : runtimeWatchEnv(prepared.planFile, watchOutput);
@@ -225,7 +219,7 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
           expect(startup.cf, 'no ColdFire runtime exists before the first baseline').toBeUndefined();
         }
         // A cold daemon (no firmware at spawn) has no emulator, so no watch summary, for its first epoch.
-        if (o.initial !== 'small' && rigDsp(device, o.dsp) !== 'cold' && !o.startEmpty)
+        if (o.initial !== 'small' && rigPlan(device, o).dsp !== 'cold' && !o.startEmpty)
           epochs.add((await session.status()).epoch as number);
         if (o.initial === 'small') {
           image = path.join(freshDir(session), 'small-card.img');

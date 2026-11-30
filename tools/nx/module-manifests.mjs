@@ -6,10 +6,10 @@ import { galleryGaps as rigGalleryGaps, hasGallery } from '../../packages/sharc-
 import { read } from './toml.mjs';
 
 export { read };
-// Explicit ports can opt in to a non-default pack device.
+// The devices a module packs for: those of its ports; no ports means both stock-image devices.
 export const packDevices = (m) => {
   if (!m.ports?.length) return ['dt2', 'dn2'];
-  return deviceShorts().filter((d) => m.ports.some((p) => p.startsWith(`${d}-`)));
+  return [...new Set(m.ports.map((p) => p.split('-')[0]))];
 };
 // Shipped module that is loaded at run time: it gets test-conformance.
 export const isFixture = (m) => m.category === 'test';

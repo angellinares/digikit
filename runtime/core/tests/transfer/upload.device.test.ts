@@ -12,7 +12,7 @@ import {
   u32,
   type DkSession,
 } from '@digi/dk-session';
-import { Session, word } from '@digi/test-support';
+import { type Session, word } from '@digi/test-support';
 import { expect } from 'vitest';
 import { blob, sha, statusOf } from '@digi/regression/runtime/upload-bytes.ts';
 import { currentRecord } from '@digi/regression/runtime/card-record.ts';
@@ -20,6 +20,7 @@ import { listing, type Files } from '@digi/regression/runtime/card-store.ts';
 import { pokeWord } from '@digi/regression/runtime/guest-mailbox.ts';
 import type { CardRig } from '@digi/regression/runtime/card-rig-api.ts';
 import { options } from '@digi/regression/runtime/devices.ts';
+import { startEmulator } from '@digi/regression/runtime/emulator/start-emulator.ts';
 import { REDRAW } from '@digi/regression/runtime/panel-waits.ts';
 import { wordBase } from '@digi/test-support';
 import { portDeclaration } from '@digi/regression/runtime/device-data.ts';
@@ -530,13 +531,13 @@ uploadTests(
     await rig.pausedBoot(await rig.card({ name: 'stock' }));
     const runtime = await talk(rig.session);
     // the reference is the unpatched firmware booted from its snapshot (no runtime, no card image)
-    const stockSession = await Session.start({ ...options(rig.device), dsp: 'zero' });
+    const emulator = await startEmulator(rig.device, { ...options(rig.device), dsp: 'zero', scope: 'upload-stock reference' });
     let stock: Uint8Array[];
     try {
-      await stockSession.wait(300);
-      stock = await talk(stockSession);
+      await emulator.session.wait(300);
+      stock = await talk(emulator.session);
     } finally {
-      await stockSession.close();
+      await emulator.close();
     }
     check(
       'the stock firmware answered the five MidiRpc requests',

@@ -235,6 +235,8 @@ export const createNodesV2 = [
             services: serviceLeaves(byId),
             serviceIds: serviceIds(byId),
             projectDevices: devices,
+            ownId: m.id,
+            moduleDevices: (id) => (byId.has(id) ? packDevices(byId.get(id).manifest) : undefined),
             mergeTests: mergeTests(join(ctx.workspaceRoot, root)),
             base: ctx.workspaceRoot,
           }),

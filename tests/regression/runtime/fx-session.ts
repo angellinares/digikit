@@ -1,27 +1,10 @@
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import { type Device, type RuntimeBaseline } from '@digi/test-support';
+import { type Device, renderShots } from '@digi/test-support';
 import { aggregate } from '../aggregate-error.ts';
-import { withReusablePatchedSession } from '../reusable-session.ts';
 import { record } from './artifacts.ts';
-import { seededCard, serviceEntries } from './card-builder.ts';
-import { plusdriveBinary } from './card-store.ts';
-import { FIRMWARE, claimRunDir } from './devices.ts';
-import { moduleArtifact } from './module-artifact.ts';
-import { cardPortFile } from './service-files.ts';
-import { bounded } from './guest-access.ts';
 import { evidence, evidenceCollector, type RequireAudible } from './fx-evidence.ts';
-import { options } from './devices.ts';
-import { RuntimeClaims } from './runtime-claims.ts';
-import { expectLifetimeSafety } from './lifetime-safety.ts';
-import { planSymbol, prepareRuntimePlanListedOffline, type PreparedRuntimePlan } from './runtime-plan.ts';
 import { fxProfile, type FxProfile } from './device-data.ts';
-import { seedSettingsCard } from './project-kit.ts';
-import { runtimeWatchEnv } from './write-safety.ts';
-import { renderShots } from '@digi/test-support';
-
-import { dropsService } from './fx-service-drop.ts';
+import { expectSafetyReport } from './lifetime-safety.ts';
+import { runtimeRig } from './rig/runtime-rig.ts';
 
 export type { FxProfile };
 // The helpers moved to files of their own; importers still reach them here.
@@ -61,104 +44,26 @@ export interface PreparedFxSessionOptions {
 /** One exact image/plan/write-watch policy per owned fixture. Independent cards reload in the same daemon. */
 export function withPreparedFxSession(device: Device, scope: string, config: PreparedFxSessionOptions) {
   if (!Object.hasOwn(config.presets, config.initial)) throw new Error(`unknown initial route preset ${config.initial}`);
-  const { name, inventory, modules, symbols, policy } = config.image;
+  const { inventory, modules, symbols, policy } = config.image;
   if (policy !== 'default' && policy !== 'fx-kit' && policy !== 'fx-routes')
     throw new Error('prepared FX image requires an explicit safety policy');
-  let prepared: PreparedRuntimePlan;
   let profile: FxProfile;
-  let artifacts: string;
-  let watchOutput: string;
-  let closed = 0;
-  const baselines = new Map<string, RuntimeBaseline>();
-  const overlays: string[] = [];
-  const cardServices = new Set<string>();
-  const epochs = new Set<number>();
-  const claims = new RuntimeClaims();
-  const rememberEpoch = (epoch: unknown) => {
-    if (typeof epoch !== 'number') throw new Error('route status lacks epoch');
-    epochs.add(epoch);
-  };
-  const collectEvidence = evidenceCollector(config, () => artifacts, overlays, rememberEpoch, evidence);
-  const fixture = withReusablePatchedSession(
-    {
-      ...options(device),
-      dsp: 'sharc', // effects run on the DSP
-      runDirClaim: () => claimRunDir(device),
-      env: async () => {
-        artifacts = fs.mkdtempSync(path.join(os.tmpdir(), `digi-fx-${name}-${device}-`));
-        console.info('FX route safety artifacts:', artifacts);
-        prepared = await prepareRuntimePlanListedOffline(
-          { device, firmware: FIRMWARE[device] },
-          artifacts,
-          artifacts,
-          [...new Set([...symbols, 'DKRT_MEM'])],
-          { modules },
-        );
-        planSymbol(prepared.plan, 'DKRT_BOOT');
-        profile = fxProfile(device);
-        record(artifacts, 'profile', profile);
-        watchOutput = path.join(artifacts, 'writewatch.jsonl');
-        const env = runtimeWatchEnv(prepared.planFile, watchOutput);
-        record(artifacts, 'watch-environment', env);
-        return env;
-      },
+  const parts = () => reusable.parts();
+  const rig = runtimeRig(device, scope, {
+    image: { kind: 'listed', roots: modules, symbols: [...symbols, 'DKRT_MEM'] },
+    dsp: 'sharc', // effects run on the DSP
+    cards: {
+      presets: config.presets,
+      inventory: { modules: inventory, kind: 'fx-route-preset', pinImage: true },
+      initialPreset: config.initial,
     },
-    {
-      prepareBaseline: async (session) => {
-        rememberEpoch((await bounded(() => session.status())).epoch);
-        const binary = plusdriveBinary();
-        if (!fs.existsSync(binary)) throw new Error(`prepare prebuilt plusdrive separately: ${binary}`);
-        for (const [tag, preset] of Object.entries(config.presets)) {
-          if (!/^[a-zA-Z0-9_-]+$/.test(tag)) throw new Error(`invalid route preset directory ${tag}`);
-          if (
-            new Set(preset.selection).size !== preset.selection.length ||
-            preset.selection.some((file) => !inventory.some((_, index) => file === `modules/m${index}.dkm`))
-          )
-            throw new Error(`invalid route preset selection ${tag}`);
-          const files = inventory.map((id, index) => ({ name: `m${index}.dkm`, file: moduleArtifact(device, id) }));
-          // the services the inventory needs (fx.dks) go on the card as packed, with the port file; a preset with `noServices` leaves out all (`true`) or the named ones (the effect is refused)
-          const services = serviceEntries(
-            device,
-            files.map((f) => f.file),
-            (needed) => !dropsService(preset.noServices, needed.service),
-          );
-          for (const entry of services) cardServices.add(entry.service);
-          // Every preset is built once into the card cache: equal inputs (the files, the selection and the seeded settings; the code that seeds them is among the
-          // builder sources of the key) give the same card (and snapshot).
-          const cardImage = await seededCard(device, {
-            kind: 'fx-route-preset',
-            modules: files,
-            services,
-            port: services.length ? cardPortFile(device) : undefined,
-            selection: preset.selection,
-            settings: preset.settings?.length ? preset.settings : undefined,
-            onBuilt: (log) => record(artifacts, `card-${tag}`, log),
-            after: (out) => {
-              if (preset.settings?.length) {
-                record(artifacts, `settings-${tag}`, seedSettingsCard(out, device, preset.settings));
-              }
-            },
-          });
-          const boot = planSymbol(prepared.plan, 'DKRT_BOOT');
-          if (!prepared.preparedImage) throw new Error('explicit route plan lacks prepared image identity');
-          baselines.set(tag, {
-            cardImage,
-            preparedImage: prepared.preparedImage,
-            guard: { protect: [{ lo: boot, hi: boot + 8, label: 'runtime boot identity' }], allow_pc: [] },
-          });
-        }
-        return baselines.get(config.initial)!;
-      },
-      finishCase: async (runtime) => {
-        await claims.note(runtime.session, prepared.plan);
-        await collectEvidence(runtime, `case-${++closed}`);
-      },
-      tempDirs: () => [artifacts],
+    safety: { policy },
+    evidence: {
+      caseEnd: (runtime, tag) => collectEvidence(runtime, tag),
       afterClose: async () => {
+        const { artifacts, watch } = parts();
         const results = await Promise.allSettled([
-          (async () => {
-            expectLifetimeSafety({ device, watchOutput, overlays, epochs, artifacts, policy, cardServices, claims });
-          })(),
+          (async () => expectSafetyReport(watch!.afterClose()))(),
           (async () => record(artifacts, 'rendered-shots', renderShots(artifacts)))(),
         ]);
         const errors = results.filter((result) => result.status === 'rejected').map((result) => result.reason);
@@ -166,15 +71,21 @@ export function withPreparedFxSession(device: Device, scope: string, config: Pre
         if (errors.length > 1) throw aggregate(errors, 'route lifetime safety and screenshot rendering failed');
       },
     },
-    scope,
-  );
+  });
+  const collectEvidence = evidenceCollector(config, () => parts().artifacts, rig.overlays, rig.rememberEpoch, evidence);
+  const reusable = rig.reusable({
+    afterPrepare: ({ artifacts }) => {
+      profile = fxProfile(device);
+      record(artifacts, 'profile', profile);
+    },
+  });
   return {
-    fixture,
+    fixture: reusable.fixture,
     get plan() {
-      return prepared.plan;
+      return parts().prepared!.plan;
     },
     get artifacts() {
-      return artifacts;
+      return parts().artifacts;
     },
     get profile() {
       return profile;
@@ -185,12 +96,8 @@ export function withPreparedFxSession(device: Device, scope: string, config: Pre
     get sendSlots() {
       return profile.send_slots;
     },
-    baseline(tag: string): RuntimeBaseline {
-      const baseline = baselines.get(tag);
-      if (!baseline) throw new Error(`unknown or unprepared route preset ${tag}`);
-      return baseline;
-    },
-    rememberEpoch,
+    baseline: reusable.baseline,
+    rememberEpoch: rig.rememberEpoch,
     evidence: collectEvidence,
   };
 }

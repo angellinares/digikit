@@ -45,6 +45,8 @@ vi.mock('../runtime/write-safety.ts', () => ({ runtimeWatchEnv: fake.watchEnv, r
 vi.mock('../runtime/devices.ts', async (original) => ({
   ...(await original<object>()),
   options: (device: string) => ({ device, firmware: device === 'dt2' ? '1.17' : '1.12' }),
+  // the host has no images made ahead; the rig takes the listed image of the device data
+  hasPrebuiltImages: () => true,
 }));
 vi.mock('../runtime/fx-evidence.ts', async (original) => ({ ...(await original<object>()), evidence: fake.evidence }));
 // the host card builder makes no card file to seed, and no OLED frames exist to render: what these tests observe is what they are given
@@ -76,7 +78,7 @@ for (const image of ['routes', 'track', 'track-base', 'plain', 'kit'] as const) 
     fs.mkdirSync(artifacts);
     const mktemp = fs.mkdtempSync.bind(fs);
     vi.spyOn(fs, 'mkdtempSync').mockImplementation(((prefix: string) =>
-      String(prefix).includes('digi-fx-') ? artifacts : mktemp(prefix)) as typeof fs.mkdtempSync);
+      String(prefix).includes('digi-host-') ? artifacts : mktemp(prefix)) as typeof fs.mkdtempSync);
     const exists = fs.existsSync.bind(fs);
     vi.spyOn(fs, 'existsSync').mockImplementation((file) => String(file).endsWith('/plusdrive') || exists(file));
     const count = image === 'routes' ? 5 : plain ? 1 : 4;

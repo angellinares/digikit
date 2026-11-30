@@ -27,6 +27,16 @@ mark = "D"
 users = ["core/usb-bulk"]
 doc = "The restart delay of the USB mode switch (u32): the stop (`FUN_40006bac`) sets it to 30, the USB tick `FUN_4000713e` counts it down (one a tick, about 33 ms) and calls the restart (`FUN_40006bc6`) when it reaches 0. Non-zero while a stop waits to restart. The operand of the tick's first read. DT2 1.17 0x40965a38, DN2 1.12 0x4058f280. RAM at run time."
 
+[[value]]
+name = "cf.usb.value.qh_ep1_in"
+cpu = "cf"
+rule.dt2 = { kind = "cf_sram_literal", hash = "bb700ddb6198cdea1276e325b627e28b", offset = 0x24, len = 4 }
+rule.dn2 = { kind = "cf_sram_literal", hash = "bb700ddb6198cdea1276e325b627e28b", offset = 0x24, len = 4 }
+rule.st = { kind = "cf_sram_literal", hash = "b9ba70d70d32d0e14959ed7ecec491a1", offset = 0x24, len = 4 }
+mark = "D"
+users = ["core/usb-bulk"]
+doc = "The address of the EP1 IN queue head (queue index 3, 64 bytes a head, the controller's list: head N at base + 0x40 * N): the first store of the connect body `cf.usb.fn.connect`, a `move.l d0,(abs).l` whose address literal is at +0x24. The list is in the controller's SRAM window and its base is a per-firmware fact: DT2 1.17 and DN2 1.12 0x800000c0 (list base 0x80000000), Syntakt 1.42 0x800008c0 (list base 0x80000800). RAM at run time."
+
 [[site]]
 name = "cf.usb.site.init"
 cpu = "cf"
@@ -52,9 +62,10 @@ doc = "Entry of the USB init, before it starts the controller; the point where t
 name = "cf.usb.fn.connect"
 cpu = "cf"
 sig = "void (u32 hs)"
-rule = { kind = "cf_func", hash = "bb700ddb6198cdea1276e325b627e28b", offset = 0x0, len = 4 }
+rule.dt2 = { kind = "cf_func", hash = "bb700ddb6198cdea1276e325b627e28b", offset = 0x0, len = 4 }
+rule.dn2 = { kind = "cf_func", hash = "bb700ddb6198cdea1276e325b627e28b", offset = 0x0, len = 4 }
+rule.st = { kind = "cf_func", hash = "b9ba70d70d32d0e14959ed7ecec491a1", offset = 0x0, len = 4 }
 mark = "D"
-devices = ["dt2", "dn2"]
 users = ["core/usb-bulk"]
 doc = "The connect body of the USB MIDI port (`FUN_400043e2`, 0x400043e2): sets the EP1 queue heads, ENDPTCTRL1 and primes EP1 OUT."
 
@@ -71,9 +82,10 @@ doc = "The disconnect callback of the USB MIDI port (`FUN_4000436e`, 0x4000436e)
 name = "cf.usb.fn.queue_td"
 cpu = "cf"
 sig = "i32 (u32 index, u8 *dtd)"
-rule = { kind = "cf_func", hash = "acfcf7d3502645bc708805c97d0450de", offset = 0x0, len = 4 }
+rule.dt2 = { kind = "cf_func", hash = "acfcf7d3502645bc708805c97d0450de", offset = 0x0, len = 4 }
+rule.dn2 = { kind = "cf_func", hash = "acfcf7d3502645bc708805c97d0450de", offset = 0x0, len = 4 }
+rule.st = { kind = "cf_func", hash = "7043e26d32736a25ea1a93648020b6fd", offset = 0x0, len = 4 }
 mark = "D"
-devices = ["dt2", "dn2"]
 users = ["core/usb-bulk"]
 doc = "Queue a transfer descriptor on endpoint queue `index` = endpoint + 4 * direction (IN = 1) and prime it (`FUN_40005a86`, 0x40005a86)."
 
@@ -81,9 +93,10 @@ doc = "Queue a transfer descriptor on endpoint queue `index` = endpoint + 4 * di
 name = "cf.usb.fn.cancel_ep"
 cpu = "cf"
 sig = "void (u32 index)"
-rule = { kind = "cf_func", hash = "ceab1936e5dc859647d0067ef16568f9", offset = 0x0, len = 4 }
+rule.dt2 = { kind = "cf_func", hash = "ceab1936e5dc859647d0067ef16568f9", offset = 0x0, len = 4 }
+rule.dn2 = { kind = "cf_func", hash = "ceab1936e5dc859647d0067ef16568f9", offset = 0x0, len = 4 }
+rule.st = { kind = "cf_func", hash = "99f0fc17ef6c73f2cee30c6bbfb09a10", offset = 0x0, len = 4 }
 mark = "D"
-devices = ["dt2", "dn2"]
 users = ["core/usb-bulk"]
 doc = "Cancel and free every transfer descriptor queued on endpoint queue `index` (`FUN_400059aa`, 0x400059aa); each one's cancel callback (+0x28) is called."
 

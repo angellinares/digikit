@@ -471,7 +471,7 @@ Modules never contain addresses. A firmware site is a named **anchor** (`dsp.mas
   not: `hash` and `ordinal` name the caller as `cf_func` does, `call` is the byte offset from the caller's entry to a `jsr (xxx).l` (`4eb9`) or `jsr d16(pc)` (`4eba`), and the
   anchor is a code anchor of `len` bytes at `offset` (default 0) in the function that call reaches; the port anchor's `src` is the call. The rule that finds the project paste
   in `ports/fw/project.toml`: `rule.dt2 = { kind = "cf_call", hash = "74201c46da5dc856daae9e5957420079", call = 0x16, len = 8 }`.
-  `cf_literal` is `cf_ptr` for a RAM variable outside the image: a `value` anchor whose address is the literal and whose `src` is the instruction that reads it.
+  `cf_literal` is `cf_ptr` for a RAM variable outside the image: a `value` anchor whose address is the literal and whose `src` is the instruction that reads it. `cf_sram_literal` is the same for an address in the on-chip SRAM window (0x80000000 to 0x80040000), checked by range: `cf.usb.value.qh_ep1_in`, the EP1 IN queue head the USB connect body stores to first, whose list base differs between firmwares.
 
 The lockfile stores, per anchor, the address, the length and the SHA-256 of the bytes, never the bytes. At patch time
 patchkit checks every anchor a module uses against the user's image; a mismatch refuses the patch. This is why one

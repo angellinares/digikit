@@ -140,12 +140,22 @@ describe('capability-selected record devices', () => {
     expect(recordDevices(undefined)).toBeUndefined();
   });
 
+  it('resolves a `contains` selector over a list in the device data', () => {
+    expect(recordDevices({ where: 'patch_sets.emulator', contains: 'core/health' })).toEqual(['dt2', 'dn2', 'st']);
+    expect(recordDevices({ where: 'patch_sets.emulator', contains: 'core/dyndsp' })).toEqual(['dt2', 'dn2']);
+  });
+
   it('refuses a malformed or empty selector, naming the record file and the selector', () => {
     const bad = (devices) => () => fileDevices('rec.device.test.ts', [{ files: ['rec.device.test.ts'], devices }]);
     expect(bad({ where: 'memory.runtime_buffers' })).toThrow(
       /rec\.device\.test\.ts.*"where":"memory\.runtime_buffers".*string `is`/,
     );
     expect(bad({ where: 'memory.runtime_buffers', is: 3 })).toThrow(/string `is`/);
+    expect(bad({ where: 'patch_sets.emulator', contains: 3 })).toThrow(/string `contains`/);
+    expect(bad({ where: 'patch_sets.emulator', is: 'x', contains: 'y' })).toThrow(/both `is` and `contains`/);
+    expect(bad({ where: 'patch_sets.emulator', contains: 'core/nowhere' })).toThrow(
+      /rec\.device\.test\.ts.*"contains":"core\/nowhere".*matches no device/,
+    );
     expect(bad({ where: 'memory.no_such_key', is: 'heap' })).toThrow(
       /rec\.device\.test\.ts.*no_such_key.*no devices\/\*\.toml has/,
     );

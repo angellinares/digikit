@@ -40,18 +40,26 @@ export const noDspShorts = (workspaceRoot = root) =>
     .map((d) => d.short);
 const valueAt = (data, path) => path.split('.').reduce((v, k) => v?.[k], data);
 /**
- * The short ids of the devices whose device-data value at the dotted `path` (`memory.runtime_buffers`) equals `is`. `path` and `is` must be
- * strings, `path` must exist in at least one device file, and at least one device must match: an error names the selector and `owner` (the record's file).
+ * The short ids of the devices whose device-data value at the dotted `path` (`memory.runtime_buffers`) matches: `is` (a string equal to the value) or
+ * `contains` (a string that is an element of the list value, as `patch_sets.emulator` holds `core/health`). Exactly one of the two, a string; `path` must be a
+ * string and exist in at least one device file, and at least one device must match: an error names the selector and `owner` (the record's file).
  */
-export const deviceShortsWhere = (path, is, workspaceRoot = root, owner = 'a runtimeAcceptance record') => {
-  const selector = JSON.stringify({ where: path, is });
-  if (typeof path !== 'string') throw new Error(`${owner}: selector ${selector} needs a string \`where\``);
-  if (typeof is !== 'string') throw new Error(`${owner}: selector ${selector} needs a string \`is\``);
+export const deviceShortsWhere = (selector, workspaceRoot = root, owner = 'a runtimeAcceptance record') => {
+  const { where: path, is, contains } = selector;
+  const text = JSON.stringify(selector);
+  if (typeof path !== 'string') throw new Error(`${owner}: selector ${text} needs a string \`where\``);
+  if (is === undefined && contains === undefined)
+    throw new Error(`${owner}: selector ${text} needs a string \`is\` or \`contains\``);
+  if (is !== undefined && contains !== undefined)
+    throw new Error(`${owner}: selector ${text} names both \`is\` and \`contains\`: use one`);
+  const form = is !== undefined ? 'is' : 'contains';
+  if (typeof (is ?? contains) !== 'string') throw new Error(`${owner}: selector ${text} needs a string \`${form}\``);
   const all = devices(workspaceRoot);
   if (!all.some((d) => valueAt(d.data, path) !== undefined))
-    throw new Error(`${owner}: selector ${selector} names a path that no devices/*.toml has`);
-  const hit = all.filter((d) => valueAt(d.data, path) === is).map((d) => d.short);
-  if (!hit.length) throw new Error(`${owner}: selector ${selector} matches no device`);
+    throw new Error(`${owner}: selector ${text} names a path that no devices/*.toml has`);
+  const matches = (value) => (is !== undefined ? value === is : Array.isArray(value) && value.includes(contains));
+  const hit = all.filter((d) => matches(valueAt(d.data, path))).map((d) => d.short);
+  if (!hit.length) throw new Error(`${owner}: selector ${text} matches no device`);
   return hit;
 };
 /** Repository-relative globs of the files of the device `short`. */

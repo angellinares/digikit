@@ -16,7 +16,8 @@ import { dirname, join, matchesGlob, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { subjectInputs, withoutDriver } from './device-test-keys.mjs';
 import { DEVICES } from './device-owners.mjs';
-import { recordDevices } from './device-tests.mjs';
+import { defaultDevices, recordDevices } from './device-tests.mjs';
+import { packDevices, read } from './module-manifests.mjs';
 import { testSourceGlobs } from './test-source.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -114,7 +115,7 @@ for (const [name, node] of Object.entries(nodes)) {
   }
 }
 
-// The devices a record declares agree with what the test source pins: a file that the source pins to one device and the record leaves on both
+// The devices a record declares agree with what the test source pins: a file that the source pins to one device and the record leaves on all
 // queues an empty half, and a record that drops a device the source runs loses that coverage.
 const pinned = (source) => {
   const found = new Set();
@@ -147,13 +148,36 @@ for (const file of testFiles) {
   const pins = pinned(source);
   // a file whose source pins a device in only some tests, or several devices, is left on both (or lists several devices)
   const expected = pins.size === 1 && !/describeOn\(\s*\w+\./.test(source) ? [...pins] : undefined;
-  if (
-    JSON.stringify(declaredList === 'all' || declaredList?.length >= 2 ? undefined : declaredList) !==
-    JSON.stringify(expected)
-  )
+  // a selector over device data (`where`) names its devices itself: a source that pins none (it walks the selected devices) needs no list
+  // while the selection stays a subset; a selector that yields every device is a list on all, as written below
+  if (declared && !Array.isArray(declared) && pins.size === 0 && declaredList.length < DEVICES.length) continue;
+  if (JSON.stringify(declaredList?.length === DEVICES.length ? undefined : declaredList) !== JSON.stringify(expected))
     problems.push(
       `${file}: its source pins ${JSON.stringify([...pins])}, its record declares devices ${JSON.stringify(declared)}`,
     );
+}
+
+// A record without `devices` runs on the intersection of the pack devices of its modules (defaultDevices): a note per record that
+// loses a device of its project module's own packs, naming the module that lacks it. Not a failure.
+const manifests = new Map();
+for (const f of execFileSync('git', ['ls-files', '**/module.toml'], { cwd: root, encoding: 'utf8' }).split('\n')) {
+  if (!f || f.startsWith('sdk/templates/')) continue;
+  const m = read(root, f).module;
+  manifests.set(m.id, { root: dirname(f), manifest: m });
+}
+const byRoot = new Map([...manifests].map(([id, { root: r, manifest }]) => [r, { id, manifest }]));
+const moduleDevices = (id) => (manifests.has(id) ? packDevices(manifests.get(id).manifest) : undefined);
+for (const node of Object.values(nodes)) {
+  const own = byRoot.get(node.data.root);
+  const ownDevices = own ? packDevices(own.manifest) : undefined;
+  for (const record of node.data.metadata?.runtimeAcceptance ?? []) {
+    if (record.devices !== undefined) continue;
+    const { dropped } = defaultDevices(record, ownDevices, own?.id, moduleDevices);
+    if (dropped.length)
+      console.log(
+        `note: ${node.data.root} ${(record.files ?? []).join(', ')}: no ${dropped.map((d) => `${d.device} (${d.module})`).join(', ')} half, a module it declares does not pack there`,
+      );
+  }
 }
 
 if (problems.length) {

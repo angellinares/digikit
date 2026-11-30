@@ -10,13 +10,14 @@ site = false
 summary = "Takes sample and file uploads on a USB bulk interface, several times faster than SysEx."
 # the desktop workbench, the web app and dkbulk speak its protocol (host = true: it names the module's commands)
 host = true
-ports = ["dt2-1.17", "dn2-1.12"]
+ports = ["dt2-1.17", "dn2-1.12", "st-1.42"]
 requires = ["core/usb-bulk"]
 conflicts = []
 
 [targets]
 "dt2-1.17" = "experimental"
 "dn2-1.12" = "experimental"
+"st-1.42" = "experimental"
 
 # A run-time module (`.dkm`, `patchkit pack digikit/usb-fast --device dt2`), built from C. `init` posts the transfer job on the runtime's I/O task and
 # registers SET_NONCE (the usb_fast range of sdk/sdk.toml); the job enables the bulk interface of core/usb-bulk and runs the bulk protocol
