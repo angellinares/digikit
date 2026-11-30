@@ -58,7 +58,7 @@ impl Header {
         ) else {
             return Err(Error::PeerVoice);
         };
-        let entry_ok = |e: u32| (e as usize) < code_len && e % 2 == 0;
+        let entry_ok = |e: u32| (e as usize) < code_len && e.is_multiple_of(2);
         if !has_magic(bytes)
             || abi != ABI
             || device == 0
