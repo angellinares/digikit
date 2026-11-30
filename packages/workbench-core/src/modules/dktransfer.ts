@@ -13,6 +13,7 @@ import {
   hasCap,
   E_CONTRACT,
   moduleStateText,
+  readRuntimeWord,
   storeFree,
   type ModuleState,
   type ModuleStateName,
@@ -381,7 +382,8 @@ export function mergeView(
     const base = (path.split('/').pop() ?? path).slice(0, 27);
     const f = isLoaded ? undefined : states.find((x) => x.name === base);
     const head = headers[path];
-    const words = deviceRuntime !== undefined && head ? { built: builtForOf(head), device: deviceRuntime } : undefined;
+    const built = head && readRuntimeWord(head);
+    const words = deviceRuntime !== undefined && built ? { built: built.version, device: deviceRuntime } : undefined;
     const text = f && moduleStateText(f, words);
     return f && text ? { not_loaded: text, load_state: f.state } : {};
   };
@@ -1307,15 +1309,12 @@ export interface ReloadOutcome {
   words?: RuntimeWords;
 }
 
-/** The runtime word a .dkm header holds (0x30); the trace flag is not part of it. */
-const builtForOf = (head: Uint8Array): number =>
-  new DataView(head.buffer, head.byteOffset, head.length).getUint32(0x30) & 0x7fffffff;
-
 /** The words of an E_CONTRACT refusal of the file at `path`; none when the header cannot be read. */
 async function contractWords(s: DkSession, path: string, device: number): Promise<RuntimeWords | undefined> {
   try {
     const head = await s.header(path);
-    return head.length >= 0x34 ? { built: builtForOf(head), device } : undefined;
+    const built = readRuntimeWord(head);
+    return built ? { built: built.version, device } : undefined;
   } catch {
     return undefined;
   }

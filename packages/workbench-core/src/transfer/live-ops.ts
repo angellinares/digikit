@@ -80,7 +80,7 @@ export function liveCode(code: number): string {
 
 /** The plain sentence for a status code; a code without one gets the runtime's text. */
 export function liveReason(code: number, words?: RuntimeWords): string {
-  if (code === E_CONTRACT && words) return `Refused: ${contractRefusal(words)}.`;
+  if (code === E_CONTRACT) return `Refused: ${contractRefusal(words)}.`;
   const plain = PLAIN.get(code);
   if (plain) return plain;
   const text = REASONS.get(code);

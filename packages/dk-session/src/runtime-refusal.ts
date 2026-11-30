@@ -1,12 +1,11 @@
-// The loader's E_CONTRACT in words: the module's runtime word (header 0x30) against the runtime the device runs. The one place of this text; the runtime's rule is
-// `runtime_accepts` (runtime/core/abi/src/runtime_state.rs): the same major and minor, and a patch not above the runtime's.
+// The loader's E_CONTRACT in words. The one place of this text. E_CONTRACT has three causes (runtime/core/package): the module's runtime word
+// fails the runtime's rule (module-header.ts), a hard need names a service that needs a newer runtime, or the header's table or format does not fit.
+// Only the first is named by versions; the others get a neutral reason.
 import { fmtVersion } from './dkupload-core.ts';
+import { runtimeAccepts } from './module-header.ts';
 
-/** The load status of a module built for another runtime (`E_CONTRACT`, sdk/sdk.toml). */
+/** The load status of a module refused by contract (`E_CONTRACT`, sdk/sdk.toml). */
 export const E_CONTRACT = -48;
-
-/** The trace flag of the header word: not part of the version. */
-const TRACE_FLAG = 0x80000000;
 
 /** The two versions of a refusal, packed major << 16 | minor << 8 | patch: what the module was built for and what the device runs. */
 export interface RuntimeWords {
@@ -14,10 +13,14 @@ export interface RuntimeWords {
   device: number;
 }
 
-/** Why the loader refused the module with E_CONTRACT: `built for runtime 0.13.5, device runs 0.14.1: rebuild the module`. */
-export function contractRefusal({ built, device }: RuntimeWords): string {
-  const b = (built & ~TRACE_FLAG) >>> 0;
-  const d = (device & ~TRACE_FLAG) >>> 0;
-  const lead = `built for runtime ${fmtVersion(b)}, device runs ${fmtVersion(d)}`;
-  return b >>> 8 < d >>> 8 ? `${lead}: rebuild the module` : `${lead}: update the device runtime`;
+/** Why the loader refused the module with E_CONTRACT; `words` is absent when the header could not be read. */
+export function contractRefusal(words?: RuntimeWords): string {
+  if (!words)
+    return 'refused by contract: the module header could not be read, so the runtime it was built for is unknown';
+  const built = words.built & 0x7fffffff;
+  const device = words.device & 0x7fffffff;
+  if (runtimeAccepts(device, built))
+    return "refused by contract: a needed service or the module's table does not match this runtime";
+  const lead = `built for runtime ${fmtVersion(built)}, device runs ${fmtVersion(device)}`;
+  return built >>> 8 < device >>> 8 ? `${lead}: rebuild the module` : `${lead}: update the device runtime`;
 }

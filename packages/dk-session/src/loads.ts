@@ -107,8 +107,7 @@ export function moduleReason(m: ModuleState, words?: RuntimeWords): string | und
       return m.detail[0]
         ? `the service ${hex(m.detail[0])} that it needs is not provided by the runtime, and no provider file for it loaded`
         : 'a service it needs is not provided by the runtime or by an earlier selected module';
-    if (m.result === E_CONTRACT)
-      return words ? contractRefusal(words) : 'it was built for another runtime than this one';
+    if (m.result === E_CONTRACT) return contractRefusal(words);
   }
   if (m.result === E_IMPORT && m.needs)
     return `this firmware has no core/${m.needs}. Flash firmware from the Firmware page.`;
