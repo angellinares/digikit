@@ -111,8 +111,8 @@ async function notePeak(rt: TestRuntime, artifacts: string, tag: string): Promis
 }
 
 /**
- * A note held over `UNLOAD` of the machine, then released and played again, in one capture. Returns the peaks over a window after the unload ended with the key still down (`held`) and
- * over the new note (`fresh`). The windows start 50 blocks after the unload ended and the new note after the release; the capture must hold both (checked).
+ * A note held over `UNLOAD` of the machine, then released and played again, in one capture. Returns the peaks over a window after the unload ended with the key still down (`held`; DT2 measured: the output chain's tail of the sine decays 8x per 100 blocks, 2.1e-4 at 100 blocks after the end and 3e-6 at 200, so the window starts 250 blocks after it) and
+ * over the new note (`fresh`). The new note starts after the release; the capture must hold both (checked).
  */
 async function unloadWithNoteHeld(rt: TestRuntime, artifacts: string, sinePath: string): Promise<{ held: number; fresh: number }> {
   const file = path.join(artifacts, 'absent.wav');
@@ -146,7 +146,7 @@ async function unloadWithNoteHeld(rt: TestRuntime, artifacts: string, sinePath: 
     return p;
   };
   // 1500 blocks a second: the key is held 600 blocks after the unload, the new note starts after that
-  return { held: peak(mark.end + 50, mark.end + 500), fresh: peak(mark.end + 700, mark.end + 1100) };
+  return { held: peak(mark.end + 250, mark.end + 550), fresh: peak(mark.end + 700, mark.end + 1100) };
 }
 
 async function trackWords(rt: TestRuntime, device: Device): Promise<number[] | undefined> {
