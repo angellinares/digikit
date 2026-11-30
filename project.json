@@ -28,6 +28,17 @@
       },
       "description": "Every SHARC_* and DIGI_* name the Rust, TypeScript and Python sources mention is in config/env-registry.json (reads every tracked source: not cached; `lint` depends on it)."
     },
+    "windows-paths": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "inputs": ["{workspaceRoot}/**/*", { "runtime": "git ls-files" }],
+      "outputs": [],
+      "options": {
+        "command": "node tools/nx/windows-paths.mjs",
+        "cwd": "."
+      },
+      "description": "Every tracked path can be checked out on Windows: no reserved device names, trailing dot or space, or forbidden characters (reads the tracked file list: not cached; `lint` depends on it)."
+    },
     "fixed-waits": {
       "executor": "nx:run-commands",
       "cache": true,
@@ -160,7 +171,7 @@
       "description": "Selector rules of the merge gate (platform areas, port-declaration users, device files) over fixture file lists."
     },
     "lint": {
-      "dependsOn": ["device-literals", "env-registry", "fixed-waits", "key-abi", "test-source", "vitest-host", "device-keys", "runtime-areas"],
+      "dependsOn": ["device-literals", "env-registry", "fixed-waits", "key-abi", "test-source", "vitest-host", "device-keys", "runtime-areas", "windows-paths"],
       "executor": "nx:run-commands",
       "cache": true,
       "outputs": [],
