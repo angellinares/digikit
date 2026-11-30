@@ -139,7 +139,7 @@ export const deviceTargets = (
   const split = {};
   for (const [key, target] of Object.entries(targets)) {
     if (!target.options?.command) {
-      split[key] = target;
+      split[key] = target.inputs ? { ...target, inputs: forDevice(target.inputs, null) } : target;
       continue;
     }
     const devices = devicesOf(key);
