@@ -2,8 +2,8 @@
 // changes or emulated time, never wall time).
 //
 // Two rules over the device-test code: every `*.device.test.ts` and the helpers they import by a relative path (a path with a
-// `tests/` segment, so product code is not scanned), plus every helper under tests/regression/runtime/ (a `*.test.ts` there that
-// is not a `.device.test.ts` is a host test and is skipped).
+// `tests/` segment, so product code is not scanned), plus every helper under tests/regression/runtime/ and the harness folders of packages/test-support (emulator, rig, card, safety,
+// guest; a `*.test.ts` there that is not a `.device.test.ts` is a host test and is skipped).
 //
 //   1. Wall-time waits fail outright, no baseline: `setTimeout`, `setInterval`, `sleep(`, `Atomics.wait`, `timers/promises`. A host-side
 //      hang guard carries the comment `wall-time: <why>` on its line or the line above it, or is listed in
@@ -43,7 +43,12 @@ const isDefinition = (l) => /\b(function|const|import)\b.*\b(waitClock|advanceLo
 
 /** True for a file the check covers (the closure of imports is added by `scope`). */
 export const isDeviceTest = (p) => p.endsWith('.device.test.ts');
-const isRuntimeHelper = (p) => /^tests\/regression\/runtime\/.*\.ts$/.test(p) && !p.endsWith('.test.ts');
+// the device-test harness: helpers under tests/regression/runtime/ and the harness folders that moved into packages/test-support (P4 step 7)
+const HARNESS = [
+  /^tests\/regression\/runtime\/.*\.ts$/,
+  /^packages\/test-support\/src\/(?:emulator|rig|card|safety|guest)\/.*\.ts$/,
+];
+const isRuntimeHelper = (p) => HARNESS.some((re) => re.test(p)) && !p.endsWith('.test.ts');
 
 /** The files of the check: `files` (tracked paths) filtered by the rules above, with the import closure of the device tests. */
 export function scope(files, readText, exists = (p) => files.includes(p)) {
