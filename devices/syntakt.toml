@@ -352,7 +352,7 @@ knob_invert_skip = [0x25, 0x2c]
 #   `emulator`: the same, without core/usb-bulk. No content module is built into the image.
 # There is no `device-introblank`: the boot screen module has no Syntakt port.
 [patch_sets]
-device = ["core/runtime", "core/card-guard", "core/ui", "core/health", "core/input", "core/peer-image", "core/peer-audio", "core/rows", "core/usb-bulk", "core/usb-bulk-audio"]
+device = ["core/runtime", "core/card-guard", "core/ui", "core/health", "core/input", "core/peer-image", "core/peer-audio", "core/rows", "core/usb-bulk", "core/usb-bulk-audio", "core/sdhc-large"]
 device-peer = ["core/peer-image"]
 emulator = ["core/runtime", "core/card-guard", "core/ui", "core/health", "core/input", "core/peer-image", "core/peer-audio", "core/rows"]
 

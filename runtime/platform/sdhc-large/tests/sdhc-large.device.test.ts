@@ -1,18 +1,19 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { chooseBulk, EmuBulkLink, fileHash, type DkSession } from '@digi/dk-session';
-import { repoRoot, word } from '@digi/test-support';
+import { repoRoot, word, type Device } from '@digi/test-support';
 import { describe, expect, test } from 'vitest';
 import { overlayArgs, plusdriveBinary } from '@digi/regression/runtime/card-store.ts';
 import { cardRig } from '@digi/regression/runtime/card-rig.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
-import { DEVICES, FIRMWARE } from '@digi/regression/runtime/devices.ts';
+import { portDeclaration } from '@digi/regression/runtime/device-data.ts';
+import { devicesOf, FIRMWARE, selectDevices } from '@digi/regression/runtime/devices.ts';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import { SETTLE } from '@digi/regression/runtime/panel-waits.ts';
 
 /**
  * core/sdhc-large through the real writers, driven over the usb-fast bulk link (the emulator's usb.bulk.in / usb.bulk.out).
- * DN2: the store writer registers its data buffer, so one 1022-block piece of an upload is one firmware block-write call (one card command); with the
+ * DN2 and the devices without a +Drive: the store writer registers its data buffer, so one 1022-block piece of an upload is one firmware block-write call (one card command); with the
  * switch off (usb-fast STATUS 'S' 3 0) the same piece is the firmware's 64 KiB split (nine calls: the call and its eight pieces). DT2: the +Drive writes go through the
  * firmware's own file code (no registered buffer: all stock); `hash_fast` reads the file back in runs of 128 KiB into a registered buffer: raised reads with the switch on, none with it off.
  * DN2: the close reads the file back in 256 KiB pieces from a registered buffer (raised reads) with the switch on, 64 KiB without.
@@ -26,7 +27,11 @@ const pattern = (n: number, seed = 0) => Buffer.from(Uint8Array.from({ length: n
 const withTail = (b: Buffer) => Buffer.concat([b, Buffer.alloc(16)]);
 const hashU32 = (b: Buffer, dt2: boolean) => Buffer.from(fileHash(dt2 ? withTail(b) : b)).readUInt32BE(0);
 
-for (const device of DEVICES) {
+/** The devices whose port declares the block write clamp site the hooks replace: those that core/sdhc-large supports. */
+const hasClamp = (device: Device) =>
+  (portDeclaration(device, FIRMWARE[device]).anchor ?? []).some((a) => a.name === 'cf.storage.site.block_write.clamp_entry');
+
+for (const device of selectDevices(devicesOf(hasClamp))) {
   const dt2 = device === 'dt2';
   describe(`${device.toUpperCase()} ${FIRMWARE[device]} core/sdhc-large`, () => {
     const rig = cardRig(device, 'sdhc-large', {

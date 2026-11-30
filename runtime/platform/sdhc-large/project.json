@@ -6,6 +6,7 @@
     "runtimeAcceptance": [
       {
         "files": ["tests/sdhc-large.device.test.ts"],
+        "devices": { "where": "patch_sets.device", "contains": "core/sdhc-large" },
         "modules": ["digikit/usb-fast"],
         "plusdrive": true
       }
