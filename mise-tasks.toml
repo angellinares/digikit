@@ -272,6 +272,10 @@ description = "Device tests of the named Nx projects and of the projects that na
 run = "node tools/nx/gate.mjs --tier full"
 description = "Full gate: every gate target on every project, plus the tier sweeps; the Nx launcher sets the CPU budget, DIGI_BUDGET overrides it"
 
+["status"]
+run = "node tools/nx/status.mjs"
+description = "What the machine does for Nx test runs: runs, emulator slots, waiters, locks, other load, leftovers (-- --watch, -- --json)"
+
 ["test:history"]
 run = "node tools/nx/gate-history.mjs"
 description = "Slowest tasks, recent failures and tasks that got slower, from this worktree's Nx task history (-- --days N --top N)"
