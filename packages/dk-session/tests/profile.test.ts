@@ -2,43 +2,17 @@
 // that answers from a queue of scripted replies and records the request bodies.
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { DkError, DkSession, decode8in7, encode8in7 } from '@digi/dk-session';
+import { DkError } from '@digi/dk-session';
 import { SERVICE_CMD } from '@digi/dk-session/gen_proto';
-
-const PREFIX = [0xf0, 0x7d, 0x64, 0x6b, 1];
-const concat = (...p: Uint8Array[]) => Uint8Array.from(Buffer.concat(p.map((x) => Buffer.from(x))));
-const reply = (cmd: number, seq: number, status: number, body: number[] = []) =>
-  concat(
-    Uint8Array.from(PREFIX),
-    Uint8Array.of(cmd | 0x40, seq),
-    encode8in7(Uint8Array.of(status & 255, ...body)),
-    Uint8Array.of(0xf7),
-  );
+import { FakeDebug } from './fake-debug.ts';
 
 const be = (v: bigint | number, bytes: number) =>
   Array.from({ length: bytes }, (_, i) => Number((BigInt(v) >> BigInt(8 * (bytes - 1 - i))) & 0xffn));
 const row = (calls: number, sum: bigint, max: number) => [...be(calls, 4), ...be(sum, 8), ...be(max, 4)];
 
-class FakeDebug {
-  requests: { cmd: number; body: number[] }[] = [];
-  queue: Uint8Array[] = [];
-  replies: { status?: number; body?: number[] }[];
-  constructor(replies: { status?: number; body?: number[] }[]) {
-    this.replies = replies;
-  }
-  send(msg: Uint8Array) {
-    this.requests.push({ cmd: msg[5]!, body: [...decode8in7(msg.subarray(7, msg.length - 1))] });
-    const r = this.replies.shift() ?? { status: -1 };
-    this.queue.push(reply(msg[5]!, msg[6]!, r.status ?? 0, r.body ?? []));
-  }
-  async recv() {
-    return this.queue.shift() ?? null;
-  }
-}
-
 const session = (replies: { status?: number; body?: number[] }[]) => {
-  const dev = new FakeDebug(replies);
-  return { dev, s: new DkSession(dev, { timeoutMs: 200 }) };
+  const dev = new FakeDebug(() => replies.shift() ?? { status: -1 });
+  return { dev, s: dev.session() };
 };
 
 test('profileState sends the op byte and decodes state, clock and rows', async () => {

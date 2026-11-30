@@ -1,21 +1,20 @@
 import { describe, expect, test } from 'vitest';
-import type { Session } from '@digi/test-support';
 import { deviceProfile } from '../runtime/device-data.ts';
 import { selectDevices } from '../runtime/devices.ts';
 import { arenaBounds, liveMemory, memoryLayout, readHeapRange } from '../runtime/memory-cell.ts';
 import type { RuntimePlan } from '../runtime/runtime-plan.ts';
 import { geometryOf } from '../runtime/synth.ts';
+import { fakeMenu } from '@digi/test-support/fakes/fake-menu';
 
 const CELL = 0x4010_0000;
 const DL_AREA = 0x4020_0008;
 
 /** A session over a fake guest memory of words, and a plan that carries only the symbols the helpers read. */
 function guest(words: Record<number, number>) {
-  const client = { memPeek: async (at: number) => words[at] ?? null };
   const plan = {
     symbols: { 'core/runtime@0.1.0:DKRT_MEM': CELL, 'core/dsp-link@0.1.0:_dl_area': DL_AREA },
   } as unknown as RuntimePlan;
-  return { session: { client } as unknown as Session, plan };
+  return { session: fakeMenu((at) => words[at]).session, plan };
 }
 
 /** The cell the runtime publishes after a claim of `arenaBase` (an arena of `arenaLen` bytes, then a package block of `packageLen`, one guard apart). */

@@ -42,7 +42,9 @@ import {
   validateRuntimePlan,
   type RuntimePlan,
 } from '../runtime/runtime-plan.ts';
-import { fakeClock } from './fake-status.ts';
+import { fakeClock } from '@digi/test-support/fakes/fake-clock';
+import { fakeSession } from '@digi/test-support/fakes/fake-session';
+import { fakeMenu } from '@digi/test-support/fakes/fake-menu';
 import {
   readAboutRows,
   expectRuntimeAbout,
@@ -76,7 +78,7 @@ const directoryWord = (address: number): number | undefined =>
   address >= DIRECTORY_AT && address < DIRECTORY_AT + directory.length
     ? directory.readUInt32BE(address - DIRECTORY_AT)
     : undefined;
-const session = {
+const session = fakeSession({
   options: { device: 'dt2', firmware: '1.17' },
   dsp: 'sharc',
   runDir: '/run/own-daemon',
@@ -90,7 +92,7 @@ const session = {
       modules: plan.modules,
     },
   },
-} as unknown as Session;
+});
 
 /** Mutable daemon evidence for boot transitions; omitted words remain unmapped. */
 function readyDaemon() {
@@ -111,11 +113,11 @@ function readyDaemon() {
     36: 1,
   };
   const memPeek = vi.fn(async (address: number) => words[address - 12288] ?? null);
-  const daemon = {
+  const daemon = fakeSession({
     ...session,
     status: vi.fn(async () => ((status.elapsed += status.mode === 'paused' ? 0 : 13_200_000), status)),
     client: { memPeek },
-  } as unknown as Session;
+  });
   return { daemon, status, words, memPeek };
 }
 
@@ -241,9 +243,9 @@ test('pollEmulated fails after the emulated time, counts a lowered clock as a re
   // 10 emulated ms per status read (132 000 instructions a millisecond), and a reboot that sets the clock back once.
   let elapsed = 0;
   let reads = 0;
-  const clock = {
+  const clock = fakeSession({
     status: vi.fn(async () => ({ elapsed: (elapsed = reads++ === 3 ? 0 : elapsed + 1_320_000) })),
-  } as unknown as Session;
+  });
   await expect(
     pollEmulated(clock, async () => false, Boolean, { emulatedMs: 50, intervalMs: 1, message: 'never' }),
   ).rejects.toThrow('never: not seen within 50 ms of emulated time');
@@ -272,12 +274,12 @@ test('pollEmulated fails after the emulated time, counts a lowered clock as a re
 test('pollEmulated counts boot progress as movement only while a job runs', async () => {
   // The emulated clock stands still. A restart's cold boot moves job.icount: no trip. A running ColdFire without a job (a halted DSP) trips.
   let icount = 0;
-  const booting = {
+  const booting = fakeSession({
     status: vi.fn(async () => ({
       audio: { frames: 1000 },
       job: { kind: 'boot', phase: 'booting', icount: (icount += 1000), progress: 0.5, wall_seconds: 1 },
     })),
-  } as unknown as Session;
+  });
   let reads = 0;
   const bootDone = async () => ++reads > 30;
   await expect(
@@ -285,14 +287,14 @@ test('pollEmulated counts boot progress as movement only while a job runs', asyn
   ).resolves.toBe(true);
   // Everything stands still and no job runs (paused or dead): trip.
   let cf = 0;
-  const frozen = {
+  const frozen = fakeSession({
     status: vi.fn(async () => ({
       mode: 'paused',
       audio: { frames: 1000 },
       elapsed: 5000,
       cf: { icount: (cf += 1000) },
     })),
-  } as unknown as Session;
+  });
   await expect(
     pollEmulated(frozen, async () => false, Boolean, { emulatedMs: 1000, intervalMs: 5, hangMs: 40, message: 'm' }),
   ).rejects.toThrow('emulated clock stuck');
@@ -302,9 +304,9 @@ test('a halted DSP does not stop the emulated clock: the ColdFire instruction co
   // Frames frozen, 1 320 000 ColdFire instructions (10 emulated ms) per status read, no job: no stuck trip, the wait ends at emulatedMs.
   const make = () => {
     let elapsed = 0;
-    return {
+    return fakeSession({
       status: vi.fn(async () => ({ mode: 'free', audio: { frames: 1000 }, elapsed: (elapsed += 1_320_000) })),
-    } as unknown as Session;
+    });
   };
   const halted = make();
   await expect(
@@ -377,8 +379,7 @@ test('negative setup installs natively on its own device-set daemon without patc
 });
 
 test('ABOUT reads are bounded and assert the live protocol runtime identity without a Python formatter', async () => {
-  const memPeek = vi.fn(async (address: number) => directoryWord(address) ?? 25);
-  const menuSession = { client: { memPeek } } as unknown as Session;
+  const { session: menuSession, memPeek } = fakeMenu((address) => directoryWord(address) ?? 25);
   await expect(readAboutRows(menuSession, plan)).rejects.toThrow('invalid ABOUT row count');
   expect(memPeek.mock.calls.at(-1), 'the count is the last read: no row is read for an invalid count').toEqual([
     ABOUT_N_AT,
@@ -501,7 +502,7 @@ const lostRequest = <T>(session: Session, ms = 30) =>
 
 test('a never-answering remote state request obeys the readiness deadline', async () => {
   const { status, step } = fakeClock({ msPerRead: 100, mode: 'free' });
-  const clockSession = { ...session, status, client: { step } } as unknown as Session;
+  const clockSession = fakeSession({ ...session, status, client: { step } });
   const dk = { remoteState: vi.fn(() => lostRequest(clockSession)) } as unknown as DkSession;
   await expect(expectRemoteEnabled(clockSession, dk, 30)).rejects.toThrow('request lost');
   const saved = fake.write.mock.calls.find(([file]) => file.endsWith('remote-readiness.json'));
@@ -591,9 +592,9 @@ for (const invalid of [null, 'root', 'artifact'] as const) {
 test('an emulated probe ends after its emulated bound, however slow the wall clock is', async () => {
   // a fake session: every status read is 10 emulated ms (1 320 000 ColdFire instructions) on a clock that ignores the wall
   let elapsed = 0;
-  const session = {
+  const session = fakeSession({
     status: vi.fn(async () => ({ mode: 'free', elapsed: (elapsed += 1_320_000) })),
-  } as unknown as Session;
+  });
   // a probe that is never answered: only the signal ends it, after 200 emulated ms (about 20 reads)
   const lost = await withEmulatedProbe(
     session,

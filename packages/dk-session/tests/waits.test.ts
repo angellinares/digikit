@@ -1,24 +1,10 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, test, vi } from 'vitest';
 import { poll, stuckGuard, waitClock, type Clock } from '@digi/dk-session';
+import { FakeClock } from './fake-clock.ts';
 
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
-
-function manualClock(): Clock & { at: number; pauses: number[] } {
-  const clock = {
-    at: 0,
-    pauses: [] as number[],
-    async now() {
-      return clock.at;
-    },
-    async pause(ms: number) {
-      clock.pauses.push(ms);
-      clock.at += ms;
-    },
-  };
-  return clock;
-}
 
 /** Run `p` while fake time passes in 500 ms steps (5 s in all). */
 const settle = async (p: Promise<unknown>) => {
@@ -31,7 +17,7 @@ const settle = async (p: Promise<unknown>) => {
 };
 
 test('poll returns at once without reading the clock', async () => {
-  const clock = manualClock();
+  const clock = new FakeClock();
   clock.now = async () => {
     throw new Error('clock read');
   };
@@ -47,7 +33,7 @@ test('poll returns at once without reading the clock', async () => {
 });
 
 test('poll retries a failing read and calls onWait', async () => {
-  const clock = manualClock();
+  const clock = new FakeClock();
   let calls = 0;
   const waits: boolean[] = [];
   const value = await poll(
@@ -65,7 +51,7 @@ test('poll retries a failing read and calls onWait', async () => {
 });
 
 test('poll fails after withinMs with the lazy message and the last value', async () => {
-  const clock = manualClock();
+  const clock = new FakeClock();
   let resolved = 0;
   await assert.rejects(
     poll(
@@ -82,7 +68,7 @@ test('poll fails after withinMs with the lazy message and the last value', async
 test('poll without retry rethrows a failing read', async () => {
   await assert.rejects(
     poll(
-      manualClock(),
+      new FakeClock(),
       async () => Promise.reject(new Error('boom')),
       () => true,
       { withinMs: 10, message: 'm' },
@@ -98,7 +84,7 @@ test('poll retry function: false rethrows that error, true retries', async () =>
     throw new Error(calls === 1 ? 'transient' : 'fatal');
   };
   await assert.rejects(
-    poll(manualClock(), read, () => true, {
+    poll(new FakeClock(), read, () => true, {
       withinMs: 1000,
       message: 'm',
       retry: (e) => String(e) !== 'Error: fatal',
@@ -109,7 +95,7 @@ test('poll retry function: false rethrows that error, true retries', async () =>
 });
 
 test('waitClock lets the time pass in steps of at most 50 ms', async () => {
-  const clock = manualClock();
+  const clock = new FakeClock();
   await waitClock(clock, 120);
   assert.deepEqual(clock.pauses, [50, 50, 20]);
   await waitClock(clock, 0);
