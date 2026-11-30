@@ -32,8 +32,7 @@ const settle = async (rt: Rt, k: string, ms: number, why: string, o: MenuOpts): 
 
 /** A key that opens or closes a view: ends when the firmware's view stack changes. */
 const viewKey = async (rt: Rt, k: string, what: string, o: MenuOpts): Promise<void> => {
-  await rt.ui.tap(k, { until: { view: 'changed', what }, holdMs: o.holdMs });
-  if (o.gapMs) await rt.ui.wait({ ms: o.gapMs, why: 'this input path has no drained state' });
+  await rt.ui.tap(k, { until: { view: 'changed', what }, holdMs: o.holdMs }); // the view wait replaces the gap: it reads guest memory, not the input queue
 };
 
 /**
