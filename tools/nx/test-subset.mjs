@@ -13,6 +13,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { configsOf, preflight, problemLine, workspaceFacts } from './rig-preflight.mjs';
 import { budget, startAtOnce, workCores } from './resources.mjs';
 import { closureFiles, testImportInputs } from './ts-imports.mjs';
 import { gateContext, selectableChanges } from './gate-context.mjs';
@@ -276,6 +277,7 @@ export const loadProjects = (root) => {
     targets: Object.keys(n.data.targets ?? {}),
     targetDeps: Object.fromEntries(Object.entries(n.data.targets ?? {}).map(([t, v]) => [t, v.dependsOn ?? []])),
     metadata: n.data.metadata,
+    config: n.data.targets ?? {},
   }));
 };
 
@@ -483,6 +485,18 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     `test:subset: ${m.count.sharc} coupled and ${m.count.zero} zero-DSP tasks; core budget ${m.cores}, ${m.slots} slots: ` +
       `${m.once.sharc} coupled and ${m.once.zero} zero-DSP start at once`,
   );
+  // The rig preflight (rig-preflight.mjs): what a selected half needs and lacks is known without booting; --run stops here, the explain prints it.
+  const rig = preflight(
+    pairs.map((p) => `${p.project}:${p.target}`),
+    configsOf(projects),
+    workspaceFacts(root, projects),
+  );
+  console.log(`test:subset: rig preflight: ${rig.halves.length} halves, ${rig.problems.length} problems`);
+  for (const p of rig.problems) console.log(`  ${problemLine(p)}`);
+  if (run && rig.problems.length) {
+    console.error('test:subset: rig preflight failed: no device work started');
+    process.exit(1);
+  }
   if (!pairs.length) {
     console.log('test:subset: nothing to run');
     process.exit(0);

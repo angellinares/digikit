@@ -1622,6 +1622,31 @@ replay a cached result when that file changes. Two checks close the gap:
   it. Reads by child processes (patchkit, the daemon) are not seen: their bytes are in the image hashes and the patchkit key. The audit is a measured check,
   not proof (a branch the run did not take is not read).
 
+### Rig preflight
+
+A device run fails for reasons that need no boot: a pack that is not built for the device (`dist/modules/st/*.dkm`), a device without prebuilt
+images whose half has no patchkit runner (the rig throws "needs patchExec"), a missing port file. `tools/nx/rig-preflight.mjs` finds them in seconds
+from the Nx graph and the device data (`devices/*.toml`; never a device name). For each device half it checks:
+
+1. **The rig rule** (`rigNeeds`, one function; the mirror of `resolveImage` over `hasPrebuiltImages`, which is `[acceptance] ready_dir`): a device
+   without prebuilt images needs the patchkit runner: the half must be live (`DIGI_PATCHKIT_LIVE=1`, i.e. the test imports `runtime/patchkit.ts`) and depend on
+   the patchkit build (`patchkit:cli`).
+2. **The declared artifacts** (`DIGI_DECLARED_ARTIFACTS`, the set of the guard above): each `pack:<leaf>` exists as `dist/modules/<device>/<leaf>.dkm|dks` or
+   is an output of a dependency of the half (a `:pack` target packs for the module's ports only); `port` and `port-test` likewise. A pack that is only a
+   named subject of the project (allowed in the key, not loaded) is not required. A full or merge key (`*`) is not checked.
+
+It prints `file: half: problem — fix` lines and exits 1. The gate runs it on the selected halves (smoke set included) before any device task: `test:subset
+--run` stops with `rig preflight failed`; `node tools/nx/gate.mjs --explain` and `mise run test:plan` print `test:subset: rig preflight: N halves, M
+problems` and the lines, without failing. On named targets, or on every half:
+
+```sh
+node tools/nx/rig-preflight.mjs <project>:test-device--<file>--<dev> ...   # a no-op parent test-device--<file> expands to its halves
+node tools/nx/rig-preflight.mjs --all
+```
+
+The unit cases are `tools/nx/tests/rig-preflight.test.mjs` (`nx-selection`). It does not see a wrong patch set or a root the rig image lacks: those
+are decided inside the test's rig options.
+
 ### Owner hashes (`patchkit owners`)
 
 `patchkit owners` writes one hash per owner of the runtime object. The runtime is one object, so `runtime/core/owners.toml` maps the module
