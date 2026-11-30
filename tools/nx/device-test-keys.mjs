@@ -11,7 +11,7 @@
 // runs a new Python tool must list it there.
 import { existsSync, globSync, readdirSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { noDspShorts, nonCellGlobs, otherFiles } from './device-files.mjs';
+import { cellShorts, noDspShorts, nonCellGlobs, otherFiles } from './device-files.mjs';
 import { testSourceGlobs } from './test-source.mjs';
 import { SHARED_SDK_INPUTS } from './module-build.mjs';
 import { BUILD_SOURCES } from './not-build-inputs.mjs';
@@ -141,6 +141,9 @@ export const BUILT_OUTPUTS = outputFiles([...SHARED_BUILT, ...PATCHKIT_BINARIES]
 export const PATCHKIT_TEST_KEY = 'dist/bytes/patchkit-test-{device}.key';
 // Stands for a subject built into the device images: `forDevice` takes its fileset and image hashes on the halves whose image holds it.
 const IMAGE_SUBJECT = Symbol('image-subject');
+// Stands for the patchkit key of a half whose device has no prebuilt images (no `[acceptance] ready_dir`, `hasPrebuiltImages` in
+// tests/regression/runtime/devices.ts): that device builds its image with patchkit in every session. `forDevice` expands it per half.
+export const PATCHKIT_IF_NO_IMAGES = Symbol('patchkit-if-no-images');
 // Stands for the negative globs of the files of the other devices; `forDevice` expands it.
 export const OTHER_DEVICE_FILES = '!{workspaceRoot}/{other-device-files}';
 export const MERGE_OUTPUTS = outputFiles([...SHARED_BUILT, ...MERGE_BYTES]);
@@ -171,7 +174,10 @@ export const mergeDeviceInputs = (imports, patchkitLive) => [
 // placeholder: unchanged.
 export const forDevice = (inputs, device) => {
   const noDsp = new Set(noDspShorts());
+  const cells = new Set(cellShorts());
   return inputs.flatMap((input) => {
+    if (input === PATCHKIT_IF_NO_IMAGES)
+      return device === null || !cells.has(device) ? forDevice(outputFiles([PATCHKIT_TEST_KEY]), device) : [];
     const subject = input?.[IMAGE_SUBJECT];
     if (subject)
       return forDevice(
@@ -398,7 +404,7 @@ export const deviceInputs = (
     // a test that reads the precomputed `needs` of committed packs keys on that file's content
     ...(imports.includes(PACK_NEEDS) ? outputFiles(['dist/bytes/pack-verdicts.json']) : []),
     ...(imports.includes(SYSTEM_PACKAGE_USER) ? outputFiles([SYSTEM_PACKAGE_FILE]) : []),
-    ...(opts.narrow && patchkitLive ? outputFiles([PATCHKIT_TEST_KEY]) : []),
+    ...(opts.narrow ? (patchkitLive ? outputFiles([PATCHKIT_TEST_KEY]) : [PATCHKIT_IF_NO_IMAGES]) : []),
     ...(opts.narrow
       ? [
           ...DEVICE_COMMON,

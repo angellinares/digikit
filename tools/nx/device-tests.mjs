@@ -113,8 +113,7 @@ export const deviceTarget = (
 
 // One cached target per test file, so an edit or a failure in one file reruns only that file.
 // `name` stays the target everything selects: a no-op parent of the per-file targets.
-// With `opts.twin`, `name` is the merge target (narrow keys for files outside `opts.mergeTests`) and `${name}-all`
-// runs every file with full inputs and DIGIKIT_TIER=full (the gate's full tier).
+// With `opts.twin`, `${name}-all` has the same inputs and runs with DIGIKIT_TIER=full (the gate's full tier; the twins go in 4b).
 // Each run target is split in halves, `<name>--dt2` and `<name>--dn2` (env DIGI_DEVICE), so they run in
 // parallel. A file gets only the halves of the devices it runs on (`fileDevices`): a half of another device would queue for
 // an emulator slot and run nothing. `<name>` stays as a no-op parent with the inputs of the run target.
@@ -140,7 +139,7 @@ export const deviceTargets = (
   const split = {};
   for (const [key, target] of Object.entries(targets)) {
     if (!target.options?.command) {
-      split[key] = target;
+      split[key] = target.inputs ? { ...target, inputs: forDevice(target.inputs, null) } : target;
       continue;
     }
     const devices = devicesOf(key);
@@ -243,21 +242,19 @@ const fileTargets = (
   opts = {},
 ) => {
   const allName = `${name}-all`;
-  const merge = opts.mergeTests ?? [];
-  const isMerge = (test) => !opts.twin || merge.includes(test);
-  // `merge`: the key of the merge target (the target everything selects); the `-all` twins keep the full key.
-  const build = (list, narrow, recList = recs, merge = false, fullTier = false, siblingTests = []) =>
+  // One key per file: every test file, a `metadata.mergeTests` file included, takes the narrow key. The `-all` twins have the
+  // same inputs and differ only in the run environment (DIGIKIT_TIER=full); they go in 4b.
+  const build = (list, recList = recs, fullTier = false, siblingTests = []) =>
     deviceTarget(root, list, recList, imageInput, importInputs, pythonInputs, uploadable, {
       ...opts,
-      narrow,
-      merge,
+      narrow: true,
+      merge: false,
       fullTier,
       siblingTests,
     });
   if (tests.length === 1) {
-    const [test] = tests;
-    const targets = { [name]: build(tests, !isMerge(test), recs, Boolean(opts.twin)) };
-    if (opts.twin) targets[allName] = build(tests, false, recs, false, true); // the full key for every test, a merge test included
+    const targets = { [name]: build(tests) };
+    if (opts.twin) targets[allName] = build(tests, recs, true);
     return targets;
   }
   const targets = {};
@@ -267,30 +264,25 @@ const fileTargets = (
     const child = `${name}--${suffix}`;
     if (targets[child]) throw new Error(`Two device tests of ${root} map to ${child}`);
     const own = recs.filter((rec) => rec.files?.includes(test));
-    const narrow = !isMerge(test);
     // A sibling test file is not an input. This file's own closure comes from importInputs.
-    const make = (isNarrow, merge = false, fullTier = false) =>
+    const make = (fullTier = false) =>
       build(
         [test],
-        isNarrow,
         own.length ? own : recs,
-        merge,
         fullTier,
         tests.filter((t) => t !== test),
       );
-    targets[child] = make(narrow, Boolean(opts.twin));
-    if (opts.twin) all[`${allName}--${suffix}`] = make(false, false, true);
+    targets[child] = make();
+    if (opts.twin) all[`${allName}--${suffix}`] = make(true);
   }
-  // Nx selects a target by its inputs, so the parents keep the inputs of the whole project: the merge parent the merge key
-  // (without the driver packages), the `-all` parent the full key.
-  const { inputs } = build(tests, false);
-  const mergeInputs = opts.twin ? build(tests, false, recs, true).inputs : inputs;
+  // Nx selects a target by its inputs, so the parents keep the inputs of the whole project (the narrow key).
+  const { inputs } = build(tests);
   const children = Object.keys(targets);
   if (opts.twin) {
     for (const [key, value] of Object.entries(all)) if (typeof value !== 'string') targets[key] = value;
     targets[allName] = { executor: 'nx:noop', inputs, dependsOn: Object.keys(all) };
   }
-  targets[name] = { executor: 'nx:noop', inputs: mergeInputs, dependsOn: children };
+  targets[name] = { executor: 'nx:noop', inputs, dependsOn: children };
   return targets;
 };
 
