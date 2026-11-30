@@ -9,7 +9,7 @@ globbing; no list names them; the names are unique across both places):
 
     [scenario]
     name = "equiv-dyn-pluck"       # the file's stem
-    kind = "equiv" | "upload" | "pages" | "fx"
+    kind = "equiv" | "upload" | "fx"
     devices = ["dt2"]              # the scenario runs on the images of these devices (`images` names them instead)
     tier = "quick" | "full"        # quick: part of the verify gate; full: only `--tier full` (merges to main)
 
@@ -33,8 +33,6 @@ Kinds:
              cases are the TypeScript card-safety test.
   crash      a CPU exception in a module's slot: the runtime's hook records it in RAM that a soft reset keeps and resets; the next boot reports
              the record (right PC), two in a row lead to safe mode (before and after the stable period).
-  pages      the parameter pages of a machine chosen on track 1 (SRC, SRC again, encoder turns): an
-             added machine never draws the sample view, stock sample machines still do (finding 50; tools/patchkit/pk_digikit_pages.py).
   upload     module upload over USB SysEx (docs/design/digikit-upload.md): `[upload] part` = rust, see
              tools/patchkit/pk_digikit_upload.py.
 
@@ -681,14 +679,7 @@ def run_upload(c: Ctx) -> None:
     U.run_upload(c)
 
 
-def run_pages(c: Ctx) -> None:
-    from tools.patchkit import pk_digikit_pages as PG
-
-    PG.run_pages(c)
-
-
 KINDS = {
-    "pages": run_pages,
     "equiv": run_equiv,
     "upload": run_upload,
 }

@@ -1,11 +1,12 @@
-import { wordBase, type Session } from '@digi/test-support';
+import { peekedWord, wordBase, type Session } from '@digi/test-support';
 
 /** Read-only ColdFire and DSP memory access over the control socket. */
 export function memory(session: Session) {
-  async function cf(addr: number): Promise<number> {
-    const reply = (await session.client.call('mem.cf.peek', { addr })) as { value: number };
-    return reply.value >>> 0;
-  }
+  /** The longword at a ColdFire address; throws where it is unmapped (a silent 0 would hide a wrong address). */
+  const cf = (addr: number): Promise<number> => peekedWord((at) => session.client.memPeek(at), addr);
+  /** The longword at a ColdFire address, or null where it is unmapped: for a test that probes memory that may not exist. */
+  const cfOrNull = (addr: number): Promise<number | null> =>
+    session.client.memPeek(addr).then((v) => (v === null ? null : v >>> 0));
   async function words(addr: number, count: number): Promise<number[]> {
     const values = [];
     for (let i = 0; i < count; i++) values.push(await cf(addr + i * 4));
@@ -30,5 +31,5 @@ export function memory(session: Session) {
   async function soundParam(track: number, index: number): Promise<number> {
     return half((await cf(0x80004704)) + 0x34 + 0x450 * track + 0x14 + 2 * index);
   }
-  return { cf, words, dsp, half, soundParam };
+  return { cf, cfOrNull, words, dsp, half, soundParam };
 }

@@ -16,3 +16,4 @@ export * from './sound-menu.ts';
 export * from './oled-png.ts';
 export * from './replay-daemon.ts';
 export * from './replay-guard.ts';
+export * from './oled-region.ts';

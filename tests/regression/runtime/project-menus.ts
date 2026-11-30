@@ -1,4 +1,5 @@
 import { type RuntimeEvent } from '@digi/dk-session';
+import type { StackView } from '@digi/test-support';
 import { REDRAW, SETTLE, pickSine, viewChange, type Rt } from './panel-waits.ts';
 import { bounded } from './guest-access.ts';
 import { panelTurn } from './panel-ops.ts';
@@ -14,7 +15,19 @@ export interface ProjectFlow {
   from?: number;
 }
 
-/** The stock save and load dialogs stay up a moment after the service's event (it is logged at the end of the firmware's work, before the dialog closes): emulated ms to let them close before the next key. */
+/**
+ * The stock save and load dialogs stay up after the service's event (it is logged at the end of the firmware's work, before the dialog closes), and a dialog may close through an
+ * intermediate view (progress, then done). `open` is the view stack taken before the key that opened the dialog: the dialog is closed once the stack is no deeper than `open`, so an
+ * intermediate view (deeper) does not end the wait.
+ */
+const dialogCloses = (rt: Rt, open: StackView[], what: string): Promise<void> =>
+  rt.ui.wait({
+    view: (now) => now.length <= open.length,
+    withinMs: 10_000,
+    what: `the ${what} dialog closes (view stack back to ${open.length} views or fewer)`,
+  });
+
+/** The end of a rename, paste or clear: no event exists and the dialog's view is not known to leave the stack, so the firmware gets emulated time (measured at about 2 s). */
 const DIALOG_MS = 2000;
 
 /** Move the list cursor from slot `from` to slot `to` with UP and DOWN (the lists do not wrap). */
@@ -72,15 +85,16 @@ export async function savePanelProject(
   { events, from = 0 }: ProjectFlow = {},
 ): Promise<RuntimeEvent | undefined> {
   const since = await events?.mark();
+  const open = await rt.ui.stack(); // the stack the dialog returns to (viewlog: the save dialog is not deeper than the menu it was opened from, so a stack taken after the menu keys ends the wait early)
   await rt.ui.tap('SETTINGS', { until: viewChange('SETTINGS list'), held: 'FUNC' });
   await rt.ui.tap('YES', { until: viewChange('slot list or confirmation') }); // the slot (opens the name editor), or the confirmation (saves)
   await rt.ui.tap('YES', { until: { drained: true } }); // the name editor: save; or nothing on the main screen
   if (events) {
     const saved = await events.until('PROJECT_SAVED', forSlot(from), { since, what: `PROJECT_SAVED slot ${from}` });
-    await rt.ui.wait({ ms: DIALOG_MS, why: SETTLE });
+    await dialogCloses(rt, open, 'save');
     return saved;
   }
-  // No state shows the end of the write: the card overlay of a repeated save may be byte-equal, and the firmware has no save-done word. Measure before shortening.
+  // No event without the project service; no state shows the end of the write: the card overlay of a repeated save may be byte-equal, and the firmware has no save-done word. Measure before shortening.
   await rt.ui.wait({ ms: 3500, why: SETTLE });
   return undefined;
 }
@@ -92,6 +106,7 @@ export async function loadPanelProject(
 ): Promise<RuntimeEvent | undefined> {
   const { session } = rt;
   const since = await events?.mark();
+  const open = await rt.ui.stack(); // the stack the dialog returns to
   await rt.ui.tap('SETTINGS', { until: viewChange('SETTINGS list') });
   for (let i = 0; i < 3; i++) await rt.ui.tap('YES', { until: viewChange('next settings view') });
   await rt.ui.tap('YES', { until: { drained: true } });
@@ -99,7 +114,7 @@ export async function loadPanelProject(
   let loaded: RuntimeEvent | undefined;
   if (events) {
     loaded = await events.until('PROJECT_LOADED', forSlot(1), { since, what: 'PROJECT_LOADED slot 1' });
-    await rt.ui.wait({ ms: DIALOG_MS, why: SETTLE });
+    await dialogCloses(rt, open, 'load');
   } else await rt.ui.wait({ ms: 6000, why: SETTLE });
   if (health) await bounded(() => session.expectNoFault('project loaded'));
   return loaded;
@@ -121,12 +136,12 @@ export async function saveProjectAs(
   const since = await events?.mark();
   await openProjectItem(rt, 1);
   await slotCursor(rt, from, slot);
-  await rt.ui.tap('YES', { until: { ms: 500, why: REDRAW } }); // the slot: opens the name editor
+  await rt.ui.tap('YES', { until: { ms: 500, why: REDRAW } }); // the slot: opens the name editor (the tap leaves the view stack unchanged, viewlog)
   await rt.ui.tap('YES', { until: { drained: true } }); // the name editor: save (the save returns to the PROJECT menu)
   let saved: RuntimeEvent | undefined;
   if (events) {
     saved = await events.until('PROJECT_SAVED', forSlot(slot), { since, what: `PROJECT_SAVED slot ${slot}` });
-    await rt.ui.wait({ ms: DIALOG_MS, why: SETTLE });
+    await rt.ui.wait({ ms: DIALOG_MS, why: SETTLE }); // the dialog is closed inside the PROJECT menu: its depth is not shown to differ from the open menu
   } else await rt.ui.wait({ ms: 3500, why: SETTLE });
   await leaveMenus(rt);
   return saved;
@@ -153,7 +168,7 @@ export async function loadProject(
   let loaded: RuntimeEvent | undefined;
   if (events) {
     loaded = await events.until('PROJECT_LOADED', forSlot(slot), { since, what: `PROJECT_LOADED slot ${slot}` });
-    await rt.ui.wait({ ms: DIALOG_MS, why: SETTLE });
+    await rt.ui.wait({ ms: DIALOG_MS, why: SETTLE }); // as in saveProjectAs: no view change shown
   } else await rt.ui.wait({ ms: 6000, why: SETTLE });
   await leaveMenus(rt);
   return loaded;
