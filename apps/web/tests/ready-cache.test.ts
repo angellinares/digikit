@@ -14,7 +14,10 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../.
 /** The DN2 ready state of the ready inputs, when they are there. */
 function readyInputsState(): ReadyState | undefined {
   try {
-    const ready = path.resolve(root, process.env.DIGI_EMU_READY_DIR ?? registry().get('dn2').acceptance!.readyDir);
+    // the ready dir is optional in device data (#886): no dir means no ready inputs
+    const dir = process.env.DIGI_EMU_READY_DIR ?? registry().get('dn2').acceptance?.readyDir;
+    if (!dir) return undefined;
+    const ready = path.resolve(root, dir);
     if (!fs.existsSync(path.join(ready, 'digi-audio-m5.snap'))) return undefined;
     const read = (n: string) => new Uint8Array(fs.readFileSync(path.join(ready, n)));
     return {
