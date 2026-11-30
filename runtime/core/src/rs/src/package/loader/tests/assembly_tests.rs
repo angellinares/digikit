@@ -2175,6 +2175,12 @@ fn a_packed_module_is_unloaded_loaded_under_a_new_path_and_loaded_again_at_run_t
                 "{}",
                 dev.name
             );
+            // the unloads and loads left the file on the card (the capacity in use is a firmware figure: `missing.device.test.ts`)
+            assert!(
+                l.m.files.iter().any(|(n, _)| n == b"modules/lfo-shape.dkm"),
+                "{}: the file is still on the card",
+                dev.name
+            );
         }
         let _ = clean_state();
     }
