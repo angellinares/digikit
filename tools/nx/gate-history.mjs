@@ -3,37 +3,17 @@
 // Cache replays are recorded too; only runs with status success or failure count here.
 //   node tools/nx/gate-history.mjs [--days N] [--top N] [--since EPOCH_MS]
 //   node tools/nx/gate-history.mjs --trace <gate run dir>   (summary and trace.json of one gate run)
-import { existsSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+//   node tools/nx/gate-history.mjs --all-lanes [--days N] [--top N]   (every worktree: slowest targets, run clusters, tails)
+import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DatabaseSync } from 'node:sqlite';
+import { readRunsFrom } from './gate-history/database.mjs';
+import { allLanesReport } from './gate-history/lanes.mjs';
+import { listWorktrees } from './status/system.mjs';
 
 const dataDir = () => process.env.NX_WORKSPACE_DATA_DIRECTORY || join(process.cwd(), '.nx/workspace-data');
 
-export function readRuns(sinceMs = 0) {
-  // The newest schema database: `<id>-v<N>.db` with the highest N (older schemas stay beside it).
-  const version = (name) => Number(/-v(\d+)\.db$/.exec(name)?.[1] ?? -1);
-  const file = readdirSync(dataDir())
-    .filter((name) => version(name) >= 0)
-    .sort((a, b) => version(b) - version(a))[0];
-  if (!file) return [];
-  const db = new DatabaseSync(join(dataDir(), file), { readOnly: true });
-  try {
-    return db
-      .prepare(
-        `SELECT d.project, d.target, d.configuration, h.hash, h.status, h.code, h.start, h."end" - h.start AS ms
-         FROM task_history h JOIN task_details d ON d.hash = h.hash
-         WHERE h.status IN ('success', 'failure') AND h.start >= ? ORDER BY h.start`,
-      )
-      .all(sinceMs)
-      .map((row) => ({
-        ...row,
-        id: `${row.project}:${row.target}${row.configuration ? `:${row.configuration}` : ''}`,
-      }));
-  } finally {
-    db.close();
-  }
-}
+export const readRuns = (sinceMs = 0) => readRunsFrom(dataDir(), sinceMs);
 
 const seconds = (ms) => `${(ms / 1000).toFixed(1)} s`;
 const median = (values) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
@@ -168,5 +148,9 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   }
   const flag = (name, fallback) => Number(args[args.indexOf(name) + 1] || fallback);
   const since = args.includes('--since') ? flag('--since') : Date.now() - flag('--days', 14) * 86400000;
+  if (args.includes('--all-lanes')) {
+    console.log(allLanesReport(listWorktrees(), since, flag('--top', 10)));
+    process.exit(0);
+  }
   console.log(report(readRuns(since), flag('--top', 10)));
 }
