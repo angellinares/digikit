@@ -931,7 +931,7 @@ pub enum ModuleKind {
 }
 
 /// What a `core/*` module is in the layering (docs/ARCHITECTURE.md): the loader and policy owner, the reset-time installer, an adapter to
-/// one firmware plug-in point, or an app that uses the adapters' APIs. Checked by `tools/nx/layercheck.mjs`.
+/// one firmware plug-in point, or an app that uses the adapters' APIs. Checked by `tools/devtools/layercheck.py`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ModuleRole {
