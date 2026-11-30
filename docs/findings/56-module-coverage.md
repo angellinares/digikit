@@ -34,7 +34,7 @@ Codes per device cell:
 
 | Type | DT2 1.17 | DN2 1.12 | Exercised by |
 | --- | --- | --- | --- |
-| machine with DSP | Gq, Gr, H | Gq, Gr | digikit/pluck: equiv-dyn-pluck, pages-dyn-pluck, menu-dkrun-pluck; machine conformance; device: finding 47 rung C4, rt020, rt021 |
+| machine with DSP | Gq, Gr, H | Gq, Gr | digikit/pluck: equiv-dyn-pluck, src-page-dt2 (was pages-dyn-pluck), menu-dkrun-pluck; machine conformance; device: finding 47 rung C4, rt020, rt021 |
 | machine, data only | Gf | Gq | test/dyn-xslice (equiv-dyn-xslice, DT2); test/dyn-dn2 and test/sine (equiv-dn2-set, DN2) |
 | fx (run-time) | N | N | P3d-1b; `[contract] fx` is [0, 0] |
 | fx (patched in, through core/fx) | Gs, Gr, P | Gr, P | test/fx-gain: smoke cell DT2 only, packages/sharc-rig-kit/conformance/fx.test.ts, pk_proof_fx |

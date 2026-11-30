@@ -129,7 +129,7 @@ Highest payoff first. Each step states its proof.
    Vitest's own coverage is not used: it covers only the TS harness. Proof: per-function test lists for one core adapter, checked by hand against its tests.
 9. [x] **Vitest 5.** All packages are on 5.1.0. `singleFork` became `fileParallelism: false`, the default `pool: 'forks'` and `extends: true` were removed, and the root
    package is `"type": "module"` (Vitest 5 loads the config natively). Tags for the DSP mode and `--last-failed` for reruns stay for later.
-10. [ ] **Python device scenarios to TS** only where they boot an emulator: module `equiv-*`, the pluck menu flows, `pages-dyn-pluck`, `upload-rust`
+10. [ ] **Python device scenarios to TS** only where they boot an emulator: module `equiv-*`, the pluck menu flows, `upload-rust` (`pages-dyn-pluck` ported)
    ([ledgers](ledgers/)). Other Python tests stay; moving them buys no speed. `py_select` is a second, coarser selector next to Nx (file patterns and
    the import graph); each ported or deleted scenario takes work away from it.
    - [x] **[D]** Narrow first (#363): `tests/digikit/scen_cases.py:9` imports `pk_dkrt` only for `DEVICE_SYX` (two firmware file names), so any edit to
@@ -202,7 +202,7 @@ Measured payoff is given where known.
 - Conformance uses the cached `runtimeTests` daemon instead of a fresh daemon per module.
 - The root `.gitignore` selects the whole gate: `nx affected` names it as an input of every project. Find the glob that does it and list `.gitignore` only for `fmt-check` and lint. Until then a new ignored output goes in a nested `.gitignore` (`apps/web/public/.gitignore` for `dkprof.wasm`).
 - [x] The daemon test key leaves out the workspace crates the daemon reaches only through patchkit (`emud_key.patchkit_only_dirs`, from `cargo metadata`; dkaddrmap, dkneeds, dksharc, dkupload and the runtime sdk and fit crates today). Their effect is in `images.sha256` and the pack bytes. Done in the dkprof PR (P2).
-- Python ports still open: pluck menu flows, `pages-dyn-pluck`, `upload-rust`, the last dkrt proof gap (step 10).
+- Python ports still open: pluck menu flows, `upload-rust`, the last dkrt proof gap (step 10).
 
 ## Not planned
 

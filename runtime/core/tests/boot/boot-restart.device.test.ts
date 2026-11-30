@@ -71,7 +71,7 @@ cardRigs(
         expect([recs[0]?.seq, recs[0]?.counter], 'the selection write took seq 4 and kept the cleared counter').toEqual([4, 0]);
 
         /** `dkrt_restart` (mailbox command), then the emulator's soft reset; returns when the new boot has read the record's sequence number and its stable period has ended (`stable`, set in the branch that clears the boot counter). */
-        const restart = async () => {
+        const restart = async (selected: number) => {
           const seq = currentRecord(await h.records())?.seq;
           await pokeWord(session, planSymbol(h.plan, 'DKRT_MAILBOX'), MAILBOX.RESTART);
           await h.waitReset();
@@ -81,10 +81,10 @@ cardRigs(
             (info) => info.seq === seq && info.stable === 1,
             { withinMs: UI_WITHIN_MS, message: `the new boot (record seq ${seq}) ends its stable period` },
           );
-          return bootInfoLoaded(session, h.plan, mods.length);
+          return bootInfoLoaded(session, h.plan, selected);
         };
 
-        const b1 = await restart();
+        const b1 = await restart(mods.length);
         expect(b1, `the next boot loads it (results ${b1.results.join(',')})`).toMatchObject({
           loaded: mods.length,
         });
@@ -108,7 +108,7 @@ cardRigs(
 
         if (FULL_TIER) {
           expect(await setSelection(session, h.plan, []), 'select nothing').toBe(0);
-          const b2 = await restart();
+          const b2 = await restart(0); // nothing selected: the settle expects no modules, not the earlier count
           expect(b2.count, 'the boot after that loads nothing').toBe(0);
           expect(
             (await voiceRows(session, h.plan)).every(([type]) => type === FREE_TYPE),

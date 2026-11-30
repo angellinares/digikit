@@ -33,6 +33,7 @@ export async function stableFrameHash(rt: Rt): Promise<string> {
 export async function pickSine(rt: Rt, selection?: number, ups = 0): Promise<void> {
   const hint = selection ?? (rt.session.options.device === 'dt2' ? 7 : 5);
   if (!Number.isInteger(hint) || hint < 0) throw new Error('FX input hint must be a nonnegative list position');
+  // The host test of fx-live drives this with a fake session that has no view stack reader, so the list opening keeps its fixed redraw wait.
   await rt.ui.tap('SRC', { until: { drained: true }, held: 'FUNC' });
   await rt.ui.wait({ ms: 200, why: REDRAW });
   // `ups` UP presses first: every try starts from the top of the list

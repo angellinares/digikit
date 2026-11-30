@@ -1,5 +1,6 @@
 import { fmtVersion } from '@digi/dk-session';
-import { pollUntil } from '@digi/test-support';
+import { pollUntil, type StackView } from '@digi/test-support';
+import { stackKey } from '../ui.ts';
 import { expect } from 'vitest';
 import type { TestRuntime } from '../../test-runtime.ts';
 import { record } from '../artifacts.ts';
@@ -30,9 +31,14 @@ const settle = async (rt: Rt, k: string, ms: number, why: string, o: MenuOpts): 
   await rt.ui.wait({ ms, why });
 };
 
+/** A key that opens or closes a view: ends when the firmware's view stack changes. */
+const viewKey = async (rt: Rt, k: string, what: string, o: MenuOpts): Promise<void> => {
+  await rt.ui.tap(k, { until: { view: 'changed', what }, holdMs: o.holdMs }); // the view wait replaces the gap: it reads guest memory, not the input queue
+};
+
 /**
  * SETTINGS > DIGIKIT, from any state. `checkpoint` runs after the eighth DOWN (the ninth row) and after the menu opened.
- * The page changes of NO, SETTINGS and YES have no state row, so they keep a fixed wait; the DOWN moves end when the firmware took the input.
+ * NO may find the main screen already (no view change), so it keeps a fixed wait; SETTINGS and YES wait on the view stack; the DOWN moves end when the firmware took the input.
  */
 export async function openDigikitMenu(
   rt: Rt,
@@ -40,13 +46,13 @@ export async function openDigikitMenu(
 ): Promise<void> {
   const { checkpoint } = o;
   await settle(rt, 'NO', 2000, 'the menu page change has no state row', o);
-  await settle(rt, 'SETTINGS', 3000, 'the SETTINGS page has no state row', o);
+  await viewKey(rt, 'SETTINGS', 'SETTINGS list', o);
   for (let i = 0; i < 8; i++) await key(rt, 'DOWN', o);
   if (checkpoint) {
     await rt.ui.wait({ ms: 300, why: 'the cursor redraw before a frame checkpoint' });
     await checkpoint('settings-ninth-row');
   }
-  await settle(rt, 'YES', 3000, 'the DIGIKIT page has no state row', o);
+  await viewKey(rt, 'YES', 'DIGIKIT page', o);
   await checkpoint?.('digikit-main');
 }
 
@@ -107,8 +113,19 @@ export async function openRuntimeAbout(
  * The cursor may rest below the first row after the dialog: go to the top, then to ABOUT.
  */
 export async function openSafeAbout(rt: Rt, plan: RuntimePlan, o: MenuOpts = {}): Promise<string[]> {
-  await openDigikitMenu(rt, o);
-  await settle(rt, 'NO', 1000, 'closing the safe-mode dialog has no state row', o);
+  // The SETTINGS list is on top of the stack at the ninth-row checkpoint, just before YES opens DIGIKIT. In safe mode the dialog sits above the menu: the list is then two or more
+  // views down (or gone with the menu replacing it and the stack one deeper). NO is only taken then, because on the menu itself it would leave it.
+  let list: StackView | undefined;
+  await openDigikitMenu(rt, {
+    ...o,
+    checkpoint: async (name) => {
+      if (name === 'settings-ninth-row') list = (await rt.ui.stack())[0];
+    },
+  });
+  const now = await rt.ui.stack();
+  const at = list ? now.findIndex((v) => stackKey([v]) === stackKey([list!])) : -1;
+  const dialogUp = at >= 2 || (at < 0 && now.length > 1);
+  if (dialogUp) await viewKey(rt, 'NO', 'safe-mode dialog closes', o);
   for (let i = 0; i < 3; i++) await key(rt, 'UP', o);
   await key(rt, 'DOWN', o);
   return pressAbout(rt, plan, o);
