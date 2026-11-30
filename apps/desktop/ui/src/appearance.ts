@@ -1,4 +1,4 @@
-import { createSignal } from 'solid-js';
+import { batch, createSignal } from 'solid-js';
 import type { KeyValue } from '@digi/workbench-core/storage.ts';
 
 /** Structure: layout, type and chrome treatments (workbench-core ui/styles/themes). */
@@ -8,6 +8,14 @@ export const palettes = {
   amber: 'Amber',
   violet: 'Violet',
   'soft-amber': 'Soft amber',
+  'soft-coral': 'Soft coral',
+  'soft-clay': 'Soft clay',
+  'soft-rose': 'Soft rose',
+  'soft-lilac': 'Soft lilac',
+  'soft-sky': 'Soft sky',
+  'soft-sea': 'Soft sea',
+  'soft-sage': 'Soft sage',
+  'soft-steel': 'Soft steel',
   fog: 'Fog',
   sage: 'Sage',
   lavender: 'Lavender',
@@ -78,15 +86,20 @@ export function createAppearance(storage: KeyValue, root: HTMLElement) {
     palette,
     selectTheme(id: string) {
       if (!isTheme(id)) return;
-      setTheme(id);
+      // One batch: the attributes are set before effects (the app icon reads the tokens) run.
+      batch(() => {
+        setTheme(id);
+        apply();
+      });
       storage.set(themeKey, id);
-      apply();
     },
     selectPalette(id: string) {
       if (!isPalette(id)) return;
-      setChosen(id);
+      batch(() => {
+        setChosen(id);
+        apply();
+      });
       storage.set(paletteKey, id);
-      apply();
     },
   };
 }

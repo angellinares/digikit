@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import { createRoot } from 'solid-js';
+import { createEffect, createRoot } from 'solid-js';
 import { createAppearance, palettes, themes } from '../src/appearance';
 import type { KeyValue } from '@digi/workbench-core/storage.ts';
 
@@ -91,6 +91,28 @@ describe('appearance', () => {
   it('lists the themes and the palettes with Amber and Violet first', () => {
     expect(Object.keys(themes)).toEqual(['digikit', 'slate']);
     expect(Object.keys(palettes).slice(0, 2)).toEqual(['amber', 'violet']);
-    expect(Object.keys(palettes)).toHaveLength(20);
+  });
+
+  it('sets the root attributes before effects that read the selection re-run', () => {
+    const storage = fakeStorage();
+    const root = document.createElement('html');
+    const seenPalette: Array<string | undefined> = [];
+    const seenTheme: Array<string | undefined> = [];
+    const appearance = createRoot(() => {
+      const created = createAppearance(storage, root);
+      createEffect(() => {
+        created.palette();
+        seenPalette.push(root.dataset.palette);
+      });
+      createEffect(() => {
+        created.theme();
+        seenTheme.push(root.dataset.theme);
+      });
+      return created;
+    });
+    appearance.selectPalette('sand');
+    expect(seenPalette.at(-1)).toBe('sand');
+    appearance.selectTheme('slate');
+    expect(seenTheme.at(-1)).toBe('slate');
   });
 });

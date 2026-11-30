@@ -45,13 +45,20 @@ export async function renderMarkPng(svg: string, size = 512): Promise<Uint8Array
 }
 
 /** Keep the operating system's app icon in the current theme and palette's colours. */
-export function syncAppIcon(deps: { host: Host; root: HTMLElement; theme: () => string; palette: () => string }): void {
+export function syncAppIcon(deps: {
+  host: Host;
+  root: HTMLElement;
+  theme: () => string;
+  palette: () => string;
+  render?: (svg: string) => Promise<Uint8Array>;
+}): void {
+  const render = deps.render ?? renderMarkPng;
   createEffect(() => {
     deps.theme();
     deps.palette();
     void (async () => {
       try {
-        const png = await renderMarkPng(resolveMark(mark, markTokens(deps.root)));
+        const png = await render(resolveMark(mark, markTokens(deps.root)));
         await deps.host.shell.setAppIcon(png);
       } catch (e) {
         console.warn('app icon not updated', e);
