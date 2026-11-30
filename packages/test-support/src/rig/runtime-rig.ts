@@ -475,7 +475,8 @@ export function runtimeRig(
         replayed: replaying,
         get runtime() {
           if (replaying) {
-            if (!host.replayRuntime) throw new Error(`${scope}: the rig serves a trace and the host gave no replayRuntime`);
+            if (!host.replayRuntime)
+              throw new Error(`${scope}: the rig serves a trace and the host gave no replayRuntime`);
             return host.replayRuntime(device);
           }
           if (!runtime) throw new Error('runtime not started');

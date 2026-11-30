@@ -17,7 +17,10 @@ const fake = vi.hoisted(() => ({
 vi.mock('node:timers/promises', () => ({
   setTimeout: (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
 }));
-vi.mock('../../../packages/test-support/src/rig/patchkit-exec.ts', () => ({ patchkit: fake.exec, patchkitCovered: fake.exec }));
+vi.mock('../../../packages/test-support/src/rig/patchkit-exec.ts', () => ({
+  patchkit: fake.exec,
+  patchkitCovered: fake.exec,
+}));
 vi.mock('node:fs', async (original) => ({
   ...(await original<object>()),
   default: {

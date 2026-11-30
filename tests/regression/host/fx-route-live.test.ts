@@ -41,7 +41,10 @@ vi.mock('../runtime/service-symbols.ts', async (original) => ({
   ...(await original<object>()),
   bindServiceSymbols: vi.fn(async () => {}),
 }));
-vi.mock('../../../packages/test-support/src/safety/write-safety.ts', () => ({ runtimeWatchEnv: fake.watchEnv, runtimeSafety: fake.safety }));
+vi.mock('../../../packages/test-support/src/safety/write-safety.ts', () => ({
+  runtimeWatchEnv: fake.watchEnv,
+  runtimeSafety: fake.safety,
+}));
 vi.mock('../../../packages/test-support/src/emulator/devices.ts', async (original) => ({
   ...(await original<object>()),
   options: (device: string) => ({ device, firmware: device === 'dt2' ? '1.17' : '1.12' }),

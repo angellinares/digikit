@@ -1,13 +1,6 @@
 import { RuntimeEvents, traceBind, type WaitRecord } from '@digi/dk-session';
 import { expect } from 'vitest';
-import {
-  emulatorClock,
-  emulatorRead,
-  panelInput,
-  readViewStack,
-  viewStackFacts,
-  type Device,
-} from '../index.ts';
+import { emulatorClock, emulatorRead, panelInput, readViewStack, viewStackFacts, type Device } from '../index.ts';
 import { Ui } from './ui.ts';
 import type { PatchedSession, TestRuntime } from './test-runtime.ts';
 import { recordPhase } from '../emulator/timing.ts';
