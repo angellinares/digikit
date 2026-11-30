@@ -222,6 +222,8 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
       return runtime;
     }
     if (o.hold) {
+      // The 300 ms stay although `bootInfoLoaded` polls the guest's boot info: that poll ends when the boot's words are final, not at a fixed frame, so dropping the wait
+      // would move the frame a held test starts from (the point of `hold`), and nothing in the code shows that no test counts from it.
       // Python `settle_ms` (SETTLE_MS, 300 emulated ms), then `wait_dsp`: up to 5 s until no module is still LOADING (its DSP part follows the ColdFire part)
       await runtime.ui.wait({ ms: 300, why: SETTLE });
       await bootInfoLoaded(runtime.session, plan());
