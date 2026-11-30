@@ -3,10 +3,12 @@ import { bootInfo } from '@digi/regression/runtime/guest-mailbox.ts';
 import { cardRig } from '@digi/regression/runtime/card-rig.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
 import { portDeclaration } from '@digi/regression/runtime/device-data.ts';
-import { DEVICES, FIRMWARE } from '@digi/regression/runtime/devices.ts';
+import { devicesOf, FIRMWARE, selectDevices } from '@digi/regression/runtime/devices.ts';
+import { patchkit } from '@digi/regression/runtime/patchkit.ts';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { SETTLE } from '@digi/regression/runtime/panel-waits.ts';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
+import type { Device } from '@digi/test-support';
 
 /**
  * core/usb-bulk-audio (docs/plans/usb-fast-audio-bulk.md): entry 5 of the port table (USB AUDIO/MIDI) serves the descriptor with interface 5 (EP2 OUT) appended,
@@ -20,11 +22,17 @@ const WRONG_MODE = 0x04; // DK_USB_BULK_WRONG_MODE
 const ENDPTCTRL2 = 0xfc0b01c8;
 const FEEDBACK_TX = 0x00c40000; // the stock port 5 connect: EP2 TX iso enabled
 
-for (const device of DEVICES) {
+/** The devices whose port declares the USB init site the adapter hooks: those that core/usb-bulk-audio supports. */
+const hasUsbAudio = (device: Device) =>
+  (portDeclaration(device, FIRMWARE[device]).anchor ?? []).some((a) => a.name === 'cf.usb.site.init');
+
+for (const device of selectDevices(devicesOf(hasUsbAudio))) {
   describe(`${device.toUpperCase()} ${FIRMWARE[device]} core/usb-bulk-audio`, () => {
     const kit = cardRig(device, 'usb-bulk-audio', {
       dsp: 'zero',
       roots: [...RT, 'core/usb-bulk', 'core/usb-bulk-audio'],
+      patchExec: patchkit,
+      patchSet: 'device', // core/usb-bulk-audio is in the device set only
       symbols: ['DKRT_MAILBOX', 'usb_bulk_audio_state', 'ua_connect'],
       initial: () => ({ selection: [] }),
       project: true,

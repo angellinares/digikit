@@ -541,7 +541,7 @@
   "runtime/platform/ui/README.md": 2,
   "runtime/platform/ui/module.toml": 8,
   "runtime/platform/usb-bulk-audio/README.md": 4,
-  "runtime/platform/usb-bulk-audio/module.toml": 2,
+  "runtime/platform/usb-bulk-audio/module.toml": 3,
   "runtime/platform/usb-bulk-audio/src/cf/usb_bulk_audio.c": 2,
   "runtime/platform/usb-bulk/README.md": 3,
   "runtime/platform/usb-bulk/module.toml": 3,

@@ -10,11 +10,12 @@ status = "experimental"
 summary = "A vendor bulk OUT interface (interface 5, EP2 OUT) in the USB AUDIO/MIDI configuration, with no mode switch: host data reaches core/usb-bulk's receive ring while audio and MIDI keep working"
 requires = ["core/usb-bulk"]
 conflicts = []
-ports = ["dt2-1.17", "dn2-1.12"]
+ports = ["dt2-1.17", "dn2-1.12", "st-1.42"]
 
 [targets]
 "dt2-1.17" = "experimental"
 "dn2-1.12" = "experimental"
+"st-1.42" = "experimental"
 
 # The entry of the firmware's USB init jumps to ua_init_hook, which runs ua_prepare (it extends entry 5 of the RAM port table: a copy of the 0x148-byte configuration with
 # interface 5 appended, and our connect and disconnect callbacks) and then the displaced prologue. The init runs at boot and again from the firmware tick after a controller
