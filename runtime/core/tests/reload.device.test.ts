@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { pollUntil, waitClock } from '@digi/test-support';
+import { pollUntil, waitClock, word } from '@digi/test-support';
 import { expect, test } from 'vitest';
 import { LOG_KIND } from '@digi/dk-session/gen_proto';
 import type { TestRuntime } from '@digi/regression/test-runtime.ts';
@@ -9,7 +9,6 @@ import { captureNote } from '@digi/regression/runtime/note-capture.ts';
 import { frames, runFrames } from '@digi/regression/runtime/dsp-state.ts';
 import { pickSine } from '@digi/regression/runtime/panel-waits.ts';
 import { readFloatWav } from '@digi/regression/runtime/pcm-files.ts';
-import { word } from '@digi/regression/runtime/guest-access.ts';
 import { DEBUG_MODULE } from '@digi/regression/runtime/debug-module.ts';
 import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { loadCode } from '@digi/regression/runtime/load-states.ts';

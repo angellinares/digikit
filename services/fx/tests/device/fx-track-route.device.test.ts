@@ -1,8 +1,8 @@
 import path from 'node:path';
-import { button, encoder } from '@digi/test-support';
+import { button, encoder, word } from '@digi/test-support';
 import { expect, test } from 'vitest';
 import { addedFactorOf, compare } from '@digi/regression/runtime/pcm-files.ts';
-import { bounded, rpc, word } from '@digi/regression/runtime/guest-access.ts';
+import { bounded, rpc } from '@digi/regression/runtime/guest-access.ts';
 import { pausedTrigger } from '@digi/regression/runtime/note-capture.ts';
 import { REDRAW, SETTLE, viewChange } from '@digi/regression/runtime/panel-waits.ts';
 import { FX, SINE } from '@digi/regression/runtime/fixtures.ts';

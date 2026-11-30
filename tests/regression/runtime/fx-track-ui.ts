@@ -1,10 +1,9 @@
-import { encoder, type Session } from '@digi/test-support';
+import { encoder, type Session, word, wordBase } from '@digi/test-support';
 import type { TestRuntime } from '../test-runtime.ts';
 import { REDRAW, SETTLE, type Rt } from './panel-waits.ts';
-import { bounded, word } from './guest-access.ts';
+import { bounded } from './guest-access.ts';
 import { captureNote } from './note-capture.ts';
 import type { FxProfile } from './fx-session.ts';
-import { wordBase } from './memory.ts';
 
 export async function halfword(session: Session, address: number): Promise<number> {
   const value = await word(session, wordBase(address));

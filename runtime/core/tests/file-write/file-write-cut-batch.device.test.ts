@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { sha } from '@digi/regression/runtime/upload-bytes.ts';
 import { listing, type Files } from '@digi/regression/runtime/card-store.ts';
 import { pokeKnob } from '@digi/regression/runtime/guest-mailbox.ts';
-import { word } from '@digi/regression/runtime/guest-access.ts';
+import { word } from '@digi/test-support';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import { DEVICES, FIRMWARE } from '@digi/regression/runtime/devices.ts';
 import { systemPackageFiles } from '@digi/regression/runtime/system-package.ts';

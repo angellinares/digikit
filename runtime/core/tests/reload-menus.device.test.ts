@@ -7,7 +7,7 @@ import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { loadCode } from '@digi/regression/runtime/load-states.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { planSymbol, prepareRuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
-import { word } from '@digi/regression/runtime/guest-access.ts';
+import { word } from '@digi/test-support';
 import { cliInstall } from '@digi/regression/runtime/transfer-cli.ts';
 import { openDigikitMenu } from '@digi/regression/runtime/flows/menu.ts';
 

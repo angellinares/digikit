@@ -6,12 +6,13 @@ import { promisify } from 'node:util';
 import { expect } from 'vitest';
 import { DkSession, EmuUsbTransport, steppedClock } from '@digi/dk-session';
 import {
+  type Device,
   PROGRESS_HANG_S,
   repoRoot,
-  withinRuntimeDeadline,
-  type Device,
   type RuntimeBaseline,
   type Session,
+  withinRuntimeDeadline,
+  word,
 } from '@digi/test-support';
 import { aggregate } from '../aggregate-error.ts';
 import { withReusablePatchedSession } from '../reusable-session.ts';
@@ -27,7 +28,7 @@ import { bindServiceSymbols } from './service-symbols.ts';
 import { expectRuntimeUi } from './ready.ts';
 import { moduleResultsNote } from './runtime-menu.ts';
 import { pollEmulated } from './waits.ts';
-import { bounded, word } from './guest-access.ts';
+import { bounded } from './guest-access.ts';
 import { evidence, evidenceCollector, type RequireAudible } from './fx-evidence.ts';
 import { options } from './devices.ts';
 import { RuntimeClaims } from './runtime-claims.ts';

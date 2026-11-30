@@ -2,7 +2,7 @@ import { committedRecords } from '@digi/test-support/commit-records';
 import { expect, test } from 'vitest';
 import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { dspBytes } from '@digi/regression/runtime/dsp-state.ts';
-import { word } from '@digi/regression/runtime/guest-access.ts';
+import { word } from '@digi/test-support';
 import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
 import { patchkit } from '@digi/regression/runtime/patchkit.ts';
 import { dynType } from '@digi/regression/runtime/project-kit.ts';
