@@ -3,9 +3,26 @@ import { noteActivity } from '@digi/workbench-core/transfer/activity.ts';
 import { sourceKind, type Prepared } from '@digi/dk-session/dksample';
 import type { SampleEntry, SamplesBackend } from '@digi/dk-session/samples';
 import type { SampleConnection, SampleDeviceContext, SampleDeviceSession } from '../src/samples/device-session';
+import { usageOf } from '@digi/workbench-core/target-ops/store.ts';
+import type { DkEntry } from '@digi/dk-session';
 import { control, delay, deviceRead, sampleTree, sim } from './sim';
 
 const NAME = 'Digitakt II';
+const SPACE = { free: 3.1 * 2 ** 30, total: 4 * 2 ** 30 };
+
+/** Every file of the simulated sample tree as a store entry under `samples/`, as the real session lists them. */
+function storeEntries(): DkEntry[] {
+  const out: DkEntry[] = [];
+  const walk = (dir: string) => {
+    for (const e of sampleTree.get(dir) ?? []) {
+      const path = dir === '' ? e.name : `${dir}/${e.name}`;
+      if (e.kind === 'folder') walk(path);
+      else out.push({ path: `samples/${path}`, size: e.size, hash: '1'.padStart(64, '0') });
+    }
+  };
+  walk('');
+  return out;
+}
 
 export function createSampleDeviceSessions({ connection }: { connection: () => SampleConnection }) {
   let puts = 0;
@@ -30,7 +47,7 @@ export function createSampleDeviceSessions({ connection }: { connection: () => S
         return [...(sampleTree.get(clean(folder)) ?? [])];
       },
       async space() {
-        return { free: 3.1 * 2 ** 30, total: 4 * 2 ** 30 };
+        return { ...SPACE };
       },
       async canMkdir() {
         return sim.mkdir;
@@ -171,6 +188,11 @@ export function createSampleDeviceSessions({ connection }: { connection: () => S
           );
         noteConnection({ type: 'answered', device: { id: 'dt2', name: NAME, runtime: '0.5.2' } });
         return backend;
+      },
+      async usage() {
+        await deviceRead(binding.session);
+        check();
+        return usageOf(storeEntries(), SPACE);
       },
       async release() {},
     };
