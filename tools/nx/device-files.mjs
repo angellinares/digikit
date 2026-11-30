@@ -20,6 +20,7 @@ const devices = (workspaceRoot) =>
           stem: basename(file, '.toml'),
           cell: Boolean(t.acceptance?.ready_dir),
           dsp: t.capabilities?.dsp === 'sharc',
+          data: t,
         },
       ];
     });
@@ -37,6 +38,22 @@ export const noDspShorts = (workspaceRoot = root) =>
   devices(workspaceRoot)
     .filter((d) => !d.dsp)
     .map((d) => d.short);
+const valueAt = (data, path) => path.split('.').reduce((v, k) => v?.[k], data);
+/**
+ * The short ids of the devices whose device-data value at the dotted `path` (`memory.runtime_buffers`) equals `is`. `path` and `is` must be
+ * strings, `path` must exist in at least one device file, and at least one device must match: an error names the selector and `owner` (the record's file).
+ */
+export const deviceShortsWhere = (path, is, workspaceRoot = root, owner = 'a runtimeAcceptance record') => {
+  const selector = JSON.stringify({ where: path, is });
+  if (typeof path !== 'string') throw new Error(`${owner}: selector ${selector} needs a string \`where\``);
+  if (typeof is !== 'string') throw new Error(`${owner}: selector ${selector} needs a string \`is\``);
+  const all = devices(workspaceRoot);
+  if (!all.some((d) => valueAt(d.data, path) !== undefined))
+    throw new Error(`${owner}: selector ${selector} names a path that no devices/*.toml has`);
+  const hit = all.filter((d) => valueAt(d.data, path) === is).map((d) => d.short);
+  if (!hit.length) throw new Error(`${owner}: selector ${selector} matches no device`);
+  return hit;
+};
 /** Repository-relative globs of the files of the device `short`. */
 export const filesOf = (short, workspaceRoot = root) => {
   const own = devices(workspaceRoot).find((d) => d.short === short);

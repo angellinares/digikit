@@ -1,4 +1,5 @@
 import { waitClock, type Clock } from './emulated-clock.ts';
+import { trace, traceEnabled } from '@digi/dk-session';
 import { button, encoder } from './keys.ts';
 import type { Device } from './firmware-inputs.ts';
 import { MS, type Session } from './session.ts';
@@ -32,6 +33,7 @@ export function panelInput(session: Pick<Session, 'status' | 'client' | 'options
     name: 'panel',
     async button(key, down) {
       await client.inputButton(button(key, device), down);
+      if (traceEnabled) await trace('input', { op: 'button', key, down }, true);
     },
     async tap(key, holdMs) {
       const code = button(key, device);
@@ -39,6 +41,7 @@ export function panelInput(session: Pick<Session, 'status' | 'client' | 'options
         const start = await clock.now();
         const reply = (await client.inputTap(code, Math.floor(holdMs * MS))) as
           { release_at?: number } | null | undefined;
+        if (traceEnabled) await trace('input', { op: 'tap', key, holdMs }, true);
         const target = typeof reply?.release_at === 'number' ? reply.release_at / MS + 5 : start + holdMs + 5;
         while ((await clock.now()) < target) await clock.pause(20);
       } catch (error) {
@@ -48,6 +51,7 @@ export function panelInput(session: Pick<Session, 'status' | 'client' | 'options
     },
     async turn(enc, detents) {
       await client.inputTurn(encoder(enc), detents);
+      if (traceEnabled) await trace('input', { op: 'turn', key: enc, detents }, true);
     },
   };
 }

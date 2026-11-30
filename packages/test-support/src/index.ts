@@ -12,3 +12,4 @@ export * from './boot-window-emulator.ts';
 export * from './machine-list.ts';
 export * from './sound-menu.ts';
 export * from './oled-png.ts';
+export * from './replay-daemon.ts';

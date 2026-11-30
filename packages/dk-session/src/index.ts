@@ -54,3 +54,5 @@ export * from './identify.ts';
 export * from './midi-out.ts';
 export * from './module-settings.ts';
 export * from './module-queries.ts';
+export * from './trace-recorder.ts';
+export * from './trace-normaliser.ts';

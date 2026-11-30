@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { ownershipSelection } from '../device-owners.mjs';
 import { gateContext } from '../gate-context.mjs';
+import { fileDevices, recordDevices } from '../device-tests.mjs';
 import { narrowToPrimary, primaryDevice } from '../primary-device.mjs';
 
 const test = (file, devs, extra = {}) => ({
@@ -76,5 +77,36 @@ describe('device inputs that bring other halves back', () => {
     });
     expect(got.halfDevices).toEqual(['dt2']);
     expect(got.devices).toEqual([]);
+  });
+});
+
+describe('capability-selected record devices', () => {
+  const selector = { where: 'memory.runtime_buffers', is: 'heap' };
+  it('resolves a selector through the device data and keeps a list as written', () => {
+    expect(recordDevices(selector)).toEqual(['dt2', 'st']);
+    expect(recordDevices(['dn2'])).toEqual(['dn2']);
+    expect(recordDevices(undefined)).toBeUndefined();
+  });
+
+  it('refuses a malformed or empty selector, naming the record file and the selector', () => {
+    const bad = (devices) => () => fileDevices('rec.device.test.ts', [{ files: ['rec.device.test.ts'], devices }]);
+    expect(bad({ where: 'memory.runtime_buffers' })).toThrow(
+      /rec\.device\.test\.ts.*"where":"memory\.runtime_buffers".*string `is`/,
+    );
+    expect(bad({ where: 'memory.runtime_buffers', is: 3 })).toThrow(/string `is`/);
+    expect(bad({ where: 'memory.no_such_key', is: 'heap' })).toThrow(
+      /rec\.device\.test\.ts.*no_such_key.*no devices\/\*\.toml has/,
+    );
+    expect(bad({ where: 'memory.runtime_buffers', is: 'nowhere' })).toThrow(
+      /rec\.device\.test\.ts.*"is":"nowhere".*matches no device/,
+    );
+  });
+
+  it('gives a selected record the halves of the devices that match, and the policy keeps them', () => {
+    const recs = [{ files: ['a'], devices: selector }];
+    const devs = fileDevices('a', recs);
+    expect(devs).toEqual(['dt2', 'st']);
+    const got = narrowToPrimary([test('a', devs)], { primary });
+    expect(halves(got)).toEqual([['dt2', 'st']]);
   });
 });
