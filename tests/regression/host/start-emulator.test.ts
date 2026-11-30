@@ -1,7 +1,10 @@
 import { expect, test, vi } from 'vitest';
-import type { Session } from '@digi/test-support';
+import type { Device, Session } from '@digi/test-support';
 import { startEmulator, type EmulatorSteps } from '../runtime/emulator/start-emulator.ts';
 import type { Watchdog } from '../watchdog.ts';
+
+/** A placeholder device id: the steps are fakes, so no device data is read. */
+const DEVICE = 'dev' as Device;
 
 interface FakeSession {
   close: ReturnType<typeof vi.fn>;
@@ -30,13 +33,13 @@ function fakes(over: Partial<EmulatorSteps> = {}) {
 
 test('a trace replay refuses before any daemon starts', async () => {
   const { steps } = fakes({ env: () => ({ DIGI_REPLAY: '/t/x.ndjson' }) });
-  await expect(startEmulator('dn2', { firmware: '1.12' }, steps)).rejects.toThrow(/DIGI_REPLAY/);
+  await expect(startEmulator(DEVICE, { firmware: '1.12' }, steps)).rejects.toThrow(/DIGI_REPLAY/);
   expect(steps.start).not.toHaveBeenCalled();
 });
 
 test('the watchdog starts at the connection and stops with the close, which runs once', async () => {
   const { steps, watchdog, session } = fakes();
-  const emulator = await startEmulator('dn2', { firmware: '1.12', dsp: 'zero' }, steps);
+  const emulator = await startEmulator(DEVICE, { firmware: '1.12', dsp: 'zero' }, steps);
   expect(steps.startWatchdog).toHaveBeenCalledTimes(1);
   expect(watchdog.stop).not.toHaveBeenCalled();
   await Promise.all([emulator.close(), emulator.close({ keepDiagnostics: true })]);
@@ -54,7 +57,7 @@ test('a failed start after the connection stops the watchdog and closes the daem
       throw new Error('load failed');
     }),
   };
-  await expect(startEmulator('dn2', { firmware: '1.12' }, steps)).rejects.toThrow('load failed');
+  await expect(startEmulator(DEVICE, { firmware: '1.12' }, steps)).rejects.toThrow('load failed');
   expect(base.watchdog.stop).toHaveBeenCalled();
   expect(base.session.close).toHaveBeenCalledTimes(1);
   expect(base.session.close).toHaveBeenCalledWith({ preserveDiagnostics: true });
@@ -66,7 +69,7 @@ test('a start that outlives its bound fails, and the daemon that connects late i
   const { steps } = fakes({
     start: vi.fn(() => new Promise<Session>((resolve) => (finish = resolve))),
   });
-  await expect(startEmulator('dn2', { firmware: '1.12', startDeadlineMs: 20 }, steps)).rejects.toThrow(/deadline/);
+  await expect(startEmulator(DEVICE, { firmware: '1.12', startDeadlineMs: 20 }, steps)).rejects.toThrow(/deadline/);
   finish(late as unknown as Session);
   await vi.waitFor(() => expect(late.close).toHaveBeenCalledWith({ preserveDiagnostics: true }));
 });
