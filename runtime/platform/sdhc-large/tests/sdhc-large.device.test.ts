@@ -13,10 +13,10 @@ import { SETTLE } from '@digi/regression/runtime/panel-waits.ts';
 
 /**
  * core/sdhc-large through the real writers, driven over the usb-fast bulk link (the emulator's usb.bulk.in / usb.bulk.out).
- * DN2 and the devices without a +Drive: the store writer registers its data buffer, so one 1022-block piece of an upload is one firmware block-write call (one card command); with the
+ * Every device without a +Drive (the digikit store holds the samples: DN2, and the other store devices): the store writer registers its data buffer, so one 1022-block piece of an upload is one firmware block-write call (one card command); with the
  * switch off (usb-fast STATUS 'S' 3 0) the same piece is the firmware's 64 KiB split (nine calls: the call and its eight pieces). DT2: the +Drive writes go through the
  * firmware's own file code (no registered buffer: all stock); `hash_fast` reads the file back in runs of 128 KiB into a registered buffer: raised reads with the switch on, none with it off.
- * DN2: the close reads the file back in 256 KiB pieces from a registered buffer (raised reads) with the switch on, 64 KiB without.
+ * Store devices (the non-DT2 path): the close reads the file back in 256 KiB pieces from a registered buffer (raised reads) with the switch on, 64 KiB without.
  * The adapter counts the calls of the firmware's block write and read (sdhc_large_ctl key 1; here read from its RAM). Data read back from the card equals what was sent.
  */
 const exec = promisify(execFile);
