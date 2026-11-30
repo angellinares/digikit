@@ -6,7 +6,10 @@
   "build": {
     "beforeBuildCommand": "pnpm --filter @digi/desktop run build:ui",
     "devUrl": "http://localhost:5174",
-    "beforeDevCommand": { "script": "pnpm --filter @digi/desktop exec vite ui --port 5174 --strictPort", "wait": false },
+    "beforeDevCommand": {
+      "script": "pnpm --filter @digi/desktop exec vite ui --port 5174 --strictPort",
+      "wait": false
+    },
     "frontendDist": "../ui/dist"
   },
   "app": {
