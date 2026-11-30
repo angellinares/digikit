@@ -518,6 +518,7 @@ layout = "single"
 [storage]
 samples = "digikit"
 modules = "digikit"
+bulk_samples = "folder"   # a usb-fast upload ends in the one samples folder (the device-tests of digikit/usb-fast select on this)
 
 # Where the card keeps things (finding 14 "MmcFs slots", finding 23 S6). Read by packages/emulator/device-profile and
 # used by the +Drive builder, reader and exporter (packages/emulator/plusdrive); sectors are 512 bytes. DN2 1.11 has the

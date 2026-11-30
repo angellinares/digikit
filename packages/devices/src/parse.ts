@@ -57,6 +57,8 @@ export interface Storage {
   samples: readonly [SampleStorage, ...SampleStorage[]];
   modules: 'digikit';
   slots?: SlotStorage;
+  /** `"folder"`: a bulk upload (usb-fast) ends in one named samples folder, the +Drive or the store's `samples/`; absent: the samples go to numbered slots only. */
+  bulkSamples?: 'folder';
 }
 
 /** `[acceptance]`: the device's test cell. */
@@ -241,12 +243,19 @@ function storage(file: string, t: unknown): Storage | undefined {
     throw new Error(`devices/${file}: [storage] samples must list each location once`);
   if (s.modules !== 'digikit') throw new Error(`devices/${file}: [storage] modules must be digikit`);
   for (const key of Object.keys(s))
-    if (key !== 'samples' && key !== 'modules' && key !== 'slots')
+    if (key !== 'samples' && key !== 'modules' && key !== 'slots' && key !== 'bulk_samples')
       throw new Error(`devices/${file}: [storage] has an unknown key ${key}`);
+  if (s.bulk_samples !== undefined && s.bulk_samples !== 'folder')
+    throw new Error(`devices/${file}: [storage] bulk_samples must be "folder"`);
   const slots = s.slots === undefined ? undefined : storageSlots(file, s.slots);
   if (samples.includes('stock-slots') !== (slots !== undefined))
     throw new Error(`devices/${file}: [storage.slots] is needed by samples with "stock-slots" and by nothing else`);
-  return { samples, modules: 'digikit', ...(slots ? { slots } : {}) };
+  return {
+    samples,
+    modules: 'digikit',
+    ...(slots ? { slots } : {}),
+    ...(s.bulk_samples ? { bulkSamples: 'folder' as const } : {}),
+  };
 }
 
 function container(file: string, t: unknown, caps: Capabilities): Container {
