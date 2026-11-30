@@ -145,6 +145,24 @@ export class ProjectRefusedError extends Error {
   }
 }
 
+/** A result popup that reports success (LOAD OK, SAVE OK, SUCCESS) closed with no runtime event after it, and the caller did not accept the popup alone. Not a refusal: the device said OK. */
+export class ProjectEventMissingError extends Error {
+  readonly popup: string;
+  constructor(what: string, kind: string, popup: string) {
+    super(`${what}: OK popup ${JSON.stringify(popup)} without ${kind}. It was closed with NO.`);
+    this.popup = popup;
+  }
+}
+
+/** A result popup was open but its text could not be read, so neither a refusal nor an OK can be told. `cause` is the read error text. */
+export class ProjectPopupUnreadableError extends Error {
+  readonly detail: string;
+  constructor(what: string, kind: string, detail: string) {
+    super(`${what}: popup unreadable, no ${kind}: ${detail}`);
+    this.detail = detail;
+  }
+}
+
 export interface ProjectSnapshot {
   /** The current project's slot, or -1. */
   current: number;
@@ -494,11 +512,14 @@ export class ProjectPanel {
       if (hit) return hit;
       const top = await state.topView();
       if (top === views.popup) {
-        // a result popup: LOAD OK, SAVE OK, SUCCESS (the event follows, or the popup alone ends the flow with `acceptPopupOk`); any other text is a failure
+        // a result popup: LOAD OK, SAVE OK, SUCCESS (the event follows, or the popup alone ends the flow with `acceptPopupOk`, else ProjectEventMissingError); unreadable text is ProjectPopupUnreadableError; any other text is a refusal
         const text = await this.closePopup();
         const late = await events.tryUntil(kind, () => true, { withinMs: SLICE_MS });
         if (late) return late;
         if (this.deps.acceptPopupOk && POPUP_OK.test(text)) return undefined;
+        const unreadable = /^\(unreadable: ([\s\S]*)\)$/.exec(text);
+        if (unreadable) throw new ProjectPopupUnreadableError(what, kind, unreadable[1]!);
+        if (POPUP_OK.test(text)) throw new ProjectEventMissingError(what, kind, text);
         throw new ProjectRefusedError(what, kind, text);
       }
       if (kind === 'PROJECT_LOADED' && top === views.nameEditor) {

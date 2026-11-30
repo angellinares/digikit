@@ -1,13 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import type { Clock, RuntimeEvent } from '@digi/dk-session';
-import { ProjectPanel, ProjectRefusedError, type ProjectPanelDeps } from '../src/audition/project-panel.ts';
+import {
+  ProjectEventMissingError,
+  ProjectPanel,
+  ProjectPopupUnreadableError,
+  ProjectRefusedError,
+  type ProjectPanelDeps,
+} from '../src/audition/project-panel.ts';
 
 const VIEWS = { popup: 7, main: 1 };
 
 /** A device that shows `popup` (or nothing) and emits `emit` once its clock reaches `at` ms. */
-function fakeDevice(options: { popup?: string; emit?: { at: number; event: RuntimeEvent } }) {
+function fakeDevice(options: {
+  popup?: string;
+  popupReadFails?: string;
+  acceptPopupOk?: boolean;
+  emit?: { at: number; event: RuntimeEvent };
+}) {
   let now = 0;
-  let popupOpen = options.popup !== undefined;
+  let popupOpen = options.popup !== undefined || options.popupReadFails !== undefined;
   const clock: Clock = {
     now: async () => now,
     pause: async (ms) => void (now += ms),
@@ -25,7 +36,10 @@ function fakeDevice(options: { popup?: string; emit?: { at: number; event: Runti
   };
   const state = {
     topView: async () => (popupOpen ? VIEWS.popup : VIEWS.main),
-    popupText: async () => options.popup,
+    popupText: async () => {
+      if (options.popupReadFails) throw new Error(options.popupReadFails);
+      return options.popup;
+    },
   };
   const session = {
     remoteKey: async (_code: number, down: boolean) => {
@@ -33,7 +47,15 @@ function fakeDevice(options: { popup?: string; emit?: { at: number; event: Runti
     },
   };
   const keys = { NO: 3 };
-  const panel = new ProjectPanel({ session, events, clock, state, views: VIEWS, keys } as unknown as ProjectPanelDeps);
+  const panel = new ProjectPanel({
+    session,
+    events,
+    clock,
+    state,
+    views: VIEWS,
+    keys,
+    acceptPopupOk: options.acceptPopupOk,
+  } as unknown as ProjectPanelDeps);
   const awaitEvent = (withinMs?: number) =>
     (
       panel as unknown as {
@@ -55,6 +77,31 @@ describe('ProjectPanel waiting for a project event', () => {
     const error = await awaitEvent().catch((e: unknown) => e);
     expect(error).toBeInstanceOf(ProjectRefusedError);
     expect((error as ProjectRefusedError).reason).toBe('LOAD ERROR');
+  });
+
+  it.each(['LOAD OK', 'SAVE OK', 'SUCCESS'])(
+    'reports the OK popup %s without an event as a missing event, not a refusal',
+    async (popup) => {
+      const { awaitEvent } = fakeDevice({ popup });
+      const error = await awaitEvent().catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(ProjectEventMissingError);
+      expect(error).not.toBeInstanceOf(ProjectRefusedError);
+      expect((error as ProjectEventMissingError).popup).toBe(popup);
+      expect(String(error)).toMatch(/OK popup .* without PROJECT_LOADED/);
+    },
+  );
+
+  it('ends on an OK popup alone when the caller accepts it', async () => {
+    const { awaitEvent } = fakeDevice({ popup: 'LOAD OK', acceptPopupOk: true });
+    expect(await awaitEvent()).toBeUndefined();
+  });
+
+  it('reports an unreadable popup with the read error, not as a refusal', async () => {
+    const { awaitEvent } = fakeDevice({ popupReadFails: 'screen read timed out' });
+    const error = await awaitEvent().catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ProjectPopupUnreadableError);
+    expect(error).not.toBeInstanceOf(ProjectRefusedError);
+    expect((error as ProjectPopupUnreadableError).detail).toBe('screen read timed out');
   });
 
   it('gives up when neither an event nor a popup comes', async () => {
