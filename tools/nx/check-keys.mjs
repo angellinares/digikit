@@ -147,7 +147,10 @@ for (const file of testFiles) {
   const pins = pinned(source);
   // a file whose source pins a device in only some tests, or several devices, is left on both (or lists several devices)
   const expected = pins.size === 1 && !/describeOn\(\s*\w+\./.test(source) ? [...pins] : undefined;
-  if (JSON.stringify(declaredList === 'all' || declaredList?.length >= 2 ? undefined : declaredList) !== JSON.stringify(expected))
+  if (
+    JSON.stringify(declaredList === 'all' || declaredList?.length >= 2 ? undefined : declaredList) !==
+    JSON.stringify(expected)
+  )
     problems.push(
       `${file}: its source pins ${JSON.stringify([...pins])}, its record declares devices ${JSON.stringify(declared)}`,
     );

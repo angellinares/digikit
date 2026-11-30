@@ -221,7 +221,10 @@ export const fileDevices = (file, recs, projectDevices, workspaceRoot) => {
   // `"devices": "all"` is every known device, the cold-booting ones included, without naming them
   const declared = own
     .filter((rec) => rec.devices !== undefined)
-    .map((rec) => ({ ...rec, devices: rec.devices === 'all' ? KNOWN_DEVICES : recordDevices(rec.devices, workspaceRoot, file) }));
+    .map((rec) => ({
+      ...rec,
+      devices: rec.devices === 'all' ? KNOWN_DEVICES : recordDevices(rec.devices, workspaceRoot, file),
+    }));
   for (const rec of declared)
     if (!Array.isArray(rec.devices) || !rec.devices.length || rec.devices.some((d) => !KNOWN_DEVICES.includes(d)))
       throw new Error(`metadata.runtimeAcceptance devices of ${file} must be a list of ${KNOWN_DEVICES.join(', ')}`);
