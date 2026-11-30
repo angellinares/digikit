@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
+import { devicesOf } from '../runtime/devices.ts';
 import { prepareRuntimePlanListedOffline } from '../runtime/runtime-plan.ts';
 
 const sha = (bytes: string) => createHash('sha256').update(bytes).digest('hex');
@@ -14,7 +15,8 @@ vi.mock('../../../packages/test-support/src/firmware-inputs.ts', async (original
 }));
 
 const roots = ['core/runtime', 'core/rows'];
-const options = { device: 'st', firmware: '1.0' } as never;
+const [dev] = devicesOf(() => true);
+const options = { device: dev, firmware: '1.0' } as never;
 
 beforeAll(() => {
   fake.dir = fs.mkdtempSync(path.join(os.tmpdir(), 'listed-plan-'));
@@ -24,17 +26,17 @@ beforeAll(() => {
   };
   write('tests/regression/runtime/image-roots.json', JSON.stringify({ sets: [{ id: 'both', roots }] }));
   write('stock.syx', 'stock');
-  write('dist/bytes/images/st/both.syx', 'image');
+  write(`dist/bytes/images/${dev}/both.syx`, 'image');
   write(
-    'dist/bytes/images/st/both.plan.json',
+    `dist/bytes/images/${dev}/both.plan.json`,
     JSON.stringify({
-      base: { device: 'st', version: '1.0', syx_sha256: sha('stock') },
+      base: { device: dev, version: '1.0', syx_sha256: sha('stock') },
       modules: ['core/runtime@1'],
       symbols: {},
       output: { syx_sha256: sha('image') },
     }),
   );
-  write('dist/bytes/images/st/both.addrmap.json', '{}');
+  write(`dist/bytes/images/${dev}/both.addrmap.json`, '{}');
 });
 afterAll(() => fs.rmSync(fake.dir, { recursive: true, force: true }));
 
@@ -42,11 +44,11 @@ const prepare = () =>
   prepareRuntimePlanListedOffline(options, path.join(fake.dir, 'run'), fake.dir, [], { modules: roots });
 
 test('a listed image is checked against the roots the device got, not the requested list', async () => {
-  fs.writeFileSync(path.join(fake.dir, 'dist/bytes/images/st/both.roots.json'), JSON.stringify(['core/runtime']));
+  fs.writeFileSync(path.join(fake.dir, `dist/bytes/images/${dev}/both.roots.json`), JSON.stringify(['core/runtime']));
   await expect(prepare()).resolves.toMatchObject({ preparedImage: { modules: ['core/runtime'] } });
 });
 
 test('a root the device got but the plan lacks fails the identity check', async () => {
-  fs.writeFileSync(path.join(fake.dir, 'dist/bytes/images/st/both.roots.json'), JSON.stringify(roots));
+  fs.writeFileSync(path.join(fake.dir, `dist/bytes/images/${dev}/both.roots.json`), JSON.stringify(roots));
   await expect(prepare()).rejects.toThrow(/does not match the requested device, firmware and module roots/);
 });
