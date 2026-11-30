@@ -33,7 +33,7 @@ export const artifactReaderProblems = (file, text) =>
       /^\s*(\/\/|\*|\/\*)/.test(line) || !PATTERN.test(line)
         ? []
         : [
-            `${file}:${index + 1}: reads a dist artifact directly; use moduleArtifact, portFile, portTestFile or serviceMapPath`,
+            `${file}:${index + 1}: reads a dist artifact directly; use moduleArtifact, cardPortFile, cardPortTestFile or serviceMapPath`,
           ],
     );
 

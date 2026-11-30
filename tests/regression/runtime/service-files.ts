@@ -79,7 +79,7 @@ export const servicePath = (name: string) => `services/${name}.dks`;
  * file names the firmware by imports and hooks, and the runtime resolves them from the port file whose `FW` item equals the image's `fw_id`, so every card that holds a
  * service holds this file too, at `ports/<device>-<version>.dkport` (docs/plans/port-file.md). The service file itself is the packed `.dks`.
  */
-export function portFile(device: Device): { name: string; file: string } {
+export function cardPortFile(device: Device): { name: string; file: string } {
   requireDeclared('port');
   const leaf = `${device}-${FIRMWARE[device]}.dkport`;
   const file = path.join(repoRoot(), 'dist/ports', leaf);
@@ -98,7 +98,7 @@ export const serviceMapPath = (device: Device, name: string) => {
 };
 
 /** The port file of the test image (`dist/ports-test/<device>-<version>.dkport`, `patchkit:ports-test`): the fixture service lists a hook that a production port file does not. */
-export function portTestFile(device: Device): { name: string; file: string } {
+export function cardPortTestFile(device: Device): { name: string; file: string } {
   requireDeclared('port-test');
   const leaf = `${device}-${FIRMWARE[device]}.dkport`;
   return { name: `ports/${leaf}`, file: path.join(repoRoot(), 'dist/ports-test', leaf) };

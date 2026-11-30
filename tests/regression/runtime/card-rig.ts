@@ -38,7 +38,7 @@ import {
 } from './devices.ts';
 import { moduleArtifact, moduleStorePath } from './module-artifact.ts';
 import { serviceEntries } from './card-builder.ts';
-import { portFile, requireCoupledForServices } from './service-files.ts';
+import { cardPortFile, requireCoupledForServices } from './service-files.ts';
 import { expectRuntimeUi } from './ready.ts';
 import {
   planSymbol,
@@ -162,7 +162,7 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
       (services.length || files.some((m) => m.name.startsWith('services/'))) &&
       !files.some((m) => m.name.startsWith('ports/'))
     )
-      services.push(portFile(device));
+      services.push(cardPortFile(device));
     requireCoupledForServices([...files, ...services], o.dsp);
     for (const n of needed) cardServices.add(n.service);
     const options = {

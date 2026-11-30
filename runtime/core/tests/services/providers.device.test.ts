@@ -10,7 +10,7 @@ import { RT } from '@digi/regression/runtime/runtime-roots.ts';
 import { type CardRig } from '@digi/regression/runtime/card-rig-api.ts';
 import { FIRMWARE } from '@digi/regression/runtime/devices.ts';
 import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
-import { derivedModule, portTestFile } from '@digi/regression/runtime/service-files.ts';
+import { derivedModule, cardPortTestFile } from '@digi/regression/runtime/service-files.ts';
 import { loadCode } from '@digi/regression/runtime/load-states.ts';
 import { ofKind } from '@digi/regression/runtime/runtime-menu.ts';
 import { entry, nameHash, patched, rehash } from '../refusal/dkm-patch.ts';
@@ -68,7 +68,7 @@ interface Bound {
 function bind(rig: CardRig): Bound {
   const file = moduleArtifact(rig.device, 'test/svc-test');
   // the port file of the test image: it lists the fixture's hook, which a production port file does not (the site is digikit-menu's too)
-  const port = portTestFile(rig.device).file;
+  const port = cardPortTestFile(rig.device).file;
   const svc = fs.readFileSync(file);
   const hooks = entry(svc, TAG_HOOKS);
   expect(hooks.count, 'the service takes its one hook').toBe(1);
@@ -275,10 +275,10 @@ cardRigs('service providers', { dsp: 'zero', roots: RT, symbols: CARD_SYMBOLS },
     const client = h.mod('test/local-patch-user', 'local-patch-user');
     const file = moduleArtifact(h.device, 'test/local-patch');
     const provider = { name: 'services/local-patch.dks', file };
-    const port = portTestFile(h.device);
-    const portFile = port.file;
+    const port = cardPortTestFile(h.device);
+    const cardPortFile = port.file;
     // the port file lists the patch as a site of two bytes, and the service names it with a HOOKS item whose entry is the patch entry (the low 24 bits set)
-    const pf = fs.readFileSync(portFile);
+    const pf = fs.readFileSync(cardPortFile);
     const sites = entry(pf, TAG_SITES);
     let item = -1;
     for (let k = 0; k < sites.count; k++) if (pf.readUInt32BE(sites.at + SITE_BYTES * k) === nameHash(PATCH)) item = sites.at + SITE_BYTES * k;
