@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'smol-toml';
-import { HANDLER_FILES, RT_ABI_SRC, RT_SRC, rustFiles, rustWithoutComments } from './rust-text.mjs';
+import { HANDLER_FILES, RT_ABI_SRC, RT_SRC, isRuntimeTestFile, rustFiles, rustWithoutComments } from './rust-text.mjs';
 import { splitlines, violation } from './violation.mjs';
 
 const HINT =
@@ -30,19 +30,6 @@ const kindFree = (root) =>
     `\\b(?:${builders(root).join('|')}|KIND_MACHINE|KIND_PARAM|KIND_PAGE|KIND_ACTION|KIND_NATIVE_PAGE|KIND_NATIVE_PAGE_V2|KIND_EFFECT|KINDS_MACHINES|KINDS_FX` +
       `|rows_info|mf_native_\\w+|RegState|DKRT_REG|DKRT_ASSIGN)\\b`,
   );
-
-/** A host-test file of the runtime crate: `tests.rs`, `*_tests.rs`, a `tests/` folder, the fakes and the test lock. */
-function isRuntimeTestFile(r) {
-  const parts = r.split('/');
-  const name = parts[parts.length - 1];
-  return (
-    parts.includes('tests') ||
-    name === 'tests.rs' ||
-    name.endsWith('_tests.rs') ||
-    name.startsWith('fake_') ||
-    name === 'test_lock.rs'
-  );
-}
 
 /** The lines with the body of each inline `#[cfg(test)] mod name { ... }` block blanked (braces matched; line numbers kept). */
 function withoutTestModules(lines) {
