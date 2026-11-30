@@ -17,6 +17,7 @@ export { ProcessTransport } from './process-transport.ts';
 export * from './fault.ts';
 export * from './host-directory.ts';
 export * from './loads.ts';
+export * from './runtime-refusal.ts';
 export * from './modules-reply.ts';
 export * from './lifecycle-event.ts';
 export * from './runtime-log.ts';

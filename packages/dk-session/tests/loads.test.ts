@@ -82,7 +82,10 @@ test('each refusal of the boot plan says what to change, in words about the modu
   );
   expect(moduleReason(mod({ result: code('E_MISSING') }))).toContain('a service it needs');
   expect(moduleReason(mod({ result: code('E_MISSING'), detail: [0xabcd, 0] }))).toContain('0xabcd');
-  expect(moduleReason(mod({ result: code('E_CONTRACT') }))).toBe('it needs a newer runtime than this one');
+  expect(moduleReason(mod({ result: code('E_CONTRACT') }))).toBe('it was built for another runtime than this one');
+  expect(moduleReason(mod({ result: code('E_CONTRACT') }), { built: 0x000d05, device: 0x000e01 })).toBe(
+    'built for runtime 0.13.5, device runs 0.14.1: rebuild the module',
+  );
 });
 
 test('failures keep the loader text, a missing module names core/<module>, and active modules have no reason', () => {
