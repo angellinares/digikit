@@ -20,7 +20,7 @@ import {
 import { record } from '@digi/regression/runtime/artifacts.ts';
 import { lockCheck } from '@digi/regression/runtime/project-kit.ts';
 import { overlayWrites } from '@digi/regression/runtime/write-safety.ts';
-import { trackRouteSuite } from './fx-track-route-support.ts';
+import { sendKey, trackRouteSuite } from './fx-track-route-support.ts';
 
 // Track FX send page (setup: fx-track-route-support.ts). One session per device runs the stock, send, kit and lock cases in this order
 // after one base capture: the cases share the three cards (sine, master, send), so a boot and a plan are paid once, not per file.
@@ -137,6 +137,7 @@ trackRouteSuite('route', { initial: 'sine', presets: ['sine', 'master', 'send', 
           await runtime.ui.wait({ ms: 2600, why: SETTLE });
           const stored = await settings(runtime, 'send-after');
           expect(stored.seq).toBeGreaterThan(1);
+          expect(stored.entries.get(sendKey)?.startsWith('2864'), 'the stored amounts of tracks 1 and 2').toBe(true);
           const writes = overlayWrites(stored.overlay, device);
           record(artifacts, 'send-store-writes', writes);
           const allowed = [
@@ -226,6 +227,8 @@ trackRouteSuite('route', { initial: 'sine', presets: ['sine', 'master', 'send', 
           await runtime.ui.tap('TRIG 1', { until: { ms: 1500, why: REDRAW } });
           expect(await amountShown(session, profile, 0)).toBe(40);
           expect(await amountShown(session, profile, 1)).toBe(100);
+          await runtime.ui.wait({ ms: 2600, why: SETTLE });
+          expect((await settings(runtime, 'kit-after')).entries.get(sendKey)?.slice(0, 4)).toBe('2864');
         }
 
   });

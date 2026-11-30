@@ -20,6 +20,7 @@ import type { Device } from '@digi/test-support';
 // boundary. A file that compares pixels or PCM with the stock image (`base: true`) captures them first in this helper's base test.
 
 export const routeKey = (name: string) => `fx/route/${name}`;
+export const sendKey = `fx/send/${FX}`;
 const sineCard = { selection: ['modules/m0.dkm'] };
 const masterCard = { selection: ['modules/m0.dkm', 'modules/m1.dkm'] };
 const sendCard = { ...masterCard, settings: [[routeKey(FX), '01']] as [string, string][] };
@@ -126,11 +127,11 @@ export function trackRouteSuite(
             await runtime.ui.tap('FX', { until: { ms: 400, why: REDRAW } });
             base.hash = await shot(runtime.session, artifacts, 'base-fx1');
             await runtime.ui.tap('NO', { until: { ms: 300, why: REDRAW } });
+            base.pcm = path.join(artifacts, 'base.wav');
+            await trackNote(runtime, base.pcm, triggerFrame);
             // the three stock FUNC + FX pages (DEL, REV, CHO): fx-pages compares nothing with the stock image, this is their reference
             base.pages = await stockPages(runtime, artifacts, 'base');
             await runtime.ui.tap('NO', { until: { ms: 300, why: REDRAW } });
-            base.pcm = path.join(artifacts, 'base.wav');
-            await trackNote(runtime, base.pcm, triggerFrame);
           });
         });
       }
