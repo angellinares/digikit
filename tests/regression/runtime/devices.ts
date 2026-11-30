@@ -98,7 +98,7 @@ function sessionBase(device: Device): string | undefined {
  * across processes (a pid lock file marks a dir as claimed). With a daemon from the shared build store the dirs sit below the daemon's
  * build key (`dist/session-cache/<key12>/<device>-<n>`). The booted-snapshot store they use is the one of the daemon build in the git dir
  * (`snapshotStore`, see run-claim.ts): snapshots carry no version, so a new daemon build must not load those of an older one.
- * Used by `liveOptions` (not wiped). */
+ * Used by `liveSessionFiles` (not wiped). */
 export function cachedRunDir(device: Device): { dir: string; snapshotDir: string } {
   const known = claimedRunDirs.get(device);
   if (known) return known;

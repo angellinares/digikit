@@ -32,6 +32,8 @@ export interface RigCards {
   };
   /** The preset the first baseline is. */
   initialPreset?: string;
+  /** A fresh rig's first card, built by the caller (instead of the cached live card). */
+  cardImage?: () => Promise<string>;
   /** Seed every card with the stock firmware's project. */
   project?: boolean;
   /**

@@ -20,12 +20,12 @@ function sharedSnapshotDir(binary: string, device: Device): string | undefined {
 export function liveSessionFiles(
   device: Device,
   policy: Extract<RunDirPolicy, 'cached' | 'temporary'>,
-  card: { blank?: boolean; stableBlocks?: number } = {},
+  card: { blank?: boolean; stableBlocks?: number; image?: () => Promise<string> } = {},
 ) {
   const binary = daemonBinary(device);
   const claim = policy === 'cached' ? cachedRunDir(device) : undefined;
   return {
-    ...(card.blank ? {} : { cardImage: () => liveCard(device, FIRMWARE[device], card.stableBlocks) }),
+    ...(card.blank ? {} : { cardImage: card.image ?? (() => liveCard(device, FIRMWARE[device], card.stableBlocks)) }),
     runDir: claim?.dir,
     snapshotDir: claim ? claim.snapshotDir : sharedSnapshotDir(binary, device),
   };

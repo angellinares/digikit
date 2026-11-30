@@ -128,6 +128,7 @@ function defaultSteps(device: Device, r: ResolvedRigOptions): RigSteps {
         ...(r.lifecycle === 'fresh'
           ? liveSessionFiles(device, r.runDir === 'cached' ? 'cached' : 'temporary', {
               blank: r.cards.initial === 'daemon',
+              image: r.cards.cardImage,
               stableBlocks: r.cards.stableBlocks ?? LIVE_STABLE_BLOCKS,
             })
           : {}),
