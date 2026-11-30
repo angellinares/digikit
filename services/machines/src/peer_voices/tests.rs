@@ -320,6 +320,34 @@ fn a_retire_error_is_reported_and_the_claim_kept() {
     assert_eq!(v.stage(OWNER, KEY, TY, &voice(&[3, 4])), Err(E_BUSY));
 }
 
+#[test]
+fn three_modules_loading_back_to_back_are_all_staged_while_the_host_installs_the_first() {
+    // boot places the modules one after another and starts each one's activation over later passes: the host still installs the first when the
+    // second and third stage. The host answers Loading(0) (it holds one staging buffer) for the second; the loader fails a load on any stage error.
+    let section = voice(&[1, 2]);
+    let mut host = FakeHost::default();
+    host.installs.extend([
+        Ok(InstallStep::Loading(TY)),
+        Ok(InstallStep::Loading(0)),
+        Ok(InstallStep::Loading(0)),
+    ]);
+    let mut v = voices_of(host);
+    let third = ConsumerId::new(3);
+    assert_eq!(v.stage(OWNER, KEY, TY, &section), Ok(()));
+    assert_eq!(v.stage(OTHER, KEY, TY2, &section), Ok(()));
+    assert_eq!(v.stage(third, KEY, TY2 + 1, &section), Ok(()));
+}
+
+#[test]
+fn a_failed_retire_is_retried_and_frees_the_type_when_the_host_answers() {
+    let mut v = active(&[Ok(InstallStep::Done(TY))]);
+    v.host.retires.push_back(Err(E_NOT_FOUND));
+    assert_eq!(v.retire(OWNER), Err(E_NOT_FOUND));
+    // the loader repeats the retire on later passes (processor_work, State::Dropped)
+    assert_eq!(v.retire(OWNER), Ok(true));
+    assert_eq!(v.active_type(OWNER), None);
+}
+
 /// The assignment table is the crate's (`DKRT_ASSIGN`): tests that seed it run one at a time.
 static ASSIGNMENT: Mutex<()> = Mutex::new(());
 
