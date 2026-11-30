@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { ownershipSelection } from '../device-owners.mjs';
 import { gateContext } from '../gate-context.mjs';
 import { fileDevices, recordDevices } from '../device-tests.mjs';
-import { narrowToPrimary, primaryDevice } from '../primary-device.mjs';
+import { narrowToPrimary, primaryDevice, sliceOfBase, sliceOfFile } from '../primary-device.mjs';
 
 const test = (file, devs, extra = {}) => ({
   project: 'p',
@@ -42,6 +42,58 @@ describe('primary device', () => {
   it('keeps every half with allDevices', () => {
     const got = narrowToPrimary([test('a', ['dt2', 'dn2'])], { primary, allDevices: true });
     expect(halves(got)).toEqual([['dt2', 'dn2']]);
+  });
+});
+
+describe('rotation', () => {
+  const N = 4;
+  const files = Array.from({ length: 40 }, (_, i) => `tests/f${i}.device.test.ts`);
+  const all = files.map((f) => test(f, ['dt2', 'dn2']));
+  const bases = Array.from({ length: 40 }, (_, i) => `${(i * 2654435761).toString(16).padStart(8, '0')}abcdef`);
+  const run = (slice) => narrowToPrimary(all, { primary, rotation: { n: N, slice } });
+  const added = (got) => got.flatMap((t) => t.rotated ?? []);
+
+  it('picks the same slice for the same base and covers every slice over different bases', () => {
+    expect(sliceOfBase(bases[3], N)).toBe(sliceOfBase(bases[3], N));
+    expect(new Set(bases.map((b) => sliceOfBase(b, N)))).toEqual(new Set([0, 1, 2, 3]));
+  });
+
+  it('takes the slice from DIGI_ROTATION_SEED when set', () => {
+    const seed = { DIGI_ROTATION_SEED: bases[5] };
+    expect(sliceOfBase(bases[9], N, seed)).toBe(sliceOfBase(bases[5], N, {}));
+  });
+
+  it('puts a file in exactly one slice, so the slices partition the files', () => {
+    const per = [0, 1, 2, 3].map((k) =>
+      run(k)
+        .filter((t) => t.rotated)
+        .map((t) => t.file),
+    );
+    expect(per.flat().sort()).toEqual([...files].sort());
+  });
+
+  it('adds the non-primary halves of the slice only', () => {
+    const got = run(1);
+    for (const t of got) {
+      const inSlice = sliceOfFile(t, N) === 1;
+      expect(halves([t])[0]).toEqual(inSlice ? ['dt2', 'dn2'] : ['dn2']);
+    }
+    expect(added(got).every((x) => x.endsWith('--dt2'))).toBe(true);
+  });
+
+  it('adds nothing with rotation 0 or 1 and leaves allDevices unchanged', () => {
+    for (const n of [0, 1]) {
+      expect(halves(narrowToPrimary(all, { primary, rotation: { n, slice: 0 } }))).toEqual(
+        halves(narrowToPrimary(all, { primary })),
+      );
+    }
+    expect(narrowToPrimary(all, { primary, allDevices: true, rotation: { n: N, slice: 0 } })).toEqual(all);
+  });
+
+  it('never adds a device the test does not list', () => {
+    const only = files.map((f) => test(f, ['dn2']));
+    for (let k = 0; k < N; k++)
+      expect(halves(narrowToPrimary(only, { primary, rotation: { n: N, slice: k } }))).toEqual(halves(only));
   });
 });
 

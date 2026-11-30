@@ -62,7 +62,7 @@ Tests come in three levels, split at the firmware line ([testing](docs/TESTING.m
 
 `mise run test:all` runs all three through `affected` and is the merge gate: run it once before merging and quote its selected and skipped lines in the PR. `mise run test:plan` explains the selection and runs nothing; use it when the selection is unclear. `mise run test:full` runs every target with full inputs, only when Em asks.
 
-Merges run each selected device test on the primary device (DN2) only; DT2 runs for DT2-specific tests and changes, the smoke set and the full tier (`--all-devices`, docs/TESTING.md "Primary device").
+Merges run each selected device test on the primary device (DN2) only; DT2 runs for DT2-specific tests and changes, the smoke set and the full tier (`--all-devices`, docs/TESTING.md "Primary device"). Each merge also runs the other-device halves of one of `rotation` (4) rotating slices of the selected files, chosen by the merge base commit.
 
 While iterating, run the named target of the code you changed, nothing wider:
 

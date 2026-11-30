@@ -147,9 +147,14 @@ const shAsync = (command, args, env) =>
     );
   });
 
-const planOf = async (base, head, short) => {
+const planOf = async (base, head, short, seed) => {
   // Samples run side by side: each has its own scratch files.
-  const env = { DIGI_GATE_BASE: base, DIGI_GATE_HEAD: head, DIGI_SUBSET_DIR: `out/test-ledger/scratch/${short}` };
+  const env = {
+    DIGI_GATE_BASE: base,
+    DIGI_GATE_HEAD: head,
+    DIGI_ROTATION_SEED: seed,
+    DIGI_SUBSET_DIR: `out/test-ledger/scratch/${short}`,
+  };
   const gate = await shAsync('node', ['tools/nx/gate.mjs', '--tier', 'merge', '--explain'], env);
   const out = `${gate.stdout}\n${gate.stderr}`;
   const targets = /gate: pnpm nx:pilot affected --base \S+ --head \S+ -t (\S+)/.exec(out)?.[1];
@@ -212,7 +217,7 @@ const main = async (argv) => {
       const short = sha.slice(0, 9);
       const started = Date.now();
       const { x, y, skipped } = syntheticCommits(base, sha);
-      const lines = await planOf(x, y, short);
+      const lines = await planOf(x, y, short, sha);
       const header = skipped.length ? [`# paths of ${short} not at HEAD, skipped: ${skipped.join(' ')}`] : [];
       writeFileSync(join(out, `${short}.txt`), `${[...header, ...lines].join('\n')}\n`);
       const tasks = lines.filter((l) => l.startsWith('task ')).length;
