@@ -30,8 +30,11 @@ pub(crate) fn machine_type<C: CoreApi>(core: &C, key: u32) -> Result<u32, Status
     }
 }
 
+/// About `INSTALLATIONS * PAYLOAD_BYTES` (66 KiB), all of it the payload buffers: the state is made in the service's slot (`init_in`) and never built
+/// or moved by value on the firmware task's stack (a move of it overran the stack and the TCBs behind it).
 pub(crate) struct PeerVoices<H: Host = VoiceHost> {
-    host: H,
+    /// `None` only in a state made by `absent` (a host test of the owner); `init_in` always has one.
+    host: Option<H>,
     installations: [Option<Installation>; INSTALLATIONS],
     /// The packed voice of each installation, kept until the host has taken it (its first call copies it).
     payloads: Payloads,
@@ -40,19 +43,57 @@ pub(crate) struct PeerVoices<H: Host = VoiceHost> {
 }
 
 impl<H: Host> PeerVoices<H> {
-    pub(crate) fn new(host: H) -> Self {
+    /// A state with no host, by value: for an owner a host test builds (`Machines::new`). The firmware path never calls it: it uses `init_in`.
+    pub(crate) fn absent() -> Self {
         Self {
-            host,
+            host: None,
             installations: [None; INSTALLATIONS],
             payloads: Payloads::new(),
             next_order: 0,
         }
     }
 
+    #[cfg(test)]
+    pub(crate) fn new(host: H) -> Self {
+        let mut voices = Self::absent();
+        voices.host = Some(host);
+        voices
+    }
+
+    /// Makes the state at `at` field by field, so nothing of it is built on the stack.
+    ///
+    /// # Safety
+    /// `at` is valid for writes of a `PeerVoices<H>` whose payload bytes are initialized (the owner's slot is zero filled before).
+    pub(crate) unsafe fn init_in(at: *mut Self, host: H) {
+        core::ptr::addr_of_mut!((*at).host).write(Some(host));
+        let installations =
+            core::ptr::addr_of_mut!((*at).installations).cast::<Option<Installation>>();
+        let mut i = 0;
+        while i < INSTALLATIONS {
+            installations.add(i).write(None);
+            i += 1;
+        }
+        Payloads::init_in(core::ptr::addr_of_mut!((*at).payloads));
+        core::ptr::addr_of_mut!((*at).next_order).write(0);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn host_mut(&mut self) -> &mut H {
+        self.host.as_mut().expect("a host")
+    }
+
+    /// Whether a voice host is set.
+    pub(crate) fn present(&self) -> bool {
+        self.host.is_some()
+    }
+
     /// `len` is the whole packed voice, header included.
     pub(crate) fn check(&self, len: usize) -> Result<(), Status> {
         let code = len.saturating_sub(HEADER_BYTES);
-        if valid_code_len(code) && len <= self.host.payload_bytes_max() as usize {
+        let Some(host) = self.host.as_ref() else {
+            return Err(dkrt_sdk::E_NO_DSP);
+        };
+        if valid_code_len(code) && len <= host.payload_bytes_max() as usize {
             Ok(())
         } else {
             Err(E_DSP_FORMAT)
@@ -131,7 +172,8 @@ impl<H: Host> PeerVoices<H> {
         if self.first_waiting(free) {
             // a refusal frees the slot: the loader fails this load
             let mut n = self.installations[free].ok_or(dkrt_sdk::E_NOT_FOUND)?;
-            if let Err(error) = n.install(&mut self.host, self.payloads.get(free)) {
+            let host = self.host.as_mut().ok_or(dkrt_sdk::E_NO_DSP)?;
+            if let Err(error) = n.install(host, self.payloads.get(free)) {
                 self.installations[free] = None;
                 return Err(error);
             }
@@ -154,7 +196,8 @@ impl<H: Host> PeerVoices<H> {
             return Ok(false); // an older payload goes to the host first
         }
         if n.phase == Phase::Staged || n.phase == Phase::Installing {
-            if let Err(error) = n.install(&mut self.host, self.payloads.get(at)) {
+            let host = self.host.as_mut().ok_or(dkrt_sdk::E_NO_DSP)?;
+            if let Err(error) = n.install(host, self.payloads.get(at)) {
                 n.phase = Phase::Failed(error);
                 self.installations[at] = Some(n);
                 return Err(error);
@@ -179,7 +222,8 @@ impl<H: Host> PeerVoices<H> {
         n.phase = Phase::Retiring;
         self.installations[at] = Some(n);
         if n.held {
-            match self.host.retire(n.ty)? {
+            let host = self.host.as_mut().ok_or(dkrt_sdk::E_NO_DSP)?;
+            match host.retire(n.ty)? {
                 Step::Done(()) => {}
                 Step::Loading => return Ok(false),
             }
