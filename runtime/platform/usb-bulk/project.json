@@ -6,6 +6,7 @@
       {
         "files": ["tests/usb-bulk.device.test.ts"],
         "dsp": "sharc",
+        "devices": { "where": "patch_sets.device", "contains": "core/usb-bulk" },
         "modules": ["test/usb-echo", "digikit/debug"],
         "plusdrive": true,
         "incidental": [

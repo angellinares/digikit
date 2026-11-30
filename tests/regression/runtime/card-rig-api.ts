@@ -7,6 +7,7 @@ import type { SelRecord } from './card-record.ts';
 import type { CardSpec } from './card-spec.ts';
 import type { uploadStore } from './device-data.ts';
 import type { PatchedSession, RuntimeCase, TestRuntime } from '../test-runtime.ts';
+import type { PatchSet } from './devices.ts';
 import type { PatchExec, PreparedRuntimePlan, RuntimePlan } from './runtime-plan.ts';
 import type { runtimeSafety } from './write-safety.ts';
 
@@ -20,6 +21,8 @@ export interface CardRigOptions {
   roots?: string[];
   /** Patchkit runner (`patchkit` of runtime/patchkit.ts, which marks the test live) for a device with no prebuilt images: it builds the emulator patch set image at test time, `roots` do not apply. */
   patchExec?: PatchExec;
+  /** The patch set a no-prebuilt device's image is built from (default `emulator`); a device with prebuilt images ignores it. */
+  patchSet?: PatchSet;
   /** The image has no runtime (a patched-in module only): no `DKRT_BOOT`, no runtime readiness; the case is ready 300 emulated ms after the stock firmware's ready point. */
   plain?: boolean;
   /** Plan symbols besides `DKRT_BOOT` and `DKRT_HOST_DIR`. */

@@ -1111,6 +1111,26 @@ mark = "D"
 rule = "fw/usb:cf_literal"
 
 [[anchor]]
+name = "cf.usb.fn.cancel_ep"
+cpu = "cf"
+kind = "code"
+addr = 0x40005c96
+len = 4
+sha256 = "23201b350b902ad73d89ce6a89eee29dfa14dd42612057eede16e4b546dc6759"
+mark = "D"
+rule = "fw/usb:cf_func"
+
+[[anchor]]
+name = "cf.usb.fn.connect"
+cpu = "cf"
+kind = "code"
+addr = 0x400046ce
+len = 4
+sha256 = "e55cb9eb6848781ac430a42dab0c41908a214ea6edea999929995e5df4c3a358"
+mark = "D"
+rule = "fw/usb:cf_func"
+
+[[anchor]]
 name = "cf.usb.fn.disconnect"
 cpu = "cf"
 kind = "code"
@@ -1127,6 +1147,16 @@ kind = "code"
 addr = 0x4000621c
 len = 6
 sha256 = "2e00bf3f6a0d392db77c03fb33873740b6c1471cf16c6783c040fe7f3d4d41f4"
+mark = "D"
+rule = "fw/usb:cf_func"
+
+[[anchor]]
+name = "cf.usb.fn.queue_td"
+cpu = "cf"
+kind = "code"
+addr = 0x40005d72
+len = 4
+sha256 = "23201b350b902ad73d89ce6a89eee29dfa14dd42612057eede16e4b546dc6759"
 mark = "D"
 rule = "fw/usb:cf_func"
 
@@ -1180,6 +1210,17 @@ len = 4
 sha256 = "7fbac58e604d16c1e684fa8c49afd47ff7137523ec916c3601989a716c781f73"
 mark = "D"
 rule = "fw/usb:cf_literal"
+
+[[anchor]]
+name = "cf.usb.value.qh_ep1_in"
+cpu = "cf"
+kind = "value"
+addr = 0x800008c0
+src = 0x400046f2
+len = 4
+sha256 = "b3098b75dc41a2dc61f36f7c519d1646b63c92b9ab6bd83f5608ba46775e6212"
+mark = "D"
+rule = "fw/usb:cf_sram_literal"
 
 [[anchor]]
 name = "cf.usb.value.restart_delay"
@@ -1351,6 +1392,7 @@ rule = "fw/window:cf_ptr"
 name = "cf.menu.hook.settings_dtor"
 site = "cf.menu.fn.settings_dtor"
 mode = "before"
+clobbers = ["ccr"]
 
 [[hook]]
 name = "cf.menu.hook.settings_list.tail"

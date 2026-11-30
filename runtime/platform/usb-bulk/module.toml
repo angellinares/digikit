@@ -10,18 +10,19 @@ status = "experimental"
 summary = "A vendor bulk interface (EP2 OUT and IN) in USB MIDI mode for modules: dk_usb_bulk_enable, dk_usb_bulk_take, dk_usb_bulk_release, dk_usb_bulk_send, dk_usb_bulk_state"
 requires = ["core/runtime"]
 conflicts = []
-ports = ["dt2-1.17", "dn2-1.12"]
+ports = ["dt2-1.17", "dn2-1.12", "st-1.42"]
 
 [targets]
 "dt2-1.17" = "experimental"
 "dn2-1.12" = "experimental"
+"st-1.42" = "experimental"
 
 # The firmware's USB engine is not patched (docs/plans/usb-fast.md section 4, docs/findings/42-usb-transfer-routes.md section 4): entry 2 of its RAM port
 # table (USB MIDI) gets a longer configuration descriptor and our connect and disconnect callbacks when a module calls dk_usb_bulk_enable, and the firmware's
 # own stop and restart pair re-enumerates. Without a module that calls it, nothing is written and USB is stock. In USB AUDIO/MIDI the receive ring runs on EP2 OUT
 # when core/usb-bulk-audio extended entry 5 (interface 5, EP2 OUT bulk) and calls usb_bulk_port5_attach, usb_bulk_port5_connect and usb_bulk_port5_disconnect
-# (include/usb_bulk_port5.h; symbols of this module, resolved by patchkit across the two objects). The code is the same on both devices
-# (the engine is identical code at the same addresses); the anchors give the data address and the engine entries.
+# (include/usb_bulk_port5.h; symbols of this module, resolved by patchkit across the two objects). The code is the same on all devices
+# (the engine is the same code at the same offsets); the anchors give the data address, the engine entries and the queue-head list (cf.usb.value.qh_ep1_in, the list base of the firmware).
 # The module imports dk_usb_bulk_* are the `[[import]] requires = "core/usb-bulk"` entries of sdk/sdk.toml; the runtime lists them as optional.
 
 [[object]]
@@ -32,6 +33,7 @@ place = "cf.expansion"
 [object.externs]
 usb_port_table = "cf.usb.data.port_table"
 usb_active_port = "cf.usb.value.active_port"
+usb_qh_ep1_in = "cf.usb.value.qh_ep1_in"
 usb_fw_connect_body = "cf.usb.fn.connect"
 usb_fw_disconnect = "cf.usb.fn.disconnect"
 usb_fw_queue_td = "cf.usb.fn.queue_td"

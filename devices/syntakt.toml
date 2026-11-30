@@ -188,10 +188,10 @@ page_rows = 0
 #     CPU's section 7 packed and unpacks it in MAIN (without it the image is 32 KB over the container limit). The workbench Firmware page flashes this set.
 #   `device-peer`: core/peer-image alone (core/expansion comes with it), no runtime: an optional first flash that proves the packed section 7 on its
 #     own, with `patchkit flash STOCK.syx --port NAME --set device-peer`.
-# `emulator`: what the emulator patches in itself. The DSP, run-time machine and effect modules have no Syntakt port (no DSP). There is no
-# `device-introblank`: the boot screen module has no Syntakt port.
+# `emulator`: what the emulator patches in itself. The DSP, run-time machine and effect modules have no Syntakt port (no DSP).
+# core/introblank has Syntakt anchors in ports/st-1.42.toml but is unproven on Syntakt: no Syntakt-capable device test exists (it needs a hardware boot or a cold-boot test), so there is no `device-introblank` set.
 [patch_sets]
-device = ["core/runtime", "core/card-guard", "core/ui", "core/health", "core/input", "core/peer-image"]
+device = ["core/runtime", "core/card-guard", "core/ui", "core/health", "core/input", "core/peer-image", "core/usb-bulk"]
 device-peer = ["core/peer-image"]
 emulator = ["core/runtime", "core/card-guard", "core/ui", "core/health", "core/input", "core/peer-image"]
 

@@ -3397,6 +3397,17 @@ mark = "D"
 rule = "fw/usb:cf_literal"
 
 [[anchor]]
+name = "cf.usb.value.qh_ep1_in"
+cpu = "cf"
+kind = "value"
+addr = 0x800000c0
+src = 0x40004406
+len = 4
+sha256 = "a8c50a743204d2f50b029754c091ba5847b41c9a49dc7723ba2eb589b6a6588f"
+mark = "D"
+rule = "fw/usb:cf_sram_literal"
+
+[[anchor]]
 name = "cf.usb.value.restart_delay"
 cpu = "cf"
 kind = "value"

@@ -67,6 +67,11 @@ export function hasDsp(device: Device): boolean {
   return registry().get(device).capabilities.dsp !== 'none';
 }
 
+/** Whether the module `id` is in the device's `emulator` patch set (`[patch_sets] emulator` of its device file), the image the emulator patches in itself. */
+export function emulatorSetHas(device: Device, id: string): boolean {
+  return registry().get(device).patchSets.emulator?.includes(id) ?? false;
+}
+
 /**
  * The daemon of a device without a DSP: the no-core build `dist/bin/digi-emud-nodsp` (`digi-control:daemon-nodsp`; such a device has
  * no entry in dist/daemons.json). Throws, naming the Nx target, when it is not built; a test never spawns the build.

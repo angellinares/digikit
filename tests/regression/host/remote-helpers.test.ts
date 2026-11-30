@@ -32,6 +32,11 @@ vi.mock('../../../packages/test-support/src/firmware-inputs.ts', async (original
   ...(await original<object>()),
   resolveInputs: () => ({ syx: '/stock.syx' }),
 }));
+// the faked device has prebuilt images (the real one reads the device files, which this file's fs fake does not serve)
+vi.mock('../runtime/devices.ts', async (original) => ({
+  ...(await original<object>()),
+  rigPlan: () => ({ image: 'listed', dsp: undefined }),
+}));
 import { expectRuntimeUi } from '../runtime/ready.ts';
 import { pollEmulated, withEmulatedProbe } from '../runtime/waits.ts';
 import { expectRemoteEnabled, installRemote, prepareRemote, withRemoteRelease } from '../runtime/remote.ts';

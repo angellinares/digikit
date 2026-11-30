@@ -11,6 +11,7 @@
       },
       {
         "files": ["tests/debug-observers.device.test.ts"],
+        "devices": { "where": "capabilities.dsp", "is": "sharc" },
         "dsp": "sharc",
         "firmwareOnly": "the firmware build emits lifecycle events to the debug module's log (a live load logs a begin and an end for each step, named by the module file), the observer's view snapshot equals the stock view stack, the span table counts the module tick, and core/health's heap walk, read through dk_debug_heap, answers a free figure above 0 with the largest block within it",
         "modules": ["digikit/debug", "digikit/probe"],
@@ -20,6 +21,12 @@
             "reason": "the module that is unloaded and loaded again; it is only a package with an init that logs"
           }
         ]
+      },
+      {
+        "files": ["tests/debug-heap.device.test.ts"],
+        "devices": { "where": "patch_sets.emulator", "contains": "core/health" },
+        "firmwareOnly": "core/health's heap walk, read through dk_debug_heap, answers a free figure above 0 with the largest block within it, and the monitor logs nothing once off",
+        "modules": ["digikit/debug"]
       },
       {
         "files": [
@@ -50,6 +57,7 @@
         "files": [
           "tests/debug-dsp-stats.device.test.ts"
         ],
+        "devices": { "where": "capabilities.dsp", "is": "sharc" },
         "dsp": "sharc",
         "modules": [
           "digikit/debug",
@@ -63,6 +71,8 @@
         "files": [
           "tests/setup.device.test.ts"
         ],
+        "devices": { "where": "patch_sets.emulator", "contains": "core/rows" },
+        "reason": "SETUP sets the machine type and filter type rows and commits the kit, so it needs core/rows' machine rows on the device (device data has no direct key for machine type rows; the core/rows patch set is the one that adds them)",
         "modules": [
           "digikit/debug"
         ]

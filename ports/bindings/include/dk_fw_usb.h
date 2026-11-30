@@ -24,6 +24,8 @@ uint8_t * dk_fw_usb_td_alloc(void) __asm__("cf.usb.fn.td_alloc");
 extern const uint8_t dk_fw_usb_port_table __asm__("cf.usb.data.port_table");
 /* The active USB port index (u32): 2 USB MIDI, 5 USB AUDIO/MIDI, 6 Overbridge; written by the mode switch `FUN_40006c16` and at boot by `FUN_40006c52`. DT2 1.17 0x40965a60, DN2 1.12 0x4058f2a8. RAM at run time. */
 extern const uint8_t dk_fw_usb_active_port __asm__("cf.usb.value.active_port");
+/* The address of the EP1 IN queue head (queue index 3, 64 bytes a head, the controller's list: head N at base + 0x40 * N): the first store of the connect body `cf.usb.fn.connect`, a `move.l d0,(abs).l` whose address literal is at +0x24. The list is in the controller's SRAM window and its base is a per-firmware fact: DT2 1.17 and DN2 1.12 0x800000c0 (list base 0x80000000), Syntakt 1.42 0x800008c0 (list base 0x80000800). RAM at run time. */
+extern const uint8_t dk_fw_usb_qh_ep1_in __asm__("cf.usb.value.qh_ep1_in");
 /* The restart delay of the USB mode switch (u32): the stop (`FUN_40006bac`) sets it to 30, the USB tick `FUN_4000713e` counts it down (one a tick, about 33 ms) and calls the restart (`FUN_40006bc6`) when it reaches 0. Non-zero while a stop waits to restart. The operand of the tick's first read. DT2 1.17 0x40965a38, DN2 1.12 0x4058f280. RAM at run time. */
 extern const uint8_t dk_fw_usb_restart_delay __asm__("cf.usb.value.restart_delay");
 /* Entry of the USB init, before it starts the controller; the point where the adapter extends the USB AUDIO/MIDI port entry. Runs in the boot thread and in interrupt context. */
