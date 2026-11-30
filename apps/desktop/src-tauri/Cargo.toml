@@ -9,8 +9,9 @@ publish = false
 [features]
 # The developer edition: the Transfer library also lists the repository's modules (`lib_manifests`, `lib_package`). A packaged app builds with
 # `--no-default-features` and lists only the modules the user imported (`app_edition` says which).
-default = ["repo-modules"]
+default = ["repo-modules", "custom-protocol"]
 repo-modules = []
+custom-protocol = ["tauri/custom-protocol"]
 # Run-time switchable ColdFire profile (`cf.profile {enable}`); off until asked, so every workbench build has it.
 cf-profile = ["digi-control/cf-profile"]
 # Local-only SHARC+ coupling: generated DSP code must never be distributed.
@@ -23,7 +24,7 @@ tauri-build = { version = "2.5.1", features = [] }
 toml = "0.9"
 
 [dependencies]
-tauri = { version = "2.9.1", features = ["custom-protocol"] }
+tauri = { version = "2.9.1" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"

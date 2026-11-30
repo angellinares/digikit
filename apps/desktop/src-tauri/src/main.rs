@@ -11,6 +11,7 @@ use digi_control::{
 };
 use elektron_native_boot::Snapshot;
 mod analyzer;
+mod audio_inputs;
 mod bulk_port;
 mod desktop_runtime;
 mod dsp_capture;
@@ -570,13 +571,18 @@ fn main() {
     config.run_dir = run_dir.clone();
     config.mirror_dir = startup.mirror_dir.clone();
     // One folder per device; the user's choices are kept in the app data folder (the controller reads them at every load).
-    config.device_folders = startup
-        .device_folders
-        .then(|| digi_control::DeviceFoldersConfig {
-            root: None,
-            choices: app_data_dir(&identifier).map(|dir| dir.join("card-folders.json")),
-            sync: startup.card_sync,
-        });
+    config.device_folders = Some(digi_control::DeviceFoldersConfig {
+        root: None,
+        choices: app_data_dir(&identifier).map(|dir| dir.join("card-folders.json")),
+        sync: startup.card_sync,
+    });
+    // Without launcher-given audio options, each load resolves its inputs from the firmware's device profile.
+    if cfg!(feature = "sharc")
+        && startup.audio.is_none()
+        && let Ok(root) = digi_control::runtime_patch::find_root(None)
+    {
+        config.audio_resolver = Some(audio_inputs::resolver(root));
+    }
     config.card_folder = startup
         .card_folder
         .clone()

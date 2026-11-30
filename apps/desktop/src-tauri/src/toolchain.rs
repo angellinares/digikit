@@ -43,12 +43,8 @@ fn locate(resources: Option<&Path>, root: Option<&Path>, name: &str) -> Result<P
 
 fn read(resources: Option<&Path>, root: Option<&Path>, name: &str) -> Result<Vec<u8>, String> {
     let path = locate(resources, root, name)?;
-    std::fs::read(&path).map_err(|e| {
-        format!(
-            "{}: {e} (build it: pnpm nx:pilot run patchkit:gcc-wasm-inputs)",
-            path.display()
-        )
-    })
+    std::fs::read(&path)
+        .map_err(|e| format!("{}: {e} (build it: mise run wb:toolchain)", path.display()))
 }
 
 /// One toolchain file as raw bytes.

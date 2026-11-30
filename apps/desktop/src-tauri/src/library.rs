@@ -295,9 +295,23 @@ const SERVICES_DIST_DIR: &str = "dist/modules";
 /// Where the port files are (`patchkit:ports`): `dist/ports/<device>-<version>.dkport`.
 const PORTS_DIST_DIR: &str = "dist/ports";
 
+/// The message while the Workbench assets are being built (`out/native/run/wb-assets.pending` exists), else none.
+fn assets_pending(root: &Path) -> Option<String> {
+    root.join("out/native/run/wb-assets.pending")
+        .exists()
+        .then(|| "Workbench assets are still building (see out/native/run/wb-assets.log); try again when it finishes. If no build is running, delete out/native/run/wb-assets.pending.".to_string())
+}
+
 /// Copy the `.dks` files of `dist/modules/<device>/` and the `.dkport` files of `dist/ports/` for the device (`<device>-<version>.dkport`) into the device's library
 /// folder when their bytes changed (as for a `.dkm`). A missing source folder is none. A failure goes to `failures`.
 fn copy_services(root: &Path, device: &str, dir: &Path, failures: &mut Vec<LibFailure>) {
+    if let Some(error) = assets_pending(root) {
+        failures.push(LibFailure {
+            id: "services".to_string(),
+            error,
+        });
+        return;
+    }
     copy_files(
         &root.join(SERVICES_DIST_DIR).join(device),
         "dks",
@@ -324,7 +338,13 @@ fn copy_files(
 ) {
     let entries = match std::fs::read_dir(&source) {
         Ok(entries) => entries,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            failures.push(LibFailure {
+                id: "services".to_string(),
+                error: format!("{} missing: run `mise run wb:assets`", source.display()),
+            });
+            return;
+        }
         Err(e) => {
             failures.push(LibFailure {
                 id: "services".to_string(),
@@ -429,10 +449,14 @@ pub async fn sample_wasm() -> Result<tauri::ipc::Response, String> {
 #[tauri::command]
 pub async fn patchkit_wasm() -> Result<tauri::ipc::Response, String> {
     tauri::async_runtime::spawn_blocking(|| {
-        let path = root()?.join("apps/web/public/patchkit.wasm");
+        let root = root()?;
+        if let Some(message) = assets_pending(&root) {
+            return Err(message);
+        }
+        let path = root.join("apps/web/public/patchkit.wasm");
         std::fs::read(&path)
             .map(tauri::ipc::Response::new)
-            .map_err(|e| format!("{}: {e} (build it: mise run wasm:patchkit)", path.display()))
+            .map_err(|e| format!("{}: {e} (build it: mise run wb:assets)", path.display()))
     })
     .await
     .map_err(|e| e.to_string())?
@@ -442,7 +466,11 @@ pub async fn patchkit_wasm() -> Result<tauri::ipc::Response, String> {
 #[tauri::command]
 pub async fn dkprof_wasm() -> Result<tauri::ipc::Response, String> {
     tauri::async_runtime::spawn_blocking(|| {
-        let path = root()?.join("apps/web/public/dkprof.wasm");
+        let root = root()?;
+        if let Some(message) = assets_pending(&root) {
+            return Err(message);
+        }
+        let path = root.join("apps/web/public/dkprof.wasm");
         std::fs::read(&path)
             .map(tauri::ipc::Response::new)
             .map_err(|e| format!("{}: {e} (build it: mise run wasm:dkprof)", path.display()))
@@ -473,6 +501,19 @@ mod tests {
         std::fs::write(dir.join("test/sine.dkm"), b"SINE!!").unwrap();
         std::fs::write(dir.join("notes.txt"), b"not a module").unwrap();
         root
+    }
+
+    #[test]
+    fn assets_are_pending_only_while_the_marker_exists() {
+        let root = std::env::temp_dir().join(format!("digi-assets-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(assets_pending(&root), None);
+        let run = root.join("out/native/run");
+        std::fs::create_dir_all(&run).unwrap();
+        assert_eq!(assets_pending(&root), None);
+        std::fs::write(run.join("wb-assets.pending"), b"").unwrap();
+        assert!(assets_pending(&root).unwrap().contains("still building"));
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

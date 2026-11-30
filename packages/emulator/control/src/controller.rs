@@ -386,6 +386,9 @@ pub fn load_scenario(spec: &str) -> Result<Scenario, String> {
     }
 }
 
+/// The audio inputs for the firmware with the given base SHA-256 (hex), or why there are none.
+pub type AudioResolver = Arc<dyn Fn(&str) -> Result<AudioOptions, String> + Send + Sync>;
+
 pub struct Config {
     pub audio: Option<AudioOptions>,
     /// The desktop analyzer source, when the host supplies one.
@@ -394,6 +397,9 @@ pub struct Config {
     /// the second generated core: a firmware loaded for one of them boots coupled (audio, DSP, restart) instead of
     /// ColdFire only. Matched by the firmware the inputs were made for (`SOURCE.json`, else `expected_syx`).
     pub audio_alt: Vec<AudioOptions>,
+    /// Resolves the audio inputs per firmware load from the base firmware's SHA-256 (the desktop app, from the device profile).
+    /// An `Err` is reported as an `audio.unavailable` event and the load runs ColdFire only. None: `audio` and `audio_alt` apply.
+    pub audio_resolver: Option<AudioResolver>,
     pub scenario: Option<ScenarioSetup>,
     pub mode: Mode,
     /// The run directory. Patched-firmware snapshots are cached in `Config::snapshot_dir`, else `<run_dir>/patched`, or in `DIGI_SNAPSHOT_DIR` when it is set
@@ -452,6 +458,7 @@ impl Config {
             audio,
             pcm_source: None,
             audio_alt: Vec::new(),
+            audio_resolver: None,
             scenario: None,
             mode: Mode::Ui,
             run_dir: PathBuf::from("out/native/run"),
@@ -782,6 +789,8 @@ struct Actor {
     audio_default: Option<AudioOptions>,
     /// The ready inputs of other devices (`Config::audio_alt`): a firmware of one of them boots coupled on its own DSP.
     audio_alt: Vec<AudioOptions>,
+    /// Per-load audio inputs from the host (`Config::audio_resolver`); when set it replaces `audio_default`/`audio_alt`.
+    audio_resolver: Option<AudioResolver>,
     run_dir: PathBuf,
     snapshot_dir: Option<PathBuf>,
     events: Events,
@@ -966,6 +975,7 @@ impl Actor {
             rx,
             audio_default: config.audio.clone(),
             audio_alt: config.audio_alt,
+            audio_resolver: config.audio_resolver,
             audio: config.audio.filter(|_| config.dsp != Some(false)),
             run_dir: config.run_dir,
             snapshot_dir: config.snapshot_dir,
@@ -1051,6 +1061,15 @@ impl Actor {
     /// The launch audio options of the device whose firmware has SHA-256 `base_sha` (the stock image a patched one is made from): the
     /// default or the alternate whose ready inputs were made for it, else the default (which then reports why it cannot be used).
     fn audio_for_base(&self, base_sha: &str) -> Option<AudioOptions> {
+        if let Some(resolver) = &self.audio_resolver {
+            return match resolver(base_sha) {
+                Ok(options) => Some(options),
+                Err(reason) => {
+                    self.emit("audio.unavailable", json!({"reason": reason}));
+                    None
+                }
+            };
+        }
         let default = self.audio_default.as_ref();
         default
             .into_iter()
@@ -6249,7 +6268,10 @@ mod pace_tests {
 
 #[cfg(all(test, feature = "sharc"))]
 mod tests {
-    use super::{CfCore, boot_cache_applies, patched_pair_key, require_peer};
+    use super::{
+        Actor, AudioOptions, AudioResolver, CfCore, Config, boot_cache_applies, patched_pair_key,
+        require_peer,
+    };
 
     #[test]
     fn a_running_peer_cpu_boots_cold_and_the_responder_keeps_the_cache() {
@@ -6271,6 +6293,36 @@ mod tests {
         require_peer(true).unwrap();
         let e = require_peer(false).unwrap_err();
         assert!(e.to_string().contains("no peer CPU"), "{e}");
+    }
+
+    fn options(name: &str) -> AudioOptions {
+        AudioOptions {
+            image: name.into(),
+            ..AudioOptions::default()
+        }
+    }
+
+    fn actor(config: Config) -> Actor {
+        Actor::new(std::sync::mpsc::channel().1, config)
+    }
+
+    #[test]
+    fn the_audio_resolver_replaces_the_launch_audio_and_its_absence_keeps_it() {
+        let sha = "ab".repeat(32);
+        let resolver: AudioResolver = std::sync::Arc::new(|_| Ok(options("resolved")));
+        let mut config = Config::new(Some(options("default")));
+        config.audio_resolver = Some(resolver);
+        let image = actor(config).audio_for_base(&sha).map(|a| a.image);
+        assert_eq!(image, Some("resolved".into()));
+        let plain = actor(Config::new(Some(options("default"))));
+        assert_eq!(
+            plain.audio_for_base(&sha).map(|a| a.image),
+            Some("default".into())
+        );
+        let failing: AudioResolver = std::sync::Arc::new(|_| Err("no".into()));
+        let mut config = Config::new(Some(options("default")));
+        config.audio_resolver = Some(failing);
+        assert!(actor(config).audio_for_base(&sha).is_none());
     }
 
     #[test]

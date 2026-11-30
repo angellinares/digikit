@@ -76,7 +76,7 @@ pub async fn system_package() -> Result<tauri::ipc::Response, String> {
     tauri::async_runtime::spawn_blocking(|| {
         let root = digi_control::runtime_patch::find_root(None)?;
         let package = syspkg::build_from_repo(&root).map_err(|e| {
-            format!("Could not build the system package ({e}). Rebuild Workbench inputs.")
+            format!("Could not build the system package ({e}) from runtime/core/build: run `pnpm nx:pilot run patchkit:objects-check`.")
         })?;
         let mut response = Vec::with_capacity(4 + package.bytes().len());
         response.extend_from_slice(&package.metadata().runtime_version().to_be_bytes());

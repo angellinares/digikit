@@ -14,14 +14,26 @@ description = "Install the Python and web dependencies"
 
 [workbench]
 alias = "wb"
+run = "uv run python -m tools.emulator.workbench"
+description = "Open the desktop Workbench in development mode: Tauri dev with Vite hot reload, release Rust with PGO when a profile exists, and the emulator started only when a firmware is loaded. Arguments go to the app (`mise run wb -- FILE.syx`). Assets (patchkit wasm, ports, services) build in the background; `--no-assets` skips them. Use `wb:app` for the production-mode launch."
+
+["wb:app"]
 depends = ["workbench:inputs"]
 run = "uv run python -m tools.emulator.native_emu"
-description = "Build once and open the desktop app with DN2 and DT2 audio engines when both local input sets are ready. Set DIGI_EMU_SECOND_CORE=0 to select one device. `mise run workbench -- FILE.syx` opens that firmware at startup. Without a launch file, Auto-load firmware reopens the last opened file. Boot with runtime controls patching unless the command line specifies `--runtime` or `--no-runtime`. Pass `-- --build-only` to build without opening Workbench. The +Drive uses plus_drive/<device>/ when present. Pick a different folder with `--plus-drive DIR` or `--samples DIR`, and use `--no-sync` to skip exporting changes on exit."
+description = "The production-mode launch, with the UI built into the binary (used for PGO training and timing): build once and open the desktop app with DN2 and DT2 audio engines when both local input sets are ready. Set DIGI_EMU_SECOND_CORE=0 to select one device. `mise run wb:app -- FILE.syx` opens that firmware at startup. Without a launch file, Auto-load firmware reopens the last opened file. Boot with runtime controls patching unless the command line specifies `--runtime` or `--no-runtime`. Pass `-- --build-only` to build without opening Workbench. The +Drive uses plus_drive/<device>/ when present. Pick a different folder with `--plus-drive DIR` or `--samples DIR`, and use `--no-sync` to skip exporting changes on exit."
 
 ["workbench:inputs"]
 hide = true
 run = "pnpm nx:pilot run @digi/desktop:workbench-inputs --output-style=stream"
-description = "Build the desktop UI, Patchkit and transfer Wasm files, port files, production services (dist/modules/<device>/*.dks), and the system package (dist/syspkg/runtime/system.dksp). Nx restores unchanged outputs from cache."
+description = "Build everything the production-mode app reads: the desktop UI, patchkit wasm, ports, services and the module toolchain."
+
+["wb:assets"]
+run = "pnpm nx:pilot run @digi/desktop:wb-assets --output-style=stream"
+description = "Build the files the Workbench reads on demand: patchkit wasm, port files and services."
+
+["wb:toolchain"]
+run = "pnpm nx:pilot run patchkit:gcc-wasm-inputs --output-style=stream"
+description = "Build the in-app module compiler (gcc-wasm); slow on a cold cache."
 
 ["emu:serve"]
 run = "uv run python -m tools.emulator.native_emu --daemon"

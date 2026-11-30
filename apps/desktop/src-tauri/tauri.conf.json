@@ -5,7 +5,8 @@
   "identifier": "dev.digiemu.panel",
   "build": {
     "beforeBuildCommand": "pnpm --filter @digi/desktop run build:ui",
-    "beforeDevCommand": { "script": "pnpm --filter @digi/desktop run build:ui", "wait": true },
+    "devUrl": "http://localhost:5174",
+    "beforeDevCommand": { "script": "pnpm --filter @digi/desktop exec vite ui --port 5174 --strictPort", "wait": false },
     "frontendDist": "../ui/dist"
   },
   "app": {
@@ -20,7 +21,8 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; img-src 'self' blob:; connect-src 'self' ipc: http://ipc.localhost; frame-src 'self' digi-catalog: http://digi-catalog.localhost"
+      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; img-src 'self' blob:; connect-src 'self' ipc: http://ipc.localhost; frame-src 'self' digi-catalog: http://digi-catalog.localhost",
+      "devCsp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob: http://localhost:*; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; img-src 'self' blob:; connect-src 'self' ipc: http://ipc.localhost ws://localhost:* http://localhost:*; frame-src 'self' digi-catalog: http://digi-catalog.localhost"
     }
   },
   "bundle": {

@@ -37,14 +37,10 @@
       ],
       "outputs": ["{projectRoot}/ui/dist"]
     },
-    "workbench-inputs": {
+    "wb-assets": {
       "executor": "nx:noop",
+      "description": "Files the Workbench reads on demand: patchkit wasm, port files and production services.",
       "dependsOn": [
-        "build:ui",
-        {
-          "projects": ["core/runtime"],
-          "target": "package"
-        },
         {
           "projects": ["@digi/web"],
           "target": "patchkit-wasm"
@@ -52,10 +48,6 @@
         {
           "projects": ["patchkit"],
           "target": "ports"
-        },
-        {
-          "projects": ["patchkit"],
-          "target": "gcc-wasm-inputs"
         },
         {
           "projects": [
@@ -67,6 +59,18 @@
             "core/services/shortcuts"
           ],
           "target": "pack"
+        }
+      ]
+    },
+    "workbench-inputs": {
+      "executor": "nx:noop",
+      "description": "Everything the production-mode app reads: the UI built into the binary, wb-assets and the module toolchain.",
+      "dependsOn": [
+        "build:ui",
+        "wb-assets",
+        {
+          "projects": ["patchkit"],
+          "target": "gcc-wasm-inputs"
         }
       ]
     },
