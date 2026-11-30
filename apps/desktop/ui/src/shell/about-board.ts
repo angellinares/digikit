@@ -1,62 +1,6 @@
-export type Point = { x: number; y: number };
-export type Trace = { points: Point[]; length: number };
-export type Chip = { x: number; y: number; scale: number };
-
-const MARGIN = 16;
-const DIAGONAL = 24;
-const PIN_ENDS = [200, 256, 312];
-const PIN_OUTER = { low: 73, high: 439 };
-
-const lengthOf = (points: Point[]) => {
-  let length = 0;
-  for (let i = 1; i < points.length; i++) {
-    length += Math.hypot(points[i]!.x - points[i - 1]!.x, points[i]!.y - points[i - 1]!.y);
-  }
-  return length;
-};
-
-/** The twelve traces leaving the chip's pins, each made of horizontal, vertical and 45 degree segments. */
-export function traces(width: number, height: number, chip: Chip): Trace[] {
-  const map = (value: number, origin: number) => origin + (value - 256) * chip.scale;
-  const stubs = [12, 26, 12];
-  const out: Trace[] = [];
-
-  // Left and right pins: stub outward, diagonal up or down, then horizontal to the edge.
-  const fans = { left: [-1, -1, 1], right: [-1, 1, 1] };
-  for (const side of ['left', 'right'] as const) {
-    const outward = side === 'left' ? -1 : 1;
-    const edge = side === 'left' ? MARGIN : width - MARGIN;
-    PIN_ENDS.forEach((pin, index) => {
-      const start = { x: map(side === 'left' ? PIN_OUTER.low : PIN_OUTER.high, chip.x), y: map(pin, chip.y) };
-      const direction = fans[side][index]!;
-      const corner = { x: start.x + outward * stubs[index]!, y: start.y };
-      const room = direction < 0 ? corner.y - MARGIN : height - MARGIN - corner.y;
-      const room_x = Math.abs(edge - corner.x);
-      const d = Math.max(0, Math.min(DIAGONAL, room, room_x));
-      const bend = { x: corner.x + outward * d, y: corner.y + direction * d };
-      const points = [start, corner, bend, { x: edge, y: bend.y }];
-      out.push({ points, length: lengthOf(points) });
-    });
-  }
-
-  // Top and bottom pins: stub outward, diagonal toward the nearer side, then horizontal to the edge.
-  const turns = { top: [-1, -1, 1], bottom: [-1, 1, 1] };
-  for (const side of ['top', 'bottom'] as const) {
-    const outward = side === 'top' ? -1 : 1;
-    PIN_ENDS.forEach((pin, index) => {
-      const start = { x: map(pin, chip.x), y: map(side === 'top' ? PIN_OUTER.low : PIN_OUTER.high, chip.y) };
-      const turn = turns[side][index]!;
-      const edge = turn < 0 ? MARGIN : width - MARGIN;
-      const corner = { x: start.x, y: start.y + outward * stubs[index]! };
-      const room = outward < 0 ? corner.y - MARGIN : height - MARGIN - corner.y;
-      const d = Math.max(0, Math.min(DIAGONAL, room, Math.abs(edge - corner.x)));
-      const bend = { x: corner.x + turn * d, y: corner.y + outward * d };
-      const points = [start, corner, bend, { x: edge, y: bend.y }];
-      out.push({ points, length: lengthOf(points) });
-    });
-  }
-  return out;
-}
+export { board, boardPitch } from './board-router';
+export type { Board, BoardOptions, Chip, Part, Point, Rect, Trace, Via } from './board-types';
+import type { Point, Trace } from './board-types';
 
 /** The point `distance` along the trace, clamped to its ends. */
 export function pointAt(trace: Trace, distance: number): Point {

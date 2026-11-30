@@ -1,7 +1,7 @@
 import { Application, Container, Graphics, Sprite, Texture } from 'pixi.js';
 import 'pixi.js/unsafe-eval';
 import { markTokens, resolveMark } from '../app-icon';
-import { bars, pointAt, traces, waveform, type Trace } from './about-board';
+import { bars, board, pointAt, waveform, type Board, type Rect, type Trace } from './about-board';
 
 type Pulse = { trace: Trace; distance: number; speed: number; delay: number; bright: boolean };
 
@@ -9,6 +9,8 @@ const BAR_X = [277, 290, 303, 316, 329, 342, 355];
 const WAVE_SAMPLES = 32;
 
 const cut = (svg: string, id: string) => svg.replace(new RegExp(`<g id="${id}"[\\s\\S]*?</g>`), '');
+const RESIZE_DELAY = 150;
+const WAVE_HOP = 0.28;
 const range = (low: number, high: number) => low + Math.random() * (high - low);
 
 /** The chip alone: the SVG without its background, waveform and spectrum, rasterized at 1024 px. */
@@ -93,14 +95,19 @@ export async function mountAboutScene(
       glow: read('--mark-glow'),
       core: read('--mark-accent-1'),
       accent: read('--mark-accent-2'),
+      hole: toHex(`color-mix(in srgb, ${style.getPropertyValue('--ground').trim() || '#000'} 85%, black)`),
     };
   };
   let palette = css();
-  let layout: { width: number; height: number; x: number; y: number; scale: number; list: Trace[] };
+  let layout: { width: number; height: number; x: number; y: number; scale: number };
+  let pcb: Board = { traces: [], vias: [], pads: [], parts: [], pitch: 8, origin: { x: 0, y: 0 } };
+  let weights: number[] = [];
+  let maxHops = 1;
+  let wave = -1;
+  let resizeTimer: ReturnType<typeof setTimeout> | undefined;
   let pulses: Pulse[] = [];
   let time = 0;
   let nextBoard = range(8, 15);
-  let boardAge = -1;
   const target = { x: 0, y: 0 };
   const current = { x: 0, y: 0 };
 
@@ -110,14 +117,28 @@ export async function mountAboutScene(
     const scale = (0.38 * Math.min(width, height)) / 512;
     const x = width / 2;
     const y = height * 0.42;
-    layout = { width, height, x, y, scale, list: traces(width, height, { x, y, scale }) };
+    layout = { width, height, x, y, scale };
     chipLayer.scale.set(scale);
+  }
+
+  /** The routed board for the current size; the text block under the chip is kept clear. */
+  function route() {
+    const { width, height, x, y, scale } = layout;
+    const bottom = y + 256 * scale;
+    const text: Rect = { x: width / 2 - 180, y: bottom + 8, w: 360, h: 102 };
+    pcb = board(width, height, { x, y, scale }, { seed: 0x5eed, keepOut: [text] });
+    let total = 0;
+    weights = pcb.traces.map((trace) => {
+      total += 1 / trace.hops;
+      return total;
+    });
+    maxHops = pcb.traces.reduce((m, trace) => Math.max(m, trace.hops), 1);
   }
 
   const chipBase = () => ({ x: layout.x - 256 * layout.scale, y: layout.y - 256 * layout.scale });
 
   function drawStatic() {
-    const { width, height, x, y, list } = layout;
+    const { width, height, x, y } = layout;
     grid.clear();
     for (let gx = 0; gx <= width; gx += 24) grid.moveTo(gx, 0).lineTo(gx, height);
     for (let gy = 0; gy <= height; gy += 24) grid.moveTo(0, gy).lineTo(width, gy);
@@ -129,22 +150,45 @@ export async function mountAboutScene(
         .fill({ color: palette.glow, alpha: 0.06 });
     });
     traceGraphic.clear();
-    for (const trace of list) {
+    for (const trace of pcb.traces) {
       const [first, ...rest] = trace.points;
       traceGraphic.moveTo(first!.x, first!.y);
       for (const p of rest) traceGraphic.lineTo(p.x, p.y);
+      traceGraphic.stroke({ color: palette.trace, width: trace.width, alpha: 0.5, join: 'round', cap: 'round' });
     }
-    traceGraphic.stroke({ color: palette.trace, width: 2 });
-    for (const trace of list) {
-      for (const p of trace.points.slice(1, 3)) traceGraphic.circle(p.x, p.y, 2.5);
+    for (const via of pcb.vias) {
+      traceGraphic.circle(via.x, via.y, via.r).stroke({ color: palette.trace, width: 1.4, alpha: 0.7 });
+      traceGraphic.circle(via.x, via.y, via.r * 0.45).fill({ color: palette.hole });
     }
-    traceGraphic.fill({ color: palette.trace });
-    traceLayer.alpha = 0.55;
+    const padRects = [...pcb.pads, ...pcb.parts.flatMap((part) => part.pads)];
+    for (const r of padRects) traceGraphic.rect(r.x, r.y, r.w, r.h);
+    traceGraphic.fill({ color: palette.accent, alpha: 0.65 });
+    for (const part of pcb.parts) {
+      const o = part.outline;
+      traceGraphic
+        .roundRect(o.x, o.y, o.w, o.h, Math.min(3, o.h / 3))
+        .stroke({ color: palette.trace, width: 1.2, alpha: 0.6 });
+    }
+  }
+
+  /** A random trace, favouring those near the chip (few hops). */
+  function pick(): Trace {
+    const total = weights[weights.length - 1] ?? 0;
+    const r = Math.random() * total;
+    let low = 0;
+    let high = weights.length - 1;
+    while (low < high) {
+      const mid = (low + high) >> 1;
+      if (weights[mid]! < r) low = mid + 1;
+      else high = mid;
+    }
+    return pcb.traces[low]!;
   }
 
   function spawn(bright: boolean, delay: number, trace?: Trace) {
+    if (pcb.traces.length === 0) return;
     pulses.push({
-      trace: trace ?? layout.list[Math.floor(Math.random() * layout.list.length)]!,
+      trace: trace ?? pick(),
       distance: 0,
       speed: bright ? range(70, 90) : range(35, 60),
       delay,
@@ -154,6 +198,23 @@ export async function mountAboutScene(
 
   function drawPulses() {
     pulseGraphic.clear();
+    if (wave >= 0) {
+      for (const trace of pcb.traces) {
+        const x = (wave - trace.hops * WAVE_HOP) / 0.45;
+        const level = Math.exp(-x * x);
+        if (level < 0.04) continue;
+        const [first, ...rest] = trace.points;
+        pulseGraphic.moveTo(first!.x, first!.y);
+        for (const p of rest) pulseGraphic.lineTo(p.x, p.y);
+        pulseGraphic.stroke({
+          color: palette.core,
+          width: trace.width + 1,
+          alpha: 0.7 * level,
+          join: 'round',
+          cap: 'round',
+        });
+      }
+    }
     for (const pulse of pulses) {
       if (pulse.delay > 0) continue;
       const f = pulse.distance / pulse.trace.length;
@@ -203,14 +264,11 @@ export async function mountAboutScene(
     nextBoard -= seconds;
     if (nextBoard <= 0) {
       nextBoard = range(8, 15);
-      boardAge = 0;
-      for (const trace of layout.list) spawn(true, 0, trace);
+      wave = 0;
     }
-    if (boardAge >= 0) {
-      boardAge += seconds;
-      const phase = Math.min(boardAge / 1.2, 1);
-      traceLayer.alpha = 0.55 + 0.4 * Math.sin(Math.PI * phase);
-      if (phase >= 1) boardAge = -1;
+    if (wave >= 0) {
+      wave += seconds;
+      if (wave > maxHops * WAVE_HOP + 2) wave = -1;
     }
     drawPulses();
     drawChip(time);
@@ -232,6 +290,7 @@ export async function mountAboutScene(
   }
 
   place();
+  route();
   drawStatic();
   applyParallax();
   drawChip(0);
@@ -244,13 +303,18 @@ export async function mountAboutScene(
   const resize = new ResizeObserver(() => {
     app.renderer.resize(Math.max(1, host.clientWidth), Math.max(1, host.clientHeight));
     place();
-    pulses = [];
-    drawStatic();
     applyParallax();
-    if (deps.reducedMotion) {
-      drawChip(0);
-      app.render();
-    }
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      route();
+      pulses = [];
+      wave = -1;
+      drawStatic();
+      if (deps.reducedMotion) {
+        drawChip(0);
+        app.render();
+      }
+    }, RESIZE_DELAY);
   });
   resize.observe(host);
   const theme = new MutationObserver(() => {
@@ -265,6 +329,7 @@ export async function mountAboutScene(
   if (deps.reducedMotion) {
     app.render();
     release = () => {
+      clearTimeout(resizeTimer);
       theme.disconnect();
       resize.disconnect();
       app.destroy({ removeView: true }, { children: true });
@@ -307,6 +372,7 @@ export async function mountAboutScene(
     host.removeEventListener('pointermove', onMove);
     host.removeEventListener('pointerleave', onLeave);
     document.removeEventListener('visibilitychange', onVisibility);
+    clearTimeout(resizeTimer);
     theme.disconnect();
     resize.disconnect();
     app.ticker.stop();
