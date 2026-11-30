@@ -1,5 +1,5 @@
 {
-  "_comment": "Static module root lists that tests patch into an image with `apply --modules` (card-rig roots, fx-session image.modules). patchkit:device-images patches each set on each acceptance device (devices limits it) and writes the image, plan and address map under dist/bytes/images/<device>/<id>.*, with their hashes in images.sha256; runtime-plan.ts copies them. A list that is not here fails loudly; a list built at test time goes through runtime-plan-modules.ts (patchkit live).",
+  "_comment": "Static module root lists (a device without a DSP gets each list reduced to the roots it has a port for: no core/rows or core/dyndsp, and core/card-guard where its write guard is on) that tests patch into an image with `apply --modules` (card-rig roots, fx-session image.modules). patchkit:device-images patches each set on each acceptance device (devices limits it) and writes the image, plan and address map under dist/bytes/images/<device>/<id>.*, with their hashes in images.sha256; runtime-plan.ts copies them. A list that is not here fails loudly; a list built at test time goes through runtime-plan-modules.ts (patchkit live).",
   "sets": [
     {
       "id": "rt",

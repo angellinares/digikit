@@ -43,7 +43,7 @@ try {
     Array.from({ length: 4 }, async () => {
       while (next < jobs.length) {
         const index = next++;
-        const { cell, label, select, keep } = jobs[index];
+        const { cell, label, select, keep, roots } = jobs[index];
         const base = keep ?? join(scratch, `${cell.dev}-${label.replace(':', '-')}`);
         const out = `${base}.syx`;
         const plan = `${base}.plan.json`;
@@ -66,6 +66,7 @@ try {
           addrmap,
         ];
         await run(pk, args, { cwd: root });
+        if (keep) writeFileSync(`${base}.roots.json`, `${JSON.stringify(roots)}\n`);
         // The info table of a patch set's image, as text for the host assembly tests (runtime/core, `test-assembly`)
         if (!keep) writeInfo(cell.dev, label, JSON.parse(readFileSync(plan, 'utf8')).info ?? []);
         const sha = sha256File;

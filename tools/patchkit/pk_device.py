@@ -213,6 +213,16 @@ def acceptance_firmware() -> dict[str, str]:
     }
 
 
+def ready_firmware() -> dict[str, str]:
+    """short name -> the acceptance firmware of the devices that also have a ready snapshot (`[acceptance] ready_dir`): the cells the harness and the
+    live emulator tools boot from a snapshot. A device with prebuilt images only (no snapshot) is in `acceptance_firmware`, not here."""
+    return {
+        s: d["acceptance"]["firmware"]
+        for s, d in load_all().items()
+        if "ready_dir" in d.get("acceptance", {})
+    }
+
+
 def port_firmware() -> dict[tuple[str, str], str]:
     """(short name, version) -> .syx file name of every firmware that has a port lockfile."""
     return {

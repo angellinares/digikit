@@ -284,7 +284,7 @@ def cargo_closure(root: Path = ROOT) -> str:
 def non_cell_device_prefixes(
     root: Path = ROOT, keep: str | None = None
 ) -> tuple[str, ...]:
-    """Repository file prefixes of the device files of devices without an acceptance cell (no `[acceptance] ready_dir`): the daemon embeds them
+    """Repository file prefixes of the device files of devices without an acceptance cell (no `[acceptance]` firmware): the daemon embeds them
     (device-profile build.rs) but no test of a device with a cell observes them. With KEEP (a device short id) the prefixes are those of
     every device except KEEP: a test on KEEP observes no file of another device. Same rule as tools/nx/device-files.mjs."""
     out: list[str] = []
@@ -294,7 +294,7 @@ def non_cell_device_prefixes(
         if not short:
             continue
         if keep is None:
-            if t.get("acceptance", {}).get("ready_dir"):
+            if t.get("acceptance", {}).get("firmware"):
                 continue
         elif short == keep:
             continue

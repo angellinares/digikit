@@ -32,8 +32,14 @@ Row = dict[str, str]
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TEMPLATE = os.path.join(HERE, "catalog_page.html")
-# the acceptance image of the other device, when there are exactly two devices
-_ACCEPTANCE = sorted(config.DEVICE_SYX)
+# the acceptance image of the other device, when there are exactly two devices with a SHARC DSP (the catalog is the DSP's)
+_ACCEPTANCE = sorted(
+    d.image(fw)
+    for d in device.load_all(config.DEVICES_DIR)
+    if d.has_dsp()
+    for fw in [d.firmware(d.acceptance.get("firmware"))]
+    if fw is not None and fw.filename
+)
 OTHER_IMAGE = (
     {a: b for a, b in zip(_ACCEPTANCE, reversed(_ACCEPTANCE), strict=True)}
     if len(_ACCEPTANCE) == 2

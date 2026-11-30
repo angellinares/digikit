@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, test } from 'vitest';
-import { cardCacheRoot, hasDsp, hasReadyDir, noDspDaemon, repoRoot, type Device } from '@digi/test-support';
+import { cardCacheRoot, hasDsp, hasPrebuiltImages, noDspDaemon, repoRoot, type Device } from '@digi/test-support';
 import { claimDir, newestFirst, pruneKeyDirs, type RunDirClaim } from './run-claim.ts';
 
 /** What a file without `devices` runs on: the devices with a ready snapshot. A device with a cold boot only (`st`) is named by the file. */
@@ -147,8 +147,8 @@ export function daemonBinary(device: Device): string {
 /** Full-tier scenarios run only under `DIGIKIT_TIER=full` (`verify --full`), as the Python tiers do. */
 export const FULL_TIER = process.env.DIGIKIT_TIER === 'full';
 
-/** Whether patchkit:device-images patched this device's images ahead (a device with an acceptance cell); any other builds its image at test time. */
-export const hasPrebuiltImages = hasReadyDir;
+/** Whether patchkit:device-images patched this device's images ahead: one rule, `hasPrebuiltImages` of test-support (a device with an `[acceptance]` cell). */
+export { hasPrebuiltImages };
 
 /** How a rig gets its image and DSP on a device. `image`: `listed` is a prebuilt image copied from dist/bytes; `patchExec` is the emulator patch set image built at test time with the test's patchkit runner (a live test). */
 export interface RigPlan {

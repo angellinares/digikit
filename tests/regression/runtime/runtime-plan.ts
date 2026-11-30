@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  type Device,
   type PreparedRuntimeImage,
   repoRoot,
   resolveInputs,
@@ -11,7 +12,7 @@ import {
 } from '@digi/test-support';
 import { HOST_DIR_SYMBOL, readHostAddress, type HostName } from '@digi/dk-session';
 import { rigPlan } from './devices.ts';
-import { rootSets } from './image-roots.ts';
+import { hasRootSet, rootSets } from './image-roots.ts';
 import { patchkitCovered } from './patchkit-exec.ts';
 
 export interface RuntimePlan {
@@ -147,7 +148,7 @@ export type PatchExec = (args: string[], opts: { timeout?: number }) => Promise<
 /** The static `--modules` lists (image-roots.json) that patchkit:device-images patched ahead into dist/bytes/images/<device>/<id>.*. */
 function listedRoots(device: string, modules: string[]): string {
   const found = rootSets().find(
-    (set) => set.roots.join(',') === modules.join(',') && (!set.devices || set.devices.includes(device)),
+    (set) => set.roots.join(',') === modules.join(',') && hasRootSet(set, device as Device),
   );
   if (!found)
     throw new Error(
@@ -156,13 +157,21 @@ function listedRoots(device: string, modules: string[]): string {
   return found.id;
 }
 
-/** The copy of the image, plan and address map made ahead for the listed roots: no patchkit runs. A missing file fails. */
+const listedBase = (device: string, id: string) => path.join(repoRoot(), 'dist/bytes/images', device, id);
+
+/** The roots the device got for list `id` (`<id>.roots.json`, written by patchkit:device-images from tools/nx/image-jobs.mjs `rootsOn`: the one owner of which roots a device has). */
+export function builtRoots(device: string, id: string): string[] {
+  const file = `${listedBase(device, id)}.roots.json`;
+  if (!fs.existsSync(file)) throw new Error(`missing ${file}: run nx run patchkit:device-images`);
+  return JSON.parse(fs.readFileSync(file, 'utf8')) as string[];
+}
+
+/** The copy of the image, plan and address map made ahead for list `id`: no patchkit runs. A missing file fails. */
 const copyListed =
-  (device: string): PatchExec =>
+  (device: string, id: string): PatchExec =>
   async (args) => {
     const at = (flag: string) => args[args.indexOf(flag) + 1]!;
-    const id = listedRoots(device, at('--modules').split(','));
-    const from = path.join(repoRoot(), 'dist/bytes/images', device, id);
+    const from = listedBase(device, id);
     const planFile = at('--plan');
     const copies: [string, string][] = [
       [`${from}.syx`, at('-o')],
@@ -187,7 +196,11 @@ export function prepareRuntimePlanListedOffline(
   symbols: string[],
   selection: { modules: string[] },
 ): Promise<PreparedRuntimePlan> {
-  return prepareOfflineWith(copyListed(options.device), options, directory, artifacts, symbols, selection);
+  const id = listedRoots(options.device, selection.modules);
+  // the plan is checked against the roots the device got, not the requested list (a device without a DSP has no port for some roots)
+  return prepareOfflineWith(copyListed(options.device, id), options, directory, artifacts, symbols, {
+    modules: builtRoots(options.device, id),
+  });
 }
 
 /** The shared body: `exec` is the patchkit helper of the caller (runtime-plan-modules.ts passes the one that counts as live). */

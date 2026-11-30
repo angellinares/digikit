@@ -3,13 +3,13 @@
 // Mirrors packages/test-support/src/firmware-inputs.ts (FIRMWARE table, DIGI_FIRMWARE_DIR, ready files,
 // DIGI_PK_READY_<DEV>_<VER> override) and tests/regression/runtime/devices.ts (DT2 card dir
 // out/runs/patchkit/samples); a change there must change this file.
-// The ready dirs come from `[acceptance] ready_dir` of the device files (ready-dirs.mjs), as there.
+// The cells come from `[acceptance]` of the device files (device-files.mjs `acceptanceCells`); a ready dir is optional (`ready_dir`).
 import { randomUUID } from 'node:crypto';
 import { statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sha256FileOrMissing, sha256Of } from './digest.mjs';
-import { readyDirs } from './ready-dirs.mjs';
+import { acceptanceCells } from './device-files.mjs';
 import { walkFiles } from './tree.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -19,10 +19,8 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 export const firmwareDir = (env = process.env) =>
   env.DIGI_FIRMWARE_DIR ? resolve(root, env.DIGI_FIRMWARE_DIR) : join(root, 'firmware');
 
-export const CELLS = [
-  { dev: 'dt2', ver: '1.17', syx: 'Digitakt_II_OS1.17.syx', ready: readyDirs.dt2, samples: true },
-  { dev: 'dn2', ver: '1.12', syx: 'Digitone_II_OS1.12.syx', ready: readyDirs.dn2, samples: false },
-];
+/** The acceptance cells of the device files (device-files.mjs `acceptanceCells`): `{ dev, ver, syx, ready?, samples }`. */
+export const CELLS = acceptanceCells(root);
 /** The stock image of a cell. */
 export const syxPath = (cell, env = process.env) => join(firmwareDir(env), cell.syx);
 const READY_FILES = ['digi-audio-m5.snap', 'digi-audio-dn2-image.bin', 'digi-audio-m5.snap.dsp', 'SOURCE.json'];
@@ -102,10 +100,13 @@ export const deviceInputs = async () => {
   const lines = [];
   for (const c of CELLS) {
     const label = `${c.dev}-${c.ver}`;
-    const readyDir =
-      process.env[`DIGI_PK_READY_${c.dev.toUpperCase()}_${c.ver.replace('.', '')}`] ?? join(root, c.ready);
     lines.push(`${label}/syx ${await sha256FileOrMissing(syxPath(c))}`);
-    for (const f of READY_FILES) lines.push(`${label}/ready/${f} ${await sha256FileOrMissing(join(readyDir, f))}`);
+    // a cell without a snapshot (`ready` unset) boots cold: no ready files to hash
+    if (c.ready) {
+      const readyDir =
+        process.env[`DIGI_PK_READY_${c.dev.toUpperCase()}_${c.ver.replace('.', '')}`] ?? join(root, c.ready);
+      for (const f of READY_FILES) lines.push(`${label}/ready/${f} ${await sha256FileOrMissing(join(readyDir, f))}`);
+    }
     if (c.samples) {
       const dir = join(root, 'out/runs/patchkit/samples');
       for (const rel of filesUnder(dir)) {

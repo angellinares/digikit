@@ -15,7 +15,7 @@ const HALF = /^test-device--(?:.+--)?[a-z0-9]+$/;
 
 /**
  * The rig rule, in one place (mirror of tests/regression/runtime/rig/image.ts `resolveImage` over `hasPrebuiltImages`, which is
- * `[acceptance] ready_dir` of the device data): a device without prebuilt images builds its image at test time and needs the
+ * a device with an `[acceptance]` cell, `cellShorts` of device-files.mjs): a device without prebuilt images builds its image at test time and needs the
  * patchkit runner (the rig throws "needs patchExec"). `cells`: the devices with an acceptance cell.
  */
 export const rigNeeds = (device, cells) => ({ patchExec: !cells.has(device) });

@@ -88,7 +88,9 @@ fn patched_zero_keeps_the_block_clock_through_cache_fallback_and_restart() {
         .acceptance
         .as_ref()
         .unwrap()
-        .ready_dir;
+        .ready_dir
+        .as_ref()
+        .unwrap();
     let snapshot = root.join(ready_dir).join("digi-audio-m5.snap");
     if !snapshot.is_file() {
         return;

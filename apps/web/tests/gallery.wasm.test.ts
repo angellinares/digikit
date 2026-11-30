@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
+import { registry } from '@digi/devices/node';
 import { parse } from 'smol-toml';
 import { test } from 'vitest';
 import { isShipped, shippedDevices } from '../src/data/shipped.mjs';
@@ -37,7 +38,8 @@ test('bundle lists the committed modules and ports', () => {
 
 test('bundle carries the device knob models and the gallery JSON of typed modules', () => {
   const bundle = readTestBundle();
-  assert.equal(bundle.devices.length, 2);
+  const bundled = bundle.devices.map((t: string) => (parse(t) as { device: { short: string } }).device.short);
+  for (const id of registry().ids) assert.ok(bundled.includes(id), `device ${id} is in the bundle`);
   assert.ok(bundle.devices.every((t: string) => 'modules' in parse(t)));
   const sine = bundle.modules.find((m: { manifest: string }) => m.manifest.includes('id = "test/sine"'))!;
   assert.ok(!sine.manifest.includes('[[entry]]'));
