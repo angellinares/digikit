@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { MS, deviceIds, emulatorClock, waitClock, type Device, type Session } from '@digi/test-support';
 import { trackSetup, withViewObserver, type RuntimeEvents } from '@digi/dk-session';
 import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
-import { selectDevices, skipEmptyHalf } from '@digi/regression/runtime/devices.ts';
+import { rigDsp, selectDevices, skipEmptyHalf } from '@digi/regression/runtime/devices.ts';
 import { word } from '@digi/regression/runtime/guest-access.ts';
 import { installWithDebug } from '@digi/regression/runtime/debug-install.ts';
 import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
@@ -50,7 +50,7 @@ for (const device of selected) {
   const peer = profile.capabilities.dsp === 'peer';
   describe(`Voice path of ${fixture} on ${device}`, () => {
     const handle = withPatchedSession(
-      { ...liveOptions(device, { fresh: true }), dsp: peer ? 'cold' : 'sharc' },
+      { ...liveOptions(device, { fresh: true }), dsp: rigDsp(device, 'sharc') },
       `voice path ${device}`,
     );
     const file = { name: moduleStorePath(device, fixture), artifact: moduleArtifact(device, fixture) };
