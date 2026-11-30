@@ -325,8 +325,10 @@ export const acquire = async (
       if (overtaking) {
         const file = path.join(dir, overtaking.name);
         try {
-          const { name, pid, ...ticketFields } = overtaking;
-          writeAtomic(file, JSON.stringify({ ...ticketFields, overtaken: ticketFields.overtaken + 1 }));
+          const ticketFields = { ...overtaking, overtaken: overtaking.overtaken + 1 };
+          delete ticketFields.name;
+          delete ticketFields.pid;
+          writeAtomic(file, JSON.stringify(ticketFields));
         } catch {
           /* the head is gone */
         }
