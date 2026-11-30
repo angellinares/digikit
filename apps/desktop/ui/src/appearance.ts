@@ -13,6 +13,7 @@ export const palettes = {
   'soft-clay': 'Soft clay',
   'soft-rose': 'Soft rose',
   'soft-lilac': 'Soft lilac',
+  'soft-lavender': 'Soft lavender',
   'soft-sky': 'Soft sky',
   'soft-sea': 'Soft sea',
   'soft-sage': 'Soft sage',

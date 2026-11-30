@@ -48,15 +48,15 @@ async function chipTexture(svg: string, root: HTMLElement): Promise<Texture> {
   }
 }
 
-export async function mountAboutScene(
-  host: HTMLElement,
-  deps: { root: HTMLElement; svg: string; reducedMotion: boolean; cache?: BoardCache },
-): Promise<{ destroy(): void }> {
-  let disposed = false;
-  let release: (() => void) | undefined;
-  // Decoding the chip needs no renderer: start it while the Application initialises.
-  let early: Promise<Texture> | undefined = chipTexture(deps.svg, deps.root);
-  early.catch(() => {});
+const appearanceKey = (root: HTMLElement) => `${root.dataset.theme}/${root.dataset.palette}`;
+
+/** An Application initialised off-screen and the chip decoded for the palette it was made under. */
+export type PreparedScene = { app: Application; chip: Promise<Texture>; key: string; destroy(): void };
+
+/** Creates the Application and decodes the chip ahead of the screen; the canvas is not attached anywhere. */
+export async function prepareAboutScene(deps: { root: HTMLElement; svg: string }): Promise<PreparedScene> {
+  const chip = chipTexture(deps.svg, deps.root);
+  chip.catch(() => {});
   const app = new Application();
   await app.init({
     preference: 'webgl',
@@ -65,9 +65,50 @@ export async function mountAboutScene(
     autoStart: false,
     autoDensity: true,
     resolution: Math.min(2, window.devicePixelRatio),
-    width: Math.max(1, host.clientWidth),
-    height: Math.max(1, host.clientHeight),
+    width: Math.max(1, document.documentElement.clientWidth),
+    height: Math.max(1, document.documentElement.clientHeight),
   });
+  return {
+    app,
+    chip,
+    key: appearanceKey(deps.root),
+    destroy: () => app.destroy({ removeView: true }, { children: true }),
+  };
+}
+
+export async function mountAboutScene(
+  host: HTMLElement,
+  deps: {
+    root: HTMLElement;
+    svg: string;
+    reducedMotion: boolean;
+    cache?: BoardCache;
+    /** A scene prepared on hover; adopted instead of creating an Application. */
+    prepared?: PreparedScene;
+  },
+): Promise<{ destroy(): void }> {
+  let disposed = false;
+  let release: (() => void) | undefined;
+  const prepared = deps.prepared;
+  // A chip decoded under another palette is decoded again. Decoding needs no renderer, so it overlaps the init.
+  let early: Promise<Texture> | undefined =
+    prepared && prepared.key === appearanceKey(deps.root) ? prepared.chip : chipTexture(deps.svg, deps.root);
+  early.catch(() => {});
+  const app = prepared?.app ?? new Application();
+  if (prepared) {
+    app.renderer.resize(Math.max(1, host.clientWidth), Math.max(1, host.clientHeight));
+  } else {
+    await app.init({
+      preference: 'webgl',
+      backgroundAlpha: 0,
+      antialias: true,
+      autoStart: false,
+      autoDensity: true,
+      resolution: Math.min(2, window.devicePixelRatio),
+      width: Math.max(1, host.clientWidth),
+      height: Math.max(1, host.clientHeight),
+    });
+  }
   if (disposed) {
     app.destroy({ removeView: true }, { children: true });
     return { destroy() {} };

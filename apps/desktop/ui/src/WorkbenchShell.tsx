@@ -4,6 +4,8 @@ import AboutDialog from './shell/AboutDialog';
 import { BoardCache } from './shell/board-cache';
 import { warmBoardCache } from './shell/board-warmup';
 import { createSceneWarmer } from './shell/about-loader';
+import { createScenePreparer } from './shell/about-prep';
+import type { PreparedScene } from './shell/about-scene';
 import mark from '@digi/workbench-core/ui/brand/digikit-mark.svg?raw';
 import {
   For,
@@ -139,6 +141,16 @@ export default function WorkbenchShell(
   const [controllerJob, setControllerJob] = createSignal<ControllerJob | null>(null);
   const boardCache = new BoardCache();
   const warmScene = createSceneWarmer();
+  const scenePreparer = createScenePreparer<PreparedScene>({
+    create: () =>
+      import('./shell/about-scene').then((m) => m.prepareAboutScene({ root: document.documentElement, svg: mark })),
+    destroy: (prepared) => prepared.destroy(),
+  });
+  onCleanup(scenePreparer.dispose);
+  const prepareAbout = () => {
+    warmScene();
+    scenePreparer.prepare();
+  };
   const [error, setError] = createSignal('');
   const [reloadNote, setReloadNote] = createSignal('');
   const [now, setNow] = createSignal(Date.now());
@@ -763,7 +775,7 @@ export default function WorkbenchShell(
           onNavigate={setPage}
           onOpenModule={openModule}
           onAbout={() => setAboutOpen(true)}
-          onAboutHover={warmScene}
+          onAboutHover={prepareAbout}
         />
         <AboutDialog
           open={aboutOpen()}
@@ -771,16 +783,17 @@ export default function WorkbenchShell(
           repository={buildInfo()?.repository}
           onOpenRepository={() => void openRepository()}
           onClose={() => setAboutOpen(false)}
-          mountScene={(host) =>
-            import('./shell/about-scene').then((m) =>
-              m.mountAboutScene(host, {
-                root: document.documentElement,
-                svg: mark,
-                reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
-                cache: boardCache,
-              }),
-            )
-          }
+          mountScene={async (host) => {
+            const prepared = await scenePreparer.take();
+            const m = await import('./shell/about-scene');
+            return m.mountAboutScene(host, {
+              root: document.documentElement,
+              svg: mark,
+              reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+              cache: boardCache,
+              ...(prepared ? { prepared } : {}),
+            });
+          }}
         />
         <div class="content">
           {/* The faceplate stays mounted behind the Transfer and Remote pages: the emulator, its audio and the snapshot pump run on. */}

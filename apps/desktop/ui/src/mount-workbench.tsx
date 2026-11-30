@@ -13,6 +13,7 @@ import '@digi/workbench-core/ui/styles/palettes/soft-coral.css';
 import '@digi/workbench-core/ui/styles/palettes/soft-clay.css';
 import '@digi/workbench-core/ui/styles/palettes/soft-rose.css';
 import '@digi/workbench-core/ui/styles/palettes/soft-lilac.css';
+import '@digi/workbench-core/ui/styles/palettes/soft-lavender.css';
 import '@digi/workbench-core/ui/styles/palettes/soft-sky.css';
 import '@digi/workbench-core/ui/styles/palettes/soft-sea.css';
 import '@digi/workbench-core/ui/styles/palettes/soft-sage.css';
