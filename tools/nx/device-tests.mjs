@@ -4,7 +4,7 @@ import { globSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { deviceShortsWhere, noDspShorts } from './device-files.mjs';
 import { packAliasesTarget } from './module-build.mjs';
-import { isUploadable, mergeTests, manifestClosure, read, records } from './module-manifests.mjs';
+import { isUploadable, mergeTests, manifestClosure, packDevices, read, records } from './module-manifests.mjs';
 import {
   DEVICE_INPUTS,
   VITEST_SETUP,
@@ -134,7 +134,9 @@ export const deviceTargets = (
     const files = [...(targets[key].options.command.match(/\S+\.device\.test\.ts/g) ?? [])].map((f) =>
       f.slice(`../../${root}/`.length),
     );
-    return unionDevices(files.map((file) => fileDevices(file, recs, opts.projectDevices)));
+    return unionDevices(
+      files.map((file) => fileDevices(file, recs, opts.projectDevices, undefined, opts.ownId, opts.moduleDevices)),
+    );
   };
   const split = {};
   for (const [key, target] of Object.entries(targets)) {
@@ -214,10 +216,31 @@ export const recordDevices = (devices, workspaceRoot, owner) =>
 
 const unionDevices = (lists) => KNOWN_DEVICES.filter((d) => lists.some((list) => list.includes(d)));
 
+// What a record without `devices` runs on: the intersection of the pack devices of every module it declares (its `modules`, the
+// sources of its `aliases`, and the project's own module `ownId` with `projectDevices`), so a half exists only where all its
+// packs can exist. Without a project module the base is the ready-snapshot devices. `moduleDevices(id)`: the pack devices of a
+// module, undefined for an id with no manifest. `dropped`: the devices of the base that the intersection loses, with the first
+// module that lacks each.
+export const defaultDevices = (rec, projectDevices, ownId, moduleDevices) => {
+  const base = projectDevices ?? ALL_DEVICES;
+  const sets = [];
+  if (projectDevices) sets.push([ownId, projectDevices]);
+  for (const id of [...(rec.modules ?? []), ...Object.values(rec.aliases ?? {})]) {
+    const list = moduleDevices?.(id);
+    if (list) sets.push([id, list]);
+  }
+  const devices = KNOWN_DEVICES.filter((d) => base.includes(d) && sets.every(([, list]) => list.includes(d)));
+  const dropped = KNOWN_DEVICES.filter((d) => base.includes(d) && !devices.includes(d)).map((device) => ({
+    device,
+    module: sets.find(([, list]) => !list.includes(device))[0],
+  }));
+  return { devices, dropped };
+};
+
 // The devices a device test file runs on (docs/TESTING.md "Nx gate"): the `devices` of the runtimeAcceptance records that
-// list the file, else `projectDevices` (the pack devices of a module project), else both. A file that the records do not list
-// runs on `projectDevices` or both.
-export const fileDevices = (file, recs, projectDevices, workspaceRoot) => {
+// list the file, else the default of its records (`defaultDevices`), else `projectDevices` (the pack devices of a module
+// project), else both.
+export const fileDevices = (file, recs, projectDevices, workspaceRoot, ownId, moduleDevices) => {
   const own = recs.filter((rec) => rec.files?.includes(file));
   const declared = own
     .filter((rec) => rec.devices !== undefined)
@@ -225,7 +248,12 @@ export const fileDevices = (file, recs, projectDevices, workspaceRoot) => {
   for (const rec of declared)
     if (!Array.isArray(rec.devices) || !rec.devices.length || rec.devices.some((d) => !KNOWN_DEVICES.includes(d)))
       throw new Error(`metadata.runtimeAcceptance devices of ${file} must be a list of ${KNOWN_DEVICES.join(', ')}`);
-  const list = declared.length ? unionDevices(declared.map((rec) => rec.devices)) : (projectDevices ?? ALL_DEVICES);
+  const defaults = own.filter((rec) => rec.devices === undefined);
+  const list = declared.length
+    ? unionDevices(declared.map((rec) => rec.devices))
+    : defaults.length
+      ? unionDevices(defaults.map((rec) => defaultDevices(rec, projectDevices, ownId, moduleDevices).devices))
+      : (projectDevices ?? ALL_DEVICES);
   if (!list.length) throw new Error(`${file} has no device to run on`);
   return list;
 };
@@ -391,6 +419,7 @@ export const testOnlyNodes = (
       false,
       {
         twin: targetName === 'test-device',
+        moduleDevices: (id) => (byId.has(id) ? packDevices(byId.get(id).manifest) : undefined),
         subjects: config.implicitDependencies,
         // subjects that are built to objects: their root, to leave the built sources out of the key. Their bytes reach the run
         // through the image hashes (`devices`: the devices whose image holds the subject) or, for a subject that is packed
