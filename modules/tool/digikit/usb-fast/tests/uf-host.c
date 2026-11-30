@@ -314,7 +314,7 @@ int32_t dk_files_create(dk_files *f, uint32_t root, const char *path, uint32_t s
     if (hash4)
         memcpy(f_hash, hash4, 4);
     free(f_data);
-    f_data = malloc(size ? size : 1);
+    f_data = calloc(size ? size : 1, 1);
     return 1;
 }
 int32_t dk_files_write(dk_files *f, int32_t h, uint32_t off, const void *buf, uint32_t len)
@@ -520,7 +520,7 @@ static u8 *pat;
 static void make_pattern(u32 n)
 {
     free(pat);
-    pat = malloc(n ? n : 1);
+    pat = calloc(n ? n : 1, 1);
     for (u32 i = 0; i < n; i++)
         pat[i] = (u8)(i * 7 + (i >> 8));
 }
