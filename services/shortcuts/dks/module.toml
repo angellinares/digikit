@@ -10,6 +10,7 @@ type = "raw"
 author = "digikit"
 status = "experimental"
 summary = "The shortcuts service of the runtime as a service file"
+ports = ["dt2-1.17", "dn2-1.12", "st-1.42"]
 requires = []
 conflicts = []
 
