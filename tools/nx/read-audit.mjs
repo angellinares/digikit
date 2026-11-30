@@ -53,7 +53,7 @@ const PROXIES = [
     category: 'proxy:firmware',
     kinds: ['reads'],
     // The stock images: `node tools/nx/device-inputs.mjs` (a `runtime` input of every device key) hashes `syxPath(cell)` of every acceptance cell with
-    // sha256FileOrMissing, and the ready dirs and the DT2 sample card; the file read is the same path.
+    // sha256FileOrMissing, and the ready dirs and the sample card of a device; the file read is the same path.
     match: (path, inputs) =>
       (inputs.runtime ?? []).some((command) => command.includes('device-inputs.mjs')) &&
       CELLS.some((cell) => path === relative(root, syxPath(cell))),
