@@ -461,6 +461,10 @@
    "owner": "ts:packages/sharc-rig-kit",
    "purpose": "Root of the checkout whose module sources the rig kit reads (read-only); default: this checkout."
   },
+  "DIGI_ROTATION_SEED": {
+   "owner": "ts:tools/nx",
+   "purpose": "Overrides the seed of the merge gate's device rotation slice (a commit sha; default the merge base); test-plans.mjs sets it per sample"
+  },
   "DIGI_RUNTIME_MODULES": {
    "owner": "ts:tests/regression",
    "purpose": "Directory of the built runtime modules installed by device tests (default dist/modules)."
