@@ -1,4 +1,4 @@
-import { LIFECYCLE_STEPS, withHeapMonitor, withViewObserver } from '@digi/dk-session';
+import { LIFECYCLE_STEPS, withViewObserver } from '@digi/dk-session';
 import { emulatorRead, readViewStack, viewStackFacts } from '@digi/test-support';
 import { expect, test } from 'vitest';
 import { waitFrames } from '@digi/regression/runtime/debug-kit.ts';
@@ -13,9 +13,7 @@ import { runtimeSuite } from '@digi/regression/runtime/runtime-tests.ts';
  *   events over packed files and the job's steps, `dkrt-lifecycle` `traced`, assembly `lifecycle_events`, `reload/tests/trace.rs`; here only that the firmware build emits them);
  * - view: SETTINGS opens and closes on the stock view stack and the observer's snapshot equals an independent read of that stack;
  * - spans: the span table counts the debug module's tick, the poll slots name their owners, and the counts hold still when stopped (the fold arithmetic is `spans_tests.rs`);
- * - heap: switched on through LOGCFG, the heap monitor logs the firmware heap (core/health's walk through `dk_debug_heap`: free above 0, the largest block within it) and, switched off, logs nothing more
- *   (what is a host test: the sampling rate and the change test, `test_debug_module.py`; the figure mapping, `health/tests.rs`; here that the firmware heap walk answers).
- * The parameter observer is in parameter-observer.device.test.ts (DT2 only).
+ * The heap monitor is in debug-heap.device.test.ts, the parameter observer in parameter-observer.device.test.ts (DT2 only).
  */
 const PROBE = 'digikit/probe';
 const MODULE_STEPS = ['place', 'link', 'start', 'install', 'activate', 'attach'];
@@ -70,30 +68,6 @@ runtimeSuite('debug observers', {
       expect((await dk.viewObserver())?.snapshot).toEqual(initial);
     });
     await session.expectNoFault('observe SETTINGS');
-  });
-
-  test('the heap monitor logs the firmware heap while on and nothing once off', async () => {
-    const rt = await runtime();
-    const { dk, session } = rt;
-    let events = await rt.listen();
-    const source = {
-      listen: async () => {
-        events = await rt.listen();
-      },
-      until: (...args: Parameters<typeof events.until>) => events.until(...args),
-    };
-    const first = await withHeapMonitor(dk, source, async (sample) => {
-      expect(sample.free, 'the heap has free bytes').toBeGreaterThan(0);
-      expect(sample.largest, 'the largest block is within the free bytes').toBeLessThanOrEqual(sample.free);
-      expect(sample.bad, 'the free lists look sound').toBe(false);
-      expect(await dk.setHeapMonitor(false)).toBe(false);
-      events = await rt.listen(); // from the newest event: only what comes after the switch-off
-      expect(await events.tryUntil('HEAP_CHANGED', undefined, { withinMs: 3000 }), 'no heap event once off').toBeNull();
-      return sample;
-    });
-    expect(first.free).toBeGreaterThan(0);
-    expect(await dk.heapMonitor(), 'the switch is back to what it was').toBe(false);
-    await session.expectNoFault('heap monitor');
   });
 
   test('the span table counts the debug module tick and holds still when stopped', async () => {
