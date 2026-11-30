@@ -20,6 +20,7 @@ arg "[args]..." var=#true help="arguments for the app"
 '''
 run = '''
 eval set -- "$usage_args"
+ORIG="${MISE_ORIGINAL_CWD:-$PWD}"
 cd "$MISE_PROJECT_ROOT"
 VARIANT=cfprof
 TARGET=""
@@ -32,7 +33,11 @@ fi
 ASSETS=1
 for a in "$@"; do
   shift
-  if [ "$a" = "--no-assets" ]; then ASSETS=0; else set -- "$@" "$a"; fi
+  case "$a" in
+    --no-assets) ASSETS=0 ;;
+    -*|/*) set -- "$@" "$a" ;;
+    *) if [ -e "$ORIG/$a" ]; then set -- "$@" "$ORIG/$a"; else set -- "$@" "$a"; fi ;;
+  esac
 done
 PENDING=out/native/run/wb-assets.pending
 if [ "$ASSETS" = 1 ]; then
@@ -48,6 +53,14 @@ fi
 exec node tools/nx/rust-env.mjs --variant "$VARIANT" -- pnpm --filter @digi/desktop exec tauri dev --release --features repo-modules,sharc,play,cf-profile $TARGET -- --locked --no-default-features -- "$@"
 '''
 description = "Open the desktop Workbench in development mode: Tauri dev with Vite hot reload, release Rust with PGO when a profile exists (out/native/pgo/both/<triple>/current.profdata, a stale profile is still used), and the emulator started only when a firmware is loaded. The app sets its own emulator environment (core libraries from out/native/run/cores.json, fast tiers, peer audio); only `emu:cores` (core libraries, skipped by mise when its sources are unchanged) runs before `tauri dev`. Arguments go to the app (`mise run wb -- FILE.syx`). Assets (patchkit wasm, ports, services) build in the background; `--no-assets` skips them. Use `wb:app` for the production-mode launch."
+
+["icons"]
+run = '''
+pnpm --filter @digi/desktop exec tauri icon ../../packages/workbench-core/ui/brand/digikit.svg -o src-tauri/icons
+cd "$MISE_PROJECT_ROOT"
+rm -rf apps/desktop/src-tauri/icons/android apps/desktop/src-tauri/icons/ios apps/desktop/src-tauri/icons/Square*.png apps/desktop/src-tauri/icons/StoreLogo.png
+'''
+description = "Regenerate the desktop app icons (apps/desktop/src-tauri/icons) from packages/workbench-core/ui/brand/digikit.svg."
 
 ["emu:cores"]
 sources = ["out/native/*-audio/gen/**", "out/native/gen-index.json", "packages/emulator/sharc-core-lib/**", "packages/emulator/sharc-gen/**", "packages/emulator/sharc-rt/**", "Cargo.lock", "mise.toml", "out/native/pgo/*/*/profiles/*.profdata"]

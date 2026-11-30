@@ -101,7 +101,10 @@ mise run wb:app -- --cf-only --plus-drive DIR firmware/Digitakt_II_OS1.17.syx   
 mise run wb:app -- --dsp-patch FILE  # overlay a DSP patch (DN2 audio)
 mise run wb:app -- --cf-only      # ColdFire only: no DSP, no audio (a build without the DSP core)
 mise run wb -- --no-dsp           # start with the "DSP" tick off: ColdFire only, a peer CPU is replaced by the mailbox responder; the tick turns it on again
+mise run icons                   # regenerate the app icons from packages/workbench-core/ui/brand/digikit.svg
 ```
+
+The brand SVG lives in `packages/workbench-core/ui/brand`: `digikit.svg` in fixed colours for icons, and `digikit-mark.svg` themed through `--mark-*` tokens, used by `DigikitMark` in the app and the site.
 
 `mise run wb` (alias of `workbench`) runs `emu:cores` (Python, only when a core source changed; writes
 `out/native/run/cores.json`) and then `tauri dev --release --features repo-modules,sharc,play,cf-profile -- --no-default-features`
