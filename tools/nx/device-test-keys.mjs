@@ -18,7 +18,7 @@ import { BUILD_SOURCES } from './not-build-inputs.mjs';
 
 export const PACK_NEEDS = '{workspaceRoot}/tests/regression/runtime/pack-needs.ts';
 // The module that puts the system package on every card the harness builds (system-package.ts): a narrow key holds the package when its closure imports it.
-export const SYSTEM_PACKAGE_USER = '{workspaceRoot}/tests/regression/runtime/system-package.ts';
+export const SYSTEM_PACKAGE_USER = '{workspaceRoot}/packages/test-support/src/card/system-package.ts';
 export const SYSTEM_PACKAGE_FILE = 'dist/syspkg/runtime/system.dksp';
 
 // Files that tests read by path and do not import. The import walk (ts-imports.mjs) cannot see them.
@@ -348,11 +348,17 @@ export const DRIVER_SUBJECT_FILES = [
   'packages/test-support/src/keys.ts',
   'packages/test-support/src/input-path.ts',
 ];
-// `imports` in the form of importInputs (`{workspaceRoot}/<path>`) without the files of DRIVER_ROOTS, except DRIVER_SUBJECT_FILES.
+// The folders of packages/test-support that hold what the harness builds the run with (the rig, the card builders, the daemon start, the
+// write safety, the guest readers). They were tests/regression/runtime, which stays an input of every key, so they stay one.
+export const HARNESS_DIRS = ['emulator', 'rig', 'card', 'safety', 'guest'].map(
+  (dir) => `packages/test-support/src/${dir}/`,
+);
+// `imports` in the form of importInputs (`{workspaceRoot}/<path>`) without the files of DRIVER_ROOTS, except DRIVER_SUBJECT_FILES and HARNESS_DIRS.
 export const withoutDriver = (imports) =>
   imports.filter(
     (p) =>
       DRIVER_SUBJECT_FILES.some((f) => p === `{workspaceRoot}/${f}`) ||
+      HARNESS_DIRS.some((dir) => p.startsWith(`{workspaceRoot}/${dir}`)) ||
       !DRIVER_ROOTS.some((root) => p.startsWith(`{workspaceRoot}/${root}`)),
   );
 

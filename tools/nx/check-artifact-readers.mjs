@@ -1,5 +1,5 @@
 // Lint check (run by `pnpm lint`): device tests read built artifacts (module packs, sidecars, port files) from dist/ only through the helpers
-// of tests/regression/runtime/module-artifact.ts and service-files.ts, which call `requireDeclared` (declared-artifacts.ts): the Nx key of a
+// of packages/test-support/src/rig/module-artifact.ts and service-files.ts, which call `requireDeclared` (declared-artifacts.ts): the Nx key of a
 // narrow device test holds only the artifacts its record declares, and the guard throws on any other. A direct reader would bypass it.
 // Scanned: the files of the test dirs and of the helper packages the device tests import (host tests are not device tests and may build a
 // fake dist). Outside the helpers: no `dist/modules`, `dist/ports`, `dist/ports-test` and no DIGI_RUNTIME_MODULES. transfer-cli.ts hands the
@@ -9,9 +9,9 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const ARTIFACT_READERS = new Set([
-  'tests/regression/runtime/module-artifact.ts',
-  'tests/regression/runtime/service-files.ts',
-  'tests/regression/runtime/declared-artifacts.ts',
+  'packages/test-support/src/rig/module-artifact.ts',
+  'packages/test-support/src/rig/service-files.ts',
+  'packages/test-support/src/rig/declared-artifacts.ts',
   'tests/regression/runtime/transfer-cli.ts',
 ]);
 const DIRS = [
