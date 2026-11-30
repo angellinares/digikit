@@ -46,6 +46,32 @@ test('a polled reply is marked was read and its value is kept apart; poll counts
   );
 });
 
+const query = (verb: string, ticket: string, method: string, reply: string): TraceRecord =>
+  rec('req', { cmd: CMD.MODULE_UI, status: 0, body: `${verb}00${'00000007'}${ticket}${method}`, reply });
+const modules = (counter: string): TraceRecord =>
+  rec('req', { cmd: CMD.MODULES, status: 0, body: '', reply: `${counter}0002aabbccdd` });
+const mark = rec('mark', { test: 't' });
+
+test('the random ticket of a module query call and poll is masked', () => {
+  const t = (ticket: string) => [
+    mark,
+    query('05', ticket, '03', '00'),
+    query('04', ticket, '', '0000000000000000010203'),
+  ];
+  assert.equal(compareTraces(t('11223344'), t('99aabbcc')), null);
+  assert.notEqual(compareTraces(t('11223344'), [mark, query('05', '11223344', '04', '00'), t('11223344')[2]!]), null);
+  assert.notEqual(
+    compareTraces(t('11223344'), [mark, t('11223344')[1]!, query('04', '11223344', '', '0000000000000000010204')]),
+    null,
+  );
+});
+
+test('the MODULES counter is polled; a real difference elsewhere still diverges', () => {
+  const t = (counter: string, method = '03') => [mark, modules(counter), query('05', '01020304', method, '00')];
+  assert.equal(compareTraces(t('00000010'), t('00000099')), null);
+  assert.notEqual(compareTraces(t('00000010'), t('00000099', '04')), null);
+});
+
 test('a memory read keeps only the requested bytes', () => {
   const peek = (reply: string): TraceRecord =>
     rec('req', { cmd: SERVICE_CMD.PEEK, status: 0, body: '000000100002', reply });
