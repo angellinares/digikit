@@ -287,7 +287,8 @@ cardRigs('service providers', { dsp: 'zero', roots: RT, symbols: CARD_SYMBOLS },
     expect([pf.readUInt16BE(item + 8), pf.readUInt8(item + 10)], 'the site is two bytes of the patch kind').toEqual([2, KIND_PATCH]);
     const svc = fs.readFileSync(file);
     const hooks = entry(svc, TAG_HOOKS);
-    expect([hooks.count, svc.readUInt32BE(hooks.at), svc.readUInt32BE(hooks.at + 4) & 0xffffff], 'one HOOKS item, the patch').toEqual([1, nameHash(PATCH), 0xffffff]);
+    // entry word: bits 0-22 all set mark a patch (HOOK_ENTRY_PATCH, packages/dkneeds/src/keys.rs); bit 23 (HOOK_OPTIONAL) clear
+    expect([hooks.count, svc.readUInt32BE(hooks.at), svc.readUInt32BE(hooks.at + 4) & 0xffffff], 'one HOOKS item, the patch, not optional').toEqual([1, nameHash(PATCH), 0x7fffff]);
 
     const rt = await h.load('local-patch', { modules: [debug, client, provider, port], selection: [debug.name, client.name] });
     const log = await h.usb(rt, (dk) => dk.readLog());
