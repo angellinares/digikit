@@ -9,7 +9,11 @@ void ui_menu_unload_init(void);
 int ui_menu_unload_admit(uintptr_t owner);
 /* `menu` belongs to `owner`: it is detached when the owner unloads. */
 void ui_menu_unload_record(void *menu, uintptr_t owner);
-/* The owner unloads: detach its menus. */
+/* The owner unloads: detach its menus and queue them for release. Returns how many. */
 uint32_t ui_menu_unload_detach(uintptr_t owner);
+/* On each UI poll: release the retired menus whose view only core/ui still references. */
+void ui_menu_unload_sweep(void);
+/* Retired menus that still wait (the UI poll stays on the per-pass list while there are any). */
+uint32_t ui_menu_unload_pending(void);
 
 #endif

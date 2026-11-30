@@ -32,7 +32,7 @@ rule.dt2 = { kind = "cf_ptr", hash = "ec84bde0abe50c47c39ea02790968411", offset 
 rule.dn2 = { kind = "cf_ptr", hash = "ec84bde0abe50c47c39ea02790968411", offset = 0x58, len = 4 }
 rule.st = { kind = "cf_ptr", hash = "6160202d919e6585ec40c9aed1372118", offset = 0x80, len = 4, mark = "D" }
 mark = "D"
-users = ["core/digikit-menu"]
+users = ["core/digikit-menu", "core/ui"]
 doc = "Releases a `shared_ptr` count holder given its control-block word. core/digikit-menu calls it on its temporaries after it pushes a view."
 
 [[fn]]
