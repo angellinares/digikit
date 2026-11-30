@@ -1,5 +1,5 @@
 @import './themes/digikit.css';
-@import './themes/violet-slate.css';
+@import './palettes/amber.css';
 
 * {
   box-sizing: border-box;

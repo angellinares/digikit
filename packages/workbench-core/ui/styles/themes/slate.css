@@ -1,0 +1,240 @@
+:root[data-theme='slate'] {
+  color-scheme: dark;
+  --font-display: var(--font-body);
+  --font-body: system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
+  --font-pixel: 'Silkscreen', 'JetBrains Mono', monospace;
+  --mono: var(--font-mono);
+  --sans: var(--font-body);
+
+  --t-xs: 12px;
+  --t-sm: 13.5px;
+  --t-base: 15.5px;
+  --t-md: 18px;
+  --t-lg: 22px;
+  --t-xl: 30px;
+  --t-2xl: 42px;
+  --t-3xl: clamp(38px, 4.3vw, 58px);
+
+  --r-s: 8px;
+  --r-m: 12px;
+  --r-l: 18px;
+  --gutter: clamp(16px, 4vw, 32px);
+  --radius: var(--r-s);
+  --nav-radius: 5px;
+}
+
+/* Slate-only colour roles, derived from the base tokens. A palette may set its own (violet.css does): this rule has no specificity. */
+:where(:root[data-theme='slate']) {
+  --chrome-raised: color-mix(in srgb, var(--panel-2) 82%, var(--ink));
+  --chrome-edge: color-mix(in srgb, var(--panel-3) 80%, var(--ink));
+  --chrome-nav-on: color-mix(in srgb, var(--action) 24%, white);
+  --chrome-seg-on: color-mix(in srgb, var(--panel-3) 82%, var(--ink));
+  --chrome-ok-bg: color-mix(in srgb, var(--ok) 14%, var(--panel));
+  --chrome-warn-bg: color-mix(in srgb, var(--status-gold) 14%, var(--panel));
+  --chrome-err-bg: color-mix(in srgb, var(--bad) 14%, var(--panel));
+  --chrome-err-ink: color-mix(in srgb, var(--bad) 55%, var(--ink));
+  --status-green: color-mix(in srgb, var(--ok) 55%, var(--ink));
+  --status-gold: color-mix(in srgb, var(--warn) 55%, var(--ink));
+}
+
+/* Workbench chrome and page treatments for Slate. The device illustration owns its own palette. */
+:root[data-theme='slate'] .console {
+  .titlebar,
+  .sidebar,
+  .statusbar {
+    background: var(--shell-bar);
+    border-color: transparent;
+  }
+  .titlebar .brand,
+  .side-group,
+  .titlebar .target-select .dim,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-body);
+    font-stretch: normal;
+    letter-spacing: -0.015em;
+  }
+  .side-group,
+  .titlebar .target-select .dim {
+    text-transform: none;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--ink-3);
+  }
+  .sidebar .side-group {
+    padding-top: 18px;
+  }
+  .sidebar .side.on {
+    color: var(--chrome-nav-on);
+  }
+  .conn .dot,
+  .statusbar .dot {
+    box-shadow: none;
+  }
+  .content {
+    margin: 0 6px 0 0;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    overflow: hidden;
+    background: var(--content-bg);
+  }
+  .statusbar,
+  .file-chip .path,
+  .tag,
+  .side-tab {
+    font-family: var(--font-body);
+  }
+  .status-readings > span,
+  .statusbar > button {
+    border-color: transparent;
+  }
+  .stage {
+    background: var(--ground);
+  }
+  .page-head,
+  .side-head {
+    border-color: var(--line);
+  }
+  .file-chip,
+  .tag.opt,
+  .tag.watch,
+  .tb-group {
+    border-color: transparent;
+  }
+  .file-chip {
+    background: var(--chrome-raised);
+  }
+  .tag.device {
+    color: var(--action);
+    background: var(--action-soft);
+    border-color: transparent;
+  }
+  .tag.opt input {
+    accent-color: var(--action);
+  }
+  .tag.watch:not(.off),
+  .tag.opt .rt.on {
+    color: var(--status-green);
+  }
+  .tag.watch {
+    background: transparent;
+  }
+  .side-col {
+    background: var(--content-bg);
+    border-color: var(--line);
+  }
+  .side-ink {
+    background: var(--action);
+  }
+  .memory-panel .cell.machine {
+    box-shadow: none;
+  }
+  .memory-panel .bar {
+    height: 7px;
+  }
+  .memory-panel .cells {
+    height: 7px;
+  }
+  .memory-panel .mem-bar {
+    gap: 8px;
+  }
+
+  .transfer-page,
+  .firmware-page {
+    --seg-bg: var(--ground);
+    --seg-border: transparent;
+    --seg-on: var(--chrome-seg-on);
+  }
+  .transfer-page .head,
+  .firmware-page .head {
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--line);
+    align-items: center;
+  }
+  .segmented button {
+    height: 23px;
+    font-weight: 500;
+  }
+  .transfer-page :is(.rows li, .tests, .drop, .meta, .dim, .rtag, .conn) {
+    font-family: var(--font-body);
+  }
+  .transfer-page .rows {
+    border: 0;
+  }
+  .transfer-page .rows li:not(.sub) {
+    min-height: 32px;
+    padding-inline: 8px;
+    border-color: color-mix(in srgb, var(--line) 52%, transparent);
+    font-size: 13px;
+  }
+  .transfer-page .rows li:hover:not(.sel, .dropon) {
+    background: var(--panel-2);
+  }
+  .transfer-page .rows :is(.vers, .size) {
+    font-variant-numeric: tabular-nums;
+  }
+  .transfer-page .group h4 {
+    margin: 12px 0 0;
+    padding: 6px 8px;
+    background: var(--chrome-raised);
+    border-radius: 5px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .transfer-page .rtag {
+    border-radius: 12px;
+    padding-inline: 7px;
+  }
+  .transfer-page .rtag.ok {
+    color: var(--status-green);
+    background: var(--chrome-ok-bg);
+  }
+  .transfer-page .rtag.warn {
+    color: var(--status-gold);
+    background: var(--chrome-warn-bg);
+  }
+  .transfer-page .err {
+    background: var(--chrome-err-bg);
+    color: var(--chrome-err-ink);
+  }
+  .firmware-page {
+    --fp-bg: var(--content-bg);
+    --fp-card: var(--panel-2);
+    --fp-inset: var(--ground);
+    --fp-border: var(--chrome-edge);
+    --fp-track: var(--panel-3);
+  }
+  .firmware-page .steps {
+    gap: 0;
+  }
+  .firmware-page .step {
+    padding: 14px;
+    background: transparent;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    border-radius: 0;
+  }
+  .firmware-page .step.now {
+    border-radius: 8px;
+    background: var(--fp-card);
+    border: 1px solid var(--fp-border);
+  }
+  .firmware-page .step.now .mark {
+    border-color: transparent;
+    background: var(--action-soft);
+    color: var(--action);
+  }
+  .firmware-page .step.later {
+    opacity: 0.8;
+  }
+  .firmware-page .act.primary {
+    background: var(--action);
+    border-color: transparent;
+    color: var(--action-ink);
+  }
+  .firmware-page .act.primary:hover:not(:disabled) {
+    background: var(--action-hover);
+  }
+}

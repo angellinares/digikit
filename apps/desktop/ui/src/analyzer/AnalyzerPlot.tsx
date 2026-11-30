@@ -130,7 +130,7 @@ export default function AnalyzerPlot(props: PlotProps) {
       palette = readPalette();
       paint?.();
     });
-    theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-palette'] });
     release = () => {
       if (animation) cancelAnimationFrame(animation);
       theme.disconnect();

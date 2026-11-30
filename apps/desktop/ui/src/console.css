@@ -1084,6 +1084,9 @@ body {
   border: 1px solid var(--content-border);
   border-radius: var(--nav-radius);
 }
+.appearance-page label + label {
+  margin-top: 8px;
+}
 .appearance-page select {
   padding: 5px 8px;
   color: var(--ink);

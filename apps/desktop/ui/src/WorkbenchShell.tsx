@@ -52,7 +52,7 @@ import { percent } from './device-health';
 import type { Page } from './page-core';
 import { failureEntry, healthChanges, healthStart } from './log-core';
 import { createWorkbenchEmulator } from './emulator/emulator';
-import { themes, type createTheme } from './theme';
+import { themes, palettes, type Appearance } from './appearance';
 import { syncAppIcon } from './app-icon';
 import { createLogFollow, followSession, type FollowEnv } from './log-follow';
 import { createDkProfLoader } from './dkprof-env';
@@ -110,14 +110,19 @@ export interface WorkbenchShellOptions {
 
 export default function WorkbenchShell(
   props: WorkbenchShellOptions & {
-    theme: ReturnType<typeof createTheme>;
+    appearance: Appearance;
     host: Host;
     analyzerWorkers: WorkerFactory<'analyzer'>;
     tools: Pick<DesktopApps, 'drawer' | 'log' | 'logWriter' | 'emulatorActions'>;
   },
 ) {
   const app = useTransferApp();
-  syncAppIcon({ host: props.host, root: document.documentElement, theme: props.theme.current });
+  syncAppIcon({
+    host: props.host,
+    root: document.documentElement,
+    theme: props.appearance.theme,
+    palette: props.appearance.palette,
+  });
   onCleanup(app.connection.dispose);
   const fw = useFirmwareApp();
   const { drawer, log, logWriter, emulatorActions } = untrack(() => props.tools);
@@ -962,10 +967,19 @@ export default function WorkbenchShell(
               <label>
                 Theme
                 <select
-                  value={props.theme.current()}
-                  onChange={(event) => props.theme.select(event.currentTarget.value)}
+                  value={props.appearance.theme()}
+                  onChange={(event) => props.appearance.selectTheme(event.currentTarget.value)}
                 >
                   <For each={Object.entries(themes)}>{([id, label]) => <option value={id}>{label}</option>}</For>
+                </select>
+              </label>
+              <label>
+                Palette
+                <select
+                  value={props.appearance.palette()}
+                  onChange={(event) => props.appearance.selectPalette(event.currentTarget.value)}
+                >
+                  <For each={Object.entries(palettes)}>{([id, label]) => <option value={id}>{label}</option>}</For>
                 </select>
               </label>
             </section>

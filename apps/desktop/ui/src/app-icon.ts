@@ -44,10 +44,11 @@ export async function renderMarkPng(svg: string, size = 512): Promise<Uint8Array
   }
 }
 
-/** Keep the operating system's app icon in the current theme's colours. */
-export function syncAppIcon(deps: { host: Host; root: HTMLElement; theme: () => string }): void {
+/** Keep the operating system's app icon in the current theme and palette's colours. */
+export function syncAppIcon(deps: { host: Host; root: HTMLElement; theme: () => string; palette: () => string }): void {
   createEffect(() => {
     deps.theme();
+    deps.palette();
     void (async () => {
       try {
         const png = await renderMarkPng(resolveMark(mark, markTokens(deps.root)));

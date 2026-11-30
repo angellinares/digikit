@@ -390,7 +390,7 @@ export async function mountAboutScene(
     void loadChip();
     if (deps.reducedMotion) app.render();
   });
-  theme.observe(deps.root, { attributes: true, attributeFilter: ['data-theme'] });
+  theme.observe(deps.root, { attributes: true, attributeFilter: ['data-theme', 'data-palette'] });
 
   if (deps.reducedMotion) {
     app.render();
