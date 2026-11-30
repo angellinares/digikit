@@ -546,6 +546,11 @@ fn main() {
             }
         }
     }
+    // Relative paths (the run dir and its control socket, cards, ready inputs) are the checkout's. `tauri dev` starts the
+    // app in apps/desktop/src-tauri, so a run from a checkout moves to the repository root first; a packaged app has none.
+    if let Ok(root) = digi_control::runtime_patch::find_root(None) {
+        let _ = std::env::set_current_dir(root);
+    }
     let context = tauri::generate_context!();
     let identifier = context.config().identifier.clone();
     let startup = parse_args().unwrap_or_else(|error| {
