@@ -1,16 +1,12 @@
 import { ViewObserverUnsupported, withViewObserver, type ViewObserverState } from '@digi/dk-session';
 import { expect, test, vi } from 'vitest';
+import { FakeClock } from './fake-clock.ts';
 
 function fake() {
-  let ms = 0;
   let state: ViewObserverState = { supported: true, enabled: false, generation: 0 };
-  const clock = {
-    now: async () => ms,
-    pause: async (delay: number) => {
-      ms += delay;
-      if (state.enabled) state.snapshot = { object: 0x1234, classId: 0x40000020 };
-    },
-  };
+  const clock = new FakeClock(() => {
+    if (state.enabled) state.snapshot = { object: 0x1234, classId: 0x40000020 };
+  });
   const events = { listen: vi.fn(async () => {}) };
   const info = vi.fn(async () => ({ port: 'test-profile', log_sink: true }));
   const log = { level: 2, modules: Array<number>(8).fill(0xff), debug: true };

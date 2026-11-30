@@ -1,10 +1,11 @@
 import { expect, test } from 'vitest';
-import { RuntimeDeadlineError, type Session } from '@digi/test-support';
+import { RuntimeDeadlineError } from '@digi/test-support';
 import { withPausedFxProtocol } from '../runtime/fx-session.ts';
 import { type PatchedSession } from '../test-runtime.ts';
+import { fakeSession } from '@digi/test-support/fakes/fake-session';
 
 const runtimeOf = (call: () => Promise<unknown>) =>
-  ({ session: { status: async () => ({ mode: 'paused' }), client: { call } } as unknown as Session }) as Pick<
+  ({ session: fakeSession({ status: async () => ({ mode: 'paused' }), client: { call } }) }) as Pick<
     PatchedSession,
     'session'
   >;

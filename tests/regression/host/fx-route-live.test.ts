@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, test, vi } from 'vitest';
-import type { Device, Session } from '@digi/test-support';
+import type { Device } from '@digi/test-support';
 import { DkSession } from '@digi/dk-session';
 import { withWaitApi } from '../wait-api.ts';
 import { type PatchedSession } from '../test-runtime.ts';
@@ -55,8 +55,9 @@ vi.mock('../runtime/project-kit.ts', async (original) => ({
 vi.mock('@digi/test-support', async (original) => ({ ...(await original<object>()), renderShots: fake.render }));
 vi.mock('../runtime/ready.ts', async (original) => ({ ...(await original<object>()), expectRuntimeUi: fake.ready }));
 import { withRouteFxSession } from '../runtime/fx-route-live.ts';
-import { fakeClock } from './fake-status.ts';
 import { withPreparedFxSession, readTextRows, inspectFxBoot, withPausedFxProtocol } from '../runtime/fx-session.ts';
+import { fakeClock } from '@digi/test-support/fakes/fake-clock';
+import { fakeSession } from '@digi/test-support/fakes/fake-session';
 
 const directories: string[] = [];
 afterEach(() => {
@@ -155,7 +156,7 @@ for (const image of ['routes', 'track', 'track-base', 'plain', 'kit'] as const) 
     const [opts, lifecycle] = fake.fixture.mock.calls[0]!;
     try {
       await opts.env();
-      const session = { runDir: directory, status: vi.fn(async () => ({ epoch: 1 })) } as unknown as Session;
+      const session = fakeSession({ runDir: directory, status: vi.fn(async () => ({ epoch: 1 })) });
       await lifecycle.prepareBaseline(session);
       const modules = Array.from({ length: count }, (_, i) => `m${i}.dkm`);
       expect(seeds.map((s) => s.modules)).toEqual([modules, modules]);
@@ -229,7 +230,7 @@ for (const image of ['routes', 'track', 'track-base', 'plain', 'kit'] as const) 
 
 test('route diagnostic text decodes big endian words and panel chords release on failure', async () => {
   const { status, step } = fakeClock();
-  const session = {
+  const session = fakeSession({
     status,
     client: {
       memPeek: vi.fn(async () => 0x41420000),
@@ -237,7 +238,7 @@ test('route diagnostic text decodes big endian words and panel chords release on
       inputTap: vi.fn().mockRejectedValue(new Error('panel failure')),
       step,
     },
-  } as unknown as Session;
+  });
   expect(await readTextRows(session, 4096, 2, 4)).toEqual(['AB', 'AB']);
   const rt = withWaitApi({ session, dk: {}, close: async () => {} } as unknown as PatchedSession);
   await expect(rt.ui.tap('YES', { until: { drained: true }, held: 'FUNC' })).rejects.toThrow('panel failure');
@@ -273,7 +274,7 @@ for (const { afterEpoch, loaderResult } of [
       order.push('ready');
       expect(mode).toBe('free');
     });
-    const session = {
+    const session = fakeSession({
       expectNoFault: vi.fn(),
       get pcmTapStarted() {
         return pcmStarted;
@@ -310,7 +311,7 @@ for (const { afterEpoch, loaderResult } of [
         if (pending) expect(mode).toBe('free');
         return { epoch: 3, mode, cf: { input_pending: pending }, scheduled_inputs: pending };
       }),
-    } as unknown as Session;
+    });
     const dk = {
       modules: vi.fn(async () => {
         expect(mode).toBe('free');
@@ -364,7 +365,7 @@ test('paused route protocol owns its stepped transport and cancels requests on f
   const calls: string[] = [];
   let stepped = false;
   let mode = 'paused';
-  const session = {
+  const session = fakeSession({
     status: vi.fn(async () => ({ mode })),
     client: {
       call: vi.fn(async (method: string, params?: Record<string, unknown>) => {
@@ -377,7 +378,7 @@ test('paused route protocol owns its stepped transport and cancels requests on f
         return { hex: '' };
       }),
     },
-  } as unknown as Session;
+  });
   const runtime = { session } as PatchedSession;
   let pending: Promise<unknown> | undefined;
   await expect(

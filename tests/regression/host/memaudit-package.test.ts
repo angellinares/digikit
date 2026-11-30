@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { HOST_COUNT, HOST_DIR_MAGIC, HOST_DIR_READY, HOST_ID } from '@digi/dk-session';
-import type { Session } from '@digi/test-support';
 import { packageBlock, providerBlocks } from '../runtime/memaudit-kit.ts';
 import type { RuntimePlan } from '../runtime/runtime-plan.ts';
+import { fakeMenu } from '@digi/test-support/fakes/fake-menu';
 
 const DIR_AT = 0x4000_0400;
 
@@ -19,9 +19,8 @@ function sessionWith(ready: boolean) {
     PROVIDERS: 0x4012_0000,
   }))
     put(DIR_AT + 12 + 4 * HOST_ID[name as keyof typeof HOST_ID], value);
-  const client = { memPeek: async (at: number) => words.get(at) ?? 0 };
   const plan = { symbols: { 'core/runtime@0.1.0:DKRT_HOST_DIR': DIR_AT } } as unknown as RuntimePlan;
-  return { session: { client } as unknown as Session, plan };
+  return { session: fakeMenu((at) => words.get(at) ?? 0).session, plan };
 }
 
 describe('memaudit and the host directory', () => {

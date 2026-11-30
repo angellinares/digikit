@@ -7,7 +7,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./commit-records": "./src/commit-records.ts",
-    "./fakedevice": "./src/fakedevice.ts"
+    "./fakedevice": "./src/fakedevice.ts",
+    "./fakes/*": "./src/fakes/*.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"
