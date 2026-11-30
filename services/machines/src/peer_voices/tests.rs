@@ -414,7 +414,9 @@ fn the_machine_type_is_the_one_the_assignment_gave_the_machine_being_loaded() {
 /// The state is about `INSTALLATIONS * PAYLOAD_BYTES` and no more (the buffers and a few words): a field that grows it past this bound is a deliberate change.
 #[test]
 fn the_state_is_the_payload_buffers_and_a_few_words() {
-    assert!(core::mem::size_of::<PeerVoices<FakeHost>>() <= INSTALLATIONS * host::PAYLOAD_BYTES + 1024);
+    assert!(
+        core::mem::size_of::<PeerVoices<FakeHost>>() <= INSTALLATIONS * host::PAYLOAD_BYTES + 1024
+    );
 }
 
 /// The firmware task's stack is a few KiB: the state (66 KiB) is made in the owner's slot and used through it, never built or moved by value (a by-value
