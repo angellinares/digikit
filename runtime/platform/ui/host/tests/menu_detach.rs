@@ -32,6 +32,14 @@ extern "C" {
     fn dt_stock_keys() -> c_int;
     fn dt_stock_paints() -> c_int;
     fn dt_events() -> c_int;
+    fn dt_add_panel(i: c_int);
+    fn dt_set_use(i: c_int, n: u32);
+    fn dt_sweep() -> u32;
+    fn dt_pending() -> c_int;
+    fn dt_sp_releases() -> c_int;
+    fn dt_frees() -> c_int;
+    fn dt_views_freed() -> c_int;
+    fn dt_has_allocs(i: c_int) -> c_int;
     fn dt_event(i: c_int, word: c_int) -> u32;
 }
 
@@ -39,7 +47,8 @@ const ROW_SUBMENU: c_int = 3;
 const KEY_NO: c_int = 2;
 /// DK_LOG_MENU (sdk/include/dk/gen/log_kinds.h) and its action "the owner of a menu unloaded".
 const DK_LOG_MENU: u32 = 8;
-const MENU_DETACHED: u32 = 2;
+const MENU_RETIRED: u32 = 2;
+const MENU_RELEASED: u32 = 4;
 
 fn fresh() -> std::sync::MutexGuard<'static, ()> {
     let g = session();
@@ -101,7 +110,7 @@ fn a_detached_open_menu_is_closed_and_nothing_reaches_the_module() {
         assert_eq!(dt_events(), 2, "each detached menu is told once");
         assert_eq!(
             (dt_event(0, 0), dt_event(0, 1), dt_event(0, 2)),
-            (DK_LOG_MENU, MENU_DETACHED, 1),
+            (DK_LOG_MENU, MENU_RETIRED, 1),
             "the log kind, the action and the owner handle"
         );
 
@@ -173,5 +182,88 @@ fn a_core_menus_submenu_row_keeps_its_pointer_and_opens_nothing() {
         );
         assert_eq!(dt_pushes(), 0, "nothing was pushed on the view stack");
         assert_eq!(dt_fills(), 0);
+    }
+}
+
+#[test]
+fn a_retired_menu_gives_back_its_view_and_plain_allocations_once_the_view_stack_let_go() {
+    let _g = fresh();
+    unsafe {
+        dt_new(0, 1, -1);
+        dt_add_panel(0);
+        dt_set_open(0);
+        dt_set_use(0, 2); // our reference and the view stack's copy
+        assert_eq!(dt_detach(1), 1);
+        assert_eq!(dt_pending(), 1);
+        assert_eq!(dt_sweep(), 1, "the stack still holds the view: it waits");
+        assert_eq!((dt_sp_releases(), dt_frees(), dt_views_freed()), (0, 0, 0));
+        dt_set_use(0, 1); // the view manager's sweep dropped its copy
+        assert_eq!(dt_sweep(), 0);
+        assert_eq!(dt_sp_releases(), 1, "our reference is released once");
+        assert_eq!(dt_views_freed(), 1, "as the last one it frees the view");
+        assert_eq!(
+            dt_frees(),
+            4,
+            "sp, panel rows, panel and rows are freed exactly once each"
+        );
+        assert_eq!(
+            dt_has_allocs(0),
+            0,
+            "the tombstone keeps no pointer to a freed block"
+        );
+        assert_eq!(dt_events(), 2);
+        assert_eq!(
+            (dt_event(1, 0), dt_event(1, 1), dt_event(1, 2)),
+            (DK_LOG_MENU, MENU_RELEASED, 1)
+        );
+        assert_eq!(dt_sweep(), 0);
+        assert_eq!((dt_sp_releases(), dt_frees()), (1, 4), "never twice");
+    }
+}
+
+#[test]
+fn a_menu_that_was_never_opened_is_released_on_the_first_sweep() {
+    let _g = fresh();
+    unsafe {
+        dt_new(0, 1, -1); // use count 1: only ours
+        assert_eq!(dt_detach(1), 1);
+        assert_eq!(dt_sweep(), 0);
+        assert_eq!((dt_sp_releases(), dt_frees()), (1, 2), "sp and rows");
+    }
+}
+
+#[test]
+fn a_released_menu_stays_a_tombstone_that_opens_nothing_for_a_stale_core_row() {
+    let _g = fresh();
+    unsafe {
+        dt_new(0, 1, -1);
+        dt_new(1, 0, 0); // a core menu with a submenu row to it
+        dt_detach(1);
+        dt_sweep();
+        assert_eq!(dt_views_freed(), 1);
+        assert_eq!(
+            dt_has_sub(1, ROW_SUBMENU),
+            1,
+            "the core row still points at the record"
+        );
+        dt_run(1, ROW_SUBMENU);
+        assert_eq!(dt_ui_open(0), -1);
+        poke_all(0);
+        assert_eq!(dt_pushes(), 0);
+        assert_eq!((dt_actions(), dt_fills()), (0, 0));
+    }
+}
+
+#[test]
+fn a_menu_of_another_owner_is_not_released() {
+    let _g = fresh();
+    unsafe {
+        dt_new(0, 1, -1);
+        dt_new(1, 2, -1);
+        dt_detach(1);
+        dt_sweep();
+        assert_eq!(dt_views_freed(), 1);
+        assert_eq!(dt_has_allocs(1), 1, "the live menu keeps everything");
+        assert_eq!(dt_pending(), 0);
     }
 }

@@ -12,16 +12,22 @@ typedef struct fake_menu {
     int cut;
     struct fake_menu *sub; /* the submenu row, 0: none */
     int cuts;
+    int idle;     /* only core/ui's reference to the view is left */
+    int released; /* how many times release ran */
 } fake_menu;
 
 static fake_menu menus[MENUS];
 static ui_menu_owners table;
 static int order[CALLS];
 static int order_n;
+static int retires;
 static int leaks;
-static uintptr_t leak_owner;
+static int stucks;
+static uintptr_t retire_owner;
+static uintptr_t release_owner;
+static int release_order_n;
 
-/* the order of calls: 1 close, 2 cut, 3 unlink, 4 leaked */
+/* the order of calls: 1 close, 2 cut, 3 unlink, 4 retired, 5 release */
 static void note(int what)
 {
     if (order_n < CALLS)
@@ -53,25 +59,93 @@ static void f_unlink(void *ctx, void *menu, void *gone)
         m->sub = 0;
 }
 
-static void f_leaked(void *ctx, uintptr_t owner, void *menu)
+static void f_retire(void *ctx, uintptr_t owner, void *menu)
 {
     (void)ctx;
     (void)menu;
     note(4);
-    leaks++;
-    leak_owner = owner;
+    retires++;
+    retire_owner = owner;
 }
 
-static const ui_menu_ops ops = {0, f_close, f_cut, f_unlink, f_leaked};
+static int f_idle(void *ctx, void *menu)
+{
+    (void)ctx;
+    return ((fake_menu *)menu)->idle;
+}
+
+static void f_release(void *ctx, uintptr_t owner, void *menu)
+{
+    (void)ctx;
+    note(5);
+    ((fake_menu *)menu)->released++;
+    release_owner = owner;
+    release_order_n++;
+}
+
+static void f_leaked(void *ctx, uintptr_t owner, void *menu)
+{
+    (void)ctx;
+    (void)owner;
+    (void)menu;
+    leaks++;
+}
+
+static void f_stuck(void *ctx, uintptr_t owner, void *menu)
+{
+    (void)ctx;
+    (void)owner;
+    (void)menu;
+    stucks++;
+}
+
+static const ui_menu_ops ops = {0,      f_close,   f_cut,    f_unlink, f_retire,
+                                f_idle, f_release, f_leaked, f_stuck};
+/* the table of a port that cannot release: menus are only told */
+static const ui_menu_ops ops_no_release = {0,      f_close, f_cut,    f_unlink, f_retire,
+                                           f_idle, 0,       f_leaked, 0};
 
 void mo_reset(void)
 {
     for (int i = 0; i < MENUS; i++)
         menus[i] = (fake_menu){0};
     order_n = 0;
+    retires = 0;
     leaks = 0;
-    leak_owner = 0;
+    stucks = 0;
+    retire_owner = 0;
+    release_owner = 0;
+    release_order_n = 0;
     ui_menu_owners_init(&table, &ops);
+}
+void mo_reset_without_release(void)
+{
+    mo_reset();
+    ui_menu_owners_init(&table, &ops_no_release);
+}
+void mo_set_idle(int menu, int idle)
+{
+    menus[menu].idle = idle;
+}
+uint32_t mo_sweep(void)
+{
+    return ui_menu_owners_sweep(&table);
+}
+uint32_t mo_pending(void)
+{
+    return ui_menu_owners_pending(&table);
+}
+int mo_released(int menu)
+{
+    return menus[menu].released;
+}
+uintptr_t mo_release_owner(void)
+{
+    return release_owner;
+}
+int mo_pending_slots(void)
+{
+    return UI_MENU_PENDING;
 }
 int mo_slots(void)
 {
@@ -121,13 +195,13 @@ int mo_linked(int menu)
 {
     return menus[menu].sub != 0;
 }
-int mo_leaks(void)
+int mo_retires(void)
 {
-    return leaks;
+    return retires;
 }
-uintptr_t mo_leak_owner(void)
+uintptr_t mo_retire_owner(void)
 {
-    return leak_owner;
+    return retire_owner;
 }
 int mo_order_n(void)
 {
@@ -136,4 +210,17 @@ int mo_order_n(void)
 int mo_order(int i)
 {
     return order[i];
+}
+
+int mo_leaks(void)
+{
+    return leaks;
+}
+int mo_stucks(void)
+{
+    return stucks;
+}
+int mo_stuck_polls(void)
+{
+    return UI_MENU_STUCK_POLLS;
 }

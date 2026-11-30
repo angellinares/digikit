@@ -18,6 +18,8 @@ void dk_make_sp(shared_ptr *out, uint8_t *parent, uint8_t *view);
 uint8_t *ui_fw_new(uint32_t n);
 uint8_t *ui_new_block(uint32_t obj_bytes, const uint8_t *cb_vt);
 int ui_push_shared(uint8_t *blk);
+/* The strong count of a shared_ptr's control block (use count at ctl+4). */
+uint32_t ui_sp_use(const shared_ptr *sp);
 
 static inline uint8_t *view_manager(void)
 {

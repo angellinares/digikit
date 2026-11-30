@@ -7,7 +7,8 @@ import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { loadCode } from '@digi/regression/runtime/load-states.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { planSymbol, prepareRuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
-import { word } from '@digi/test-support';
+import { word, pollUntil } from '@digi/test-support';
+import { withHeapMonitor } from '@digi/dk-session';
 import { cliInstall } from '@digi/regression/runtime/transfer-cli.ts';
 import { openDigikitMenu } from '@digi/regression/runtime/flows/menu.ts';
 
@@ -112,3 +113,70 @@ async function expectMenuDetach(rt: TestRuntime): Promise<void> {
 }
 
 runtimeTests('UNLOAD and RELOAD are refused with E_RELOAD_MENUS only while a settings page is open: a menu object a module built is detached', expectMenuDetach, { dsp: 'zero' });
+
+/**
+ * The firmware fact of the retire (core/ui `menu_unload.c`): the menu a module built is released and freed after the module unloads, so the heap does not shrink with each build and
+ * unload. N reload cycles of `test/entry-demo` (its settings page opened each cycle, and a cycle that never opens it) return the free heap to its level before the cycles.
+ * The pending list of retired menus is not readable from the host; the wait is on the state it feeds: the free heap sample (the debug module's heap monitor, one fresh sample per
+ * switch-on) reaches the baseline once the UI poll has released the queue. The baseline is two equal samples after one warm-up cycle, which takes the lazy one-time allocations (the module
+ * record's tombstone, first-use buffers). Equality is exact: the cycles repeat the same allocations and the allocator's free lists hold the same blocks, and a leak of any size
+ * (a view, its rows or the shared_ptr block) fails it. An opened menu leaves its tombstone record (one `dk_ui_menu` per retired menu), so those cycles are bounded, not exact; a never-opened one builds no menu and is exact.
+ */
+const HEAP_CYCLES = 3;
+/** One tombstone is a 44-byte `dk_ui_menu` record (`menu.h`); 64 allows the allocator's header and rounding. A leaked view, its rows, panel and shared_ptr block is several times that per cycle. */
+const TOMBSTONE_MAX = 64;
+
+async function freeHeap(rt: TestRuntime): Promise<number> {
+  let events = await rt.listen();
+  const source = {
+    listen: async () => {
+      events = await rt.listen();
+    },
+    until: (...args: Parameters<typeof events.until>) => events.until(...args),
+  };
+  return withHeapMonitor(rt.dk, source, async (sample) => sample.free);
+}
+
+/** Poll the free heap until `done`; the last sample comes back. */
+const heapUntil = (rt: TestRuntime, done: (free: number) => boolean, message: string) =>
+  pollUntil(rt.clock, () => freeHeap(rt), done, { withinMs: 30_000, message });
+
+async function expectMenusFreed(rt: TestRuntime): Promise<void> {
+  const artifacts = liveArtifacts(rt.session, 'reload-menus-heap');
+  const device = rt.session.options.device as Device;
+  const path = moduleStorePath(device, MENU_ID);
+  await cliInstall(rt.session, MENU_ID, artifacts, 300_000, [DEBUG_MODULE]);
+  const objs = planSymbol(await prepareRuntimePlan(rt.session, artifacts, ['DKRT_MENU_OBJS']), 'DKRT_MENU_OBJS');
+  const opened = async () => {
+    await openModuleSettings(rt, MENU_ROW, { objs, done: (n) => n === 1, what: 'the entry-demo page is built and open' });
+    await leaveMenus(rt, { objs, done: (n) => n === 0, what: 'leaving the entry-demo page' });
+    expect(await rt.dk.reloadAndWait(path), 'RELOAD after an opened menu').toEqual({ result: 0, unloaded: true });
+  };
+  const never = async () => {
+    expect(await rt.dk.reloadAndWait(path), 'RELOAD of a never-opened menu').toEqual({ result: 0, unloaded: true });
+  };
+  await opened(); // warm-up
+  let last = -1;
+  const baseline = await pollUntil(
+    rt.clock,
+    async () => {
+      const free = await freeHeap(rt);
+      const same = free === last;
+      last = free;
+      return { free, same };
+    },
+    (v) => v.same,
+    { withinMs: 30_000, message: 'the heap after the warm-up cycle holds still (the warm-up retire is drained)' },
+  ).then((v) => v.free);
+  for (let i = 0; i < HEAP_CYCLES; i++) await opened();
+  // each opened cycle leaves the menu record (the tombstone) and nothing else: the view, rows, panel and shared_ptr block are given back
+  const budget = HEAP_CYCLES * TOMBSTONE_MAX;
+  const afterOpened = await heapUntil(rt, (free) => baseline - free <= budget, `after ${HEAP_CYCLES} opened cycles the heap is down by at most ${budget} (tombstones only)`);
+  expect(baseline - afterOpened, 'only the tombstones stay allocated').toBeLessThanOrEqual(budget);
+  // a menu never built leaves no record: the heap is exactly where it was
+  for (let i = 0; i < HEAP_CYCLES; i++) await never();
+  await heapUntil(rt, (free) => free === afterOpened, `after ${HEAP_CYCLES} cycles that never opened the menu the heap equals ${afterOpened}`);
+  await rt.session.expectNoFault('menu retire');
+}
+
+runtimeTests('the menus a module built are freed: the free heap returns to its level after build and unload cycles', expectMenusFreed, { dsp: 'zero' });

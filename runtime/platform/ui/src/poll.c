@@ -3,6 +3,7 @@
 #include <dk/gen/log_kinds.h>
 #include "defer_queue.h"
 #include "dkrt.h"
+#include "menu_unload.h"
 #include "module_views.h"
 #include "poll.h"
 #include "settings_list.h"
@@ -28,8 +29,9 @@ static void ui_poll(void)
     ui_defer_queue_run();
     ui_module_views_poll();
     ui_settings_list_pass();
+    ui_menu_unload_sweep();
     if (timers == 0 && ui_module_views_used() == 0 && ui_defer_queue_pending() == 0 &&
-        !ui_settings_list_dirty() && g_polling) {
+        !ui_settings_list_dirty() && ui_menu_unload_pending() == 0 && g_polling) {
         dkrt_poll_remove((uintptr_t)ui_poll);
         g_polling = 0;
     }
