@@ -104,7 +104,10 @@ static inline __attribute__((always_inline)) u32 reg_rd(u32 off)
 #define ENDPTCTRL2 0x1c8u
 #define FLUSH_EP2 ((1u << 2) | (1u << 18)) /* RX bit 2, TX bit 16 + 2 */
 #define FLUSH_SPINS 20000u
-#define QH_BASE 0x80000000u
+/* The controller's queue-head list sits in on-chip SRAM, 64 bytes a head (head N at base + 0x40 * N); its base is a per-firmware fact. The port gives the
+ * address of the EP1 IN head (head 3), the first store of the firmware's connect body (cf.usb.value.qh_ep1_in); the list base is derived from it. */
+#define QH_STRIDE 0x40u
+#define QH_EP1_IN_HEAD 3u
 #define QH_EP2_OUT 0x100u /* queue index 2 = endpoint + 4 * direction */
 #define QH_EP2_IN 0x140u  /* queue index 6 */
 #define IDX_OUT 2u
@@ -137,6 +140,8 @@ static inline __attribute__((always_inline)) u32 reg_rd(u32 off)
 
 /* firmware (anchors by hash in the port files) */
 extern u8 usb_port_table[];
+extern u8 usb_qh_ep1_in
+    []; /* the address of the EP1 IN queue head: the port value cf.usb.value.qh_ep1_in */
 extern u8 usb_active_port[]; /* u32 in RAM: 2 USB MIDI, 5 USB AUDIO/MIDI, 6 Overbridge */
 extern void usb_fw_connect_body(u32 hs);
 extern void usb_fw_disconnect(void);
@@ -328,9 +333,14 @@ static i32 tx_index(const u8 *p)
     return off < TX_SLOTS * TX_BYTES ? (i32)(off / TX_BYTES) : -1;
 }
 
+static u32 qh_base(void)
+{
+    return (u32)usb_qh_ep1_in - QH_EP1_IN_HEAD * QH_STRIDE;
+}
+
 static volatile u32 *qh(u32 off)
 {
-    return (volatile u32 *)(QH_BASE + off);
+    return (volatile u32 *)(qh_base() + off);
 }
 
 static void wake(void)
@@ -702,10 +712,10 @@ static void ub_snapshot(void)
     v[3] = reg_rd(ENDPTPRIME);
     v[4] = reg_rd(ENDPTSTAT);
     v[5] = reg_rd(ENDPTCOMPLETE);
-    v[6] = *(volatile u32 *)(QH_BASE + QH_EP2_OUT + 0x0cu);
-    v[7] = *(volatile u32 *)(QH_BASE + QH_EP2_IN + 0x0cu);
-    v[8] = *(volatile u32 *)(QH_BASE + QH_EP2_OUT + 0x04u);
-    v[9] = *(volatile u32 *)(QH_BASE + QH_EP2_IN + 0x04u);
+    v[6] = *(volatile u32 *)(qh_base() + QH_EP2_OUT + 0x0cu);
+    v[7] = *(volatile u32 *)(qh_base() + QH_EP2_IN + 0x0cu);
+    v[8] = *(volatile u32 *)(qh_base() + QH_EP2_OUT + 0x04u);
+    v[9] = *(volatile u32 *)(qh_base() + QH_EP2_IN + 0x04u);
     for (i = 0; i < UB_SNAP_N; i++) {
         if (v[i] != last[i]) {
             last[i] = v[i];

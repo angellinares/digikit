@@ -4,13 +4,14 @@ import { describe, expect, test } from 'vitest';
 import { bootInfo } from '@digi/regression/runtime/guest-mailbox.ts';
 import { cardRig } from '@digi/regression/runtime/card-rig.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
-import { portDeclaration } from '@digi/regression/runtime/device-data.ts';
-import { DEVICES, FIRMWARE } from '@digi/regression/runtime/devices.ts';
+import { portAnchorAddress, portDeclaration } from '@digi/regression/runtime/device-data.ts';
+import { devicesOf, FIRMWARE, selectDevices } from '@digi/regression/runtime/devices.ts';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { SETTLE } from '@digi/regression/runtime/panel-waits.ts';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import type { TestRuntime } from '@digi/regression/test-runtime.ts';
 import type { DkSession } from '@digi/dk-session';
+import type { Device } from '@digi/test-support';
 
 /**
  * core/usb-bulk (docs/plans/usb-fast.md step 3). The fixture test/usb-echo enables the bulk interface from an I/O job and echoes every buffer back on
@@ -20,7 +21,8 @@ import type { DkSession } from '@digi/dk-session';
  */
 
 const ECHO_CMD = 0x2c; // STATUS of test/usb-echo; +1 HOLD, +2 REENABLE, +3 DISABLE
-const STOCK = { connect: 0x400044b8, disconnect: 0x4000436e, length: 0x65 };
+const STOCK_LENGTH = 0x65;
+const MAIN_CODE = [0x40000000, 0x41000000]; // the firmware's code: where a stock callback lies
 const PORT_ENTRY = 2;
 const ENTRY_WORDS = 10; // 0x28 bytes
 const TABLE_ENTRIES = 7; // entry 7 is not a port
@@ -41,7 +43,11 @@ const EXPECTED_CONFIG = (() => {
 
 const pattern = (n: number, seed: number) => Buffer.from(Uint8Array.from({ length: n }, (_, i) => (i * 7 + (i >> 8) + seed) & 255));
 
-for (const device of DEVICES) {
+/** The devices whose port declares the queue-head list of the USB engine: those that core/usb-bulk supports. */
+const hasUsbBulk = (device: Device) =>
+  (portDeclaration(device, FIRMWARE[device]).anchor ?? []).some((a) => a.name === 'cf.usb.value.qh_ep1_in');
+
+for (const device of selectDevices(devicesOf(hasUsbBulk))) {
   describe(`${device.toUpperCase()} ${FIRMWARE[device]} core/usb-bulk`, () => {
     const kit = cardRig(device, 'usb-bulk', {
       dsp: 'zero',
@@ -184,8 +190,11 @@ for (const device of DEVICES) {
       const stockRt = await boot('stock', false);
       await stockRt.ui.wait({ ms: 500, why: SETTLE });
       const stock = await table(stockRt);
-      expect(entry(stock).slice(0, 2), 'stock callbacks').toEqual([STOCK.connect, STOCK.disconnect]);
-      expect(entry(stock)[4], 'stock descriptor length').toBe(STOCK.length);
+      const [stockConnect, stockDisconnect] = entry(stock);
+      expect(stockDisconnect, 'stock disconnect callback').toBe(portAnchorAddress(device, FIRMWARE[device], 'cf.usb.fn.disconnect'));
+      expect(stockConnect, 'stock connect callback in firmware code').toBeGreaterThanOrEqual(MAIN_CODE[0]!);
+      expect(stockConnect, 'stock connect callback in firmware code').toBeLessThan(MAIN_CODE[1]!);
+      expect(entry(stock)[4], 'stock descriptor length').toBe(STOCK_LENGTH);
       expect(entry(stock)[9], 'high speed').toBe(1);
 
       const rt = await boot('echo', true);

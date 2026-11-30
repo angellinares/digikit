@@ -547,7 +547,7 @@
   "runtime/platform/usb-bulk-audio/module.toml": 2,
   "runtime/platform/usb-bulk-audio/src/cf/usb_bulk_audio.c": 2,
   "runtime/platform/usb-bulk/README.md": 3,
-  "runtime/platform/usb-bulk/module.toml": 2,
+  "runtime/platform/usb-bulk/module.toml": 3,
   "runtime/platform/usb-bulk/src/cf/usb_bulk.c": 5,
   "sdk/README.md": 3,
   "sdk/dsp/README.md": 17,

@@ -17779,6 +17779,12 @@
             "addr": "0x400059aa",
             "len": 4
           }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x40005c96",
+            "len": 4
+          }
         ]
       },
       "bindings": {
@@ -17786,10 +17792,6 @@
         "rust": "dkfw::usb::cancel_ep"
       },
       "cpu": "cf",
-      "devices": [
-        "dt2",
-        "dn2"
-      ],
       "doc": "Cancel and free every transfer descriptor queued on endpoint queue `index` (`FUN_400059aa`, 0x400059aa); each one's cancel callback (+0x28) is called.",
       "file": "devices/fw/usb.toml",
       "kind": "fn",
@@ -17802,6 +17804,11 @@
           "offset": 0
         },
         "dt2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "st": {
           "kind": "cf_func",
           "len": 4,
           "offset": 0
@@ -17833,6 +17840,12 @@
             "addr": "0x400043e2",
             "len": 4
           }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x400046ce",
+            "len": 4
+          }
         ]
       },
       "bindings": {
@@ -17840,10 +17853,6 @@
         "rust": "dkfw::usb::connect"
       },
       "cpu": "cf",
-      "devices": [
-        "dt2",
-        "dn2"
-      ],
       "doc": "The connect body of the USB MIDI port (`FUN_400043e2`, 0x400043e2): sets the EP1 queue heads, ENDPTCTRL1 and primes EP1 OUT.",
       "file": "devices/fw/usb.toml",
       "kind": "fn",
@@ -17856,6 +17865,11 @@
           "offset": 0
         },
         "dt2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "st": {
           "kind": "cf_func",
           "len": 4,
           "offset": 0
@@ -17948,6 +17962,12 @@
             "addr": "0x40005a86",
             "len": 4
           }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x40005d72",
+            "len": 4
+          }
         ]
       },
       "bindings": {
@@ -17955,10 +17975,6 @@
         "rust": "dkfw::usb::queue_td"
       },
       "cpu": "cf",
-      "devices": [
-        "dt2",
-        "dn2"
-      ],
       "doc": "Queue a transfer descriptor on endpoint queue `index` = endpoint + 4 * direction (IN = 1) and prime it (`FUN_40005a86`, 0x40005a86).",
       "file": "devices/fw/usb.toml",
       "kind": "fn",
@@ -17971,6 +17987,11 @@
           "offset": 0
         },
         "dt2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "st": {
           "kind": "cf_func",
           "len": 4,
           "offset": 0
@@ -18369,6 +18390,66 @@
       "users": [
         "core/usb-bulk",
         "core/usb-bulk-audio"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x800000c0",
+            "len": 4
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x800000c0",
+            "len": 4
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x800000c0",
+            "len": 4
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x800008c0",
+            "len": 4
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_usb_qh_ep1_in",
+        "rust": "dkfw::usb::QH_EP1_IN"
+      },
+      "cpu": "cf",
+      "doc": "The address of the EP1 IN queue head (queue index 3, 64 bytes a head, the controller's list: head N at base + 0x40 * N): the first store of the connect body `cf.usb.fn.connect`, a `move.l d0,(abs).l` whose address literal is at +0x24. The list is in the controller's SRAM window and its base is a per-firmware fact: DT2 1.17 and DN2 1.12 0x800000c0 (list base 0x80000000), Syntakt 1.42 0x800008c0 (list base 0x80000800). RAM at run time.",
+      "file": "devices/fw/usb.toml",
+      "kind": "value",
+      "mark": "D",
+      "name": "cf.usb.value.qh_ep1_in",
+      "rule": {
+        "dn2": {
+          "kind": "cf_sram_literal",
+          "len": 4,
+          "offset": 36
+        },
+        "dt2": {
+          "kind": "cf_sram_literal",
+          "len": 4,
+          "offset": 36
+        },
+        "st": {
+          "kind": "cf_sram_literal",
+          "len": 4,
+          "offset": 36
+        }
+      },
+      "subsystem": "usb",
+      "users": [
+        "core/usb-bulk"
       ],
       "was": []
     },
@@ -25927,7 +26008,7 @@
       "name": "text"
     },
     {
-      "count": 13,
+      "count": 14,
       "cpu": "cf",
       "file": "devices/fw/usb.toml",
       "meaning": "the USB device engine: port table, connect and disconnect callbacks, endpoint queues, mode switch",
