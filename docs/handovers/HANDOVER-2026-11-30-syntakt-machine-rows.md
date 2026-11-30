@@ -25,9 +25,7 @@ Next steps, in order:
 
 - Emulator: MAIN sits at IPL 5, so the level-3 panel RX interrupt stays pending for seconds of emulated time and "inputs drained" waits end `ok:false`. Measure MAIN's interrupt time on the Syntakt as its own piece of work.
 - ProjectPanel on the Syntakt as the shared blank slate: needs `project_flow` data, the remote key codes and the project service's st hooks; fold `initTrackSounds` into it. Another session is re-architecting the tests: coordinate first.
-- The 1500 blocks/s rate rests on 48 kHz (finding 179, **[O]**).
-- No DN2 rig case for retrigger (the DN2 floor was lowered without one).
-- The analog-track type-store guard at 0x400a3164 is covered by the device test only; add an assembly or host case.
+- The 1500 blocks/s rate: 48 kHz by the minute counts of the tick (finding 179, **[D]**, needs a [V] check); only the converter clock itself is open.
 - Add `core/peer-audio` to the Syntakt `device` patch set, preflight the flash fit, then a bench check (Em).
 - `syntakt/peer-dsp`'s committed objects are stale on their own: regenerate them on `syntakt/machine-rows`; never test or merge the lower branch alone.
 - From earlier handovers, unchanged: unloading a machine a track uses silences every track (product question for Em); peer emulation about 0.3x real time; the stock setter's write to the stored block (finding 178, **[O]**).

@@ -562,7 +562,9 @@ fn a_device_without_sharc_keeps_peer_machine_support_emulator_only() {
                     assert!(dev.identity.capabilities.dsp == "peer");
                     want.push("core/peer-audio");
                 }
-                "emulator" | "emulator-peer-rows" if dev.identity.capabilities.dsp == "peer" => {
+                "device" | "emulator" | "emulator-peer-rows"
+                    if dev.identity.capabilities.dsp == "peer" =>
+                {
                     want.extend(["core/peer-audio", "core/rows"]);
                     if set == "emulator-peer-rows" {
                         assert_eq!(

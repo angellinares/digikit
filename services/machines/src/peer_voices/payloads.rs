@@ -9,11 +9,20 @@ pub(super) struct Payloads {
 }
 
 impl Payloads {
+    /// By value (the buffers are 66 KiB): for `PeerVoices::absent` only.
     pub(super) fn new() -> Self {
         Self {
             bytes: [[0; PAYLOAD_BYTES]; INSTALLATIONS],
             len: [0; INSTALLATIONS],
         }
+    }
+
+    /// Sets the lengths at `at` and leaves the bytes where they are (the caller zero filled them): no buffer is built or copied.
+    ///
+    /// # Safety
+    /// As `PeerVoices::init_in`.
+    pub(super) unsafe fn init_in(at: *mut Self) {
+        core::ptr::addr_of_mut!((*at).len).write([0; INSTALLATIONS]);
     }
 
     /// Copies `voice` (at most `PAYLOAD_BYTES`, checked by the caller) into the buffer of `slot`.
