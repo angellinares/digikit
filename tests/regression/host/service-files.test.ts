@@ -54,6 +54,24 @@ test('the needed services are read from the files that the pack target wrote', (
   );
 });
 
+test('the guard checks the packs read from dist, not a module file the test built itself', () => {
+  const synthetic = path.join(dir, '0.dkm');
+  fs.writeFileSync(synthetic, 'synthetic fill module');
+  fs.writeFileSync(path.join(dir, '0.services.json'), '');
+  // the device directory the setup above made under dist/modules
+  const devDir = path.join(dir, 'dist/modules', fs.readdirSync(path.join(dir, 'dist/modules'))[0]!);
+  const packed = path.join(devDir, 'undeclared.dkm');
+  fs.writeFileSync(packed, 'packed module');
+  fs.writeFileSync(path.join(devDir, 'undeclared.services.json'), '');
+  vi.stubEnv('DIGI_DECLARED_ARTIFACTS', 'pack:fx');
+  try {
+    expect(neededServices([synthetic])).toEqual([]);
+    expect(() => neededServices([packed])).toThrow(/undeclared artifact pack:undeclared/);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
 test('a hand-built module file declares that it needs no service', () => {
   expect(neededServices([rawModule(path.join(dir, 'blob.dkm'))])).toEqual([]);
 });
