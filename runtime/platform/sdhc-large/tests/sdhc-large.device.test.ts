@@ -1,12 +1,11 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { chooseBulk, EmuBulkLink, fileHash, type DkSession } from '@digi/dk-session';
-import { repoRoot, word, type Device } from '@digi/test-support';
+import { patchSetHas, repoRoot, word, type Device } from '@digi/test-support';
 import { describe, expect, test } from 'vitest';
 import { overlayArgs, plusdriveBinary } from '@digi/regression/runtime/card-store.ts';
 import { cardRig } from '@digi/regression/runtime/card-rig.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
-import { portDeclaration } from '@digi/regression/runtime/device-data.ts';
 import { devicesOf, FIRMWARE, selectDevices } from '@digi/regression/runtime/devices.ts';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import { SETTLE } from '@digi/regression/runtime/panel-waits.ts';
@@ -27,11 +26,10 @@ const pattern = (n: number, seed = 0) => Buffer.from(Uint8Array.from({ length: n
 const withTail = (b: Buffer) => Buffer.concat([b, Buffer.alloc(16)]);
 const hashU32 = (b: Buffer, dt2: boolean) => Buffer.from(fileHash(dt2 ? withTail(b) : b)).readUInt32BE(0);
 
-/** The devices whose port declares the block write clamp site the hooks replace: those that core/sdhc-large supports. */
-const hasClamp = (device: Device) =>
-  (portDeclaration(device, FIRMWARE[device]).anchor ?? []).some((a) => a.name === 'cf.storage.site.block_write.clamp_entry');
+/** The devices whose device set holds core/sdhc-large: the selector of this file's record. */
+const hasSdhcLarge = (device: Device) => patchSetHas(device, 'device', 'core/sdhc-large');
 
-for (const device of selectDevices(devicesOf(hasClamp))) {
+for (const device of selectDevices(devicesOf(hasSdhcLarge))) {
   const dt2 = device === 'dt2';
   describe(`${device.toUpperCase()} ${FIRMWARE[device]} core/sdhc-large`, () => {
     const rig = cardRig(device, 'sdhc-large', {

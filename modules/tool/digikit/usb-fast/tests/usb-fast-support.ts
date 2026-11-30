@@ -11,14 +11,14 @@ import {
   type BulkChoice,
   type DkSession,
 } from '@digi/dk-session';
-import { repoRoot, word } from '@digi/test-support';
+import { patchSetHas, repoRoot, word } from '@digi/test-support';
 import { describe, expect } from 'vitest';
 import { overlayArgs, plusdriveBinary } from '@digi/regression/runtime/card-store.ts';
 import { cardRig } from '@digi/regression/runtime/card-rig.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
 import { type CardRig } from '@digi/regression/runtime/card-rig-api.ts';
 import { portDeclaration } from '@digi/regression/runtime/device-data.ts';
-import { DEVICES, FIRMWARE, FULL_TIER } from '@digi/regression/runtime/devices.ts';
+import { devicesOf, FIRMWARE, FULL_TIER, selectDevices } from '@digi/regression/runtime/devices.ts';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { SETTLE } from '@digi/regression/runtime/panel-waits.ts';
@@ -289,7 +289,7 @@ export type Harness = ReturnType<typeof build>;
 
 /** A suite of the module's tests on each device: `register` adds the tests of one file. `full`: only in the full tier (`DIGIKIT_TIER=full`). */
 export function ufSuite(name: string, register: (h: Harness) => void, options: { full?: boolean } = {}): void {
-  for (const device of DEVICES) {
+  for (const device of selectDevices(devicesOf((d) => patchSetHas(d, 'device', 'core/usb-bulk-audio')))) {
     describe.skipIf(options.full === true && !FULL_TIER)(
       `${device.toUpperCase()} ${FIRMWARE[device]} digikit/usb-fast ${name}`,
       () => register(build(device)),
