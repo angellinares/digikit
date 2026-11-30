@@ -30,7 +30,13 @@ function resolver(root) {
   const pins = parse(readFileSync(PINS, 'utf8')).include;
   const globalDirs = [...new Set([...pins.cf, ...pins.sharc])].map((d) => join(root, d));
   return (name, file, mod, quoted) => {
-    const dirs = [...(quoted ? [dirname(file)] : []), join(mod.dir, 'src'), join(mod.dir, 'build/gen'), mod.dir, ...globalDirs];
+    const dirs = [
+      ...(quoted ? [dirname(file)] : []),
+      join(mod.dir, 'src'),
+      join(mod.dir, 'build/gen'),
+      mod.dir,
+      ...globalDirs,
+    ];
     for (const d of dirs) {
       const p = resolve(d, name);
       if (isFile(p)) return realPath(p);
@@ -44,9 +50,9 @@ export function checkSources(root, mods) {
   const find = resolver(root);
   const fwDir = realPath(join(root, 'ports/bindings'));
   const runtimeInc = realPath(join(root, 'runtime/core/include'));
-  const adapterDirs = FOLDER_ROLES
-    .filter(([, role]) => role === 'adapter')
-    .map(([folder]) => realPath(join(root, folder)));
+  const adapterDirs = FOLDER_ROLES.filter(([, role]) => role === 'adapter').map(([folder]) =>
+    realPath(join(root, folder)),
+  );
   const coreDirs = [...CORE_ROOTS.map((folder) => realPath(join(root, folder))), fwDir];
   const runtimeSdk = realPath(join(root, 'runtime/core/sdk'));
   const serviceSdk = realPath(join(root, 'runtime/core/svc-rt'));

@@ -534,7 +534,7 @@ describe('sources', () => {
       'modules/fx/a/b/src/x.c:3: sources: a content module (a/b) includes the firmware binding ../../../../../ports/bindings/dk_fw_x.h. ' +
         'Instead: use the SDK (<dk/...>) or move the firmware access into an adapter and call it by an exported function.',
       'modules/fx/a/b/src/x.c:4: sources: a content module (a/b) includes ../../../../../runtime/core/include/dkrt.h, a header of a core layer. Instead: include only <dk/...>.',
-      'modules/fx/a/b/src/x.c:5: sources: a content module (a/b) includes ../../c/src/other.h of module a/c. Instead: include only <dk/...> and the module\'s own files.',
+      "modules/fx/a/b/src/x.c:5: sources: a content module (a/b) includes ../../c/src/other.h of module a/c. Instead: include only <dk/...> and the module's own files.",
     ]);
   });
 
@@ -560,7 +560,10 @@ describe('objects', () => {
   const sym = (name, section = null) => ({ name, section });
   it('flags an object file in a content module and an anchor mapped by [object.externs]', () => {
     const root = tree({
-      'modules/fx/a/b/module.toml': manifest('a/b', '[[object]]\npath = "build/o.dko.json"\n[object.externs]\nfoo = "cf.anchor"\n'),
+      'modules/fx/a/b/module.toml': manifest(
+        'a/b',
+        '[[object]]\npath = "build/o.dko.json"\n[object.externs]\nfoo = "cf.anchor"\n',
+      ),
       'modules/fx/a/b/build/o.dko.json': '{}',
     });
     const mods = loadModules(root);
@@ -615,7 +618,8 @@ describe('self-contained', () => {
   it('reads the runtime project outside its runtimeAcceptance value', () => {
     expect(
       hits({
-        'runtime/core/tests/capacity/inferred/project.json': '{\n"runtimeAcceptance": {\n"m": "a/b"\n},\n"other": "a/b"\n}\n',
+        'runtime/core/tests/capacity/inferred/project.json':
+          '{\n"runtimeAcceptance": {\n"m": "a/b"\n},\n"other": "a/b"\n}\n',
       }),
     ).toEqual(['runtime/core/tests/capacity/inferred/project.json:5']);
   });

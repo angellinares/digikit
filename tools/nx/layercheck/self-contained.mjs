@@ -40,7 +40,13 @@ function trackedFiles(root) {
     for (const e of readdirSync(d, { withFileTypes: true })) {
       const p = join(d, e.name);
       if (e.isDirectory()) walk(p);
-      else if (isFile(p) && !rel(root, p).split('/').some((part) => SC_SKIP_DIRS.has(part))) out.push(rel(root, p));
+      else if (
+        isFile(p) &&
+        !rel(root, p)
+          .split('/')
+          .some((part) => SC_SKIP_DIRS.has(part))
+      )
+        out.push(rel(root, p));
     }
   };
   walk(root);
@@ -79,16 +85,19 @@ function jsonValueEnd(text, start) {
 
 /** `{ file, line, module, dir }` for every mention of a user module outside its directory. */
 function hits(root, mods) {
-  const users = mods
-    .map((m) => [m, rel(root, m.dir)])
-    .filter(([m, r]) => r.startsWith('modules/') && !m.mod.host);
+  const users = mods.map((m) => [m, rel(root, m.dir)]).filter(([m, r]) => r.startsWith('modules/') && !m.mod.host);
   const pats = users.map(([m, d]) => {
     const names = [...new Set([m.id, d.slice('modules/'.length)])].sort();
     return [m, d, new RegExp(`(?<![\\p{L}\\p{N}_.-])(?:${names.map(escapeRe).join('|')})(?![\\p{L}\\p{N}_-])`, 'u')];
   });
   const out = [];
   for (const f of trackedFiles(root)) {
-    if (f.endsWith('.md') || SC_ALLOWED_PREFIXES.some((p) => f.startsWith(p)) || [SC_RUNTIME_TEST, ...SC_PATH_LISTS, ...SC_GENERATED].includes(f)) continue;
+    if (
+      f.endsWith('.md') ||
+      SC_ALLOWED_PREFIXES.some((p) => f.startsWith(p)) ||
+      [SC_RUNTIME_TEST, ...SC_PATH_LISTS, ...SC_GENERATED].includes(f)
+    )
+      continue;
     const data = readFileSync(join(root, f));
     if (data.subarray(0, 4096).includes(0)) continue;
     let text = data.toString('utf8');
@@ -113,5 +122,7 @@ function hits(root, mods) {
 }
 
 export function checkSelfContained(root, mods) {
-  return hits(root, mods).map((h) => violation(`${h.file}:${h.line}`, 'self-contained', `${h.module.id} named outside ${h.dir}`, SC_HINT));
+  return hits(root, mods).map((h) =>
+    violation(`${h.file}:${h.line}`, 'self-contained', `${h.module.id} named outside ${h.dir}`, SC_HINT),
+  );
 }

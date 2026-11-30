@@ -38,7 +38,11 @@ function sdkSymbols(root) {
 function storedObjects(root) {
   if (realPath(root) !== realPath(repo)) return null;
   try {
-    const done = spawnSync('uv', ['run', 'python', '-m', 'tools.patchkit.patchkit', 'build', '--paths'], { cwd: repo, encoding: 'utf8', maxBuffer: 1 << 28 });
+    const done = spawnSync('uv', ['run', 'python', '-m', 'tools.patchkit.patchkit', 'build', '--paths'], {
+      cwd: repo,
+      encoding: 'utf8',
+      maxBuffer: 1 << 28,
+    });
     if (done.error) throw done.error;
     if (done.status !== 0) {
       const lines = (done.stderr || done.stdout || '').trim().split('\n');
@@ -47,7 +51,9 @@ function storedObjects(root) {
     const data = JSON.parse(done.stdout);
     return Object.fromEntries(Object.entries(data).map(([key, files]) => [realPath(join(root, key)), files]));
   } catch (e) {
-    console.error(`layercheck: the objects of content modules are not checked: patchkit build --paths failed: ${e.message}`);
+    console.error(
+      `layercheck: the objects of content modules are not checked: patchkit build --paths failed: ${e.message}`,
+    );
     return null;
   }
 }
