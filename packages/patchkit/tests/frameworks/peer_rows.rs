@@ -135,7 +135,7 @@ fn peer_rows_reach_the_patched_firmware_readers_without_changing_stock_fallbacks
     let port = registry.find(&stock.syx_sha256).unwrap();
     let at = |name: &str| port.anchor(name).unwrap().addr as u32;
     let device = patchkit::devdata::by_syx_id(stock.device_id).unwrap();
-    for set in ["device", "emulator-peer"] {
+    for set in ["device-peer", "emulator-peer"] {
         let normal = lib.with_requires(device.patch_set(set).unwrap()).unwrap().0;
         assert!(!normal.iter().any(|name| name == "core/rows"));
     }
