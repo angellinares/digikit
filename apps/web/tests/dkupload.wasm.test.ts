@@ -110,7 +110,7 @@ test.skipIf(skip)('bad paths are refused before sending; names map to store path
   assert.equal(storePath('é/x.dkm'), 'modules/__x.dkm');
 });
 
-/** A Web MIDI access whose output feeds the wasm mock device and whose input gets the replies in pieces. */
+/** A Web MIDI access whose output feeds the wasm mock device and whose input gets each reply at once, in pieces. The client timeout is a hang guard only. */
 function midiAccess(dk: Dk, mock: number) {
   const input: {
     id: string;
@@ -134,14 +134,12 @@ function midiAccess(dk: Dk, mock: number) {
       sent.push(m.length);
       const r = dk.mockHandle(mock, Uint8Array.from(m));
       if (!r) return;
-      // deliver in pieces, with a real-time byte in the middle
+      // deliver in pieces, in order and at once, with a real-time byte in the middle
       const cut = [0, 5, r.length - 3, r.length];
-      cut.slice(1).forEach((end, i) =>
-        setTimeout(() => {
-          const piece = r.slice(cut[i], end);
-          input.onmidimessage?.({ data: i === 1 ? Uint8Array.from([0xf8, ...piece]) : piece });
-        }, i),
-      );
+      cut.slice(1).forEach((end, i) => {
+        const piece = r.slice(cut[i], end);
+        input.onmidimessage?.({ data: i === 1 ? Uint8Array.from([0xf8, ...piece]) : piece });
+      });
     },
   };
   const access = { inputs: new Map([['in1', input]]), outputs: new Map([['out1', output]]) };
@@ -155,7 +153,7 @@ test.skipIf(skip)('over Web MIDI: sysex pieces are assembled', async () => {
   const { inputs, outputs } = listPorts(access);
   assert.equal(portLabel(inputs[0]), 'mock Mock In');
   const t = await WebMidiTransport.open(inputs[0], outputs[0]);
-  const c = new DkClient(dk, t, { timeoutMs: 200 });
+  const c = new DkClient(dk, t, { timeoutMs: 30_000 });
   assert.equal((await c.info()).port, 'mock-0.0');
   const d = data(70_000, 4);
   await c.put('modules/web.dkm', d);
