@@ -11,7 +11,7 @@
           "tests/usb-fast-mode.device.test.ts",
           "tests/usb-fast-bench.device.test.ts"
         ],
-        "devices": { "where": "patch_sets.device", "contains": "core/plusdrive-write" },
+        "devices": { "where": "patch_sets.device", "contains": "core/sdhc-large" },
         "modules": ["digikit/usb-fast"],
         "plusdrive": true,
         "sources": [
