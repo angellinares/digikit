@@ -6,6 +6,7 @@ name = "project service"
 category = "core"
 role = "service"
 service = "project"
+ports = ["dt2-1.17", "dn2-1.12", "st-1.42"]
 callback_order = 600
 type = "raw"
 author = "digikit"
