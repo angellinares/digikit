@@ -16,6 +16,9 @@ export interface LifetimeSafetyInit {
   storeExtra?: Iterable<number>;
   /** Replaces the span store, for a test. A watch always has one: there is no way to build it without. */
   claims?: RuntimeClaims;
+  /** State shared across the watches of one fixture's daemons (a restart after a failed case makes a new watch). */
+  overlays?: string[];
+  epochs?: Set<number>;
   /** Replaces the safety check, for a test. */
   check?: typeof runtimeSafety;
 }
@@ -28,19 +31,21 @@ export interface LifetimeSafetyInit {
 export class LifetimeSafetyWatch {
   readonly #init: LifetimeSafetyInit;
   readonly #claims: RuntimeClaims;
-  readonly #overlays: string[] = [];
-  readonly #epochs = new Set<number>();
+  readonly #overlays: string[];
+  readonly #epochs: Set<number>;
   readonly #services = new Set<string>();
   readonly #extra: Set<number>;
 
   constructor(init: LifetimeSafetyInit) {
     this.#init = init;
     this.#claims = init.claims ?? new RuntimeClaims();
+    this.#overlays = init.overlays ?? [];
+    this.#epochs = init.epochs ?? new Set();
     this.#extra = new Set(init.storeExtra ?? []);
   }
 
-  /** The exported overlay of every finished case. */
-  get overlays(): readonly string[] {
+  /** The exported overlay of every finished case (the suite's evidence appends to it). */
+  get overlays(): string[] {
     return this.#overlays;
   }
 

@@ -13,3 +13,4 @@ export * from './boot-window.ts';
 export * from './boot-window-emulator.ts';
 export * from './oled-png.ts';
 export * from './replay-daemon.ts';
+export * from './replay-guard.ts';
