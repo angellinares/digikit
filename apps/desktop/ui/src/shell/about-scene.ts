@@ -1,0 +1,308 @@
+import { Application, Container, Graphics, Sprite, Texture } from 'pixi.js';
+import 'pixi.js/unsafe-eval';
+import { markTokens, resolveMark } from '../app-icon';
+import { bars, pointAt, traces, waveform, type Trace } from './about-board';
+
+type Pulse = { trace: Trace; distance: number; speed: number; delay: number; bright: boolean };
+
+const BAR_X = [277, 290, 303, 316, 329, 342, 355];
+const WAVE_SAMPLES = 32;
+
+const cut = (svg: string, id: string) => svg.replace(new RegExp(`<g id="${id}"[\\s\\S]*?</g>`), '');
+const range = (low: number, high: number) => low + Math.random() * (high - low);
+
+/** The chip alone: the SVG without its background, waveform and spectrum, rasterized at 1024 px. */
+const chipSvg = (svg: string) =>
+  cut(cut(cut(svg, 'dkm-background'), 'dkm-waveform'), 'dkm-spectrum').replace(
+    '<svg ',
+    '<svg width="1024" height="1024" ',
+  );
+
+async function chipTexture(svg: string, root: HTMLElement): Promise<Texture> {
+  const url = URL.createObjectURL(
+    new Blob([resolveMark(chipSvg(svg), markTokens(root))], { type: 'image/svg+xml' }),
+  );
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    return Texture.from(image);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+export async function mountAboutScene(
+  host: HTMLElement,
+  deps: { root: HTMLElement; svg: string; reducedMotion: boolean },
+): Promise<{ destroy(): void }> {
+  let disposed = false;
+  let release: (() => void) | undefined;
+  const app = new Application();
+  await app.init({
+    preference: 'webgl',
+    backgroundAlpha: 0,
+    antialias: true,
+    autoStart: false,
+    autoDensity: true,
+    resolution: Math.min(2, window.devicePixelRatio),
+    width: Math.max(1, host.clientWidth),
+    height: Math.max(1, host.clientHeight),
+  });
+  if (disposed) {
+    app.destroy({ removeView: true }, { children: true });
+    return { destroy() {} };
+  }
+
+  const grid = new Graphics();
+  const glow = new Container();
+  glow.blendMode = 'add';
+  const glowCircles = [new Graphics(), new Graphics(), new Graphics()];
+  glow.addChild(...glowCircles);
+  const traceLayer = new Container();
+  const traceGraphic = new Graphics();
+  traceLayer.addChild(traceGraphic);
+  const pulseGraphic = new Graphics();
+  pulseGraphic.blendMode = 'add';
+  const chipLayer = new Container();
+  const chipSprite = new Sprite();
+  const waveGraphic = new Graphics();
+  const barGraphic = new Graphics();
+  chipLayer.addChild(chipSprite, waveGraphic, barGraphic);
+  app.stage.addChild(grid, glow, traceLayer, pulseGraphic, chipLayer);
+  host.append(app.canvas);
+
+  const css = () => {
+    const style = getComputedStyle(deps.root);
+    const read = (name: string) => style.getPropertyValue(name).trim();
+    return {
+      line: read('--line'),
+      trace: read('--mark-line'),
+      glow: read('--mark-glow'),
+      core: read('--mark-accent-1'),
+      accent: read('--mark-accent-2'),
+    };
+  };
+  let palette = css();
+  let layout: { width: number; height: number; x: number; y: number; scale: number; list: Trace[] };
+  let pulses: Pulse[] = [];
+  let time = 0;
+  let nextBoard = range(8, 15);
+  let boardAge = -1;
+  const target = { x: 0, y: 0 };
+  const current = { x: 0, y: 0 };
+
+  function place() {
+    const width = Math.max(1, host.clientWidth);
+    const height = Math.max(1, host.clientHeight);
+    const scale = (0.38 * Math.min(width, height)) / 512;
+    const x = width / 2;
+    const y = height * 0.42;
+    layout = { width, height, x, y, scale, list: traces(width, height, { x, y, scale }) };
+    chipLayer.scale.set(scale);
+  }
+
+  const chipBase = () => ({ x: layout.x - 256 * layout.scale, y: layout.y - 256 * layout.scale });
+
+  function drawStatic() {
+    const { width, height, x, y, list } = layout;
+    grid.clear();
+    for (let gx = 0; gx <= width; gx += 24) grid.moveTo(gx, 0).lineTo(gx, height);
+    for (let gy = 0; gy <= height; gy += 24) grid.moveTo(0, gy).lineTo(width, gy);
+    grid.stroke({ color: palette.line, width: 1, alpha: 0.35 });
+    const radius = Math.min(width, height);
+    [0.5, 0.33, 0.2].forEach((fraction, i) => {
+      glowCircles[i]!.clear().circle(x, y, radius * fraction).fill({ color: palette.glow, alpha: 0.06 });
+    });
+    traceGraphic.clear();
+    for (const trace of list) {
+      const [first, ...rest] = trace.points;
+      traceGraphic.moveTo(first!.x, first!.y);
+      for (const p of rest) traceGraphic.lineTo(p.x, p.y);
+    }
+    traceGraphic.stroke({ color: palette.trace, width: 2 });
+    for (const trace of list) {
+      for (const p of trace.points.slice(1, 3)) traceGraphic.circle(p.x, p.y, 2.5);
+    }
+    traceGraphic.fill({ color: palette.trace });
+    traceLayer.alpha = 0.55;
+  }
+
+  function spawn(bright: boolean, delay: number, trace?: Trace) {
+    pulses.push({
+      trace: trace ?? layout.list[Math.floor(Math.random() * layout.list.length)]!,
+      distance: 0,
+      speed: bright ? range(70, 90) : range(35, 60),
+      delay,
+      bright,
+    });
+  }
+
+  function drawPulses() {
+    pulseGraphic.clear();
+    for (const pulse of pulses) {
+      if (pulse.delay > 0) continue;
+      const f = pulse.distance / pulse.trace.length;
+      const fade = Math.min(f / 0.1, 1) * Math.min((1 - f) / 0.15, 1);
+      const p = pointAt(pulse.trace, pulse.distance);
+      const k = pulse.bright ? 1.4 : 1;
+      pulseGraphic.circle(p.x, p.y, 7 * k).fill({ color: palette.glow, alpha: 0.25 * fade * k });
+      pulseGraphic.circle(p.x, p.y, 2.5 * k).fill({ color: palette.core, alpha: fade });
+    }
+  }
+
+  function drawChip(t: number) {
+    const wave = waveform(t, WAVE_SAMPLES);
+    waveGraphic.clear();
+    wave.forEach((offset, i) => {
+      const px = 139 + (112 * i) / (WAVE_SAMPLES - 1);
+      if (i === 0) waveGraphic.moveTo(px, 184 + offset);
+      else waveGraphic.lineTo(px, 184 + offset);
+    });
+    waveGraphic.stroke({ color: palette.accent, width: 3.5, cap: 'round', join: 'round' });
+    barGraphic.clear();
+    bars(t).forEach((h, i) => barGraphic.rect(BAR_X[i]!, 372 - h, 5, h));
+    barGraphic.fill({ color: palette.accent, alpha: 0.7 });
+  }
+
+  function applyParallax() {
+    const base = chipBase();
+    grid.position.set(current.x * 3, current.y * 3);
+    glow.position.set(current.x * 5, current.y * 5);
+    traceLayer.position.set(current.x * 7, current.y * 7);
+    pulseGraphic.position.set(current.x * 7, current.y * 7);
+    chipLayer.position.set(base.x + current.x * 11, base.y + current.y * 11);
+  }
+
+  function step(seconds: number) {
+    time += seconds;
+    current.x += (target.x - current.x) * 0.06;
+    current.y += (target.y - current.y) * 0.06;
+    applyParallax();
+    for (const pulse of pulses) {
+      if (pulse.delay > 0) pulse.delay -= seconds;
+      else pulse.distance += pulse.speed * seconds;
+    }
+    const ended = pulses.filter((p) => p.distance >= p.trace.length);
+    pulses = pulses.filter((p) => p.distance < p.trace.length);
+    for (const pulse of ended) if (!pulse.bright) spawn(false, range(0.2, 2));
+    nextBoard -= seconds;
+    if (nextBoard <= 0) {
+      nextBoard = range(8, 15);
+      boardAge = 0;
+      for (const trace of layout.list) spawn(true, 0, trace);
+    }
+    if (boardAge >= 0) {
+      boardAge += seconds;
+      const phase = Math.min(boardAge / 1.2, 1);
+      traceLayer.alpha = 0.55 + 0.4 * Math.sin(Math.PI * phase);
+      if (phase >= 1) boardAge = -1;
+    }
+    drawPulses();
+    drawChip(time);
+  }
+
+  let textureVersion = 0;
+  async function loadChip() {
+    const version = ++textureVersion;
+    try {
+      const texture = await chipTexture(deps.svg, deps.root);
+      if (disposed || version !== textureVersion) return;
+      chipSprite.texture = texture;
+      chipSprite.width = 512;
+      chipSprite.height = 512;
+      if (deps.reducedMotion) app.render();
+    } catch {
+      // the chip stays blank; the traces and the signal still run
+    }
+  }
+
+  place();
+  drawStatic();
+  applyParallax();
+  drawChip(0);
+  await loadChip();
+  if (disposed) {
+    app.destroy({ removeView: true }, { children: true });
+    return { destroy() {} };
+  }
+
+  const resize = new ResizeObserver(() => {
+    app.renderer.resize(Math.max(1, host.clientWidth), Math.max(1, host.clientHeight));
+    place();
+    pulses = [];
+    drawStatic();
+    applyParallax();
+    if (deps.reducedMotion) {
+      drawChip(0);
+      app.render();
+    }
+  });
+  resize.observe(host);
+  const theme = new MutationObserver(() => {
+    palette = css();
+    drawStatic();
+    drawChip(deps.reducedMotion ? 0 : time);
+    void loadChip();
+    if (deps.reducedMotion) app.render();
+  });
+  theme.observe(deps.root, { attributes: true, attributeFilter: ['data-theme'] });
+
+  if (deps.reducedMotion) {
+    app.render();
+    release = () => {
+      theme.disconnect();
+      resize.disconnect();
+      app.destroy({ removeView: true }, { children: true });
+    };
+    return {
+      destroy() {
+        if (disposed) return;
+        disposed = true;
+        release?.();
+      },
+    };
+  }
+
+  const onMove = (event: PointerEvent) => {
+    const rect = host.getBoundingClientRect();
+    const norm = (value: number) => Math.max(-1, Math.min(1, value * 2));
+    target.x = norm((event.clientX - rect.left) / Math.max(1, rect.width) - 0.5);
+    target.y = norm((event.clientY - rect.top) / Math.max(1, rect.height) - 0.5);
+  };
+  const onLeave = () => {
+    target.x = 0;
+    target.y = 0;
+  };
+  host.addEventListener('pointermove', onMove);
+  host.addEventListener('pointerleave', onLeave);
+  const onVisibility = () => {
+    if (document.hidden) app.ticker.stop();
+    else app.ticker.start();
+  };
+  document.addEventListener('visibilitychange', onVisibility);
+  for (let i = 0; i < 6; i++) spawn(false, i * 0.6);
+  app.ticker.maxFPS = 60;
+  app.ticker.add((ticker) => {
+    step(Math.min(ticker.deltaMS, 100) / 1000);
+    app.render();
+  });
+  if (!document.hidden) app.ticker.start();
+
+  release = () => {
+    host.removeEventListener('pointermove', onMove);
+    host.removeEventListener('pointerleave', onLeave);
+    document.removeEventListener('visibilitychange', onVisibility);
+    theme.disconnect();
+    resize.disconnect();
+    app.ticker.stop();
+    app.destroy({ removeView: true }, { children: true });
+  };
+  return {
+    destroy() {
+      if (disposed) return;
+      disposed = true;
+      release?.();
+    },
+  };
+}

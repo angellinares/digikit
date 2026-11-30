@@ -2,6 +2,7 @@
 
 import { expect, test, vi } from 'vitest';
 import { render } from 'solid-js/web';
+import { createSignal } from 'solid-js';
 import AboutDialog from '../src/shell/AboutDialog';
 
 const dialog = (over: Record<string, unknown> = {}) => {
@@ -27,28 +28,52 @@ const dialog = (over: Record<string, unknown> = {}) => {
 
 test('renders nothing when closed', () => {
   const { root } = dialog({ open: false });
-  expect(root.querySelector('.about-backdrop')).toBeNull();
+  expect(root.querySelector('.about-screen')).toBeNull();
 });
 
-test('shows the name, the version and the repository', () => {
+test('shows the name, the tagline, the version and the repository', () => {
   const { root } = dialog();
-  expect(root.textContent).toContain('Digikit');
+  expect(root.textContent).toContain('digikit');
+  expect(root.textContent).toContain('FIRMWARE · DSP · EMULATION');
   expect(root.textContent).toContain('0.3.1');
   expect(root.textContent).toContain('github.com/ElekLabs/digikit');
 });
 
-test('the link asks to open the repository', () => {
-  const { root, onOpenRepository } = dialog();
+test('the link asks to open the repository and does not close', () => {
+  const { root, onOpenRepository, onClose } = dialog();
   root.querySelector<HTMLButtonElement>('.about-repo')!.click();
   expect(onOpenRepository).toHaveBeenCalledTimes(1);
+  expect(onClose).not.toHaveBeenCalled();
 });
 
-test('Escape and the backdrop close; the card does not', () => {
+test('Escape and a click on the overlay close', () => {
   const { root, onClose } = dialog();
-  root.querySelector<HTMLElement>('.about-card')!.click();
-  expect(onClose).not.toHaveBeenCalled();
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
   expect(onClose).toHaveBeenCalledTimes(1);
-  root.querySelector<HTMLElement>('.about-backdrop')!.click();
+  root.querySelector<HTMLElement>('.about-screen')!.click();
   expect(onClose).toHaveBeenCalledTimes(2);
+});
+
+test('without a scene the static mark is shown', () => {
+  const { root } = dialog();
+  expect(root.querySelector('.about-scene svg')).not.toBeNull();
+});
+
+test('a scene is mounted on the scene host and destroyed on close', async () => {
+  const destroy = vi.fn();
+  const mountScene = vi.fn(async () => ({ destroy }));
+  const root = document.createElement('div');
+  document.body.append(root);
+  const [open, setOpen] = createSignal(true);
+  render(
+    () => (
+      <AboutDialog open={open()} onOpenRepository={() => {}} onClose={() => {}} mountScene={mountScene} />
+    ),
+    root,
+  );
+  expect(mountScene).toHaveBeenCalledWith(root.querySelector('.about-scene'));
+  await Promise.resolve();
+  await Promise.resolve();
+  setOpen(false);
+  expect(destroy).toHaveBeenCalledTimes(1);
 });

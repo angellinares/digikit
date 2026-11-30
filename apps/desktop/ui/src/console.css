@@ -969,35 +969,59 @@ body {
   background: transparent;
   color: var(--ink);
 }
-.about-backdrop {
+.about-screen {
   position: fixed;
   inset: 0;
   z-index: 100;
-  display: grid;
-  place-items: center;
-  background: color-mix(in srgb, var(--ground) 70%, black);
-}
-.about-card {
-  display: grid;
-  justify-items: center;
-  gap: 10px;
-  padding: 28px 40px;
-  text-align: center;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 8px;
   outline: none;
+  background: color-mix(in srgb, var(--ground) 85%, black);
 }
-.about-card h2 {
+.about-scene {
+  position: absolute;
+  inset: 0;
+}
+.about-scene canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.about-fallback {
+  position: absolute;
+  top: 42%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+.about-content {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding-top: calc(42% + 19vmin + 20px);
+  text-align: center;
+  pointer-events: none;
+}
+.about-content h2 {
   margin: 0;
-  font-size: 18px;
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
   color: var(--ink);
 }
-.about-card .about-version {
+.about-content .about-tagline {
+  margin: 0;
+  font-size: 11px;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  color: var(--mark-accent-2);
+}
+.about-content .about-version {
   margin: 0;
   color: var(--ink-3);
 }
-.about-card .about-repo {
+.about-content .about-repo {
+  pointer-events: auto;
   background: none;
   border: 0;
   padding: 0;

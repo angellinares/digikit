@@ -1,6 +1,7 @@
 import { targetKey } from '@digi/workbench-core/transfer/session-core.ts';
 import { watchOpenModule } from './shell/open-module';
 import AboutDialog from './shell/AboutDialog';
+import mark from '@digi/workbench-core/ui/brand/digikit-mark.svg?raw';
 import {
   For,
   Match,
@@ -751,6 +752,15 @@ export default function WorkbenchShell(
           repository={buildInfo()?.repository}
           onOpenRepository={() => void openRepository()}
           onClose={() => setAboutOpen(false)}
+          mountScene={(host) =>
+            import('./shell/about-scene').then((m) =>
+              m.mountAboutScene(host, {
+                root: document.documentElement,
+                svg: mark,
+                reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+              }),
+            )
+          }
         />
         <div class="content">
           {/* The faceplate stays mounted behind the Transfer and Remote pages: the emulator, its audio and the snapshot pump run on. */}
