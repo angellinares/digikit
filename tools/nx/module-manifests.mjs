@@ -1,7 +1,6 @@
 // Shared module manifest and acceptance metadata helpers.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { deviceShorts } from './device-files.mjs';
 import { galleryGaps as rigGalleryGaps, hasGallery } from '../../packages/sharc-rig-kit/src/gallery-gaps.mjs';
 import { read } from './toml.mjs';
 
