@@ -132,7 +132,6 @@ files = [
     "tools/sharc_dev/sharc_widthaudit.py",
     "tools/sharc_dev/sharcldr.py",
     "tools/emulator/snapread.py",
-    "tools/devtools/layercheck.py",
     "tools/devtools/fx_tier.py",
     "tools/devtools/py_select.py",
     "tools/devtools/agent_guard.py",

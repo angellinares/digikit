@@ -185,7 +185,7 @@ SELECT writes the selection record and loads nothing; RESTART applies it at the 
 
 ### 3.9 Enforcement today
 
-- `mise run check:layers` runs `tools/devtools/layercheck.py`. Rules: roles fit folders; content modules and apps include only their own
+- `mise run check:layers` runs `tools/nx/layercheck.mjs`. Rules: roles fit folders; content modules and apps include only their own
   files and the SDK (C `#include`, assembly `.include`, Rust `dkfw::`, Cargo path deps); built objects of apps and content modules import
   only SDK symbols, never anchors; apps have no `[[op]]` or `[[claim]]`; `<dk/ui.h>` functions are SDK imports; no tracked file names a
   user module (self-contained).
@@ -352,7 +352,7 @@ A `raw` machine adds one line: `contract = "raw"`.
 
 - patchkit: `packages/patchkit/src/module.rs` (the enum and the field), `packages/patchkit/src/dkm.rs` (the header, the contract check).
 - Python tools: `tools/patchkit/pk_new.py` (folder from the category), `tools/patchkit/pk_package.py`, `tools/device/dkmodule.py`
-  (`group_of`), `tools/devtools/verify_route.py`, `tools/devtools/layercheck.py`.
+  (`group_of`), `tools/devtools/verify_route.py`, `tools/nx/layercheck.mjs`.
 - Web and desktop: `apps/web/src/modules/dktransfer.ts` (`groupOf`), `apps/web/src/transfer/transfer-core.ts`,
   `apps/web/src/data/modules.ts`, `apps/web/src/data/shipped.mjs`, `apps/web/src/components/ModuleCard.tsx`,
   `apps/desktop/ui/src/memory-backend.ts` and its preview fixtures.

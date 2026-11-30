@@ -5,7 +5,7 @@ cg_rev = "a7d8a5227b520187e3d93c1f7fc01dd1ba8659cf"  # rustc_codegen_gcc
 gcc_jit_rev = "37ea7cd851f04ee6a313c5067c9fde9328f876aa"  # = libgccjit.version at cg_rev
 
 # Include directories of module builds, relative to the repository root (packages/patchkit/src/build/mod.rs adds the module's own
-# `build/gen` and `src` in front). `patchkit build --print-include-dirs` and tools/devtools/layercheck.py read these lists.
+# `build/gen` and `src` in front). `patchkit build --print-include-dirs` and tools/nx/layercheck.mjs read these lists.
 [include]
 cf = [
   "ports/bindings/inc",

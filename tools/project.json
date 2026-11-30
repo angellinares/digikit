@@ -21,7 +21,7 @@
   "targets": {
     "python-checks": {
       "executor": "nx:run-commands",
-      "description": "ruff, ruff format, mypy, layercheck and gen-check on changes to tools, tests, modules, sdk, devices, Python and Cargo manifests, and the patchkit, dkneeds, control and plusdrive packages. Nx affected ignores negated inputs, so the inputs list the directories.",
+      "description": "ruff, ruff format, mypy and gen-check on changes to tools, tests, modules, sdk, devices, Python and Cargo manifests, and the patchkit, dkneeds, control and plusdrive packages. Nx affected ignores negated inputs, so the inputs list the directories.",
       "cache": false,
       "inputs": [
         "pythonGate"

@@ -18,7 +18,7 @@ execution requirements, not levels. A successful boot proves only what the run a
 | Level | What | Command |
 | --- | --- | --- |
 | Static (JS/TS) | oxlint, Prettier check, host Vitest, `pnpm -r run typecheck` | `pnpm verify:host` |
-| Static (Python) | ruff check and format over pyproject `[tool.ruff] include`; mypy over `[tool.mypy] files` | `mise run lint:py`; `mise run check:layers` (module layering, docs/ARCHITECTURE.md); `layercheck --boundary-report` lists the resident/package crossings |
+| Static (Python) | ruff check and format over pyproject `[tool.ruff] include`; mypy over `[tool.mypy] files` | `mise run lint:py`; `mise run check:layers` (module layering, docs/ARCHITECTURE.md); `node tools/nx/layercheck.mjs --boundary-report` lists the resident/package crossings |
 | Fast preflight | Affected projects only; no builds, no devices | `mise run test` |
 | Unit (TS host) | Packages, desktop UI logic, regression helpers; no device | `pnpm test:host` |
 | Unit (web) | Web app suites in `apps/web/tests`: Vitest `*.test.ts` (`test-host`, no wasm) and the real-wasm suites `*.wasm.test.ts` (`test-wasm`) | `pnpm nx:pilot run @digi/web:test-host`, `@digi/web:test-wasm` |
@@ -109,7 +109,7 @@ affected tasks using their declared inputs and dependencies. Both local plugins 
 and `cargo.mjs`) discover projects without running Cargo. Explicit Rust targets use their pinned commands.
 `nx.json` owns shared inputs, target defaults and plugin registration. `tools/nx/modules.mjs` infers
 module targets and patch-set inputs; `tools/nx/cargo.mjs` infers Rust targets and path dependencies.
-Each owner's `project.json` supplies its explicit targets and overrides. The Nx tooling has no tests of its own (tests test functionality, not task wiring or layout): the gate commands `workspace:device-keys` (`tools/nx/check-keys.mjs`), `workspace:runtime-areas` (`tools/nx/check-areas.mjs`), `workspace:test-source`, `workspace:vitest-host`, `workspace:device-literals`, `workspace:env-registry` (`tools/nx/env-registry.mjs`: every `SHARC_*` and `DIGI_*` name in the sources is in `config/env-registry.json`), `workspace:windows-paths` (`tools/nx/windows-paths.mjs`: every tracked path can be checked out on Windows), `workspace:layercheck-ts` (`tools/nx/layercheck.mjs`: the layer rules ported so far from `tools/devtools/layercheck.py`, which still runs all of them), `workspace:fixed-waits`, `workspace:key-abi` (`tools/nx/key-abi.mjs`: the numbers of `services/shortcuts/src/key_abi.rs` against `key_subscribers.h`) and `patchkit:repo-check` check the declarations against the repository, and `nx show target inputs PROJECT:TARGET --check PATH` answers whether one file is an input.
+Each owner's `project.json` supplies its explicit targets and overrides. The Nx tooling has no tests of its own (tests test functionality, not task wiring or layout): the gate commands `workspace:device-keys` (`tools/nx/check-keys.mjs`), `workspace:runtime-areas` (`tools/nx/check-areas.mjs`), `workspace:test-source`, `workspace:vitest-host`, `workspace:device-literals`, `workspace:env-registry` (`tools/nx/env-registry.mjs`: every `SHARC_*` and `DIGI_*` name in the sources is in `config/env-registry.json`), `workspace:windows-paths` (`tools/nx/windows-paths.mjs`: every tracked path can be checked out on Windows), `workspace:layercheck` (`tools/nx/layercheck.mjs`: the layer rules, docs/ARCHITECTURE.md; `mise run check:layers` runs it), `workspace:fixed-waits`, `workspace:key-abi` (`tools/nx/key-abi.mjs`: the numbers of `services/shortcuts/src/key_abi.rs` against `key_subscribers.h`) and `patchkit:repo-check` check the declarations against the repository, and `nx show target inputs PROJECT:TARGET --check PATH` answers whether one file is an input.
 Device targets may build their declared packs, CLIs and daemons on demand; direct Vitest invocations
 require those artifacts to exist already (see "Inputs").
 
@@ -745,7 +745,7 @@ without running it.
   its tests compile public headers and fixtures only.
 - `tools:python-checks` and `tools:python-tests` run on changes to tools, tests, modules, sdk, devices, Python and
   Cargo manifests, and the patchkit, dkneeds, control and plusdrive packages. `python-checks` runs ruff, ruff
-  format, mypy, layercheck and `patchkit gen --check`. `python-tests` first runs
+  format, mypy and `patchkit gen --check`. `python-tests` first runs
   `tests/patchkit/test_pk_current.py` (module and port staleness), then the Python test files that
   `tools/devtools/py_select.py` selects by the diff: the gate test (`PY_GATE`), the `PY_SUITES` the
   change triggers, the tests that reach a changed module in the import graph, and the changed tests.
