@@ -6,7 +6,7 @@ import type { SafetyPolicy, runtimeSafety } from '../write-safety.ts';
 
 /** The image a rig boots. `listed`: the image made ahead for static module roots; `patchExec`: built at test time; `plain`: a patched-in module without a runtime (the roots and the runner as `listed` and `patchExec` take them); `daemon`: the daemon patches stock itself. */
 export type RigImageRequest =
-  | { kind: 'listed'; roots?: string[]; symbols?: string[]; patchSet?: string }
+  | { kind: 'listed'; roots?: string[]; symbols?: string[]; patchSet?: string; exec?: PatchExec }
   | { kind: 'patchExec'; exec?: PatchExec; symbols?: string[] }
   | { kind: 'plain'; symbols?: string[]; roots?: string[]; exec?: PatchExec }
   | { kind: 'daemon'; patchSet?: string };

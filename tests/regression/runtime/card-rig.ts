@@ -24,7 +24,7 @@ import { drainInputs } from './input-drain.ts';
 import { withPausedFxProtocol } from './paused-fx-protocol.ts';
 import { refusePausedProtocol, RigMode } from './paused-protocol.ts';
 import { emulatorDk, pollEmulated } from './waits.ts';
-import { FIRMWARE, FULL_TIER, hasPrebuiltImages, selectDevices, skipEmptyHalf } from './devices.ts';
+import { FIRMWARE, FULL_TIER, selectDevices, skipEmptyHalf } from './devices.ts';
 import { moduleArtifact, moduleStorePath } from './module-artifact.ts';
 import { serviceEntries } from './card-builder.ts';
 import { cardPortFile, requireCoupledForServices } from './service-files.ts';
@@ -85,13 +85,11 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
   const parts = () => reusable.parts();
   const plan = () => parts().prepared!.plan;
 
-  // a device with prebuilt images copies the listed roots' image; any other builds the emulator patch set image with `o.patchExec`
+  // rigPlan decides: a device with prebuilt images copies the listed roots' image; any other builds the emulator patch set image with `o.patchExec`
   const rt = runtimeRig(device, scope, {
     image: o.plain
       ? { kind: 'plain', symbols, roots: o.roots, exec: o.patchExec }
-      : hasPrebuiltImages(device)
-        ? { kind: 'listed', roots: o.roots, symbols }
-        : { kind: 'patchExec', exec: o.patchExec, symbols },
+      : { kind: 'listed', roots: o.roots, symbols, exec: o.patchExec },
     dsp: o.dsp,
     cards: { initial: o.initial },
     safety: {

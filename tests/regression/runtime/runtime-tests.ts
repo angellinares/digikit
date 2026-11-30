@@ -3,7 +3,7 @@ import { afterEach, describe, test } from 'vitest';
 import { expectRuntimeBoot } from '../runtime-boot.ts';
 import type { TestRuntime } from '../test-runtime.ts';
 import { timePhase, timingContext } from '../timing.ts';
-import { FIRMWARE, FULL_TIER, rigPlan, type PatchSet, selectDevices, skipEmptyHalf } from './devices.ts';
+import { FIRMWARE, FULL_TIER, type PatchSet, selectDevices, skipEmptyHalf } from './devices.ts';
 import { traceSection } from '@digi/dk-session';
 import { runtimeRig } from './rig/runtime-rig.ts';
 import { replayAfterEach, replayPath } from './trace-replay.ts';
