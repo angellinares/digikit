@@ -33,9 +33,14 @@ fn options(root: &Path, sha: &str) -> Result<AudioOptions, String> {
     } else {
         format!("DIGI_EMU_READY_DIR_{}", short.to_uppercase())
     };
-    let dir = std::env::var_os(&env)
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(&acceptance.ready_dir));
+    let dir = match std::env::var_os(&env) {
+        Some(dir) => PathBuf::from(dir),
+        None => PathBuf::from(acceptance.ready_dir.as_ref().ok_or_else(|| {
+            format!(
+                "{short} has no ready snapshot directory ([acceptance].ready_dir is not set in its device profile)"
+            )
+        })?),
+    };
     let dir = if dir.is_absolute() {
         dir
     } else {
