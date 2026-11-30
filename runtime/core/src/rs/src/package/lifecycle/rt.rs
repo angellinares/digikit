@@ -38,7 +38,8 @@ pub struct Rt<P: PackagePlatform, M: Images, R: Registry> {
     /// Written in place by `init`; valid while `up`.
     manager: MaybeUninit<Manager<P, M, R>>,
     up: bool,
-    /// The take-down of a DSP part whose restore answered busy (a task below the UI task is not parked): the DSP load stays pending and a later UI pass finishes it.
+    /// The take-down of a DSP part whose restore answered busy (a task below the UI task is not parked): the DSP load stays pending and a later UI pass finishes it. Once the guard
+    /// gave the wait up, the record stays here until the manager's pending take-down ends, so that its end is still settled.
     dsp_down: DspDown,
     /// Where the reload of a service stands (`Rt::reload_closure`): whether the live job must ask again (`dsp_step` then leaves the manager's pending take-down to it) and whether a
     /// member went down.
@@ -48,10 +49,9 @@ pub struct Rt<P: PackagePlatform, M: Images, R: Registry> {
 }
 
 /// A DSP part's take-down that waits for a busy restore (`Rt::take_down_dsp`): the record, its boot index, the failure code, the passes spent, and whether the load in flight
-/// (`in_flight`) or a queued one (`!in_flight`) is the one taken down. `live` is false when nothing waits.
-#[derive(Clone, Copy)]
-struct DspDown {
-    live: bool,
+/// (`in_flight`) or a queued one (`!in_flight`) is the one taken down.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct DspWait {
     in_flight: bool,
     rec: usize,
     idx: u32,
@@ -59,15 +59,76 @@ struct DspDown {
     tries: u32,
 }
 
+/// Where the take-down of a DSP part that answered busy stands. `Abandoned` is a wait that the guard (or a permanent error) ended: the DSP loader went on and the manager keeps the
+/// take-down pending, so the quiet retry that completes it must still settle the record's closure.
+#[derive(Clone, Copy)]
+enum DspDown {
+    None,
+    Waiting(DspWait),
+    Abandoned { rec: usize },
+}
+
+/// What one retry of the manager's pending take-down asks of `Rt::dsp_step`, for the state it found.
+#[derive(Debug, PartialEq, Eq)]
+enum Retried {
+    /// Nothing of the DSP part waits on it (another path's take-down).
+    Ignore,
+    /// The take-down completed: settle the closure of `rec`, then end the wait when there still is one.
+    Settle { rec: usize, end: Option<DspWait> },
+    /// Still busy within the guard: the wait goes on.
+    Wait,
+    /// Busy past the guard, or failed for good: the wait ends unreclaimed, the take-down stays pending.
+    Give(DspWait),
+}
+
 impl DspDown {
-    const NONE: Self = Self {
-        live: false,
-        in_flight: false,
-        rec: 0,
-        idx: 0,
-        code: 0,
-        tries: 0,
-    };
+    /// The state after one retry whose outcome was `done` (`Ok`), `busy` or neither, and what `dsp_step` does about it.
+    fn retried(&mut self, done: bool, busy: bool, guard: u32) -> Retried {
+        match *self {
+            Self::None => Retried::Ignore,
+            Self::Abandoned { rec } if done => {
+                *self = Self::None;
+                Retried::Settle { rec, end: None }
+            }
+            Self::Abandoned { .. } => Retried::Ignore,
+            Self::Waiting(mut w) => {
+                if done {
+                    *self = Self::None;
+                    Retried::Settle {
+                        rec: w.rec,
+                        end: Some(w),
+                    }
+                } else if busy && w.tries < guard {
+                    w.tries += 1;
+                    *self = Self::Waiting(w);
+                    Retried::Wait
+                } else {
+                    *self = Self::Abandoned { rec: w.rec };
+                    Retried::Give(w)
+                }
+            }
+        }
+    }
+
+    /// A take-down of another record answered busy and starts a wait. The manager's one pending take-down is the abandoned record's (the new one was refused with
+    /// `RestorePending` and waits with it), so its completion settles that record: the wait keeps the abandoned `rec`, not the new one, and the settle is not lost.
+    fn wait(&mut self, mut wait: DspWait) {
+        if let Self::Abandoned { rec } = *self {
+            wait.rec = rec;
+        }
+        *self = Self::Waiting(wait);
+    }
+
+    /// The manager has no take-down pending (another path ended it): an abandoned wait has nothing left to settle.
+    fn nothing_pending(&mut self) {
+        if matches!(self, Self::Abandoned { .. }) {
+            *self = Self::None;
+        }
+    }
+
+    fn in_flight(&self) -> bool {
+        matches!(self, Self::Waiting(w) if w.in_flight)
+    }
 }
 
 /// How a take-down of a DSP part ended: `Done` with whether every record's memory is back, or `Busy` (the manager keeps the rest pending; `Rt::dsp_step` finishes it).
@@ -85,7 +146,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
     pub unsafe fn init_at(out: *mut Self, loader: *mut Loader<P, M, R>) {
         Session::init(addr_of_mut!((*out).session), loader);
         addr_of_mut!((*out).up).write(false);
-        addr_of_mut!((*out).dsp_down).write(DspDown::NONE);
+        addr_of_mut!((*out).dsp_down).write(DspDown::None);
         addr_of_mut!((*out).reload).write(ReloadState::Idle);
         addr_of_mut!((*out).watch).write(PendingWatch::new());
     }
@@ -628,18 +689,17 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
 
     /// The take-down of a DSP part waits for a busy restore: remember it, the DSP load stays pending.
     fn wait_down(&mut self, rec: usize, idx: u32, code: i32, in_flight: bool) {
-        self.dsp_down = DspDown {
-            live: true,
+        self.dsp_down.wait(DspWait {
             in_flight,
             rec,
             idx,
             code,
             tries: 0,
-        };
+        });
     }
 
     /// The end of a DSP part's take-down: the boot record gets the code and the DSP loader goes on (or stays retained when memory is not back).
-    unsafe fn end_down(&mut self, d: DspDown, reclaimed: bool) {
+    unsafe fn end_down(&mut self, d: DspWait, reclaimed: bool) {
         crate::package::resident::boot::report_dsp(d.idx, d.code);
         if d.in_flight {
             dsp::fail_done(reclaimed, d.code);
@@ -671,8 +731,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
                 .map_or(u8::MAX, |l| l.sel_index(rec)) as u32;
             match self.take_down_dsp(rec) {
                 Down::Done(reclaimed) => self.end_down(
-                    DspDown {
-                        live: true,
+                    DspWait {
                         in_flight: false,
                         rec,
                         idx,
@@ -720,29 +779,30 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         if let Some(m) = self.mgr() {
             // a take-down that another path ended leaves no stale wait behind
             self.watch.follow(m.restore_pending());
+            if m.restore_pending().is_none() {
+                self.dsp_down.nothing_pending();
+            }
             if m.restore_pending().is_some() && !self.reload.is_waiting() {
                 let r = self.retry_quietly(m);
-                if self.dsp_down.live {
-                    let mut w = self.dsp_down;
-                    match r {
-                        Ok(report) => {
-                            self.dsp_down = DspDown::NONE;
-                            let reclaimed = self.settle_down(PackageId(w.rec as u8), &report);
+                let busy = matches!(r, Err(LifecycleError::Busy { .. }));
+                let done = r.as_ref().ok();
+                match self
+                    .dsp_down
+                    .retried(done.is_some(), busy, dsp::GUARD_TICKS)
+                {
+                    Retried::Ignore | Retried::Wait => {}
+                    Retried::Settle { rec, end } => {
+                        let reclaimed =
+                            self.settle_down(PackageId(rec as u8), done.expect("settled by an Ok"));
+                        if let Some(w) = end {
                             self.end_down(w, reclaimed);
                         }
-                        Err(LifecycleError::Busy { .. }) if w.tries < dsp::GUARD_TICKS => {
-                            w.tries += 1;
-                            self.dsp_down = w;
-                        }
-                        Err(_) => {
-                            self.dsp_down = DspDown::NONE;
-                            self.end_down(w, false);
-                        }
                     }
+                    Retried::Give(w) => self.end_down(w, false),
                 }
             }
         }
-        if self.dsp_down.live && self.dsp_down.in_flight {
+        if self.dsp_down.in_flight() {
             return;
         }
         match self.loader().dsp_advance(l) {
@@ -849,6 +909,108 @@ pub(crate) unsafe fn dsp_step() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn wait(in_flight: bool) -> DspDown {
+        DspDown::Waiting(DspWait {
+            in_flight,
+            rec: 3,
+            idx: 1,
+            code: -5,
+            tries: 0,
+        })
+    }
+
+    #[test]
+    fn a_live_wait_settles_and_ends_when_the_retry_completes() {
+        let mut d = wait(true);
+        let Retried::Settle { rec, end: Some(w) } = d.retried(true, false, 4) else {
+            panic!("settles and ends")
+        };
+        assert_eq!((rec, w.idx, w.code), (3, 1, -5));
+        assert_eq!(
+            d.retried(true, false, 4),
+            Retried::Ignore,
+            "nothing settles twice"
+        );
+    }
+
+    #[test]
+    fn a_wait_past_the_guard_is_abandoned_and_its_late_completion_still_settles_once() {
+        let mut d = wait(false);
+        for _ in 0..4 {
+            assert_eq!(d.retried(false, true, 4), Retried::Wait);
+        }
+        assert!(matches!(d.retried(false, true, 4), Retried::Give(w) if w.rec == 3));
+        assert_eq!(
+            d.retried(false, true, 4),
+            Retried::Ignore,
+            "still busy: nothing more to end"
+        );
+        assert_eq!(
+            d.retried(true, false, 4),
+            Retried::Settle { rec: 3, end: None }
+        );
+        assert_eq!(d.retried(true, false, 4), Retried::Ignore);
+    }
+
+    #[test]
+    fn a_permanent_error_abandons_the_wait_the_same_way() {
+        let mut d = wait(true);
+        assert!(matches!(d.retried(false, false, 4), Retried::Give(_)));
+        assert_eq!(
+            d.retried(true, false, 4),
+            Retried::Settle { rec: 3, end: None }
+        );
+    }
+
+    #[test]
+    fn a_wait_that_starts_over_an_abandoned_one_keeps_its_record_to_settle() {
+        let mut d = wait(true);
+        assert!(matches!(d.retried(false, false, 4), Retried::Give(_)));
+        d.wait(DspWait {
+            in_flight: true,
+            rec: 7,
+            idx: 2,
+            code: -6,
+            tries: 0,
+        });
+        let Retried::Settle { rec, end: Some(w) } = d.retried(true, false, 4) else {
+            panic!("settles and ends")
+        };
+        assert_eq!(
+            rec, 3,
+            "the abandoned record, whose take-down the manager holds"
+        );
+        assert_eq!(
+            (w.idx, w.code),
+            (2, -6),
+            "the new wait still reports its own code"
+        );
+    }
+
+    #[test]
+    fn a_wait_with_nothing_abandoned_keeps_its_own_record() {
+        let mut d = DspDown::None;
+        d.wait(DspWait {
+            in_flight: false,
+            rec: 7,
+            idx: 2,
+            code: -6,
+            tries: 0,
+        });
+        assert!(matches!(
+            d.retried(true, false, 4),
+            Retried::Settle { rec: 7, .. }
+        ));
+    }
+
+    #[test]
+    fn a_take_down_that_ended_elsewhere_leaves_nothing_to_settle() {
+        let mut d = wait(true);
+        d.retried(false, false, 4);
+        d.nothing_pending();
+        assert_eq!(d.retried(true, false, 4), Retried::Ignore);
+    }
 
     #[test]
     fn the_graphs_refusals_are_the_planners_verdicts() {

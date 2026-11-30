@@ -635,6 +635,63 @@ fn a_busy_restore_in_the_take_down_of_a_failed_dsp_part_keeps_it_pending_and_a_l
     }
 }
 
+/// A restore that stays busy past the guard ends the DSP part's wait (the state stays retained) while the manager keeps the take-down pending. When a later quiet retry completes it, the
+/// modules that went down with the package are still marked taken down (`E_MISSING`), once.
+#[test]
+fn a_take_down_that_completes_after_the_guard_still_marks_the_modules_that_went_with_it() {
+    use crate::package::dsp;
+    let _g = clean();
+    for dev in DEVICES.iter().copied().filter(Dev::has_firmware) {
+        let image = Image::read(dev, "emulator");
+        unsafe {
+            let (mut l, _plan) = planned(dev, &image, &[], &[&SVC_USER], &[SVC_TEST]);
+            let rec = boot_record(&[SVC_USER.leaf]);
+            let mut rt = Rt::new(&mut l as *mut _);
+            rt.boot_with(&rec, &capacity(&l.p));
+            let (user, service) = (id(0), id(MAX_MODULES));
+            dsp::ds().phase = dsp::PH_ROWS;
+            dsp::ds().pending.rec = service.0 as u32;
+            l.busy_restores = u32::MAX;
+            assert!(
+                rt.cancel_dsp(service.0 as usize, dkrt_sdk::E_DSP_XFER),
+                "{}",
+                dev.name
+            );
+            for _ in 0..dsp::GUARD_TICKS + 2 {
+                rt.dsp_step(crate::package::handlers::tests::two());
+            }
+            assert!(dsp::retained(), "{}: the guard gave up the wait", dev.name);
+            assert!(
+                rt.manager().unwrap().restore_pending().is_some(),
+                "{}: the manager still holds the take-down",
+                dev.name
+            );
+            assert_ne!(
+                crate::boot::info().results[0],
+                dkrt_sdk::E_MISSING,
+                "{}",
+                dev.name
+            );
+            // the tasks park at last: the quiet retry completes the take-down
+            l.busy_restores = 0;
+            rt.dsp_step(crate::package::handlers::tests::two());
+            assert!(
+                rt.manager().unwrap().restore_pending().is_none(),
+                "{}",
+                dev.name
+            );
+            assert!(!rt.manager().unwrap().live().contains(user), "{}", dev.name);
+            assert_eq!(
+                crate::boot::info().results[0],
+                dkrt_sdk::E_MISSING,
+                "{}: the module that went with the service is marked",
+                dev.name
+            );
+        }
+        clean_state();
+    }
+}
+
 /// A queued DSP load given up while a restore is busy leaves the manager's take-down pending (the DSP loader still steps). A second DSP part that fails in that window gets
 /// `RestorePending` from the manager: that is a wait like a busy restore, not a permanent failure that retains the DSP state.
 #[test]
