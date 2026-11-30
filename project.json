@@ -105,6 +105,7 @@
         "{workspaceRoot}/tools/nx/project-flow-ports.mjs",
         "{workspaceRoot}/packages/workbench-core/src/data/device-facts/project-flow.toml",
         "{workspaceRoot}/ports/*.toml",
+        "{workspaceRoot}/ports/fw/*.toml",
         { "externalDependencies": ["smol-toml"] }
       ],
       "outputs": [],
