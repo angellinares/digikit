@@ -1,5 +1,0 @@
-{
-  "name": "module-shot-pack",
-  "dir": ".",
-  "include": "modules/machine/digikit/shot/tests/*.pack.test.ts"
-}

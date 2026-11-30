@@ -8,10 +8,10 @@
       "cache": false,
       "description": "Level integration: the host test that reads the real packed SHOT (dist/modules/st/shot.dkm); the pack needs the ColdFire toolchain, which the `test` level has not.",
       "dependsOn": ["pack"],
-      "inputs": ["hostTests", "{workspaceRoot}/vitest.host/module-shot-pack.json", { "dependentTasksOutputFiles": "dist/modules/st/shot.dkm", "transitive": false }],
+      "inputs": ["hostTests", "{workspaceRoot}/vitest.host/module-pack-tests.json", { "dependentTasksOutputFiles": "dist/modules/st/shot.dkm", "transitive": false }],
       "options": {
         "forwardAllArgs": false,
-        "command": "pnpm exec vitest run --config vitest.host.config.ts --project module-shot-pack",
+        "command": "pnpm exec vitest run --config vitest.host.config.ts --project module-pack-tests modules/machine/digikit/shot/",
         "cwd": "."
       }
     }

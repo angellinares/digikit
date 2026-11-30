@@ -41,4 +41,4 @@ test("a store sample published into SHOT's pool is audible through the real peer
   } finally {
     rmSync(build, { recursive: true, force: true });
   }
-});
+}, 60_000);

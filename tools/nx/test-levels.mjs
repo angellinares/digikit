@@ -134,7 +134,7 @@ export const VITEST_PROJECTS = {
   'web-wasm': 'test-wasm',
   'web-compile': 'test-compile',
   'module-rig': 'test-dsp',
-  'module-shot-pack': 'test-host-integration',
+  'module-pack-tests': 'test-host-integration',
   'sharc-rig-conformance': 'test-dsp-conformance',
   // regression config
   stock: 'stock',
