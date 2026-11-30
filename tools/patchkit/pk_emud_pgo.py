@@ -41,7 +41,7 @@ from tools.emulator import (  # noqa: E402
 from tools.firmware import device as device_files  # noqa: E402
 from tools.patchkit import pk_device  # noqa: E402
 
-FIRMWARE = pk_device.acceptance_firmware()  # the harness' default firmware per device
+FIRMWARE = pk_device.ready_firmware()  # the harness' default firmware per device
 
 
 def generated_core(device: str) -> Path:
