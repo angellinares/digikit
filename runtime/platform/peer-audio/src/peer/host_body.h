@@ -40,6 +40,14 @@ static inline __attribute__((always_inline)) void flush_code(const uint8_t *begi
 #endif
 }
 
+/* Only a run-time type (PA_DYN_TYPE_FIRST .. PA_DYN_TYPE_LAST) is marked: its tracks play silence once its voice is gone, while a stock type always renders through the stock
+ * machine. */
+static inline __attribute__((always_inline)) void mark_seen(PeerVoiceHost *host, uint32_t kit)
+{
+    if (kit >= PA_DYN_TYPE_FIRST && kit <= PA_DYN_TYPE_LAST)
+        host->seen[kit >> 5] |= 1u << (kit & 31);
+}
+
 static PEER_TEXT void end_voices(PeerVoiceHost *host, uint32_t type)
 {
     for (uint32_t track = 0; track < PEER_AUDIO_TRACKS; ++track) {
@@ -82,7 +90,7 @@ static PEER_TEXT int32_t install(PeerVoiceHost *host, PeerPool *pool, volatile P
         stats->type[type - 1].faults = 0;
         stats->disabled &= ~(1u << (type - 1));
         t->kit = kit;
-        host->seen[kit >> 5] |= 1u << (kit & 31);
+        mark_seen(host, kit);
         t->active = 1;
         wire->voice_types |= 1u << (type - 1);
         return PEER_AUDIO_OK;
@@ -161,7 +169,7 @@ static PEER_TEXT int32_t install(PeerVoiceHost *host, PeerPool *pool, volatile P
     stats->type[type - 1].faults = 0;
     stats->disabled &= ~(1u << (type - 1));
     t->kit = kit;
-    host->seen[kit >> 5] |= 1u << (kit & 31);
+    mark_seen(host, kit);
     t->active = 1;
     wire->voice_types |= 1u << (type - 1);
     return PEER_AUDIO_OK;

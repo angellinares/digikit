@@ -102,7 +102,7 @@ fn stage_makes_the_first_install_call_with_the_whole_section_for_the_machine_typ
     assert!(v.host.ranges[0]
         .iter()
         .all(|&(min, max)| 0 <= min && min <= max && max <= 0xffff));
-    // the host has not taken the payload's successor yet: one payload copy waits at a time, and a module holds one voice
+    // the host has not finished the first: the next module stages, and a module holds one voice
     assert_eq!(v.stage(OTHER, KEY, TY2, &section), Ok(()));
     assert_eq!(v.stage(OWNER, KEY, TY2, &section), Err(E_BUSY));
     assert_eq!(v.active_type(OWNER), None);
@@ -143,8 +143,8 @@ fn a_busy_host_is_asked_again_with_the_payload_next_pass() {
     ]);
     let mut v = voices_of(host);
     v.stage(OWNER, KEY, TY, &section).unwrap();
-    // until the host takes it the payload is kept: another module waits for the one copy
-    assert_eq!(v.stage(OTHER, KEY, TY2, &section), Err(E_BUSY));
+    // until the host takes it the payload is kept; another module stages behind it with its own copy
+    assert_eq!(v.stage(OTHER, KEY, TY2, &section), Ok(()));
     assert_eq!(v.activate(OWNER), Ok(false));
     assert_eq!(v.activate(OWNER), Ok(false));
     // the first accepted call held the type: the rest is by type
@@ -301,7 +301,7 @@ fn retire_cancels_an_unfinished_install() {
     assert_eq!(v.host.calls.len(), 2);
     assert_eq!(v.host.calls[1], Call::Retire(TY));
 
-    // a payload the host never took is dropped without a call, and frees the copy for another module
+    // a payload the host never took is dropped without a call, and frees the slot for another module
     let mut host = FakeHost::default();
     host.installs.push_back(Ok(InstallStep::Loading(0)));
     let mut v = voices_of(host);
@@ -336,6 +336,40 @@ fn three_modules_loading_back_to_back_are_all_staged_while_the_host_installs_the
     assert_eq!(v.stage(OWNER, KEY, TY, &section), Ok(()));
     assert_eq!(v.stage(OTHER, KEY, TY2, &section), Ok(()));
     assert_eq!(v.stage(third, KEY, TY2 + 1, &section), Ok(()));
+}
+
+#[test]
+fn the_host_receives_the_payloads_in_load_order() {
+    let (a, b, c) = (voice(&[1, 2]), voice(&[3, 4]), voice(&[5, 6]));
+    let third = ConsumerId::new(3);
+    let mut host = FakeHost::default();
+    host.installs.extend([
+        Ok(InstallStep::Loading(0)),
+        Ok(InstallStep::Done(TY)),
+        Ok(InstallStep::Done(TY2)),
+        Ok(InstallStep::Done(TY2 + 1)),
+    ]);
+    let mut v = voices_of(host);
+    assert_eq!(v.stage(OWNER, KEY, TY, &a), Ok(()));
+    assert_eq!(v.stage(OTHER, KEY, TY2, &b), Ok(()));
+    assert_eq!(v.stage(third, KEY, TY2 + 1, &c), Ok(()));
+    // the later modules wait their turn however the passes interleave: no host call before the first is taken
+    assert_eq!(v.activate(third), Ok(false));
+    assert_eq!(v.activate(OTHER), Ok(false));
+    assert_eq!(v.host.calls.len(), 1);
+    assert_eq!(v.activate(OWNER), Ok(true));
+    assert_eq!(v.activate(third), Ok(false));
+    assert_eq!(v.activate(OTHER), Ok(true));
+    assert_eq!(v.activate(third), Ok(true));
+    assert_eq!(
+        v.host.calls,
+        [
+            Call::Install(Some(a.clone()), TY),
+            Call::Install(Some(a), TY),
+            Call::Install(Some(b), TY2),
+            Call::Install(Some(c), TY2 + 1),
+        ]
+    );
 }
 
 #[test]

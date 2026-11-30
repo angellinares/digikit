@@ -6,7 +6,7 @@ use dkrt_sdk::E_CONTRACT;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Phase {
-    /// The host has not taken the first call yet (it was busy): the table still keeps the payload.
+    /// The host has not taken the payload yet (it was busy, or an older one goes first): the table still keeps it.
     Staged,
     /// The host answered LOADING with the type held for this install.
     Installing,
@@ -26,6 +26,8 @@ pub(super) struct Installation {
     pub(super) spec: Spec,
     /// The host holds the type for this install (it answered Done or Loading with it): a retire must free it.
     pub(super) held: bool,
+    /// The load order: the host takes the payloads of staged installations oldest first (wrapping difference).
+    pub(super) order: u32,
 }
 
 impl Installation {

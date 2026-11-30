@@ -11,9 +11,11 @@ use dkrt_sdk::{E_BUSY, E_DSP_FORMAT, E_NOMEM};
 
 mod host;
 mod installation;
+mod payloads;
+use host::Spec;
 pub(crate) use host::{voices, Host};
-use host::{Spec, PAYLOAD_BYTES};
 use installation::{Installation, Phase};
+use payloads::Payloads;
 
 /// The installations at once: one for each run-time machine type of a device (the types its rows reserve).
 const INSTALLATIONS: usize = 8;
@@ -31,10 +33,10 @@ pub(crate) fn machine_type<C: CoreApi>(core: &C, key: u32) -> Result<u32, Status
 pub(crate) struct PeerVoices<H: Host = VoiceHost> {
     host: H,
     installations: [Option<Installation>; INSTALLATIONS],
-    /// The packed voice of the installation that the host has not taken yet (`staging`): the host copies it during its first call.
-    payload: [u8; PAYLOAD_BYTES],
-    len: usize,
-    staging: Option<usize>,
+    /// The packed voice of each installation, kept until the host has taken it (its first call copies it).
+    payloads: Payloads,
+    /// The load order of the next staged installation.
+    next_order: u32,
 }
 
 impl<H: Host> PeerVoices<H> {
@@ -42,9 +44,8 @@ impl<H: Host> PeerVoices<H> {
         Self {
             host,
             installations: [None; INSTALLATIONS],
-            payload: [0; PAYLOAD_BYTES],
-            len: 0,
-            staging: None,
+            payloads: Payloads::new(),
+            next_order: 0,
         }
     }
 
@@ -76,8 +77,26 @@ impl<H: Host> PeerVoices<H> {
         (n.phase == Phase::Active).then_some(n.ty)
     }
 
-    /// Copies the packed voice and makes the first install call now: the host copies the payload during it. `ty` is the machine type
-    /// the module's machine has in the firmware's tables.
+    /// Whether installation `at` is the oldest one the host has not taken: the host takes the payloads one at a time, in load order.
+    fn first_waiting(&self, at: usize) -> bool {
+        let Some(me) = self.installations[at] else {
+            return false;
+        };
+        let mut i = 0;
+        while i < INSTALLATIONS {
+            if let Some(n) = self.installations[i] {
+                if n.phase == Phase::Staged && (n.order.wrapping_sub(me.order) as i32) < 0 {
+                    return false;
+                }
+            }
+            i += 1;
+        }
+        true
+    }
+
+    /// Copies the packed voice into the installation's own buffer and makes the first install call when no older payload waits for
+    /// the host: it refuses only on real limits (a voice per module, a free slot). `ty` is the machine type the module's machine has
+    /// in the firmware's tables.
     pub(crate) fn stage(
         &mut self,
         owner: ConsumerId,
@@ -85,8 +104,8 @@ impl<H: Host> PeerVoices<H> {
         ty: u32,
         bytes: &[u8],
     ) -> Result<(), Status> {
-        // one voice for each module, and one payload copy that waits for the host at a time
-        if self.index_of(owner).is_some() || self.staging.is_some() {
+        // one voice for each module
+        if self.index_of(owner).is_some() {
             return Err(E_BUSY);
         }
         let mut free = 0;
@@ -98,18 +117,26 @@ impl<H: Host> PeerVoices<H> {
         }
         self.check(bytes.len())?;
         Header::parse(bytes, bytes.len()).map_err(|_| E_DSP_FORMAT)?;
-        self.payload[..bytes.len()].copy_from_slice(bytes);
-        self.len = bytes.len();
-        let mut n = Installation {
+        self.payloads.store(free, bytes);
+        let order = self.next_order;
+        self.next_order = order.wrapping_add(1);
+        self.installations[free] = Some(Installation {
             owner,
             ty,
             phase: Phase::Staged,
             spec: Spec::new(u32::from(owner.get())),
             held: false,
-        };
-        n.install(&mut self.host, &self.payload[..self.len])?;
-        self.installations[free] = Some(n);
-        self.staging = (n.phase == Phase::Staged).then_some(free);
+            order,
+        });
+        if self.first_waiting(free) {
+            // a refusal frees the slot: the loader fails this load
+            let mut n = self.installations[free].ok_or(dkrt_sdk::E_NOT_FOUND)?;
+            if let Err(error) = n.install(&mut self.host, self.payloads.get(free)) {
+                self.installations[free] = None;
+                return Err(error);
+            }
+            self.installations[free] = Some(n);
+        }
         Ok(())
     }
 
@@ -123,17 +150,14 @@ impl<H: Host> PeerVoices<H> {
         if let Phase::Failed(error) = n.phase {
             return Err(error);
         }
+        if n.phase == Phase::Staged && !self.first_waiting(at) {
+            return Ok(false); // an older payload goes to the host first
+        }
         if n.phase == Phase::Staged || n.phase == Phase::Installing {
-            if let Err(error) = n.install(&mut self.host, &self.payload[..self.len]) {
+            if let Err(error) = n.install(&mut self.host, self.payloads.get(at)) {
                 n.phase = Phase::Failed(error);
                 self.installations[at] = Some(n);
-                if self.staging == Some(at) {
-                    self.staging = None;
-                }
                 return Err(error);
-            }
-            if n.phase != Phase::Staged && self.staging == Some(at) {
-                self.staging = None;
             }
         }
         if n.phase == Phase::Installed {
@@ -161,9 +185,6 @@ impl<H: Host> PeerVoices<H> {
             }
         }
         self.installations[at] = None;
-        if self.staging == Some(at) {
-            self.staging = None;
-        }
         Ok(true)
     }
 }

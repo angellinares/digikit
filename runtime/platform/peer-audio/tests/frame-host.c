@@ -947,6 +947,32 @@ static void test_an_unbound_run_time_type_plays_silence(void)
     expect_lane(3, STOCK_MARK);
 }
 
+/* An install carries the machine type of its tracks (the offset's kit byte): a stock type is never muted by it, a run-time type is once its voice is retired. */
+static void test_only_a_run_time_kit_mutes_after_a_retire(void)
+{
+    const unsigned stock_kit = PA_DYN_TYPE_FIRST - 1;
+    reset();
+    VoiceSpec spec = good_spec();
+    static uint16_t words[(PEER_VOICE_HEADER_BYTES + PA_VOICE_CODE_BYTES) / 2 + 8];
+    unsigned count = payload(words, &spec);
+    unsigned generation = ++generation_counter;
+    assert(stage(1, generation, words, count) == PEER_AUDIO_OK);
+    ranges_in_pcm(&spec);
+    assert(send(PEER_AUDIO_VOICE_INSTALL, 1, generation, stock_kit << 8, count) == PEER_AUDIO_OK);
+    assert(send(PEER_AUDIO_VOICE_RETIRE, 1, 0, 0, 0) == PEER_AUDIO_OK);
+    stock.voice[2].word[0] = (uint16_t)(stock_kit << 8);
+    stock_frame();
+    expect_lane(2, STOCK_MARK);
+    assert(state.voices.bound[2] == 0);
+    /* a run-time kit does mute */
+    assert(install(1, &spec) == PEER_AUDIO_OK);
+    assert(send(PEER_AUDIO_VOICE_RETIRE, 1, 0, 0, 0) == PEER_AUDIO_OK);
+    bind(3, 1);
+    stock_frame();
+    expect_lane(3, 0);
+    assert(state.voices.bound[3] == PEER_VOICE_MUTE);
+}
+
 static void test_transport(void)
 {
     const PeerAudioInfo *peer = &peer_audio_info;
@@ -1474,6 +1500,7 @@ int main(void)
     test_counters();
     test_retire_returns_tracks_to_the_stock_machine();
     test_an_unbound_run_time_type_plays_silence();
+    test_only_a_run_time_kit_mutes_after_a_retire();
     test_transport();
     test_abandoned_reply_does_not_wedge_the_mailbox();
     test_an_unpolled_answer_does_not_hold_the_mailbox();
