@@ -6,6 +6,8 @@ import '@fontsource/jetbrains-mono/400.css';
 import '@fontsource/jetbrains-mono/500.css';
 import '@fontsource/silkscreen/400.css';
 import '@digi/workbench-core/ui/styles/site.css';
+import mark from '@digi/workbench-core/ui/brand/digikit-mark.svg?raw';
+import favicon from '@digi/workbench-core/ui/brand/digikit.svg?url';
 import { SHOW_EMULATOR } from '../../site.config.mjs';
 interface Props {
   title: string;
@@ -29,6 +31,7 @@ const commit = process.env.GITHUB_SHA;
     <meta name="color-scheme" content="dark" />
     <meta name="theme-color" content="#0b0c0e" />
     {description && <meta name="description" content={description} />}
+    <link rel="icon" type="image/svg+xml" href={favicon} />
     <title>{title}</title>
     {SHOW_EMULATOR && <script is:inline src={`${base}coi-serviceworker.js`}></script>}
   </head>
@@ -36,12 +39,7 @@ const commit = process.env.GITHUB_SHA;
     <header class="sitenav">
       <div class="wrap">
         <a class="brand" href={base}>
-          <span class="brand-mark" aria-hidden="true">
-            <i></i>
-            <i></i>
-            <i></i>
-            <i></i>
-          </span>
+          <span class="brand-mark" aria-hidden="true" set:html={mark} />
           digikit
         </a>
         <nav class="nav-links" aria-label="Main">

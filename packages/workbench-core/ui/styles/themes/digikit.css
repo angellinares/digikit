@@ -150,4 +150,18 @@
   --trace-grid: var(--ink-3);
   --stage-highlight: rgba(255, 255, 255, 0.025);
   --web-stage-center: #16181b;
+
+  /* The DigiKit mark (brand/digikit-mark.svg). */
+  --mark-body-1: var(--panel-2);
+  --mark-body-2: var(--panel);
+  --mark-body-3: var(--ground);
+  --mark-ink: var(--screen-inset);
+  --mark-accent-1: color-mix(in srgb, var(--amber) 60%, white);
+  --mark-accent-2: var(--action-hover);
+  --mark-accent-3: color-mix(in srgb, var(--amber) 80%, black);
+  --mark-rim-1: color-mix(in srgb, var(--amber) 60%, white);
+  --mark-rim-2: var(--amber);
+  --mark-rim-3: color-mix(in srgb, var(--amber) 35%, black);
+  --mark-line: var(--amber);
+  --mark-glow: var(--amber);
 }

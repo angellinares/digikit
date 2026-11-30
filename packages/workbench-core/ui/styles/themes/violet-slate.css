@@ -150,6 +150,20 @@
   --trace-grid: var(--ink-3);
   --stage-highlight: rgba(255, 255, 255, 0.025);
   --web-stage-center: #16181b;
+
+  /* The DigiKit mark (brand/digikit-mark.svg). */
+  --mark-body-1: #334155;
+  --mark-body-2: #172033;
+  --mark-body-3: #0f172a;
+  --mark-ink: #0b1120;
+  --mark-accent-1: #c4b5fd;
+  --mark-accent-2: #a78bfa;
+  --mark-accent-3: #7c3aed;
+  --mark-rim-1: #c4b5fd;
+  --mark-rim-2: #8b5cf6;
+  --mark-rim-3: #4c1d95;
+  --mark-line: #8b5cf6;
+  --mark-glow: #8b5cf6;
 }
 
 /* Workbench chrome and page treatments for Violet Slate. The device illustration owns its own palette. */
@@ -188,7 +202,6 @@
   .sidebar .side.on {
     color: #ebe7ff;
   }
-  .titlebar .brand-mark i:first-child,
   .conn .dot,
   .statusbar .dot {
     box-shadow: none;
