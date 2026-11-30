@@ -7,12 +7,14 @@ type = "raw"
 author = "digikit"
 status = "experimental"
 summary = "Test fixture: enables the bulk interface of core/usb-bulk and echoes every received buffer back on EP2 IN from an I/O job (the proof of the adapter)"
+ports = ["dt2-1.17", "dn2-1.12", "st-1.42"]
 requires = ["core/usb-bulk"]
 conflicts = []
 
 [targets]
 "dt2-1.17" = "experimental"
 "dn2-1.12" = "experimental"
+"st-1.42" = "experimental"
 
 [[object]]
 path = "build/usb-echo.dko.json"
