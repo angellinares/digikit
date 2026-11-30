@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { subjectInputs, withoutDriver } from './device-test-keys.mjs';
 import { DEVICES } from './device-owners.mjs';
 import { defaultDevices, recordDevices } from './device-tests.mjs';
-import { moduleManifests, packDevices, read } from './module-manifests.mjs';
+import { moduleManifests, packDevices } from './module-manifests.mjs';
 import { testSourceGlobs } from './test-source.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
