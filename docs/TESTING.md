@@ -107,7 +107,7 @@ affected tasks using their declared inputs and dependencies. Both local plugins 
 and `cargo.mjs`) discover projects without running Cargo. Explicit Rust targets use their pinned commands.
 `nx.json` owns shared inputs, target defaults and plugin registration. `tools/nx/modules.mjs` infers
 module targets and patch-set inputs; `tools/nx/cargo.mjs` infers Rust targets and path dependencies.
-Each owner's `project.json` supplies its explicit targets and overrides. The Nx tooling has no tests of its own (tests test functionality, not task wiring or layout): the gate commands `workspace:device-keys` (`tools/nx/check-keys.mjs`), `workspace:runtime-areas` (`tools/nx/check-areas.mjs`), `workspace:test-source`, `workspace:vitest-host`, `workspace:device-literals`, `workspace:key-abi` (`tools/nx/key-abi.mjs`: the numbers of `services/shortcuts/src/key_abi.rs` against `key_subscribers.h`) and `patchkit:repo-check` check the declarations against the repository, and `nx show target inputs PROJECT:TARGET --check PATH` answers whether one file is an input.
+Each owner's `project.json` supplies its explicit targets and overrides. The Nx tooling has no tests of its own (tests test functionality, not task wiring or layout): the gate commands `workspace:device-keys` (`tools/nx/check-keys.mjs`), `workspace:runtime-areas` (`tools/nx/check-areas.mjs`), `workspace:test-source`, `workspace:vitest-host`, `workspace:device-literals`, `workspace:fixed-waits`, `workspace:key-abi` (`tools/nx/key-abi.mjs`: the numbers of `services/shortcuts/src/key_abi.rs` against `key_subscribers.h`) and `patchkit:repo-check` check the declarations against the repository, and `nx show target inputs PROJECT:TARGET --check PATH` answers whether one file is an input.
 Device targets may build their declared packs, CLIs and daemons on demand; direct Vitest invocations
 require those artifacts to exist already (see "Inputs").
 
@@ -1400,6 +1400,15 @@ Formatting an emulator crate or `dkneeds` changes the daemon key and the PGO key
   multi-boot chain move the instruction counts; the counts are not monotonic (a soft reset or a snapshot restore lowers them),
   so a change in either direction is progress. A paused daemon without a job or a boot is idle and not counted. Host work (building a card)
   moves no counter and is not covered: a daemon is not asked to progress then, and only the Vitest limit applies.
+- Fixed waits are ratcheted by `node tools/nx/fixed-waits.mjs` (the `workspace:fixed-waits` gate command, a dependency of `lint`). It scans every
+  `*.device.test.ts`, the helpers they import by a relative path (a path with a `tests/` segment) and `tests/regression/runtime/*.ts`.
+  A wall-time wait (`setTimeout`, `setInterval`, `sleep(`, `Atomics.wait`, `timers/promises`) fails outright; a host-side hang guard says so
+  with `// wall-time: <why>` on its line or the line above. Fixed settles of emulated time are counted per file against
+  `tools/nx/fixed-waits.baseline.json`: `waitClock(`, `advanceLong(`, `.settle(N)` and `{ ms: N, why }` (`ui.wait`, `until`). Bounded
+  waits (`until: { view | event | state | drained }`, `events.until(..., { withinMs })`) are not counted. A rise fails with the file and line
+  and points to `until: { view: 'changed' }` or a runtime event (`packages/dk-session/src/runtime-events.ts`). A fall also fails until the
+  smaller baseline is committed: run `node tools/nx/fixed-waits.mjs --write` after replacing a settle with a wait on state. `--report`
+  prints the counts by helper and the 20 files with most.
 - Tests have no wall-time limit of their own for runtime start, baseline reload, boot, restart and safe-mode waits. The
   watchdog catches a stopped emulator; a wait on firmware state uses emulated time (`pollUntil`, `pollEmulated` (thin callers of `poll` in
   `packages/dk-session/src/waits.ts`; clock and probe in `emu-clock.ts`; the harness constructor `emulatedOptions`/`emulatorDk` in

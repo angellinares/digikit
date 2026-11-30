@@ -89,12 +89,14 @@ export function startNoProgressWatchdog(session: WatchedSession, options: Watchd
   const tick = async (): Promise<void> => {
     if (busy || stopped) return;
     busy = true;
+    // wall-time: hang guard, a status call that does not answer within one interval counts as no progress
     let timeout: ReturnType<typeof setTimeout> | undefined;
     try {
       // A status call that does not answer within one interval counts as no progress.
       const status = await Promise.race([
         (session.watchStatus ? session.watchStatus() : session.status()) as Promise<WatchedStatus>,
         new Promise<undefined>((resolve) => {
+          // wall-time: hang guard (see above)
           timeout = setTimeout(() => resolve(undefined), intervalMs);
         }),
       ]).catch(() => undefined);
@@ -134,6 +136,7 @@ export function startNoProgressWatchdog(session: WatchedSession, options: Watchd
     }
   };
 
+  // wall-time: hang guard, the no-progress watchdog tick
   const timer = setInterval(() => void tick().catch(() => {}), intervalMs);
   timer.unref();
   return {

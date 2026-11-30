@@ -13,6 +13,24 @@
       },
       "description": "Device ids and names outside the allowed places may not grow beyond tools/nx/device-literals.baseline.json (reads every tracked file: not cached, and any tracked-file change selects it in the affected gate; `lint` depends on it)."
     },
+    "fixed-waits": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "{workspaceRoot}/tools/nx/fixed-waits.mjs",
+        "{workspaceRoot}/tools/nx/fixed-waits.baseline.json",
+        "{workspaceRoot}/**/*.device.test.ts",
+        "{workspaceRoot}/tests/regression/runtime/*.ts",
+        "{workspaceRoot}/**/tests/**/*.ts",
+        { "externalDependencies": [] }
+      ],
+      "outputs": [],
+      "options": {
+        "command": "node tools/nx/fixed-waits.mjs",
+        "cwd": "."
+      },
+      "description": "Device tests wait on events, views or emulated time: wall-time waits fail and fixed settles may not grow beyond tools/nx/fixed-waits.baseline.json (`lint` depends on it)."
+    },
     "key-abi": {
       "executor": "nx:run-commands",
       "cache": true,
@@ -127,7 +145,7 @@
       "description": "Selector rules of the merge gate (platform areas, port-declaration users, device files) over fixture file lists."
     },
     "lint": {
-      "dependsOn": ["device-literals", "key-abi", "test-source", "vitest-host", "device-keys", "runtime-areas"],
+      "dependsOn": ["device-literals", "fixed-waits", "key-abi", "test-source", "vitest-host", "device-keys", "runtime-areas"],
       "executor": "nx:run-commands",
       "cache": true,
       "outputs": [],
