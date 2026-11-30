@@ -3,7 +3,8 @@ import { OLED_WIDTH, oledPixel } from '@digi/workbench-core/oled-frame.ts';
 /** The number of lit pixels of `frame` in columns `x0` to `x1` and rows `y0` to `y1` (end excluded; pixel units of the 128 x 64 OLED). */
 export function litPixels(frame: Uint8Array, x0: number, x1: number, y0: number, y1: number): number {
   let n = 0;
-  for (let y = y0; y < y1; y++) for (let x = Math.max(0, x0); x < Math.min(OLED_WIDTH, x1); x++) if (oledPixel(frame, x, y)) n++;
+  for (let y = y0; y < y1; y++)
+    for (let x = Math.max(0, x0); x < Math.min(OLED_WIDTH, x1); x++) if (oledPixel(frame, x, y)) n++;
   return n;
 }
 
