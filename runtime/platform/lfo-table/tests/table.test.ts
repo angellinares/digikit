@@ -1,27 +1,11 @@
-import { execFileSync } from 'node:child_process';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
+import { buildCHarness } from '@digi/test-support/c-harness';
 import { test } from 'vitest';
 
+const M = 'runtime/platform/lfo-table';
+
 test('the LFO wave table: set and clear under the interrupt mask, the range and the refusals (src/cf/lfo-table.c)', () => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'lfo-table-'));
-  try {
-    const binary = path.join(directory, 'table-host');
-    const module = path.join(import.meta.dirname, '..');
-    execFileSync(
-      'cc',
-      [
-        '-std=c11', '-Wall', '-Wextra', '-Werror',
-        '-I', path.join(module, 'src'),
-        path.join(module, 'tests/table-host.c'),
-        path.join(module, 'src/cf/lfo-table.c'),
-        '-o', binary,
-      ],
-      { timeout: 25_000 },
-    );
-    execFileSync(binary, { timeout: 10_000 });
-  } finally {
-    fs.rmSync(directory, { recursive: true, force: true });
-  }
+  buildCHarness({
+    sources: [`${M}/tests/table-host.c`, `${M}/src/cf/lfo-table.c`],
+    includes: [`${M}/src`],
+  }).run({ timeoutMs: 10_000 });
 }, 40_000);

@@ -518,6 +518,16 @@ stay (a load touches a dir; one used in the last 2 hours stays). Fx presets with
 Live patched sessions (`liveOptions`, used by `runtimeTests`, `withPatchedSession` and the conformance loads) that boot start on a cached card of `live-card.ts`: the empty store, the sample folder `out/runs/patchkit/samples` with the boot project (a device whose `[capabilities] card` is `path-fs`; the folder goes to `plusdrive build` as it is, the scan `card.load` uses), and a selection record whose `stable_blocks` is 1500 (1 s of DSP blocks, `LIVE_STABLE_BLOCKS`). The runtime's default stable period is 30 s, so a test that boots three times quickly (transfer, lfo) would otherwise reach the safe-mode threshold. The period counts from the first UI-loop pass and the record keeps it through every later selection (`next_record`). Tests of the real 30 s rule build their own cards (`safe-mode`, `boot-restart`). `stableBlocks: 0` gives a test of the boot counter the runtime's 30 s (fault-trace-dt2). `blankCard: true` (the card-guard test of the stock initialisation) leaves the card to the daemon. Sessions with `runtime.reuse` return before the card step and restore a booted snapshot, so they keep the card of that snapshot. `SessionOptions.cardImage` hands the daemon a built image at `firmware.load` (instead of `card.load` of a folder).
 A file that uses `withReusablePatchedSession` shares one session between its tests. A failure stays local: the failed test closes the session (diagnostics kept), and the next test starts a fresh session (one extra boot, only after a failure).
 
+### Host C harnesses
+
+A test of C that runs on the host compiler is a Vitest file beside the C it tests (`*.test.ts` in the owner's `tests/`; the harness
+program is a `tests/*-host.c` file). `buildCHarness` from `@digi/test-support/c-harness` compiles it with the owner's sources, include
+paths and defines into `$TMPDIR/digikit-c-harness/<hash>` (the hash covers the flags and every file the compiler reads, so an unchanged
+program is not built again) and `run({ args, input })` returns `{ status, stdout, lines }`. Have the program print one line per fact
+(`name key=value ...`; `keyValues` parses a line) and assert on the values; a program that only asserts in C needs no parsing and fails on
+its exit status. Examples: `runtime/platform/sample-pool/tests/pool-dn2.test.ts`, `modules/tool/digikit/debug/tests/debug.test.ts`,
+`sdk/tests/host-c.test.ts`. These sit at level `test` (the compiler builds the code under test; no built artifact, no firmware).
+
 ## Module-owned tests
 
 A module keeps its tests in its own `tests/` folder. Content modules use `modules/<kind>/<author>/<name>/tests/`. Host test discovery scans the module roots.
