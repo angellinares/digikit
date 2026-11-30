@@ -33,7 +33,7 @@ Digitone II is untouched (its machines have their own SYN pages, finding 33; no 
 
 Tests kept:
 
-- Scenario `pages-dyn-pluck` (`tests/digikit/scenarios/pages-dyn-pluck.toml`, tool `tools/patchkit/pk_digikit_pages.py`, `uv run python -m tools.patchkit.pk_digikit_scen run
+- Scenario `pages-dyn-pluck` (ported to `runtime/core/tests/machines/src-page-dt2.device.test.ts`, the Python scenario is deleted; `tests/digikit/scenarios/pages-dyn-pluck.toml`, tool `tools/patchkit/pk_digikit_pages.py`, `uv run python -m tools.patchkit.pk_digikit_scen run
   pages-dyn-pluck`): three boots (patched-in `digikit/pluck` as the twin, the run-time `test/dyn-pluck`, and stock types listed by position). Checks: all nine
   frames (select, SRC, three encoder turns, SRC again, three turns) of the run-time pluck equal the twin's; none of them is the sample view (a long
   line at pixel row 157); the stock SAMPLE, WERP and REPITCH second pages still are. PASS on dt2-1.16 and dt2-1.17 (about 150 s each); frames in

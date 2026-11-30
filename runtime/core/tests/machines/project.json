@@ -45,6 +45,21 @@
       },
       {
         "files": [
+          "src-page-dt2.device.test.ts"
+        ],
+        "devices": [
+          "dt2"
+        ],
+        "dsp": "sharc",
+        "modules": [
+          "test/sine",
+          "core/services/machines"
+        ],
+        "plusdrive": true,
+        "firmwareOnly": "the firmware's SourcePageView page vector, page index and page keys for an added type against the stock sample machines"
+      },
+      {
+        "files": [
           "roundtrip.device.test.ts"
         ],
         "dsp": "sharc",
