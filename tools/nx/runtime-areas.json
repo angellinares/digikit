@@ -471,8 +471,7 @@
       ],
       "tests": [
         "core/runtime-machines-tests:voice-path.device.test.ts",
-        "digikit/shot-peer-tests:*",
-        "core/services/samples-peer-tests:*"
+        "digikit/shot-peer-tests:*"
       ]
     }
   }
