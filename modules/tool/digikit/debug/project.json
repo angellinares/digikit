@@ -23,15 +23,7 @@
       },
       {
         "files": ["tests/debug-heap.device.test.ts"],
-        "devices": { "where": "memory.runtime_buffers", "is": "heap" },
-        "dsp": "sharc",
-        "firmwareOnly": "core/health's heap walk, read through dk_debug_heap, answers a free figure above 0 with the largest block within it, and the monitor logs nothing once off",
-        "modules": ["digikit/debug"]
-      },
-      {
-        "files": ["tests/debug-heap.device.test.ts"],
-        "devices": { "where": "capabilities.dsp", "is": "sharc" },
-        "dsp": "sharc",
+        "devices": { "where": "patch_sets.emulator", "contains": "core/health" },
         "firmwareOnly": "core/health's heap walk, read through dk_debug_heap, answers a free figure above 0 with the largest block within it, and the monitor logs nothing once off",
         "modules": ["digikit/debug"]
       },

@@ -1,6 +1,7 @@
 import { withHeapMonitor } from '@digi/dk-session';
 import { expect, test } from 'vitest';
 import { devicesOf } from '@digi/regression/runtime/devices.ts';
+import { emulatorSetHas } from '@digi/test-support';
 import { installWithDebug } from '@digi/regression/runtime/debug-install.ts';
 import { expectRuntimeReady } from '@digi/regression/runtime/ready.ts';
 import { runtimeSuite } from '@digi/regression/runtime/runtime-tests.ts';
@@ -8,11 +9,10 @@ import { runtimeSuite } from '@digi/regression/runtime/runtime-tests.ts';
 /**
  * The heap monitor on the firmware: switched on through LOGCFG, it logs the firmware heap (core/health's walk through `dk_debug_heap`: free above 0, the largest block within it)
  * and, switched off, logs nothing more (what is a host test: the sampling rate and the change test, `test_debug_module.py`; the figure mapping, `health/tests.rs`; here that the
- * firmware heap walk answers). It is its own file because the other observers of the debug module run on the SHARC devices; this one needs only the firmware's allocator, so every device runs it.
+ * firmware heap walk answers). It is its own file because the other observers of the debug module need the SHARC devices; this one needs only the firmware's allocator and asks for no DSP, so every device whose image carries core/health runs it, on the cheapest boot it supports.
  */
 runtimeSuite('debug heap monitor', {
-    dsp: 'sharc',
-    devices: devicesOf(() => true),
+    devices: devicesOf((device) => emulatorSetHas(device, 'core/health')),
     setup: async (rt) => {
       await expectRuntimeReady(rt.session);
       await installWithDebug(rt);
