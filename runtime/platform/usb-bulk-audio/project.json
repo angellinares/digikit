@@ -7,6 +7,7 @@
       {
         "files": ["tests/usb-bulk-audio.device.test.ts"],
         "dsp": "sharc",
+        "devices": { "where": "patch_sets.device", "contains": "core/usb-bulk-audio" },
         "modules": ["test/usb-echo"],
         "plusdrive": true
       }

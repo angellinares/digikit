@@ -40,11 +40,12 @@ doc = "The address of the EP1 IN queue head (queue index 3, 64 bytes a head, the
 [[site]]
 name = "cf.usb.site.init"
 cpu = "cf"
-rule = { kind = "cf_func", hash = "f03ec31f1a1ddefb142245bfd5006936", offset = 0x0, len = 6 }
+rule.dt2 = { kind = "cf_func", hash = "f03ec31f1a1ddefb142245bfd5006936", offset = 0x0, len = 6 }
+rule.dn2 = { kind = "cf_func", hash = "f03ec31f1a1ddefb142245bfd5006936", offset = 0x0, len = 6 }
+rule.st = { kind = "cf_func", hash = "88fbe05cbdbb9fba962fff1b5216ac06", offset = 0x0, len = 6 }
 mark = "D"
-devices = ["dt2", "dn2"]
 users = ["core/usb-bulk-audio"]
-doc = "The entry of the USB init `FUN_40006c52(port)` (0x40006c52 on DT2 1.17 and DN2 1.12), a 6-byte prologue `move.l d2,-(sp); move.l (4,sp),d2`. It runs at boot and again from the firmware tick after a controller reset."
+doc = "The entry of the USB init `FUN_40006c52(port)` (0x40006c52 on DT2 1.17 and DN2 1.12, 0x40006f3e on Syntakt 1.42), a 6-byte prologue `move.l d2,-(sp); move.l (4,sp),d2`. It runs at boot and again from the firmware tick after a controller reset."
 
 [[hook]]
 name = "cf.usb.hook.init"
@@ -53,7 +54,6 @@ cpu = "cf"
 mode = "before"
 regs = { in = [], clobbers = ["ccr"] }
 handler = { sig = "void ()", args = [] }
-devices = ["dt2", "dn2"]
 mark = "D"
 users = ["core/usb-bulk-audio"]
 doc = "Entry of the USB init, before it starts the controller; the point where the adapter extends the USB AUDIO/MIDI port entry. Runs in the boot thread and in interrupt context."
@@ -162,7 +162,6 @@ site = "cf.usb.fn.setup_dispatch"
 cpu = "cf"
 mode = "before"
 regs = { in = [], clobbers = ["d0-d1", "a0-a1", "ccr"] }
-devices = ["dt2", "dn2"]
 mark = "D"
 users = ["core/usb-bulk-audio"]
 doc = "Entry of the EP0 setup dispatcher; the stub answers a request or continues in the displaced `movea.w`."

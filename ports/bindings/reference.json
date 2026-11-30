@@ -22196,6 +22196,11 @@
           {
             "addr": "0x40006c52"
           }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x40006f3e"
+          }
         ]
       },
       "bindings": {
@@ -22204,10 +22209,6 @@
         "rust": "dkfw::usb::InitHook"
       },
       "cpu": "cf",
-      "devices": [
-        "dt2",
-        "dn2"
-      ],
       "doc": "Entry of the USB init, before it starts the controller; the point where the adapter extends the USB AUDIO/MIDI port entry. Runs in the boot thread and in interrupt context.",
       "file": "devices/fw/usb.toml",
       "handler": {
@@ -22248,13 +22249,14 @@
           {
             "addr": "0x40005ff6"
           }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x400062e2"
+          }
         ]
       },
       "cpu": "cf",
-      "devices": [
-        "dt2",
-        "dn2"
-      ],
       "doc": "Entry of the EP0 setup dispatcher; the stub answers a request or continues in the displaced `movea.w`.",
       "file": "devices/fw/usb.toml",
       "kind": "hook",
@@ -22295,14 +22297,16 @@
             "addr": "0x40006c52",
             "len": 6
           }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x40006f3e",
+            "len": 6
+          }
         ]
       },
       "cpu": "cf",
-      "devices": [
-        "dt2",
-        "dn2"
-      ],
-      "doc": "The entry of the USB init `FUN_40006c52(port)` (0x40006c52 on DT2 1.17 and DN2 1.12), a 6-byte prologue `move.l d2,-(sp); move.l (4,sp),d2`. It runs at boot and again from the firmware tick after a controller reset.",
+      "doc": "The entry of the USB init `FUN_40006c52(port)` (0x40006c52 on DT2 1.17 and DN2 1.12, 0x40006f3e on Syntakt 1.42), a 6-byte prologue `move.l d2,-(sp); move.l (4,sp),d2`. It runs at boot and again from the firmware tick after a controller reset.",
       "file": "devices/fw/usb.toml",
       "kind": "site",
       "mark": "D",
@@ -22314,6 +22318,11 @@
           "offset": 0
         },
         "dt2": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 0
+        },
+        "st": {
           "kind": "cf_func",
           "len": 6,
           "offset": 0

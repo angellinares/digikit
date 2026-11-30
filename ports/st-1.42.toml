@@ -2725,6 +2725,16 @@ mark = "D"
 rule = "fw/usb:cf_func"
 
 [[anchor]]
+name = "cf.usb.site.init"
+cpu = "cf"
+kind = "code"
+addr = 0x40006f3e
+len = 6
+sha256 = "20577862965e35b56da3cc4660ac5df6a325e455467496552d181b68fff15e2d"
+mark = "D"
+rule = "fw/usb:cf_func"
+
+[[anchor]]
 name = "cf.usb.value.active_port"
 cpu = "cf"
 kind = "value"
@@ -3031,6 +3041,18 @@ name = "cf.storage.hook.block_write.entry"
 site = "cf.storage.site.block_write.entry"
 mode = "before"
 clobbers = ["d0", "d1", "a0", "a1", "ccr"]
+
+[[hook]]
+name = "cf.usb.hook.init"
+site = "cf.usb.site.init"
+mode = "before"
+clobbers = ["ccr"]
+
+[[hook]]
+name = "cf.usb.hook.setup_dispatch"
+site = "cf.usb.fn.setup_dispatch"
+mode = "before"
+clobbers = ["d0-d1", "a0-a1", "ccr"]
 
 [[hook]]
 name = "cf.view.hook.ui_loop"
