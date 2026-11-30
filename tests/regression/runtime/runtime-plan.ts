@@ -10,6 +10,7 @@ import {
   word,
 } from '@digi/test-support';
 import { HOST_DIR_SYMBOL, readHostAddress, type HostName } from '@digi/dk-session';
+import { rigPlan } from './devices.ts';
 import { rootSets } from './image-roots.ts';
 import { patchkitCovered } from './patchkit-exec.ts';
 
@@ -249,8 +250,23 @@ export async function prepareOfflineWith(
 }
 
 /** Loaded-image identity is checked separately from offline preparation. */
-export async function prepareRuntimePlan(session: Session, artifacts: string, symbols: string[]): Promise<RuntimePlan> {
-  const { plan } = await prepareRuntimePlanOffline(session.options, session.runDir, artifacts, symbols);
+export async function prepareRuntimePlan(
+  session: Session,
+  artifacts: string,
+  symbols: string[],
+  patchExec?: PatchExec,
+): Promise<RuntimePlan> {
+  const { options } = session;
+  const { image } = rigPlan(options.device, undefined);
+  // a device with no prebuilt images builds the emulator patch set image with the test's patchkit runner (a live test)
+  if (image === 'patchExec' && !patchExec)
+    throw new Error(
+      `${options.device} has no prebuilt images: pass the patchkit runner (runtime/patchkit.ts) to build its image`,
+    );
+  const { plan } =
+    image === 'patchExec'
+      ? await prepareOfflineWith(patchExec!, options, session.runDir, artifacts, symbols)
+      : await prepareRuntimePlanOffline(options, session.runDir, artifacts, symbols);
   validateRuntimePlan(plan, session);
   return plan;
 }

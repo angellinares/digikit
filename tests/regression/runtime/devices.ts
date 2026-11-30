@@ -147,11 +147,20 @@ export function daemonBinary(device: Device): string {
 /** Full-tier scenarios run only under `DIGIKIT_TIER=full` (`verify --full`), as the Python tiers do. */
 export const FULL_TIER = process.env.DIGIKIT_TIER === 'full';
 
-/** The DSP mode a rig runs `device` in: a device without a SHARC DSP has no ready snapshot either, so it cold-boots whatever `dsp` was asked. */
-export const rigDsp = (device: Device, dsp: 'zero' | 'sharc' | 'cold' | undefined) => (hasDsp(device) ? dsp : 'cold');
-
 /** Whether patchkit:device-images patched this device's images ahead (a device with an acceptance cell); any other builds its image at test time. */
 export const hasPrebuiltImages = hasReadyDir;
+
+/** How a rig gets its image and DSP on a device. `image`: `listed` is a prebuilt image copied from dist/bytes; `patchExec` is the emulator patch set image built at test time with the test's patchkit runner (a live test). */
+export interface RigPlan {
+  image: 'listed' | 'patchExec';
+  dsp: 'zero' | 'sharc' | 'cold' | undefined;
+}
+
+/** The image source and DSP mode of a rig on `device`, from device data alone: no `[acceptance]` ready dir builds its own image, and no SHARC DSP (so no ready snapshot) cold-boots whatever `dsp` was asked. */
+export const rigPlan = (device: Device, requested: RigPlan['dsp']): RigPlan => ({
+  image: hasPrebuiltImages(device) ? 'listed' : 'patchExec',
+  dsp: hasDsp(device) ? requested : 'cold',
+});
 
 /** The emulator options of a device: its firmware image and daemon binary. */
 export function options(device: Device) {

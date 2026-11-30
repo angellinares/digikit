@@ -3,6 +3,7 @@ import { expect, test } from 'vitest';
 import { devicesOf } from '@digi/regression/runtime/devices.ts';
 import { emulatorSetHas } from '@digi/test-support';
 import { installWithDebug } from '@digi/regression/runtime/debug-install.ts';
+import { patchkit } from '@digi/regression/runtime/patchkit.ts';
 import { expectRuntimeReady } from '@digi/regression/runtime/ready.ts';
 import { runtimeSuite } from '@digi/regression/runtime/runtime-tests.ts';
 
@@ -14,7 +15,7 @@ import { runtimeSuite } from '@digi/regression/runtime/runtime-tests.ts';
 runtimeSuite('debug heap monitor', {
     devices: devicesOf((device) => emulatorSetHas(device, 'core/health')),
     setup: async (rt) => {
-      await expectRuntimeReady(rt.session);
+      await expectRuntimeReady(rt.session, patchkit);
       await installWithDebug(rt);
     },
   }, (runtime) => {

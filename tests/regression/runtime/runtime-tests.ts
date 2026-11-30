@@ -4,7 +4,7 @@ import { expectRuntimeBoot } from '../runtime-boot.ts';
 import { withPatchedSession } from '../patched-session.ts';
 import type { TestRuntime } from '../test-runtime.ts';
 import { timePhase, timingContext } from '../timing.ts';
-import { FIRMWARE, FULL_TIER, rigDsp, selectDevices, skipEmptyHalf } from './devices.ts';
+import { FIRMWARE, FULL_TIER, rigPlan, selectDevices, skipEmptyHalf } from './devices.ts';
 import { traceSection } from '@digi/dk-session';
 import { liveOptions } from './live-options.ts';
 import { replayAfterEach, replayPath, replayRuntime } from './trace-replay.ts';
@@ -35,7 +35,7 @@ export function runtimeTests(
         if (replayPath) afterEach(replayAfterEach);
         const handle = replayPath
           ? undefined
-          : withPatchedSession({ ...liveOptions(device, opts), dsp: rigDsp(device, opts.dsp) }, name);
+          : withPatchedSession({ ...liveOptions(device, opts), dsp: rigPlan(device, opts.dsp).dsp }, name);
         test(name, async () => {
           if (!handle) return body(replayRuntime(device));
           await expectRuntimeBoot(handle.runtime);
@@ -65,7 +65,7 @@ export function runtimeSuite(
         if (replayPath) afterEach(replayAfterEach);
         const handle = replayPath
           ? undefined
-          : withPatchedSession({ ...liveOptions(device, opts), dsp: rigDsp(device, opts.dsp) }, name);
+          : withPatchedSession({ ...liveOptions(device, opts), dsp: rigPlan(device, opts.dsp).dsp }, name);
         let ready: Promise<TestRuntime> | undefined;
         // `expectRuntimeBoot` (an `expect.poll`) cannot run in `beforeAll`: the first test that asks for the runtime boots it
         const runtime = () =>
