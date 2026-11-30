@@ -30,6 +30,7 @@ import { pollEmulated } from './waits.ts';
 import { bounded, word } from './guest-access.ts';
 import { evidence, evidenceCollector, type RequireAudible } from './fx-evidence.ts';
 import { options } from './devices.ts';
+import { RuntimeClaims } from './runtime-claims.ts';
 import { expectLifetimeSafety } from './lifetime-safety.ts';
 import { pickSine, type Rt } from './panel-waits.ts';
 import {
@@ -236,6 +237,7 @@ export function withPreparedFxSession(device: Device, scope: string, config: Pre
   const overlays: string[] = [];
   const cardServices = new Set<string>();
   const epochs = new Set<number>();
+  const claims = new RuntimeClaims();
   const rememberEpoch = (epoch: unknown) => {
     if (typeof epoch !== 'number') throw new Error('route status lacks epoch');
     epochs.add(epoch);
@@ -253,7 +255,7 @@ export function withPreparedFxSession(device: Device, scope: string, config: Pre
           { device, firmware: FIRMWARE[device] },
           artifacts,
           artifacts,
-          symbols,
+          [...new Set([...symbols, 'DKRT_MEM'])],
           { modules },
         );
         planSymbol(prepared.plan, 'DKRT_BOOT');
@@ -334,12 +336,15 @@ export function withPreparedFxSession(device: Device, scope: string, config: Pre
         }
         return baselines.get(config.initial)!;
       },
-      finishCase: (runtime) => collectEvidence(runtime, `case-${++closed}`),
+      finishCase: async (runtime) => {
+        await claims.note(runtime.session, prepared.plan);
+        await collectEvidence(runtime, `case-${++closed}`);
+      },
       tempDirs: () => [artifacts],
       afterClose: async () => {
         const results = await Promise.allSettled([
           (async () => {
-            expectLifetimeSafety({ device, watchOutput, overlays, epochs, artifacts, policy, cardServices });
+            expectLifetimeSafety({ device, watchOutput, overlays, epochs, artifacts, policy, cardServices, claims });
           })(),
           (async () => record(artifacts, 'rendered-shots', renderShots(artifacts)))(),
         ]);

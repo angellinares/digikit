@@ -15,6 +15,7 @@ import { moduleArtifact } from './module-artifact.ts';
 import { neededServices, portFile } from './service-files.ts';
 import { slotsFor } from './device-data.ts';
 import { evidenceCollector, type RequireAudible } from './fx-evidence.ts';
+import { RuntimeClaims } from './runtime-claims.ts';
 import { expectLifetimeSafety } from './lifetime-safety.ts';
 import { planSymbol, prepareRuntimePlanOffline, type RuntimePlan } from './runtime-plan.ts';
 import { runtimeWatchEnv } from './write-safety.ts';
@@ -107,6 +108,7 @@ export function withGainFxSession(device: Device, scope: string, config: GainFxS
   const overlays: string[] = [];
   const cardServices = new Set<string>();
   const epochs = new Set<number>();
+  const claims = new RuntimeClaims();
   const rememberEpoch = (epoch: unknown) => {
     if (typeof epoch !== 'number') throw new Error('runtime status lacks epoch');
     epochs.add(epoch);
@@ -126,7 +128,7 @@ export function withGainFxSession(device: Device, scope: string, config: GainFxS
           { device, firmware: FIRMWARE[device], runtime: { patchSet: config.patchSet } },
           artifacts,
           artifacts,
-          ['DKRT_BOOT', 'fx.rows', '_dl_area'],
+          ['DKRT_BOOT', 'DKRT_MEM', 'fx.rows', '_dl_area'],
         );
         plan = prepared.plan;
         watchOutput = path.join(artifacts, 'writewatch.jsonl');
@@ -142,10 +144,13 @@ export function withGainFxSession(device: Device, scope: string, config: GainFxS
         wet = await baseline(session, plan, true, artifacts, cardServices);
         return config.initial === 'wet' ? wet : dry;
       },
-      finishCase: (runtime) => collectEvidence(runtime, `case-${++closed}`),
+      finishCase: async (runtime) => {
+        await claims.note(runtime.session, plan);
+        await collectEvidence(runtime, `case-${++closed}`);
+      },
       tempDirs: () => [artifacts],
       afterClose: async () => {
-        expectLifetimeSafety({ device, watchOutput, overlays, epochs, artifacts, policy: 'default', cardServices });
+        expectLifetimeSafety({ device, watchOutput, overlays, epochs, artifacts, policy: 'default', cardServices, claims });
       },
     },
     scope,
