@@ -44,6 +44,7 @@
         "dsp": "sharc",
         "modules": [
           "digikit/debug",
+          "test/dyn-crash",
           "test/dyn-dsp-hang",
           "core/services/machines",
           "core/services/fx"

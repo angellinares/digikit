@@ -1,17 +1,21 @@
+import fs from 'node:fs';
 import { button } from '@digi/test-support';
 import { decodeFault, readSettingsRecord, settingsValue } from '@digi/dk-session';
 import { LOG_KIND } from '@digi/dk-session/gen_proto';
 import { expect } from 'vitest';
-import type { TestRuntime } from '@digi/regression/test-runtime.ts';
+import type { PatchedSession, TestRuntime } from '@digi/regression/test-runtime.ts';
 import { liveArtifacts } from '@digi/regression/runtime/artifacts.ts';
+import { DEBUG_MODULE } from '@digi/regression/runtime/debug-module.ts';
 import { installWithDebug } from '@digi/regression/runtime/debug-install.ts';
+import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
 import { expectRuntimeReady } from '@digi/regression/runtime/ready.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
+import { readCrashSeen, RING_SYMBOLS } from '@digi/regression/runtime/runtime-menu.ts';
 import { prepareRuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
 import { pollEmulated, withEmulatedProbe } from '@digi/regression/runtime/waits.ts';
-import { waitForSafeMode, waitForSafeUi } from './fault-trace-support.ts';
+import { expectNoDebugModule, waitForSafeMode, waitForSafeUi } from './fault-trace-support.ts';
 
-/** The fault test that only the Digitakt II runs: the voice site of the DSP guard (the machine module of the test is a Digitakt II port). The CPU crash record is in `crash-capture.device.test.ts`. */
+/** The fault tests that only the Digitakt II runs: the voice site of the DSP guard (the machine module of the test is a Digitakt II port) and the CPU crash record. */
 const SITE_VOICE = 1;
 const STAGE_CALL = 4;
 
@@ -48,6 +52,35 @@ async function expectVoiceHang(runtime: TestRuntime): Promise<void> {
   await session.expectNoFault('voice hang');
 }
 
+/** A module that raises a CPU exception: the next boot keeps dk/fault with kind CPU crash and the PC. */
+async function expectCpuCrashFault(runtime: PatchedSession): Promise<void> {
+  const { session, dk } = runtime;
+  await expectRuntimeReady(session);
+  // the daemon stops the run at a CPU exception unless the guest's handler (the runtime's crash capture) is to run
+  await session.client.call('cpu.exceptions', { deliver: true });
+  const cfg = Uint8Array.of(0, 0, 0x0b, 0xb8, 0); // 3000 blocks (2 s) after the first tick, an illegal instruction
+  await dk.put('cfg/crash-after.bin', cfg);
+  const device = session.options.device;
+  const plan = await prepareRuntimePlan(session, liveArtifacts(session, 'fault-trace'), ['DKRT_HOST_DIR', 'DKRT_BOOT', ...RING_SYMBOLS]);
+  for (const id of [DEBUG_MODULE, 'test/dyn-crash']) {
+    await dk.put(`modules/${id.split('/')[1]}.dkm`, fs.readFileSync(moduleArtifact(device, id)));
+  }
+  await dk.select(['modules/debug.dkm', 'modules/dyn-crash.dkm']);
+  await dk.restart();
+  // the module crashes this boot and the next one; the third boot is safe mode (two bad boots)
+  await waitForSafeMode(runtime);
+  await waitForSafeUi(runtime, plan);
+  const fault = decodeFault(settingsValue(await readSettingsRecord(dk), 'dk/fault') ?? new Uint8Array());
+  expect(fault).toMatchObject({ kind: 'cpu', module: 'dyn-crash' });
+  // the safe boot has no debug module: the runtime's own ring has the crash event, and the record's tail came from that ring
+  const log = await expectNoDebugModule(runtime, plan);
+  const crash = log.find((e) => e.kind === LOG_KIND.CRASH_FOUND);
+  expect(fault!.at, 'the PC of the crash record').toBe(crash!.args[0]);
+  expect((await readCrashSeen(session, plan)).tail, 'the last events before the crash').toBeGreaterThan(0);
+}
+
 runtimeTests('a machine that stops the DSP gives safe mode and names the module and the voice site', expectVoiceHang, { dsp: 'sharc',
   devices: ['dt2'],
 });
+// the crash comes 2 s after the first tick: the card keeps the runtime's 30 s stable period, so both crashed boots count as bad boots
+runtimeTests('a CPU crash is kept as the last fault', expectCpuCrashFault, { devices: ['dt2'], stableBlocks: 0 });

@@ -4,6 +4,7 @@ import { currentRecord } from '@digi/regression/runtime/card-record.ts';
 import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
 import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
+import { FULL_TIER } from '@digi/regression/runtime/devices.ts';
 import { pollUntil } from '@digi/test-support';
 import { dynType, voiceRows } from '@digi/regression/runtime/project-kit.ts';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
@@ -11,7 +12,7 @@ import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 /**
  * Select, restart, boot (the `restart` part of the Python boot proof `pk_dkrt_boot`). A card with an empty selection boots with no module.
  * The mailbox SELECT writes both record copies at seq 2. The mailbox restart (`dkrt_restart`) and the emulator's soft reset boot the same
- * card again: the module loads and claims its DSP voice rows.
+ * card again: the module loads and claims its DSP voice rows. Selecting nothing and restarting frees the rows (full tier).
  *
  * DSP 'sharc': the voice rows live in the DSP registry, and a module's DSP part is acknowledged only by the SHARC.
  */
@@ -34,7 +35,7 @@ cardRigs(
   },
   (h) => {
     test(
-      'select through the mailbox, restart: the next boot loads it',
+      'select through the mailbox, restart: the next boot loads it; select nothing, restart: it is gone',
       async () => {
         const mods = MODULES[h.device].map((id, i) => h.mod(id, `m${i}`));
         const paths = mods.map((m) => m.name);
@@ -104,6 +105,16 @@ cardRigs(
           `the voice rows have the assigned types: ${JSON.stringify(rows)}`,
         ).toEqual([...assigned].sort());
         expect(currentRecord(await h.records())?.counter, 'the UI loop of the new boot cleared the counter').toBe(0);
+
+        if (FULL_TIER) {
+          expect(await setSelection(session, h.plan, []), 'select nothing').toBe(0);
+          const b2 = await restart();
+          expect(b2.count, 'the boot after that loads nothing').toBe(0);
+          expect(
+            (await voiceRows(session, h.plan)).every(([type]) => type === FREE_TYPE),
+            'and the voice rows are free',
+          ).toBe(true);
+        }
       },
     );
   },
