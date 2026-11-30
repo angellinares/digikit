@@ -70,6 +70,7 @@ export async function invoke<T>(cmd: string, args?: any, _options?: { headers?: 
     case 'local_pick_folder':
       return (await pickFolder()) as T;
     case 'card_open_folder':
+    case 'app_open_repository':
       return undefined as T;
     case 'remote_audio_inputs':
       return [{ id: 'audio-input', name: remotePort }] as T;

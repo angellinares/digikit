@@ -1,6 +1,6 @@
 import { For, Show, createSignal, untrack } from 'solid-js';
 import type { KeyValue } from '@digi/workbench-core/storage.ts';
-import { CHART, FIRMWARE, FOLDER, Icon, MODULES, PLAY, REMOTE, SETTINGS } from '../icons';
+import { CHART, FIRMWARE, FOLDER, Icon, INFO, MODULES, PLAY, REMOTE, SETTINGS } from '../icons';
 import type { Page } from '../page-core';
 import { createPrefs } from '../prefs';
 
@@ -14,6 +14,7 @@ export default function Navigation(props: {
   moduleId: string;
   onNavigate(page: Exclude<Page, 'module'>): void;
   onOpenModule(id: string): void;
+  onAbout(): void;
 }) {
   const { readPref, writePref } = createPrefs(untrack(() => props.storage));
   const [sidebarOpen, setSidebarOpen] = createSignal(readPref(SIDEBAR_KEY) !== 'closed');
@@ -119,6 +120,10 @@ export default function Navigation(props: {
       >
         <Icon d={SETTINGS} />
         <span>Settings</span>
+      </button>
+      <button type="button" class="side about-link" aria-label="About" title="About" onClick={() => props.onAbout()}>
+        <Icon d={INFO} />
+        <span>About</span>
       </button>
     </nav>
   );

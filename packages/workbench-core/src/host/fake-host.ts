@@ -29,6 +29,7 @@ const ANSWERS_NOTHING = new Set([
   'imported.remove',
   'shell.openCardFolder',
   'shell.openRunFolder',
+  'shell.openRepository',
   'emu.stop',
   'emu.card.reset',
   'emu.card.stage',
@@ -154,6 +155,10 @@ export function createFakeHost(replies: Record<string, Reply> = {}): FakeHost {
       stageSyx: leaf('emu.stageSyx'),
       card: { reset: leaf('emu.card.reset'), stage: leaf('emu.card.stage'), load: leaf('emu.card.load') },
     },
-    shell: { openCardFolder: leaf('shell.openCardFolder'), openRunFolder: leaf('shell.openRunFolder') },
+    shell: {
+      openCardFolder: leaf('shell.openCardFolder'),
+      openRunFolder: leaf('shell.openRunFolder'),
+      openRepository: leaf('shell.openRepository'),
+    },
   };
 }

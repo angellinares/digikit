@@ -234,6 +234,8 @@ async fn emu_build_info() -> Value {
     serde_json::json!({
         "pgo": std::env::var("DIGI_PGO_STATUS").unwrap_or_else(|_| status.to_string()),
         "pgo_detail": std::env::var("DIGI_PGO_DETAIL").unwrap_or_else(|_| detail.to_string()),
+        "version": env!("CARGO_PKG_VERSION"),
+        "repository": env!("CARGO_PKG_REPOSITORY"),
     })
 }
 
@@ -816,6 +818,7 @@ fn main() {
             emu_card_stage,
             emu_card_load,
             card_open_folder,
+            app_open_repository,
             firmware::firmware_prepare,
             firmware::system_package,
             firmware::system_package_plan,
@@ -904,6 +907,15 @@ async fn card_open_folder(app: tauri::AppHandle, host: State<'_, Host>) -> Resul
     .map_err(|e| e.to_string())??;
     app.opener()
         .open_path(folder.display().to_string(), None::<&str>)
+        .map_err(|e| e.to_string())
+}
+
+/// Open the project repository in the default browser. It takes no URL: only the repository can be opened.
+#[tauri::command]
+async fn app_open_repository(app: tauri::AppHandle) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    app.opener()
+        .open_url(env!("CARGO_PKG_REPOSITORY"), None::<&str>)
         .map_err(|e| e.to_string())
 }
 

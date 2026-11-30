@@ -1,5 +1,6 @@
 import { targetKey } from '@digi/workbench-core/transfer/session-core.ts';
 import { watchOpenModule } from './shell/open-module';
+import AboutDialog from './shell/AboutDialog';
 import {
   For,
   Match,
@@ -525,6 +526,15 @@ export default function WorkbenchShell(
       logInput(failureEntry('emulator', 'diagnostics', message(e)));
     }
   };
+  const [aboutOpen, setAboutOpen] = createSignal(false);
+  const openRepository = async () => {
+    try {
+      await props.host.shell.openRepository();
+    } catch (e) {
+      setError(`Opening the repository failed: ${message(e)}`);
+      logInput(failureEntry('emulator', 'open repository', message(e)));
+    }
+  };
   const chooseSamples = async (list: FileList | null) => {
     const cards = runtime()?.cards;
     if (!cards || !list) return;
@@ -731,6 +741,14 @@ export default function WorkbenchShell(
           moduleId={moduleId()}
           onNavigate={setPage}
           onOpenModule={openModule}
+          onAbout={() => setAboutOpen(true)}
+        />
+        <AboutDialog
+          open={aboutOpen()}
+          version={buildInfo()?.version}
+          repository={buildInfo()?.repository}
+          onOpenRepository={() => void openRepository()}
+          onClose={() => setAboutOpen(false)}
         />
         <div class="content">
           {/* The faceplate stays mounted behind the Transfer and Remote pages: the emulator, its audio and the snapshot pump run on. */}

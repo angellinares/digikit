@@ -961,6 +961,51 @@ body {
 .sidebar .settings-link {
   margin-top: auto;
 }
+.sidebar .about-link {
+  font-size: 11px;
+  color: var(--ink-3);
+}
+.sidebar .about-link:hover {
+  background: transparent;
+  color: var(--ink);
+}
+.about-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--ground) 70%, black);
+}
+.about-card {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 28px 40px;
+  text-align: center;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  outline: none;
+}
+.about-card h2 {
+  margin: 0;
+  font-size: 18px;
+  color: var(--ink);
+}
+.about-card .about-version {
+  margin: 0;
+  color: var(--ink-3);
+}
+.about-card .about-repo {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: var(--action);
+  cursor: pointer;
+  text-decoration: underline;
+}
 .appearance-page {
   flex: 1;
   overflow: auto;
