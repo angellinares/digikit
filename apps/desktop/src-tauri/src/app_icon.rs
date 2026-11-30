@@ -11,23 +11,30 @@ pub fn app_set_icon(app: tauri::AppHandle, request: tauri::ipc::Request<'_>) -> 
         return Err("app_set_icon expects raw PNG bytes".into());
     };
     if png.is_empty() || png.len() > MAX_PNG {
-        return Err(format!("icon must be 1 to {MAX_PNG} bytes, got {}", png.len()));
+        return Err(format!(
+            "icon must be 1 to {MAX_PNG} bytes, got {}",
+            png.len()
+        ));
     }
     set(&app, png.clone())
 }
 
 #[cfg(target_os = "macos")]
 fn set(app: &tauri::AppHandle, png: Vec<u8>) -> Result<(), String> {
-    use objc2::{rc::Retained, AllocAnyThread, MainThreadMarker};
+    use objc2::{AllocAnyThread, MainThreadMarker, rc::Retained};
     use objc2_app_kit::{NSApplication, NSImage};
     use objc2_foundation::NSData;
 
     app.run_on_main_thread(move || {
-        let Some(mtm) = MainThreadMarker::new() else { return };
+        let Some(mtm) = MainThreadMarker::new() else {
+            return;
+        };
         let data = NSData::with_bytes(&png);
         let image: Option<Retained<NSImage>> = NSImage::initWithData(NSImage::alloc(), &data);
         match image {
-            Some(image) => unsafe { NSApplication::sharedApplication(mtm).setApplicationIconImage(Some(&image)) },
+            Some(image) => unsafe {
+                NSApplication::sharedApplication(mtm).setApplicationIconImage(Some(&image))
+            },
             None => eprintln!("app_set_icon: the PNG did not decode"),
         }
     })
