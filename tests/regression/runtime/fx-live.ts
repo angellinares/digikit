@@ -150,7 +150,16 @@ export function withGainFxSession(device: Device, scope: string, config: GainFxS
       },
       tempDirs: () => [artifacts],
       afterClose: async () => {
-        expectLifetimeSafety({ device, watchOutput, overlays, epochs, artifacts, policy: 'default', cardServices, claims });
+        expectLifetimeSafety({
+          device,
+          watchOutput,
+          overlays,
+          epochs,
+          artifacts,
+          policy: 'default',
+          cardServices,
+          claims,
+        });
       },
     },
     scope,
