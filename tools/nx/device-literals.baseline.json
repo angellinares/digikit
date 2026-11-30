@@ -13,6 +13,8 @@
   "apps/desktop/src-tauri/src/audio_inputs.rs": 2,
   "apps/desktop/src-tauri/src/audio_inputs/tests.rs": 6,
   "apps/desktop/src-tauri/src/desktop_runtime.rs": 6,
+  "apps/desktop/src-tauri/src/emulator_env.rs": 1,
+  "apps/desktop/src-tauri/src/emulator_env/tests.rs": 4,
   "apps/desktop/src-tauri/src/firmware.rs": 5,
   "apps/desktop/src-tauri/src/library.rs": 1,
   "apps/desktop/src-tauri/src/main.rs": 7,

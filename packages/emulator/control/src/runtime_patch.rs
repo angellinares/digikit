@@ -592,7 +592,7 @@ mod tests {
         assert_eq!(again.syx, first.syx);
         assert!(first.image_id.is_some());
         assert_eq!(again.image_id, first.image_id);
-        let device_recipe = match prepare(&dir, &stock, "device").unwrap() {
+        let device_recipe = match prepare(&dir, None, &stock, "device").unwrap() {
             Outcome::Patched(p) => p,
             Outcome::AlreadyPatched => panic!("stock has no patch record"),
         };
