@@ -1,3 +1,5 @@
+// `whole` (the cache keys): every import is followed, a barrel's too, because Vitest loads every module a barrel re-exports whichever names the
+// importer uses. Without it (the ownership selection, `test:subset`) a barrel is followed per name, so a changed file is not a hub of every test.
 // A barrel (a file of only `export ... from` statements, such as packages/dk-session/src/index.ts) is followed per name:
 // `import { A } from '@digi/dk-session'` reaches the file that exports A, not every file the barrel re-exports. A namespace,
 // default, side-effect, dynamic or `require` import of a file takes all of it. Limit: a re-exported file that a test loads
@@ -13,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 // TypeScript is a dependency of tests/regression in the real checkout; a workspaceRoot that is a fixture has no node_modules.
 const regressionRequire = createRequire(fileURLToPath(new URL('../../tests/regression/package.json', import.meta.url)));
 
-export const testImportInputs = (workspaceRoot) => {
+export const testImportInputs = (workspaceRoot, { whole = false } = {}) => {
   const config = join(workspaceRoot, 'tests/regression/tsconfig.json');
   const ts = regressionRequire('typescript');
   const parsed = ts.getParsedCommandLineOfConfigFile(
@@ -89,7 +91,12 @@ export const testImportInputs = (workspaceRoot) => {
     for (const { fileName: specifier } of ts.preProcessFile(source, true, true).importedFiles) {
       const resolved = ts.resolveModuleName(specifier, file, options, ts.sys).resolvedModule?.resolvedFileName;
       if (resolved) {
-        if (local(resolved)) result.push({ path: resolved, names: names(specifier) });
+        if (local(resolved)) {
+          result.push({ path: resolved, names: whole ? null : names(specifier) });
+          // a `.js` import of generated code resolves to its `.d.ts`; the module Vitest loads is the `.js` beside it
+          const js = resolved.endsWith('.d.ts') ? `${resolved.slice(0, -5)}.js` : null;
+          if (js && existsSync(js)) result.push({ path: js, names: null });
+        }
         continue;
       }
       // Module resolution cannot resolve deleted files. Explicit source imports still have an
@@ -211,7 +218,7 @@ export const testImportInputs = (workspaceRoot) => {
         for (const n of fresh) merged.add(n);
         reached.set(file, merged);
       }
-      const targets = barrel(file);
+      const targets = whole ? null : barrel(file);
       if (!targets) {
         if (!before || !fresh) for (const imported of imports(file)) visit(imported.path, imported.names);
         return;

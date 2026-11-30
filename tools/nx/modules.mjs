@@ -68,7 +68,7 @@ export const createNodesV2 = [
   (matched, _opts, ctx) => {
     // Lazy for manifests without device targets (including small plugin fixtures).
     let imports;
-    const importInputs = (files) => (imports ??= testImportInputs(ctx.workspaceRoot))(files);
+    const importInputs = (files) => (imports ??= testImportInputs(ctx.workspaceRoot, { whole: true }))(files);
     let py;
     const pythonInputs = (seeds) => (py ??= pythonImportInputs(ctx.workspaceRoot))(seeds);
     // Nx supplies the workspace file list, with ignored build trees and dependencies already excluded.

@@ -9,8 +9,8 @@
 // Builds key on sources, tests key on what they run: no merge or narrow key holds a source file of the project or its subject.
 // Python tool inputs: the import closure (py-imports.mjs) of the `.py` tools a record lists in its `sources`. A test that
 // runs a new Python tool must list it there.
-import { existsSync, globSync, readdirSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { existsSync, globSync, readdirSync, readFileSync } from 'node:fs';
+import { basename, dirname, join, posix } from 'node:path';
 import { cellShorts, noDspShorts, nonCellGlobs, otherFiles } from './device-files.mjs';
 import { testSourceGlobs } from './test-source.mjs';
 import { SHARED_SDK_INPUTS } from './module-build.mjs';
@@ -20,6 +20,17 @@ export const PACK_NEEDS = '{workspaceRoot}/tests/regression/runtime/pack-needs.t
 // The module that puts the system package on every card the harness builds (system-package.ts): a narrow key holds the package when its closure imports it.
 export const SYSTEM_PACKAGE_USER = '{workspaceRoot}/packages/test-support/src/card/system-package.ts';
 export const SYSTEM_PACKAGE_FILE = 'dist/syspkg/runtime/system.dksp';
+// The card cache: it names a card by a hash of the plusdrive binary and of the builder sources it lists in BUILDER_SOURCES, so a test whose closure imports it reads both.
+export const CARD_CACHE_USER = '{workspaceRoot}/packages/test-support/src/card/card-cache.ts';
+const CARD_CACHE_DIR = 'packages/test-support/src/card';
+const PLUSDRIVE_FILE = 'dist/plusdrive/plusdrive';
+/** The workspace paths of the `BUILDER_SOURCES` of card-cache.ts (relative to its folder there; a file that does not exist counts as absent in the hash and is no input). */
+export const cardBuilderSources = (base = '.') => {
+  const text = readFileSync(join(base, CARD_CACHE_DIR, 'card-cache.ts'), 'utf8');
+  const list = /const BUILDER_SOURCES = \[([^\]]*)\]/.exec(text)?.[1];
+  if (!list) throw new Error('card-cache.ts: BUILDER_SOURCES not found (device-test-keys.mjs reads it)');
+  return [...list.matchAll(/'([^']+)'/g)].map(([, name]) => `{workspaceRoot}/${posix.normalize(`${CARD_CACHE_DIR}/${name}`)}`);
+};
 
 // Files that tests read by path and do not import. The import walk (ts-imports.mjs) cannot see them.
 // Extend this list when a test reads a new file; a file only one record's tests read goes in that record's `sources`.
@@ -35,8 +46,11 @@ const SHARED_READS = [
   { file: '{runtime,services}/**/module.toml', readers: ['tests/regression/runtime/memaudit-kit.ts'] },
   // upload-kit.ts reads the runtime version and the `since` of the imports
   { file: 'sdk/sdk.toml', readers: ['tests/regression/runtime/upload-kit.ts'] },
-  // synth.ts reads the machine types
+  // synth.ts reads the machine types and the constants of the boot info
   { file: 'runtime/platform/rows/types.toml', readers: ['tests/regression/runtime/synth.ts'] },
+  { file: 'runtime/core/abi.toml', readers: ['tests/regression/runtime/synth.ts'] },
+  // the layout of the runtime's memory cell, read by the guest memory readers
+  { file: 'runtime/core/memory.toml', readers: ['packages/test-support/src/guest/memory-cell.ts'] },
 ];
 export const TEST_READS = [
   // fixture files
@@ -134,7 +148,10 @@ const PATCHKIT_BINARIES = ['dist/patchkit/patchkit', DAEMONS_FILE];
 const DAEMON_TEST_KEY = 'dist/bytes/daemon-test-{device}.key';
 const DAEMON_NODSP_HASH = 'dist/bytes/daemon-nodsp.sha256';
 const MERGE_BYTES = ['dist/bytes/images-{device}.sha256', DAEMON_TEST_KEY];
-export const BUILT_OUTPUTS = outputFiles([...SHARED_BUILT, ...PATCHKIT_BINARIES]);
+// A full key holds no per-device file: the aggregate image hashes of all devices (`patchkit:device-images`) stand for the patched images a test reads
+// through dist/bytes/images/ (the plan and address map files and `images.sha256` itself).
+const IMAGE_HASHES = 'dist/bytes/images.sha256';
+export const BUILT_OUTPUTS = outputFiles([...SHARED_BUILT, ...PATCHKIT_BINARIES, IMAGE_HASHES]);
 // Merge keys: the same without the binaries; a test that runs patchkit live (PATCHKIT_LIVE) follows the patchkit key of its device instead
 // (tools/nx/patchkit-key.mjs, written by `patchkit:cli`): the sources patchkit was built from, without the other devices' files.
 // `{device}` is replaced for each half by `forDevice`.
@@ -262,6 +279,10 @@ const nestedProjectDirs = (root, base) =>
 // subject is a plain fileset: Nx evaluates it per hash, a directory added later is in the key without a graph rebuild.
 // The exclusions of nested projects (project.json) and crates (Cargo.toml) are computed here, at graph time: a new project adds a
 // project.json and rebuilds the graph. Tests, `*.md` and test-named Rust files stay out like in `production`.
+// The files of another test project below the subject: its code and configuration. Its data files (`runtime/core/tests/fixtures/*.bin`) stay in the
+// fileset, because Nx exclusions are global and would otherwise drop them from the key of the test that reads them (an edit of one selects the tests that
+// share the subject, never fewer).
+const otherTests = (dir) => `!{workspaceRoot}/${dir}/**/*.{ts,tsx,mjs,json,toml,rs}`;
 export const subjectInputs = (root, base = '.', keep = null) => {
   const nested = globSync('**/{project.json,Cargo.toml}', { cwd: join(base, root) })
     .map((f) => dirname(f))
@@ -280,7 +301,7 @@ export const subjectInputs = (root, base = '.', keep = null) => {
       const rel = `${dir}/${e.name}`;
       if (rel === inside) return [];
       if (inside.startsWith(`${rel}/`)) return around(rel);
-      return [`!{workspaceRoot}/${root}/${rel}${e.isDirectory() ? '/**' : ''}`];
+      return [e.isDirectory() ? otherTests(`${root}/${rel}`) : `!{workspaceRoot}/${root}/${rel}`];
     });
   };
   const testDirs = inside
@@ -289,7 +310,7 @@ export const subjectInputs = (root, base = '.', keep = null) => {
       )
     : [];
   const carved = testDirs.flatMap((d) =>
-    d === inside ? [] : inside.startsWith(`${d}/`) ? around(d) : [`!{workspaceRoot}/${root}/${d}/**`],
+    d === inside ? [] : inside.startsWith(`${d}/`) ? around(d) : [otherTests(`${root}/${d}`)],
   );
   return [
     `{workspaceRoot}/${root}/**/*`,
@@ -301,7 +322,7 @@ export const subjectInputs = (root, base = '.', keep = null) => {
     ...(inside
       ? nestedProjectDirs(root, base)
           .filter((d) => d.startsWith('tests/') && d !== inside && !inside.startsWith(`${d}/`))
-          .map((d) => `!{workspaceRoot}/${root}/${d}/**`)
+          .map((d) => otherTests(`${root}/${d}`))
       : []),
     `!{workspaceRoot}/${root}/**/*.md`,
     // the Nx project file of the subject: a target edit changes the task's own hash, no test reads the file
@@ -405,7 +426,14 @@ export const deviceInputs = (
   const driverless = opts.merge || opts.narrow;
   const own = driverless ? (opts.own ?? ownFiles(root, opts.base)) : null;
   const wideProject = !driverless || own.length > 0;
+  // a test whose closure imports the card cache hashes the plusdrive binary and the builder sources into every card key
+  const cardCache = imports.includes(CARD_CACHE_USER);
+  const needsPlusdrive = cardCache && opts.narrow && !recs.some((r) => r.plusdrive);
   const inputs = [
+    ...(cardCache ? cardBuilderSources(opts.base) : []),
+    ...(needsPlusdrive ? outputFiles([PLUSDRIVE_FILE]) : []),
+    // the protocol and log layout files a driverless key keeps whether or not the closure reaches them by name (a barrel loads them all)
+    ...(driverless ? DRIVER_SUBJECT_FILES.map(workspaceFile) : []),
     ...(patchkitWasm ? [{ dependentTasksOutputFiles: 'apps/web/public/patchkit.wasm', transitive: true }] : []),
     // a test that reads the precomputed `needs` of committed packs keys on that file's content
     ...(imports.includes(PACK_NEEDS) ? outputFiles(['dist/bytes/pack-verdicts.json']) : []),
@@ -484,5 +512,5 @@ export const deviceInputs = (
     // `siblingTests`: the target of one test file leaves the other test files of the project out of a project-wide set
     ...(opts.siblingTests?.length && wideProject ? opts.siblingTests.map((t) => `!{workspaceRoot}/${root}/${t}`) : []),
   ];
-  return { inputs, patchkitLive, patchkitWasm };
+  return { inputs, patchkitLive, patchkitWasm, needsPlusdrive };
 };

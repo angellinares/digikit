@@ -6,8 +6,10 @@ import { deviceShortsWhere, noDspShorts } from './device-files.mjs';
 import { packAliasesTarget } from './module-build.mjs';
 import { isUploadable, mergeTests, manifestClosure, packDevices, read, records } from './module-manifests.mjs';
 import {
+  CARD_CACHE_USER,
   DEVICE_INPUTS,
   VITEST_SETUP,
+  cardBuilderSources,
   declaredArtifacts,
   serviceIds,
   deviceInputs,
@@ -76,7 +78,7 @@ export const deviceTarget = (
     if (rec.dksampleWasm) dependsOn.push('dksample:wasm');
     if (rec.dkprofWasm) dependsOn.push('dkprof:wasm');
   }
-  const { inputs, patchkitLive, patchkitWasm } = deviceInputs(
+  const { inputs, patchkitLive, patchkitWasm, needsPlusdrive } = deviceInputs(
     root,
     tests,
     recs,
@@ -86,6 +88,7 @@ export const deviceTarget = (
     uploadable,
     opts,
   );
+  if (needsPlusdrive) dependsOn.push('plusdrive-format:cli'); // the cards the test builds are keyed on the plusdrive binary
   if (patchkitWasm) dependsOn.push('patchkit:wasm'); // the test runs `wb transfer` (patchkit.wasm)
   return {
     executor: 'nx:run-commands',
@@ -468,6 +471,11 @@ export const regressionNode = (workspaceRoot, importInputs) => {
     ...globSync('tests/regression/emulator/**/*.test.ts', { cwd: workspaceRoot }),
     VITEST_SETUP,
   ]);
+  // files the emulator tests read by path (sharc-semantics.test.ts reads the source of the dsp-facts fixture) and the card builder sources the card cache hashes
+  const REGRESSION_READS = [
+    '{workspaceRoot}/tests/fixtures/modules/dsp-facts/src/facts_seq.inc',
+    ...(imports.includes(CARD_CACHE_USER) ? cardBuilderSources(workspaceRoot) : []),
+  ];
   return [
     'tests/regression/project.json',
     {
@@ -475,10 +483,10 @@ export const regressionNode = (workspaceRoot, importInputs) => {
         'tests/regression': {
           targets: {
             'test-device': {
-              inputs: [...DEVICE_INPUTS, '{projectRoot}/project.json', ...withoutDriver(imports)],
+              inputs: [...DEVICE_INPUTS, '{projectRoot}/project.json', ...REGRESSION_READS, ...withoutDriver(imports)],
             },
             'test-device-all': {
-              inputs: [...DEVICE_INPUTS, '{projectRoot}/project.json', ...imports],
+              inputs: [...DEVICE_INPUTS, '{projectRoot}/project.json', ...REGRESSION_READS, ...imports],
             },
           },
         },

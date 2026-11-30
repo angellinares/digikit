@@ -1598,8 +1598,10 @@ Three keys exist:
 Files of a device without an acceptance cell (no `[acceptance]` table; none today) are no input of a device test key, except of a test that loads the whole registry (its import closure holds `packages/devices/src/node.ts`); the daemon test key leaves them out too (`tools/nx/device-files.mjs`, `emud_key.non_cell_device_prefixes`). A live test follows `dist/bytes/patchkit-test-<device>.key`, which holds only the files of its own device; a merge half leaves out the other device's files (`filesOf` in `tools/nx/device-files.mjs`, `forDevice` in `device-test-keys.mjs`), and takes `images-<device>.sha256` and `daemon-test-<device>.key` of its own device. Full keys keep them all.
 
 Inputs computed from code:
-- The TypeScript import closure of the test file. A barrel (a file of only `export ... from`, for example `packages/dk-session/src/index.ts`) is followed per imported name: `import { A } from '@digi/dk-session'` reaches the file that exports A. A namespace, default, side-effect, dynamic or `require` import takes the whole file. A file that a test loads through a barrel without using one of its names is not an input.
+- The TypeScript import closure of the test file. The cache keys follow every import, a barrel (a file of only `export ... from`, for example `packages/dk-session/src/index.ts`) included: Vitest loads every module a barrel re-exports whichever names the importer uses, so each is an input (`testImportInputs(root, { whole: true })`; the read audit showed the files that following per imported name dropped). The ownership selection (`test:subset`) still follows a barrel per imported name, so that a changed file does not become a hub of every test that imports the barrel.
 - The Python import closure of the `.py` tools that a record lists in `sources`. A test that runs a new Python tool must list it in the `sources` of its record. `tools.devtools.benchlock` is skipped (`NO_RESULT_MODULES` in `tools/nx/py-imports.mjs`): it only serialises runs and changes no result. The gate roots (`tools/gate/*/project.json`) list their Python by hand and leave it out too.
+
+A test whose import closure holds `packages/test-support/src/card/card-cache.ts` also holds the files it hashes into every card key (`BUILDER_SOURCES`, read from that file by `cardBuilderSources`) and, in a narrow key, `dist/plusdrive/plusdrive` (the target then depends on `plusdrive-format:cli`). `DRIVER_SUBJECT_FILES` are in every merge and narrow key, reached by an import or not. A full key holds `dist/bytes/images.sha256` (all devices).
 
 Inputs listed by hand are files that a test reads by path. No import walk sees them. They are in `READ_BY_TESTS` and `TEST_READS` in `tools/nx/device-test-keys.mjs`. Add an entry when a test reads a new file by path.
 
@@ -1662,7 +1664,12 @@ replay a cached result when that file changes. Two checks close the gap:
   `readdirSync`, `createReadStream`, `fs.promises.readFile/readdir`) and the modules Vitest loaded, as `<dir>/<test file>.<device>.json`. Then
   `node tools/nx/read-audit.mjs <dir>` compares each record with `nx show target inputs <project>:<target> --json` (`files` and `depOutputs`) and lists reads and
   modules the key does not cover (exit 1). `out/`, `node_modules/`, `.git/` and `.nx/` are ignored; a directory read is covered when any input lies below
-  it. Reads by child processes (patchkit, the daemon) are not seen: their bytes are in the image hashes and the patchkit key. The audit is a measured check,
+  it; a built file is covered by the `dependentTasksOutputFiles` pattern the target declares (the lane need not have built it). Further reads are
+  counted, not listed, by rules in `EXCLUSIONS` of `tools/nx/read-audit.mjs`, each with its reason: driver code (`DRIVER_ROOTS` minus `DRIVER_SUBJECT_FILES` and
+  `HARNESS_DIRS`), Node builtins Vitest reports as modules, the audit's own setup file, `dist/session-cache/`, the scratch folders a test writes and reads back
+  (`dist/svc-providers`, `dist/svc-reload`), and three proxies that apply only when the task's key holds the proxy file: `dist/bytes/images.sha256` and
+  `dist/bytes/images/` (key: `images-<device>.sha256`, written from the same `patchkit apply` jobs), `dist/daemons.json` (key: `daemon-test-<device>.key`) and
+  the stock firmware (hashed by `device-inputs.mjs`). `DIGI_READ_AUDIT_INPUTS=<file>` keeps the resolved inputs between runs (not after a key change). Reads by child processes (patchkit, the daemon) are not seen: their bytes are in the image hashes and the patchkit key. The audit is a measured check,
   not proof (a branch the run did not take is not read).
 
 ### Read audit modes
