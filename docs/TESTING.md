@@ -78,9 +78,9 @@ iteration checks do not replace this gate. `mise run test:plan` explains task se
 `mise run test:changed` (`tools/nx/changed-tests.mjs`) is the iteration command. Against the merge base with `DIGI_GATE_BASE` (default `origin/main`) it
 
 1. runs `node tools/nx/gate.mjs --level test`: the affected lint, format, type, Python-check, host and cached Rust unit tasks;
-2. plans the device halves the merge gate's ownership selection picks (`test-subset.mjs`: primary device, rotation slice, the smoke set, owned conformance), runs the rig preflight on them and prints ONE `pnpm nx:pilot run-many -t ... -p ...` command, without running it. The halves of the other devices that only a milestone needs are a second printed command.
+2. plans the device halves the merge gate's ownership selection picks (`test-subset.mjs`: primary device, rotation slice, the smoke set, owned conformance), runs the rig preflight on them and prints the primary-device halves as ONE `pnpm nx:pilot run-many -t ... -p ...` command (`device proof now`), without running it. What only the merge gate adds (rotation and device-specific halves of other devices, the smoke set) is one `at merge, the gate also runs:` line, information and not part of the iteration command.
 
-Run the first command at a milestone, DN2 first; the second at a later one. The preflight line (`rig preflight: N halves, 0 problems`) must show 0 problems; a problem names the file, the half and the fix. `mise run test:plan` narrates the same selection. The exit status is the unit tasks' status, or 1 when the preflight finds a problem.
+Run the printed command at a milestone. The unit and static tasks print one line on a pass and only the failure blocks on a failure (`mise run test` keeps the full run summary). The preflight line (`rig preflight: N halves, 0 problems`) must show 0 problems; a problem names the file, the half and the fix. `mise run test:plan` narrates the same selection. The exit status is the unit tasks' status, or 1 when the preflight finds a problem.
 
 ### Device window
 

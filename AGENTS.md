@@ -62,8 +62,8 @@ Tests come in three levels, split at the firmware line ([testing](docs/TESTING.m
 
 Three steps, no judging which tests to run:
 
-1. **Iterating:** `mise run test:changed`. It runs the affected unit, host, lint, type and format tasks and prints the device command the merge gate would select for your change (primary device and rotation, rig preflight included, not run). Fix what it reports. Its `rig preflight` line must show 0 problems.
-2. **Device proof:** run exactly the printed command, batched at a milestone, DN2 first; the printed other-device halves only at a later milestone. By-eye checks (`mise run dk:dev -- ID --device dn2 --keys '...'`) are no proof.
+1. **Iterating:** `mise run test:changed`. It runs the affected unit, host, lint, type and format tasks (a one-line pass, or the failures) and prints the primary-device command the merge gate would select for your change (rig preflight included, not run). Fix what it reports. Its `rig preflight` line must show 0 problems.
+2. **Device proof:** run exactly the printed `device proof now` command (primary device) batched at a milestone; the `at merge` line is information, not a command. By-eye checks (`mise run dk:dev -- ID --device dn2 --keys '...'`) are no proof.
 3. **Before merge:** `mise run test:all` once; quote its selected and skipped lines in the PR. `mise run test:plan` explains the selection and runs nothing; `mise run test:full` only when Em asks.
 
 The per-work targets for a single project are in [testing](docs/TESTING.md) "Which check for which change".

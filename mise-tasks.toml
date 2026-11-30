@@ -238,7 +238,7 @@ description = "Level test: affected lint, format, types, Python checks, host tes
 
 ["test:changed"]
 run = "node tools/nx/changed-tests.mjs"
-description = "While iterating: the affected unit, host, lint, type and format tasks (level test), then the device halves the merge gate would pick for this change (primary device plus rotation), preflighted and printed as one command, not run; the other-device halves follow as a second command. DIGI_GATE_BASE sets the base (default origin/main); docs/TESTING.md test:changed"
+description = "While iterating: the affected unit, host, lint, type and format tasks (level test), then the device halves the merge gate would pick for this change (primary device plus rotation), preflighted and printed as one primary-device command, not run; the merge gate's extra halves and smoke set print as one information line. DIGI_GATE_BASE sets the base (default origin/main); docs/TESTING.md test:changed"
 
 ["test:integration"]
 run = "node tools/nx/gate.mjs --level integration"
