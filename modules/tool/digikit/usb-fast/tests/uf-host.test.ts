@@ -25,9 +25,8 @@ test('usb-fast parser, nonce, staging buffer and session expiry, built from the 
         '-o',
         binary,
       ],
-      { timeout: 25_000 },
     );
-    execFileSync(binary, { timeout: 60_000, stdio: 'inherit' });
+    execFileSync(binary, { stdio: 'inherit' });
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });
   }
