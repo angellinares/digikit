@@ -501,6 +501,10 @@ fn a_device_without_a_dsp_patches_the_runtime_menu_and_panel_modules_only() {
             if dev.switches.get("card.guard.enabled") == Some(&true) {
                 want.insert(0, "core/card-guard");
             }
+            // the real-device set also carries the USB bulk interface (its engine anchors are in the port; no DSP)
+            if set == "device" {
+                want.push("core/usb-bulk");
+            }
             assert_eq!(all, want, "{} set {set}", dev.short);
         }
     }
