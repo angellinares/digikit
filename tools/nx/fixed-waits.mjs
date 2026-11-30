@@ -6,7 +6,8 @@
 // is not a `.device.test.ts` is a host test and is skipped).
 //
 //   1. Wall-time waits fail outright, no baseline: `setTimeout`, `setInterval`, `sleep(`, `Atomics.wait`, `timers/promises`. A host-side
-//      hang guard carries the comment `wall-time: <why>` on its line or the line above it.
+//      hang guard carries the comment `wall-time: <why>` on its line or the line above it, or is listed in
+//      `allowWallTime` of the baseline ({ file, match, why }: a line of that file containing `match`), for shared helpers that are left unedited.
 //   2. Fixed emulated-time settles after an input are counted per file against fixed-waits.baseline.json: `waitClock(`, `advanceLong(`,
 //      `.settle(` and `{ ms: N, why }` (the `ms` form of `ui.wait` / `until`). A rise fails; a fall fails until the smaller baseline is
 //      committed. Bounded state waits (`until: { view | event | state | drained }`, events with `withinMs`) are not counted.
@@ -65,14 +66,19 @@ export function scope(files, readText, exists = (p) => files.includes(p)) {
 }
 
 /** `{ wall: [{line, text}], fixed: [{line, helper}] }` for one file. */
-export function scanText(text) {
+export function scanText(text, allow = []) {
   const lines = text.split('\n');
   const wall = [];
   const fixed = [];
   lines.forEach((l, i) => {
     if (isComment(l)) return;
     const code = l.replace(/\/\/.*$/, (m) => (ALLOW.test(m) ? m : ''));
-    if (WALL.some((re) => re.test(code)) && !ALLOW.test(l) && !ALLOW.test(lines[i - 1] ?? ''))
+    if (
+      WALL.some((re) => re.test(code)) &&
+      !ALLOW.test(l) &&
+      !ALLOW.test(lines[i - 1] ?? '') &&
+      !allow.some((a) => l.includes(a.match))
+    )
       wall.push({ line: i + 1 });
     if (isDefinition(l)) return;
     for (const [helper, re] of Object.entries(FIXED)) if (re.test(l)) fixed.push({ line: i + 1, helper });
@@ -80,13 +86,16 @@ export function scanText(text) {
   return { wall, fixed };
 }
 
-export function scan(paths, readText) {
+export function scan(paths, readText, allowWallTime = []) {
   const wall = {};
   const fixed = {};
   const byHelper = {};
   const lines = {};
   for (const p of paths) {
-    const r = scanText(readText(p) ?? '');
+    const r = scanText(
+      readText(p) ?? '',
+      allowWallTime.filter((a) => a.file === p),
+    );
     if (r.wall.length) wall[p] = r.wall.map((w) => w.line);
     if (r.fixed.length) {
       fixed[p] = r.fixed.length;
@@ -145,7 +154,8 @@ function main() {
     .filter(Boolean);
   const readText = (p) => (existsSync(join(root, p)) ? readFileSync(join(root, p), 'utf8') : undefined);
   const paths = scope(files, readText, (p) => existsSync(join(root, p)));
-  const result = scan(paths, readText);
+  const data = JSON.parse(readFileSync(BASELINE, 'utf8'));
+  const result = scan(paths, readText, data.allowWallTime);
   const total = Object.values(result.fixed).reduce((a, b) => a + b, 0);
   console.log(`fixed-waits: ${total} fixed settles in ${Object.keys(result.fixed).length} of ${paths.length} files`);
   if (args.has('--write')) {
@@ -158,7 +168,7 @@ function main() {
       process.exit(1);
     }
     const sorted = Object.fromEntries(Object.entries(result.fixed).sort(([a], [b]) => (a < b ? -1 : 1)));
-    writeFileSync(BASELINE, JSON.stringify(sorted, null, 2) + '\n');
+    writeFileSync(BASELINE, JSON.stringify({ allowWallTime: data.allowWallTime, fixed: sorted }, null, 2) + '\n');
     console.log('fixed-waits: baseline written');
     return;
   }
@@ -170,7 +180,7 @@ function main() {
       .slice(0, 20))
       console.log(`${String(n).padStart(6)}  ${p}`);
   }
-  const { out, fail } = judge(result, JSON.parse(readFileSync(BASELINE, 'utf8')));
+  const { out, fail } = judge(result, data.fixed);
   if (fail) {
     for (const l of out) console.error(l);
     process.exit(1);

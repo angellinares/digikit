@@ -1403,7 +1403,7 @@ Formatting an emulator crate or `dkneeds` changes the daemon key and the PGO key
 - Fixed waits are ratcheted by `node tools/nx/fixed-waits.mjs` (the `workspace:fixed-waits` gate command, a dependency of `lint`). It scans every
   `*.device.test.ts`, the helpers they import by a relative path (a path with a `tests/` segment) and `tests/regression/runtime/*.ts`.
   A wall-time wait (`setTimeout`, `setInterval`, `sleep(`, `Atomics.wait`, `timers/promises`) fails outright; a host-side hang guard says so
-  with `// wall-time: <why>` on its line or the line above. Fixed settles of emulated time are counted per file against
+  with `// wall-time: <why>` on its line or the line above, or (a shared helper left unedited) an `allowWallTime` entry `{ file, match, why }` in the baseline. Fixed settles of emulated time are counted per file against
   `tools/nx/fixed-waits.baseline.json`: `waitClock(`, `advanceLong(`, `.settle(N)` and `{ ms: N, why }` (`ui.wait`, `until`). Bounded
   waits (`until: { view | event | state | drained }`, `events.until(..., { withinMs })`) are not counted. A rise fails with the file and line
   and points to `until: { view: 'changed' }` or a runtime event (`packages/dk-session/src/runtime-events.ts`). A fall also fails until the

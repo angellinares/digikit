@@ -20,6 +20,23 @@ describe('fixed waits', () => {
     expect(run('// wall-time: hang guard\nconst t = setTimeout(abort, 5000);\n').fail).toBe(false);
   });
 
+  it('passes a wall-time line listed in allowWallTime for that file only', () => {
+    const allow = [{ file: 'a.device.test.ts', match: 'setInterval(', why: 'x' }];
+    const text = 'setInterval(tick, 5);\n';
+    expect(
+      judge(
+        scan(['a.device.test.ts'], () => text, allow),
+        {},
+      ).fail,
+    ).toBe(false);
+    expect(
+      judge(
+        scan(['b.device.test.ts'], () => text, allow),
+        {},
+      ).fail,
+    ).toBe(true);
+  });
+
   it('fails an added settle, naming the line and the replacement', () => {
     const r = run('await waitClock(clock, 100);\nawait waitClock(clock, 200);\n', { 'a.device.test.ts': 1 });
     expect(r.fail).toBe(true);

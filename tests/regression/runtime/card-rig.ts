@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises'; // wall-time: host-side daemon sync after a reset (not guest time)
+import { setTimeout as delay } from 'node:timers/promises';
 import { DkSession, EmuUsbTransport, frame, parseReply, steppedClock } from '@digi/dk-session';
 import { RpcError } from '@digi/control-client';
 import { PROGRESS_HANG_S, resolveInputs, type Device, type RuntimeBaseline, type Session } from '@digi/test-support';
