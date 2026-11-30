@@ -19,7 +19,7 @@ import { gateContext, selectableChanges } from './gate-context.mjs';
 import { feedsOf, objectGated } from './object-feeds.mjs';
 import { areaSelection, portAreaSelection } from './runtime-areas.mjs';
 import { applyConfinement, confinedToSelection, isDocumentationFile } from './selection-files.mjs';
-import { narrowToPrimary, primaryDevice } from './primary-device.mjs';
+import { narrowToPrimary, primaryDevice, rotationSize, sliceOfBase } from './primary-device.mjs';
 import { DEVICES, FAN_OUT_LIMIT, leavesOf, ownedConformance, ownershipSelection } from './device-owners.mjs';
 
 export { DEVICES, FAN_OUT_LIMIT };
@@ -310,7 +310,11 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     const named = namedSelection(names, projects);
     // The primary-device policy (primary-device.mjs): the ownership and area tests keep the halves of the primary device, plus those of a
     // device whose port entries changed; named projects keep every half.
-    const policy = { primary: primaryDevice(root), extra: owned.halfDevices, allDevices };
+    // The rotation: the other halves of one slice of the selected files also run; the slice comes from the merge base commit.
+    const rotationN = rotationSize(root);
+    const [mergeBase] = rotationN > 1 && !allDevices ? defaultGit(root, 'merge-base', base, head ?? 'HEAD') : [];
+    const rotation = mergeBase ? { n: rotationN, slice: sliceOfBase(mergeBase, rotationN) } : undefined;
+    const policy = { primary: primaryDevice(root), extra: owned.halfDevices, allDevices, rotation };
     primary = policy;
     const narrow = (list) => narrowToPrimary(list, policy);
     // A change confined to the gate's own selection files selects no area or ownership test; named projects still join.
@@ -398,6 +402,20 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     console.log(
       `  primary device ${primary.primary}: other halves run for tests of other devices, everyDevice records${primary.extra.length ? `, and ${primary.extra.join(' ')} (port entries changed)` : ''}; --all-devices runs every half`,
     );
+  if (primary?.rotation) {
+    const added = tests.flatMap((t) => t.rotated ?? []);
+    console.log(
+      `  rotation slice ${primary.rotation.slice}/${primary.rotation.n}: ${added.length} other-device halves`,
+    );
+    for (const x of added) console.log(`    rotation ${x}`);
+  }
+  if (primary?.rotation) {
+    const added = tests.flatMap((t) => t.rotated ?? []);
+    console.log(
+      `  rotation slice ${primary.rotation.slice}/${primary.rotation.n}: ${added.length} other-device halves`,
+    );
+    for (const x of added) console.log(`    rotation ${x}`);
+  }
   if (deviceFiles.length) console.log(`  device files: every affected half of ${deviceFiles.join(' ')}`);
   if (base)
     console.log(
