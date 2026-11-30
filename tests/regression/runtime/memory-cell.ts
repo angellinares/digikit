@@ -1,9 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { repoRoot, type Device, type Session } from '@digi/test-support';
+import { type Device, repoRoot, type Session, word } from '@digi/test-support';
 import { parse } from 'smol-toml';
 import { portAnchorAddress } from './device-data.ts';
-import { word } from './guest-access.ts';
 import { planSymbol, type RuntimePlan } from './runtime-plan.ts';
 
 /** The layout of the runtime's own memory (runtime/core/memory.toml, the one source the runtime, patchkit and these tests read). */

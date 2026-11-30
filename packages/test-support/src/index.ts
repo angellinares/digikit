@@ -1,6 +1,7 @@
 export * from './clone.ts';
 export * from './emulator-config.ts';
 export * from './golden.ts';
+export * from './guest-memory.ts';
 export * from './firmware-inputs.ts';
 export * from './keys.ts';
 export * from './module-path.ts';

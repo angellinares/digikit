@@ -3,14 +3,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { be32, fileHash, type DkSession } from '@digi/dk-session';
-import { repoRoot } from '@digi/test-support';
+import { repoRoot, word } from '@digi/test-support';
 import { expect } from 'vitest';
 import { overlayArgs, plusdriveBinary } from '@digi/regression/runtime/card-store.ts';
 import { readSectors } from '@digi/regression/runtime/card-record.ts';
 import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
 import { type CardRig } from '@digi/regression/runtime/card-rig-api.ts';
-import { word } from '@digi/regression/runtime/guest-access.ts';
 import { SETTLE } from '@digi/regression/runtime/panel-waits.ts';
 import { overlayFile, overlayRecords } from '@digi/regression/runtime/write-safety.ts';
 

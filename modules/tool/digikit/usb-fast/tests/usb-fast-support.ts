@@ -11,7 +11,7 @@ import {
   type BulkChoice,
   type DkSession,
 } from '@digi/dk-session';
-import { repoRoot } from '@digi/test-support';
+import { repoRoot, word } from '@digi/test-support';
 import { describe, expect } from 'vitest';
 import { overlayArgs, plusdriveBinary } from '@digi/regression/runtime/card-store.ts';
 import { cardRig } from '@digi/regression/runtime/card-rig.ts';
@@ -20,7 +20,7 @@ import { type CardRig } from '@digi/regression/runtime/card-rig-api.ts';
 import { portDeclaration } from '@digi/regression/runtime/device-data.ts';
 import { DEVICES, FIRMWARE, FULL_TIER } from '@digi/regression/runtime/devices.ts';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
-import { rpc, word } from '@digi/regression/runtime/guest-access.ts';
+import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { SETTLE } from '@digi/regression/runtime/panel-waits.ts';
 import type { Device } from '@digi/test-support';
 

@@ -4,6 +4,7 @@ import { parse as parseToml } from 'smol-toml';
 import {
   emulatorRead,
   readViewStack,
+  readWord,
   repoRoot,
   viewStackFacts,
   type Device,
@@ -63,7 +64,7 @@ export async function readChoiceWindow(
   const read = emulatorRead(session);
   const device = session.options.device as Device;
   const vptr = portAnchorAddress(device, FIRMWARE[device], 'cf.window.site.multichoice_vptr_lit');
-  const word = async (addr: number) => new DataView((await read(addr, 4)).slice().buffer).getUint32(0);
+  const word = readWord(read);
   const [top] = await readViewStack(read, facts);
   if (!top || top.vptr !== vptr) return undefined;
   const vector = async (what: string, begin: number, end: number) => {

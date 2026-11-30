@@ -1,10 +1,10 @@
 import path from 'node:path';
-import { button, stepWithProgress } from '@digi/test-support';
+import { button, stepWithProgress, word } from '@digi/test-support';
 import { describe, expect, test } from 'vitest';
 import { withWaitApi } from '@digi/regression/wait-api.ts';
 import { type TestRuntime } from '@digi/regression/test-runtime.ts';
 import { compare } from '@digi/regression/runtime/pcm-files.ts';
-import { bounded, rpc, word } from '@digi/regression/runtime/guest-access.ts';
+import { bounded, rpc } from '@digi/regression/runtime/guest-access.ts';
 import { pausedTrigger } from '@digi/regression/runtime/note-capture.ts';
 import { runToFrame } from '@digi/regression/runtime/dsp-state.ts';
 import { pickSine, REDRAW, SETTLE } from '@digi/regression/runtime/panel-waits.ts';

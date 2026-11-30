@@ -1,16 +1,16 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  validatePreparedRuntimeImage,
+  type PreparedRuntimeImage,
   repoRoot,
   resolveInputs,
   type Session,
   type SessionOptions,
-  type PreparedRuntimeImage,
+  validatePreparedRuntimeImage,
+  word,
 } from '@digi/test-support';
 import { HOST_DIR_SYMBOL, readHostAddress, type HostName } from '@digi/dk-session';
 import { rootSets } from './image-roots.ts';
-import { word } from './guest-access.ts';
 import { patchkitCovered } from './patchkit-exec.ts';
 
 export interface RuntimePlan {

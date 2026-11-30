@@ -3,7 +3,7 @@ import { BulkDeviceError } from '@digi/dk-session';
 import { expect, test } from 'vitest';
 import { pokeKnob } from '@digi/regression/runtime/guest-mailbox.ts';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
-import { word } from '@digi/regression/runtime/guest-access.ts';
+import { word } from '@digi/test-support';
 import { ufSuite, SAMPLES, pattern, hashU32, hex } from './usb-fast-support.ts';
 
 /** A power cut in the middle of a bulk upload (the firmware's card writes cut by the store writer's knob): the old file or the new one, whole, and the next upload works. */
