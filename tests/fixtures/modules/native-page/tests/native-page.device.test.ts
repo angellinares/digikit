@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { record } from '@digi/regression/runtime/artifacts.ts';
 import { shot } from '@digi/regression/runtime/fx-session.ts';
-import { portFile } from '@digi/regression/runtime/device-data.ts';
+import { portDeclaration } from '@digi/regression/runtime/device-data.ts';
 import { installModule } from '@digi/regression/runtime/module-install.ts';
 import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
 import { memory } from '@digi/regression/runtime/memory.ts';
@@ -66,7 +66,7 @@ runtimeTests(
     const before = await observed();
     record(artifacts, 'page-one-before', before);
     const owner = (await dk.modules())[0]!.types[0]!;
-    const operand = portFile(session.options.device, session.options.firmware).anchor!.find(
+    const operand = portDeclaration(session.options.device, session.options.firmware).anchor!.find(
       (anchor) => anchor.name === 'cf.page.data.native_font_operand',
     )!.addr!;
     const font = await mem.cf(operand);

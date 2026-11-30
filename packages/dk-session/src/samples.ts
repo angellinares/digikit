@@ -6,7 +6,8 @@
 // shape on both: what the device keeps against what the host sent. Written without TS-only runtime syntax so node can import it.
 import type { BulkSession } from './bulk.ts';
 import { BulkDeviceError } from './bulk.ts';
-import { DkError, concat, fileHash, fileHashHex, hasCap, storeSpace } from './dkupload-core.ts';
+import { concat } from './bytes.ts';
+import { DkError, fileHash, fileHashHex, hasCap, storeSpace } from './dkupload-core.ts';
 import type { DkEntry, DkInfoFull, DkSession } from './dkupload-core.ts';
 import type { Prepared, SampleConverter, SlotFormat } from './dksample.ts';
 import { RpcFiles, TRAILER, verifyWritten } from './rpcfiles.ts';

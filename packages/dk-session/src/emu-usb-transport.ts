@@ -1,4 +1,5 @@
 import { splitMessages, type DkTransport } from './dkupload-core.ts';
+import { hexOf } from './bytes.ts';
 
 /** The emulator control RPC, supplied by the host shell or a Node client. */
 export type EmuRpcCall = <T>(method: string, params?: Record<string, unknown>) => Promise<T>;
@@ -8,7 +9,6 @@ const USB_CHUNK = 384;
 const USB_PERIOD = 16_500;
 const POLL_MS = 10;
 
-const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
 const bytesOf = (h: string) => Uint8Array.from(h.match(/../g) ?? [], (x) => parseInt(x, 16));
 /** The emulator's USB takes any size of MidiRpc write: 16 KiB a request makes a +Drive file about twice as fast as 2 KiB (the firmware's work per request, and the guest idle between requests). */
 export const EMU_RPC_CHUNK = 16384;
@@ -41,7 +41,7 @@ export class EmuUsbTransport implements DkTransport {
   private ready: Uint8Array[] = [];
 
   async send(msg: Uint8Array): Promise<void> {
-    await this.call('midi.usb.in', { bytes: hex(msg), chunk: USB_CHUNK, period: USB_PERIOD });
+    await this.call('midi.usb.in', { bytes: hexOf(msg), chunk: USB_CHUNK, period: USB_PERIOD });
   }
 
   /** The next complete message the firmware sent, or null after `timeoutMs` or when `signal` aborts. */

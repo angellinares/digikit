@@ -1,7 +1,7 @@
 // A fake device's side of the RPC flash route (OsUpgradeStart 0x50, OsUpgradeWrite 0x51, OsUpgradeEnd 0x52; finding 75): checks the CRC of each Write,
 // counts the bytes, answers as the emulated firmware does (replies are `counter16 seq16 (type | 0x80) payload`), and says when End asks for the flash.
 // Shared by the screenshot runs of the Firmware page: tools/devtools/firmware_shots.mjs (site) and apps/desktop/ui/preview/firmware-mock.ts (desktop).
-import { decode8in7, encode8in7 } from '@digi/dk-session';
+import { be32, decode8in7, encode8in7 } from '@digi/dk-session';
 
 const ENVELOPE = [0xf0, 0x00, 0x20, 0x3c, 0x10, 0x00];
 export const RPC_START = 0x50;
@@ -22,7 +22,6 @@ export function crc32(data: Iterable<number>): number {
 
 const u32 = (b: Uint8Array, at: number): number =>
   ((b[at] << 24) | (b[at + 1] << 16) | (b[at + 2] << 8) | b[at + 3]) >>> 0;
-const be32 = (n: number): number[] => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
 const cstr = (s: string): number[] => [...new TextEncoder().encode(s), 0];
 
 export interface FakeUpgradeOptions {

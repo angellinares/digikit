@@ -1,6 +1,7 @@
 // The one MODULE_UI request of a loaded module instance: `[verb][slot][instance u32][suffix]`. Settings and queries share it.
 import { CMD } from './gen_proto.ts';
-import { be32, deviceError, type DkSession } from './dkupload-core.ts';
+import { be32 } from './bytes.ts';
+import { deviceError, type DkSession } from './dkupload-core.ts';
 
 export function moduleUiRequester(
   session: Pick<DkSession, 'request'>,

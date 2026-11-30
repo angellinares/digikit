@@ -2,7 +2,8 @@
 // A client over `RpcPort` (the transport of `DkSession.rpc`). It takes a slot NUMBER and builds the path itself, so no other route (`/projects`, `/soundbanks`)
 // can be named. Every reply starts with a status byte: 1 OK, 0 an error followed by its NUL ended text. Integers big-endian.
 // Written without TS-only runtime syntax so node can import it.
-import { DkError, be32, concat, u32 } from './dkupload-core.ts';
+import { be32, concat } from './bytes.ts';
+import { DkError, u32 } from './dkupload-core.ts';
 import {
   BACKUP_FOOTER,
   BACKUP_HEADER,

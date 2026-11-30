@@ -2,9 +2,9 @@
 import { expect, test } from 'vitest';
 import { LOAD_STATE, LOAD_STATUS } from '../src/gen_proto.ts';
 import { moduleReason, moduleStateText, parseLoads, type ModuleState } from '../src/loads.ts';
+import { be32 } from '../src/bytes.ts';
 
 const fixed = (s: string, n: number) => Uint8Array.from({ length: n }, (_, i) => s.charCodeAt(i) || 0);
-const be32 = (n: number) => Uint8Array.of((n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255);
 const cat = (...p: Uint8Array[]) => Uint8Array.from(p.flatMap((x) => [...x]));
 
 const v2 = (m: { name: string; result: number; state: number; detail?: [number, number]; needs?: string }) =>

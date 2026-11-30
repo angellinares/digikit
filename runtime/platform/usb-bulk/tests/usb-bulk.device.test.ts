@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vitest';
 import { bootInfo } from '@digi/regression/runtime/guest-mailbox.ts';
 import { cardRig } from '@digi/regression/runtime/card-rig.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
-import { portFile } from '@digi/regression/runtime/device-data.ts';
+import { portDeclaration } from '@digi/regression/runtime/device-data.ts';
 import { DEVICES, FIRMWARE } from '@digi/regression/runtime/devices.ts';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { SETTLE } from '@digi/regression/runtime/panel-waits.ts';
@@ -53,7 +53,7 @@ for (const device of DEVICES) {
       relaxFs: true,
     });
     const tableBase = () => {
-      const anchors = (portFile(device, FIRMWARE[device]).anchor ?? []).filter((a) => a.name === 'cf.usb.data.port_table');
+      const anchors = (portDeclaration(device, FIRMWARE[device]).anchor ?? []).filter((a) => a.name === 'cf.usb.data.port_table');
       expect(anchors.length, 'the port table anchor').toBe(1);
       return anchors[0]!.addr as number;
     };
@@ -345,7 +345,7 @@ for (const device of DEVICES) {
     test('outside USB MIDI mode enable is refused and the state shows the wrong mode; back in USB MIDI it enables again', async () => {
       const rt = await boot('echo-mode', true);
       await enabled(rt);
-      const anchors = (portFile(device, FIRMWARE[device]).anchor ?? []).filter((a) => a.name === 'cf.usb.value.active_port');
+      const anchors = (portDeclaration(device, FIRMWARE[device]).anchor ?? []).filter((a) => a.name === 'cf.usb.value.active_port');
       expect(anchors.length, 'the active port anchor').toBe(1);
       const portAddr = anchors[0]!.addr as number;
       const setPort = (value: number) => rpc(rt.session, 'mem.cf.poke', { addr: portAddr, value });
@@ -439,7 +439,7 @@ for (const device of DEVICES) {
       await enabled(rt);
       const { disable, run } = sessionKit(rt);
       const restarts = () => word(rt, planSymbol(kit.plan, 'usb_bulk_restarts'));
-      const anchors = (portFile(device, FIRMWARE[device]).anchor ?? []).filter((a) => a.name === 'cf.usb.value.restart_delay');
+      const anchors = (portDeclaration(device, FIRMWARE[device]).anchor ?? []).filter((a) => a.name === 'cf.usb.value.restart_delay');
       expect(anchors.length, 'the restart delay anchor').toBe(1);
       const delayAddr = anchors[0]!.addr as number;
       const setDelay = (value: number) => rpc(rt.session, 'mem.cf.poke', { addr: delayAddr, value });

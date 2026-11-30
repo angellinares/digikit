@@ -5,6 +5,7 @@ import { test, vi } from 'vitest';
 import { DkError, DkSession, FW_READY_GRACE_MS, decode8in7, emulatedProbe, encode8in7 } from '@digi/dk-session';
 import { CAP, CMD as GCMD, LOG_KIND, SERVICE_CMD } from '@digi/dk-session/gen_proto';
 import { FakeClock } from './fake-clock.ts';
+import { be32 } from '../src/bytes.ts';
 
 const concat = (...p: Uint8Array[]) => Uint8Array.from(Buffer.concat(p.map((x) => Buffer.from(x))));
 const PREFIX = [0xf0, 0x7d, 0x64, 0x6b, 1];
@@ -15,7 +16,6 @@ const reply = (cmd: number, seq: number, status: number, body: number[] = []) =>
     encode8in7(Uint8Array.of(status & 255, ...body)),
     Uint8Array.of(0xf7),
   );
-const be32 = (n: number) => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
 
 type BootEvent = { kind: number; a0?: number };
 

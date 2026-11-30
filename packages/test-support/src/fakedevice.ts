@@ -1,16 +1,9 @@
 // A fake digikit device that speaks the SysEx protocol of docs/design/digikit-upload.md byte for byte (framing included), as a `DkTransport` for
 // `DkSession`: files, a selection, a log, modules, and a RESTART that is silent for a while and then boots again. Shared by the site's dktransfer.test.ts and
 // the screenshot runs of the site's Transfer page (tools/devtools/web_transfer_shots.mjs).
-import { decode8in7, encode8in7, fileHash, serviceHash, type DkTransport } from '@digi/dk-session';
+import { be32, concat, decode8in7, encode8in7, fileHash, hexOf, serviceHash, type DkTransport } from '@digi/dk-session';
 import { CAP, CAPACITY_KINDS, CMD, LOG_KIND, SERVICE_CMD } from '@digi/dk-session/gen_proto';
 
-/** The store's hash slot of a file (the host's `fileHash`: what the real runtime keeps in its table). */
-export const sha: (data: Uint8Array) => Uint8Array = fileHash;
-export const hex = (b: ArrayLike<number>): string => Buffer.from(b).toString('hex');
-export const concat = (...p: ArrayLike<number>[]): Uint8Array =>
-  Uint8Array.from(Buffer.concat(p.map((x) => Buffer.from(x))));
-export const be32 = (n: number): Uint8Array =>
-  Uint8Array.of((n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255);
 export const cs = (s: string): Uint8Array => concat(Buffer.from(s), Uint8Array.of(0));
 
 export const ST = { E_BUSY: -12, E_STATE: -53, E_NOFILE: -59, E_HASH: -56, E_FULL: -52, E_OFFSET: -54 };
@@ -145,7 +138,7 @@ export class FakeDevice implements DkTransport {
           concat(
             be32(all.length),
             [page.length],
-            ...page.map(([p, d, dir]) => concat(cs(p), be32(d.length), dir ? new Uint8Array(32) : sha(d))),
+            ...page.map(([p, d, dir]) => concat(cs(p), be32(d.length), dir ? new Uint8Array(32) : fileHash(d))),
           ),
         );
       }
@@ -180,7 +173,7 @@ export class FakeDevice implements DkTransport {
         const st = this.staged;
         if (!st) return err(ST.E_STATE);
         this.staged = null;
-        if (st.data.length !== st.size || hex(sha(st.data)) !== hex(st.sha)) return err(ST.E_HASH);
+        if (st.data.length !== st.size || hexOf(fileHash(st.data)) !== hexOf(st.sha)) return err(ST.E_HASH);
         for (const d of this.dirs) if (st.path.startsWith(`${d}/`)) this.dirs.delete(d);
         this.files.set(st.path, st.data);
         return ok();
@@ -218,9 +211,9 @@ export class FakeDevice implements DkTransport {
           const len = dv.getUint32(at + 4);
           if (off % 512 !== 0 || off >= f.length) return err(ST.E_OFFSET);
           if (len === 0 || len > f.length - off) return err(-55);
-          return ok(sha(f.subarray(off, off + len)));
+          return ok(fileHash(f.subarray(off, off + len)));
         }
-        return ok(this.corrupt ? sha(concat(f, [1])) : sha(f));
+        return ok(this.corrupt ? fileHash(concat(f, [1])) : fileHash(f));
       }
       case CMD.SELECT: {
         const n = body[0];

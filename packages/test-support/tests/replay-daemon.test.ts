@@ -1,13 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { DkSession, type Clock } from '@digi/dk-session';
+import { DkSession, hexOf, type Clock } from '@digi/dk-session';
 import { SERVICE_CMD } from '@digi/dk-session/gen_proto';
 import { ReplayDaemon } from '../src/replay-daemon.ts';
 
 // a hand-written trace: one test that reads 2 bytes of guest memory
-const hex = (b: number[]): string => b.map((x) => x.toString(16).padStart(2, '0')).join('');
-const peekBody = hex([0, 0, 0x10, 0, 0, 2]);
-const peekReply = hex([0, 0, 0x10, 0, 0, 2, 0xaa, 0xbb]);
+const peekBody = hexOf([0, 0, 0x10, 0, 0, 2]);
+const peekReply = hexOf([0, 0, 0x10, 0, 0, 2, 0xaa, 0xbb]);
 const synthetic = (body = peekBody) => [
   { kind: 'mark', test: 'synthetic', a: 0, ms: 0 },
   { kind: 'req', a: 0, ms: 1, cmd: SERVICE_CMD.PEEK, status: 0, body, reply: peekReply },
@@ -22,7 +21,7 @@ test('answers the recorded request through a real DkSession', async () => {
 });
 
 test('a mutated trace fails and names the first unmatched request', async () => {
-  const daemon = new ReplayDaemon(synthetic(hex([0, 0, 0x10, 0, 0, 3])), 'synthetic');
+  const daemon = new ReplayDaemon(synthetic(hexOf([0, 0, 0x10, 0, 0, 3])), 'synthetic');
   const dk = new DkSession(daemon.transport, { clock });
   await assert.rejects(() => dk.peek(0x1000, 2));
   assert.match(

@@ -9,6 +9,7 @@
 // Every record has `a` (actions completed so far: inputs and non-LOG requests: the causal position of what follows) and `ms` (emulated ms
 // of the test clock when the record was written). Poll counts, wall times and request ids are not recorded.
 import { LOG_KINDS } from './gen_proto.ts';
+import { hexOf } from './bytes.ts';
 
 const path = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.DIGI_TRACE;
 export const traceEnabled = path !== undefined && path !== '';
@@ -39,8 +40,6 @@ function write(rec: Record<string, unknown>): void {
   ).process.getBuiltinModule('node:fs');
   fs.appendFileSync(path!, JSON.stringify(rec) + '\n');
 }
-
-const hex = (b: Uint8Array): string => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
 
 /** Records are written in the order the calls were made (the stamp is awaited inside a chain). */
 export function trace(kind: string, payload: Record<string, unknown>, action = false): Promise<void> {
@@ -117,8 +116,8 @@ export function traceRequest(
     {
       cmd,
       status: reply.status,
-      body: big ? `len${body.length}` : hex(body),
-      reply: big ? `len${reply.body.length}` : hex(reply.body),
+      body: big ? `len${body.length}` : hexOf(body),
+      reply: big ? `len${reply.body.length}` : hexOf(reply.body),
     },
     true,
   );

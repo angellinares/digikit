@@ -5,6 +5,7 @@
 import { BulkFrames, SysExReplyLink, sendWithZlp, type BulkLink } from './bulk.ts';
 import type { BulkCandidate, BulkOpener } from './bulk-select.ts';
 import type { EmuRpcCall } from './emu-usb-transport.ts';
+import { hexOf } from './bytes.ts';
 
 /** The pointer operand of the firmware's USB mode switch (`cf.usb.data.port_table`, ports/fw/usb.toml): the same address on DT2 1.17 and DN2 1.12. */
 const PORT_TABLE_POINTER = 0x40006c38;
@@ -22,7 +23,6 @@ const ATTACHED_CONFIG_LENGTH = 0x158;
 /** The boot (status.epoch) of the guest whose bus reset was delivered, per control connection. */
 const booted = new WeakMap<object, number>();
 
-const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
 const bytesOf = (h: string) => Uint8Array.from(h.match(/../g) ?? [], (x) => parseInt(x, 16));
 
 export interface EmuBulkOptions {
@@ -98,7 +98,7 @@ export class EmuBulkLink implements BulkLink {
       else booted.set(this.call, boot);
     }
     const params: Record<string, unknown> = { zlp: data.length === 0 };
-    if (data.length) params.bytes = hex(data);
+    if (data.length) params.bytes = hexOf(data);
     if (this.o.period) params.period = this.o.period;
     if (connect !== undefined) params.connect = connect;
     await this.call('usb.bulk.in', params);

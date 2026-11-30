@@ -4,8 +4,8 @@ import { RpcData } from '../src/rpcdata.ts';
 import type { RpcPort } from '../src/rpcfiles.ts';
 import { FakeDataApi } from './data-api-fake.ts';
 import { image } from './slot-image.ts';
+import { hexOf } from '../src/bytes.ts';
 
-const hex = (b: Uint8Array) => Buffer.from(b).toString('hex');
 const be = (n: number) => Buffer.from([n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]);
 const stub = (reply: Uint8Array): RpcPort => ({ rpc: async () => reply });
 const ignore = () => {};
@@ -15,36 +15,36 @@ describe('the Data API requests', () => {
     const fake = new FakeDataApi();
     await new RpcData(fake).list();
     expect(fake.sent[0]!.type).toBe(0x53);
-    expect(hex(fake.sent[0]!.payload)).toBe('2f73616d706c657300' + '00000000' + '00000000' + '00');
+    expect(hexOf(fake.sent[0]!.payload)).toBe('2f73616d706c657300' + '00000000' + '00000000' + '00');
   });
   test('read open, partial and close', async () => {
     const fake = new FakeDataApi();
     fake.load(3, image('a', [1, 2]));
     const d = new RpcData(fake);
     await d.readOpen(3);
-    expect(hex(fake.sent[0]!.payload)).toBe('2f73616d706c65732f3300' + '00004000' + '00');
+    expect(hexOf(fake.sent[0]!.payload)).toBe('2f73616d706c65732f3300' + '00004000' + '00');
     await d.readPartial(7, 2).catch(ignore);
-    expect(hex(fake.sent[1]!.payload)).toBe('0000000700000002');
+    expect(hexOf(fake.sent[1]!.payload)).toBe('0000000700000002');
     await d.readClose(7).catch(ignore);
-    expect(hex(fake.sent[2]!.payload)).toBe('00000007');
+    expect(hexOf(fake.sent[2]!.payload)).toBe('00000007');
   });
   test('write open puts the size before the path', async () => {
     const fake = new FakeDataApi();
     await new RpcData(fake).writeOpen(3, 0x4b);
-    expect(hex(fake.sent[0]!.payload)).toBe('0000004b' + '2f73616d706c65732f3300');
+    expect(hexOf(fake.sent[0]!.payload)).toBe('0000004b' + '2f73616d706c65732f3300');
   });
   test('write partial carries job, seq, chunk CRC, length and the data', async () => {
     const fake = new FakeDataApi();
     await new RpcData(fake).writePartial(7, 0, Uint8Array.of(1, 2, 3)).catch(ignore);
-    expect(hex(fake.sent[0]!.payload)).toBe('00000007' + '00000000' + '5502a6f0' + '00000003' + '010203');
+    expect(hexOf(fake.sent[0]!.payload)).toBe('00000007' + '00000000' + '5502a6f0' + '00000003' + '010203');
   });
   test('write close and clear', async () => {
     const fake = new FakeDataApi();
     const d = new RpcData(fake);
     await d.writeClose(7).catch(ignore);
-    expect(hex(fake.sent[0]!.payload)).toBe('00000007' + '00000000');
+    expect(hexOf(fake.sent[0]!.payload)).toBe('00000007' + '00000000');
     await d.clear(5);
-    expect(hex(fake.sent[1]!.payload)).toBe('2f73616d706c65732f3500');
+    expect(hexOf(fake.sent[1]!.payload)).toBe('2f73616d706c65732f3500');
   });
 });
 
@@ -150,7 +150,7 @@ describe('a whole slot over the fake firmware', () => {
     expect(lens[0]).toBeGreaterThanOrEqual(31);
     expect(lens.reduce((a, b) => a + b, 0)).toBe(31 + img.length + 12);
     expect(fake.sent.at(-1)!.type).toBe(0x59);
-    expect(hex(fake.slotBytes(3).subarray(0, img.length))).toBe(hex(img));
+    expect(hexOf(fake.slotBytes(3).subarray(0, img.length))).toBe(hexOf(img));
     for (const s of [1, 2, 4, 64, 65, 70]) expect(fake.slotBytes(s).every((b) => b === 0)).toBe(true);
   });
   test('a body end off the chunk boundary: the footer is its own last chunk and the slot lists as used', async () => {
