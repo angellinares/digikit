@@ -10,6 +10,7 @@ import {
   type DkSession,
   type ModuleState,
   fileHashHex,
+  readRuntimeWord,
 } from '@digi/dk-session';
 import { CAP, MAX_CHUNK, PROTO_VERSION } from '@digi/dk-session/gen_proto';
 import type { DeviceProfile } from '@digi/workbench-core/data/device-profiles.ts';
@@ -78,7 +79,7 @@ function bootModules(files: Map<string, Uint8Array>, selected: Map<string, Uint8
         index: states.length - 1,
         name: header.name,
         version: view.getUint32(0x34),
-        needs: view.getUint32(0x30) & 0x7fffffff,
+        needs: readRuntimeWord(bytes)?.version ?? 0,
         cf_base: 0x47e8b000 + modules.length * 0x8000,
         cf_size: view.getUint32(0x64),
         dsp_off: 0,

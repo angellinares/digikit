@@ -1,5 +1,6 @@
 // The LOADS reply in words: the state of each module of the boot selection and why a module is not active (docs/plans/runtime-and-services.md section 8,
 // item R11). The numbers are `[load.state]` and `[load.status]` of sdk/sdk.toml (gen_proto.ts). Written without TS-only runtime syntax so node can import it.
+import { contractRefusal, E_CONTRACT, type RuntimeWords } from './runtime-refusal.ts';
 import { CAPACITY_LABELS, LOAD_STATE, LOAD_STATUS } from './gen_proto.ts';
 
 export type ModuleStateName =
@@ -23,7 +24,6 @@ export interface ModuleState {
 
 const E_IMPORT = -7;
 const E_SAFE_MODE = -44;
-const E_CONTRACT = -48;
 const E_MISSING = -73;
 const E_PLAN_KIND = -75;
 const E_PLAN_OWNER = -76;
@@ -86,7 +86,7 @@ export const stateModule = (m: Pick<ModuleState, 'name'>): string => m.name.repl
 const hex = (n: number): string => `0x${n.toString(16)}`;
 
 /** Why a module is not active, in words about the module; undefined for ACTIVE. The one place of these texts: Transfer shows it, the menu's short forms follow it. */
-export function moduleReason(m: ModuleState): string | undefined {
+export function moduleReason(m: ModuleState, words?: RuntimeWords): string | undefined {
   if (m.state === 'ACTIVE') return undefined;
   if (m.state === 'DSP_LOADING') return 'its DSP part is still loading';
   if (m.state === 'SELECTED' || m.state === 'PLANNED' || m.state === 'INIT') return 'loading has not finished';
@@ -107,7 +107,7 @@ export function moduleReason(m: ModuleState): string | undefined {
       return m.detail[0]
         ? `the service ${hex(m.detail[0])} that it needs is not provided by the runtime, and no provider file for it loaded`
         : 'a service it needs is not provided by the runtime or by an earlier selected module';
-    if (m.result === E_CONTRACT) return 'it needs a newer runtime than this one';
+    if (m.result === E_CONTRACT) return contractRefusal(words);
   }
   if (m.result === E_IMPORT && m.needs)
     return `this firmware has no core/${m.needs}. Flash firmware from the Firmware page.`;
@@ -115,8 +115,8 @@ export function moduleReason(m: ModuleState): string | undefined {
 }
 
 /** One line for the Transfer list and the log: `pluck refused: no room: ...`, `usb-fast not loaded: ...`. Undefined for a module that is active or loading. */
-export function moduleStateText(m: ModuleState): string | undefined {
-  const why = moduleReason(m);
+export function moduleStateText(m: ModuleState, words?: RuntimeWords): string | undefined {
+  const why = moduleReason(m, words);
   if (why === undefined || m.state === 'DSP_LOADING') return undefined;
   const lead = m.state === 'REFUSED' ? 'refused' : m.state === 'SKIPPED' ? 'skipped' : 'not loaded';
   return `${stateModule(m)} ${lead}: ${why}`;

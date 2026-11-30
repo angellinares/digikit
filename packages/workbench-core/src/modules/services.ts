@@ -4,7 +4,7 @@
 //
 // A service file names the firmware by imports and hooks and holds none of its bytes; the runtime resolves them from the port file whose FW item equals the device's fw_id
 // (docs/plans/port-file.md). A service that names the firmware has a hard need of `port`, which is met by a port file of the workbench, never by a service.
-import { HEADER_BYTES, TABLE_MAGIC, TABLE_VERSION, fmtVersion } from '@digi/dk-session';
+import { HEADER_BYTES, TABLE_MAGIC, TABLE_VERSION, fmtVersion, readRuntimeWord } from '@digi/dk-session';
 import type { Needs } from './fit.ts';
 
 /** The most services one install set may hold. */
@@ -156,7 +156,7 @@ export function serviceFileOf(stem: string, bytes: Uint8Array, hash: string): Se
     hash32: p.hash32,
     version: p.version,
     abi: v.getUint32(0x3c),
-    builtFor: v.getUint32(0x30) & 0x7fffffff,
+    builtFor: readRuntimeWord(bytes)?.version ?? 0,
     path: `services/${stem}.dks`,
     bytes,
     file_size: bytes.length,

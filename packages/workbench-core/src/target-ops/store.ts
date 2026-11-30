@@ -1,6 +1,6 @@
 // Pure helpers for the card store of a target: the categories, the usage by category, the folder tree, the .dkm header and a hex dump.
 // No I/O: the entries come from `StoreOps` (ops.ts).
-import { HEADER_BYTES, fmtVersion, type DkEntry } from '@digi/dk-session';
+import { HEADER_BYTES, fmtVersion, readRuntimeWord, type DkEntry } from '@digi/dk-session';
 
 export type CategoryKey = 'modules' | 'services' | 'data' | 'samples' | 'other';
 
@@ -231,15 +231,15 @@ const MAGIC = [0x44, 0x4b, 0x4d, 0x46]; // "DKMF"
 export function parseDkmHeader(b: Uint8Array): DkmHeader | null {
   if (b.length < HEADER_BYTES || MAGIC.some((m, i) => b[i] !== m)) return null;
   const v = new DataView(b.buffer, b.byteOffset, b.length);
-  const runtime = v.getUint32(0x30);
+  const runtime = readRuntimeWord(b)!;
   const role = v.getUint32(0x38);
   return {
     formatVersion: v.getUint32(4),
     fileSize: v.getUint32(8),
     headerSize: v.getUint32(0x0c),
     sha256: Array.from(b.subarray(0x10, 0x30), (x) => x.toString(16).padStart(2, '0')).join(''),
-    runtime: fmtVersion(runtime & 0x7fffffff),
-    trace: (runtime & 0x80000000) !== 0,
+    runtime: fmtVersion(runtime.version),
+    trace: runtime.trace,
     version: fmtVersion(v.getUint32(0x34)),
     role: role === 0 ? 'module' : role === 1 ? 'service' : role,
     svcAbi: v.getUint32(0x3c),
