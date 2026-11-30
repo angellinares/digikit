@@ -453,6 +453,10 @@
    "owner": "python:tools/devtools",
    "purpose": "Size limit of the render cache in GB (default 30)."
   },
+  "DIGI_REPLAY": {
+   "owner": "ts:packages/test-support",
+   "purpose": "Path of a recorded semantic trace (DIGI_TRACE): runtimeTests and runtimeSuite replay the test body against it without the emulator; any other session kind refuses to start (docs/TESTING.md \"Semantic traces\")"
+  },
   "DIGI_REPO_ROOT": {
    "owner": "rust:packages/emulator",
    "purpose": "Repository root that the runtime patcher uses to find the module library."
