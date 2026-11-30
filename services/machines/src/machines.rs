@@ -35,7 +35,7 @@ pub struct Machines {
     /// The types in the machine list `start` built (`list`).
     listed: u32,
     #[cfg(feature = "peer-audio")]
-    peer_voices: Option<crate::peer_voices::PeerVoices>,
+    peer_voices: crate::peer_voices::PeerVoices,
 }
 
 impl Machines {
@@ -51,7 +51,7 @@ impl Machines {
             pages: PageTable::new(0),
             listed: 0,
             #[cfg(feature = "peer-audio")]
-            peer_voices: None,
+            peer_voices: crate::peer_voices::PeerVoices::absent(),
         }
     }
 
@@ -231,7 +231,6 @@ impl<C: CoreApi> Provider<C> for Machines {
             0,
             // SAFETY: as in `start_in`
             unsafe { crate::peer_voices::voices(core.info(dkrt_sdk::dsp_host::NAME_HASH).cast()) }
-                .map(crate::peer_voices::PeerVoices::new)
                 .ok_or(dkrt_sdk::E_NO_DSP)?,
         );
         let at = slot.as_mut_ptr();
@@ -242,7 +241,11 @@ impl<C: CoreApi> Provider<C> for Machines {
             core::ptr::addr_of_mut!((*at).clicks).write(Slots::new());
             (*at).listed = listed;
             #[cfg(feature = "peer-audio")]
-            core::ptr::addr_of_mut!((*at).peer_voices).write(Some(voices));
+            // made in the slot, field by field: its payload buffers (66 KiB) must never be built or moved on the task's stack
+            crate::peer_voices::PeerVoices::init_in(
+                core::ptr::addr_of_mut!((*at).peer_voices),
+                voices,
+            );
             (*at).pages.set_first(first_reserved(core));
             // no module has filled a row yet
             crate::pagerows::init(core, &mut (*at).reg);
@@ -347,7 +350,7 @@ impl<C: CoreApi> Ticker<C> for Machines {
         if phase == tick_phase::LAST {
             // the peer's voices need no placeholder rows: the host plays silence for the machine type of a retired voice
             #[cfg(feature = "peer-audio")]
-            if self.peer_voices.is_some() {
+            if self.peer_voices.present() {
                 return;
             }
             // SAFETY: the UI task runs the tick (the queued click is taken by the file's tick, outside the owner)
@@ -395,10 +398,7 @@ impl<C: CoreApi> dkrt_abi::provider::ProcessorPart<C> for Machines {
     const KIND: u32 = dkneeds::peer_voice::MAGIC;
 
     fn check_processor(&self, _: &C, bytes: u32) -> Result<(), Status> {
-        self.peer_voices
-            .as_ref()
-            .ok_or(dkrt_sdk::E_NO_DSP)?
-            .check(bytes as usize)
+        self.peer_voices.check(bytes as usize)
     }
 
     /// The voice is installed for the machine type the module's machine has in the tables (`key` is its machine key): the host plays it
@@ -411,22 +411,14 @@ impl<C: CoreApi> dkrt_abi::provider::ProcessorPart<C> for Machines {
         bytes: &[u8],
     ) -> Result<(), Status> {
         let ty = crate::peer_voices::machine_type(core, key)?;
-        self.peer_voices
-            .as_mut()
-            .ok_or(dkrt_sdk::E_NO_DSP)?
-            .stage(owner, key, ty, bytes)
+        self.peer_voices.stage(owner, key, ty, bytes)
     }
 
     fn activate_processor(&mut self, _: &C, owner: ConsumerId) -> Result<bool, Status> {
-        self.peer_voices
-            .as_mut()
-            .ok_or(dkrt_sdk::E_NO_DSP)?
-            .activate(owner)
+        self.peer_voices.activate(owner)
     }
 
     fn retire_processor(&mut self, _: &C, owner: ConsumerId) -> Result<bool, Status> {
-        self.peer_voices
-            .as_mut()
-            .map_or(Ok(true), |voices| voices.retire(owner))
+        self.peer_voices.retire(owner)
     }
 }
