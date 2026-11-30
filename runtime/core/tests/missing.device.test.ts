@@ -111,7 +111,7 @@ async function notePeak(rt: TestRuntime, artifacts: string, tag: string): Promis
 }
 
 /**
- * A note held over `UNLOAD` of the machine, then released and played again, in one capture. Returns the peaks over a window after the unload ended with the key still down (`held`; DT2 measured: the output chain's tail of the sine decays 8x per 100 blocks, 2.1e-4 at 100 blocks after the end and 3e-6 at 200, so the window starts 250 blocks after it) and
+ * A note held over `UNLOAD` of the machine, then released and played again, in one capture. Returns the peaks over a window after the unload ended with the key still down (`held`; measured on one device: the output chain's tail of the sine decays 8x per 100 blocks, 2.1e-4 at 100 blocks after the end and 3e-6 at 200, so the window starts 250 blocks after it) and
  * over the new note (`fresh`). The new note starts after the release; the capture must hold both (checked).
  */
 async function unloadWithNoteHeld(rt: TestRuntime, artifacts: string, sinePath: string): Promise<{ held: number; fresh: number }> {
