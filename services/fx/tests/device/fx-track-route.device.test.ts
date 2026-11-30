@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { button, encoder, word } from '@digi/test-support';
+import { encoder, word } from '@digi/test-support';
 import { expect, test } from 'vitest';
 import { addedFactorOf, compare } from '@digi/regression/runtime/pcm-files.ts';
 import { bounded, rpc } from '@digi/regression/runtime/guest-access.ts';

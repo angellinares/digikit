@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { LOG_KIND } from '@digi/dk-session/gen_proto';
-import { button, pollUntil, waitClock, word } from '@digi/test-support';
+import { pollUntil, waitClock, word } from '@digi/test-support';
 import { commitNameHash } from '@digi/test-support/commit-records';
 import { expect } from 'vitest';
 import type { TestRuntime } from '@digi/regression/test-runtime.ts';

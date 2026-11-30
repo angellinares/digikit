@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { button, stepWithProgress, word } from '@digi/test-support';
+import { stepWithProgress, word } from '@digi/test-support';
 import { describe, expect, test } from 'vitest';
 import { withWaitApi } from '@digi/regression/wait-api.ts';
 import { type TestRuntime } from '@digi/regression/test-runtime.ts';
