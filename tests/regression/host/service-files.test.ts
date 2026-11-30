@@ -58,9 +58,11 @@ test('the guard checks the packs read from dist, not a module file the test buil
   const synthetic = path.join(dir, '0.dkm');
   fs.writeFileSync(synthetic, 'synthetic fill module');
   fs.writeFileSync(path.join(dir, '0.services.json'), '');
-  const packed = path.join(dir, 'dist/modules/dt2/undeclared.dkm');
+  // the device directory the setup above made under dist/modules
+  const devDir = path.join(dir, 'dist/modules', fs.readdirSync(path.join(dir, 'dist/modules'))[0]!);
+  const packed = path.join(devDir, 'undeclared.dkm');
   fs.writeFileSync(packed, 'packed module');
-  fs.writeFileSync(path.join(dir, 'dist/modules/dt2/undeclared.services.json'), '');
+  fs.writeFileSync(path.join(devDir, 'undeclared.services.json'), '');
   vi.stubEnv('DIGI_DECLARED_ARTIFACTS', 'pack:fx');
   try {
     expect(neededServices([synthetic])).toEqual([]);
