@@ -12,6 +12,8 @@ extern "C" {
     fn ou_n_calls() -> c_int;
     fn ou_call(i: c_int) -> c_int;
     fn ou_key(i: c_int) -> usize;
+    fn ou_set_detached(n: u32);
+    fn ou_poll_starts() -> c_int;
 }
 
 const ROWS: c_int = 1;
@@ -64,5 +66,20 @@ fn a_record_with_no_owner_gets_no_handle() {
         let mut status = 0;
         let h = ou_open(-1, &mut status);
         assert_eq!((h, status < 0), (0, true));
+    }
+}
+
+#[test]
+fn the_poll_starts_for_the_release_of_retired_menus_only_when_a_menu_was_detached() {
+    let _g = session();
+    unsafe {
+        ou_reset();
+        let mut status = 0;
+        ou_open(1, &mut status); // registers the observer
+        ou_gone(1);
+        assert_eq!(ou_poll_starts(), 0, "no menu, nothing to release");
+        ou_set_detached(2);
+        ou_gone(1);
+        assert_eq!(ou_poll_starts(), 1);
     }
 }

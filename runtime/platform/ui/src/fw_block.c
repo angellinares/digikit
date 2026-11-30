@@ -46,3 +46,8 @@ int ui_push_shared(uint8_t *blk)
     dk_fw_string_shared_ptr_release(&sp.ctl);
     return ok != 0;
 }
+
+uint32_t ui_sp_use(const shared_ptr *sp)
+{
+    return *(const volatile uint32_t *)(uintptr_t)(sp->ctl + 4);
+}

@@ -51,7 +51,12 @@
 #define dkrt_unload_observer_add det_unload_observer_add
 
 #include "../../../src/std_fn.c"
+#define ui_sp_use real_sp_use
 #include "../../../src/fw_block.c"
+#undef ui_sp_use
+/* the view's strong count lives in firmware memory: the test's fake answers for it */
+#define ui_sp_use det_sp_use
+uint32_t det_sp_use(const shared_ptr *sp);
 #include "../../../src/menu_unload.c"
 #include "../../../src/menu_rows.c"
 #include "../../../src/menu_list.c"
@@ -68,6 +73,7 @@ static struct {
     int draw_boxes, clears, pushes, invalidates;
     int stock_keys, stock_paints;
     int actions, changes, backs, fills, closes;
+    int sp_releases, frees, views_freed;
     uint32_t events[8][5];
     int n_events;
 } det;
@@ -81,6 +87,7 @@ void det_stock_paint(uint8_t *view, uint8_t *canvas);
 static dk_ui_menu *menus[DET_MENUS];
 static uint8_t is_open[DET_MENUS];
 static int value_a = 1, value_b = 3;
+static uint32_t use[DET_MENUS]; /* the strong count of each menu's view */
 
 static void det_fill(dk_ui_menu *m, void *arg)
 {
@@ -118,7 +125,8 @@ static void det_close(void *ctx, void *menu)
     is_open[i] = 0;
 }
 /* The real cut and unlink of menu_unload.c; only the close is the test's. */
-static const ui_menu_ops det_ops = {0, det_close, menu_ops_cut, menu_ops_unlink, menu_ops_leaked};
+static const ui_menu_ops det_ops = {
+    0, det_close, menu_ops_cut, menu_ops_unlink, menu_ops_retire, menu_ops_idle, menu_ops_release};
 
 void dt_reset(void)
 {
@@ -126,9 +134,15 @@ void dt_reset(void)
         if (menus[i]) {
             free(menus[i]->obj);
             free(menus[i]->rows);
+            free(menus[i]->sp);
+            if (menus[i]->panel) {
+                free(menus[i]->panel->rows);
+                free(menus[i]->panel);
+            }
             free(menus[i]);
         }
         menus[i] = 0;
+        use[i] = 0;
         is_open[i] = 0;
     }
     memset(&det, 0, sizeof det);
@@ -157,9 +171,51 @@ void dt_new(int i, uintptr_t owner, int sub)
     m->n = DET_ROWS;
     *(dk_ui_menu **)(m->obj + POP_EXT_AT) = m;
     ((MenuWithPopoutSideBarsView *)m->obj)->active = (uint32_t)(uintptr_t)m->obj;
+    m->sp = calloc(1, sizeof(shared_ptr));
+    use[i] = 1; /* never opened: only our reference */
     menus[i] = m;
     if (owner)
         ui_menu_owners_record(&g_menu_owners, m, owner);
+}
+/* A side panel with two rows (its own allocations are released with the menu). */
+void dt_add_panel(int i)
+{
+    dk_ui_menu *pm = calloc(1, sizeof *pm);
+    pm->kind = K_PANEL;
+    pm->rows = calloc(2, sizeof(row));
+    pm->cap = 2;
+    pm->n = 2;
+    menus[i]->panel = pm;
+}
+void dt_set_use(int i, uint32_t n)
+{
+    use[i] = n;
+}
+uint32_t dt_sweep(void)
+{
+    ui_menu_unload_sweep();
+    return ui_menu_unload_pending();
+}
+int dt_pending(void)
+{
+    return (int)ui_menu_unload_pending();
+}
+int dt_sp_releases(void)
+{
+    return det.sp_releases;
+}
+int dt_frees(void)
+{
+    return det.frees;
+}
+int dt_views_freed(void)
+{
+    return det.views_freed;
+}
+int dt_has_allocs(int i)
+{
+    const dk_ui_menu *m = menus[i];
+    return m->sp || m->rows || m->panel || m->obj;
 }
 void dt_set_open(int i)
 {
@@ -344,6 +400,7 @@ uint32_t dk_fw_input_key_down(uint32_t key)
 }
 void dk_fw_mem_free(uint8_t *p)
 {
+    det.frees++;
     free(p);
 }
 uint8_t *dk_fw_mem_new(uint32_t size)
@@ -392,8 +449,26 @@ void dk_fw_menu_vertical_menu_view_ctor(uint8_t *this, const char *name, uint32_
 }
 const uint8_t dk_fw_menu_settings_list_system_icon_ref = 0;
 const uint8_t dk_fw_menu_vertical_menu_view_ctor_font_ref = 0;
+uint32_t det_sp_use(const shared_ptr *sp)
+{
+    for (int i = 0; i < DET_MENUS; i++)
+        if (menus[i] && menus[i]->sp == sp)
+            return use[i];
+    return 0;
+}
+/* The real release drops our count and, as the last one, destroys the view (its deleting destructor frees the object). */
 void dk_fw_string_shared_ptr_release(uint32_t *ctl)
 {
+    shared_ptr *sp = (shared_ptr *)((uint8_t *)ctl - offsetof(shared_ptr, ctl));
+    det.sp_releases++;
+    for (int i = 0; i < DET_MENUS; i++) {
+        if (menus[i] && menus[i]->sp == sp && use[i] == 1) {
+            use[i] = 0;
+            free(menus[i]->obj);
+            det.views_freed++;
+            return;
+        }
+    }
 }
 void dk_fw_string_std_string_ctor(uint32_t *s, const char *cstr, const uint8_t *alloc)
 {

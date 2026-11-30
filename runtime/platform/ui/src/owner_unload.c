@@ -9,6 +9,7 @@
 #include "module_views.h"
 #include "name_view.h"
 #include "owner_unload.h"
+#include "poll.h"
 #include "settings_list.h"
 #include "tick_timers.h"
 
@@ -20,7 +21,8 @@ static void ui_owner_gone(uint32_t owner)
     ui_settings_list_drop_owner(key);
     ui_dialog_windows_drop_owner(key);
     ui_module_views_drop_owner(key);
-    ui_menu_unload_detach(key);
+    if (ui_menu_unload_detach(key) != 0)
+        ui_poll_start(); /* the retired menus are released from the poll */
     ui_tick_drop_owner(key);
     ui_defer_queue_drop_owner(key);
     ui_name_view_drop_owner(key);

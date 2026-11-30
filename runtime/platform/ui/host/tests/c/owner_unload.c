@@ -10,6 +10,7 @@
 #define dk_ui_core_handle ou_dk_ui_core_handle
 #define dkrt_ctx_owner ou_ctx_owner
 #define dkrt_unload_observer_add ou_observer_add
+#define ui_poll_start ou_poll_start
 #define ui_menu_unload_init ou_menu_unload_init
 #define ui_menu_unload_detach ou_menu_unload_detach
 #define ui_settings_list_drop_owner ou_settings_list_drop_owner
@@ -27,6 +28,8 @@ static int ctx_owner_result;
 static int observers;
 static uintptr_t observer_fn;
 static int menu_inits;
+static uint32_t detached; /* menus the fake detach reports */
+static int poll_starts;
 static int calls[16];
 static uintptr_t keys[16];
 static int n_calls;
@@ -54,7 +57,20 @@ void ou_menu_unload_init(void)
 uint32_t ou_menu_unload_detach(uintptr_t k)
 {
     note(MENUS, k);
+    return detached;
+}
+int ou_poll_start(void)
+{
+    poll_starts++;
     return 0;
+}
+void ou_set_detached(uint32_t n)
+{
+    detached = n;
+}
+int ou_poll_starts(void)
+{
+    return poll_starts;
 }
 void ou_settings_list_drop_owner(uintptr_t k)
 {
@@ -85,6 +101,8 @@ void ou_reset(void)
 {
     ctx_owner_result = 0;
     n_calls = 0;
+    detached = 0;
+    poll_starts = 0;
 }
 /* dk_ui_open for the record whose owner id is `owner`; its handle, or 0 on refusal (`refused` is the status). */
 uintptr_t ou_open(int owner, int32_t *status)

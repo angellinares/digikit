@@ -991,9 +991,9 @@
   },
   {
    "addend": 0,
-   "offset": 40,
-   "section": ".text.menu_ops_leaked",
-   "symbol": "dk_log_event",
+   "offset": 16,
+   "section": ".text.menu_ops_idle",
+   "symbol": "ui_sp_use",
    "type": "cf.32"
   },
   {
@@ -1001,6 +1001,48 @@
    "offset": 8,
    "section": ".text.menu_ops_close",
    "symbol": "ui_menu_close",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 26,
+   "section": ".text.menu_ops_release",
+   "symbol": "cf.string.fn.shared_ptr.release",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 40,
+   "section": ".text.menu_ops_release",
+   "symbol": "cf.mem.fn.free",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 76,
+   "section": ".text.menu_ops_release",
+   "symbol": "cf.mem.fn.free",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 142,
+   "section": ".text.menu_ops_release",
+   "symbol": "cf.mem.fn.free",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 200,
+   "section": ".text.menu_ops_release",
+   "symbol": "dk_log_event",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 40,
+   "section": ".text.menu_ops_retire",
+   "symbol": "dk_log_event",
    "type": "cf.32"
   },
   {
@@ -1089,6 +1131,34 @@
   },
   {
    "addend": 0,
+   "offset": 2,
+   "section": ".text.ui_menu_unload_sweep",
+   "symbol": ".sec..bss.g_menu_owners",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 8,
+   "section": ".text.ui_menu_unload_sweep",
+   "symbol": "ui_menu_owners_sweep",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 2,
+   "section": ".text.ui_menu_unload_pending",
+   "symbol": ".sec..bss.g_menu_owners",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 8,
+   "section": ".text.ui_menu_unload_pending",
+   "symbol": "ui_menu_owners_pending",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
    "offset": 4,
    "section": ".rodata.g_menu_ops",
    "symbol": ".sec..text.menu_ops_close",
@@ -1112,7 +1182,21 @@
    "addend": 0,
    "offset": 16,
    "section": ".rodata.g_menu_ops",
-   "symbol": ".sec..text.menu_ops_leaked",
+   "symbol": ".sec..text.menu_ops_retire",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 20,
+   "section": ".rodata.g_menu_ops",
+   "symbol": ".sec..text.menu_ops_idle",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 24,
+   "section": ".rodata.g_menu_ops",
+   "symbol": ".sec..text.menu_ops_release",
    "type": "cf.32"
   },
   {
@@ -1628,42 +1712,56 @@
   },
   {
    "addend": 0,
-   "offset": 34,
+   "offset": 30,
+   "section": ".text.ui_poll",
+   "symbol": "ui_menu_unload_sweep",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 40,
    "section": ".text.ui_poll",
    "symbol": "ui_module_views_used",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 44,
+   "offset": 50,
    "section": ".text.ui_poll",
    "symbol": "ui_defer_queue_pending",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 54,
+   "offset": 60,
    "section": ".text.ui_poll",
    "symbol": "ui_settings_list_dirty",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 64,
+   "offset": 70,
+   "section": ".text.ui_poll",
+   "symbol": "ui_menu_unload_pending",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 80,
    "section": ".text.ui_poll",
    "symbol": ".sec..bss.g_polling",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 76,
+   "offset": 92,
    "section": ".text.ui_poll",
    "symbol": "dkrt_poll_remove",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 82,
+   "offset": 98,
    "section": ".text.ui_poll",
    "symbol": ".sec..bss.g_polling",
    "type": "cf.32"
@@ -2720,21 +2818,28 @@
   },
   {
    "addend": 0,
-   "offset": 44,
+   "offset": 50,
+   "section": ".text.ui_owner_gone",
+   "symbol": "ui_poll_start",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 58,
    "section": ".text.ui_owner_gone",
    "symbol": "ui_tick_drop_owner",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 52,
+   "offset": 66,
    "section": ".text.ui_owner_gone",
    "symbol": "ui_defer_queue_drop_owner",
    "type": "cf.32"
   },
   {
    "addend": 0,
-   "offset": 68,
+   "offset": 80,
    "section": ".text.ui_owner_gone",
    "symbol": "ui_name_view_drop_owner",
    "type": "cf.32"
@@ -3163,6 +3268,13 @@
   },
   {
    "align": 2,
+   "hex": "206f000420680004202800044e75",
+   "kind": "text",
+   "name": ".text.ui_sp_use",
+   "size": 14
+  },
+  {
+   "align": 2,
    "hex": "206f00042068000441e800382f4800044ef900000000",
    "kind": "text",
    "name": ".text.ui_menu_invalidate",
@@ -3485,10 +3597,10 @@
   },
   {
    "align": 2,
-   "hex": "4e56ffec7002486effec42a72d40ffec2d6e000cfff042aefff442aefff842aefffc487800084eb9000000004fef000c4e5e4e75",
+   "hex": "206f0008202800084a8067162f004eb900000000588f7201b28057c0710044804e75700160fa",
    "kind": "text",
-   "name": ".text.menu_ops_leaked",
-   "size": 52
+   "name": ".text.menu_ops_idle",
+   "size": 38
   },
   {
    "align": 2,
@@ -3496,6 +3608,20 @@
    "kind": "text",
    "name": ".text.menu_ops_close",
    "size": 12
+  },
+  {
+   "align": 2,
+   "hex": "4e56ffec226e00102f0b2f0a206900084a886722486800044eb900000000206e00102f2800084eb900000000508f226e001042a90008206e001042a800042468001642a8000c4a8a673447f900000000202a001a4a8067062f004e93588f226e001042aa001a42aa002242aa001e2f2900164e93588f206e001042a80016226e00102029001a4a80670a2f004eb900000000588f206e001070042d40ffec2d6e000cfff042a8001a42a8002242a8001e486effec42a742aefff442aefff842aefffc487800084eb9000000004fef000c246effe4266effe84e5e4e75",
+   "kind": "text",
+   "name": ".text.menu_ops_release",
+   "size": 220
+  },
+  {
+   "align": 2,
+   "hex": "4e56ffec7002486effec42a72d40ffec2d6e000cfff042aefff442aefff842aefffc487800084eb9000000004fef000c4e5e4e75",
+   "kind": "text",
+   "name": ".text.menu_ops_retire",
+   "size": 52
   },
   {
    "align": 2,
@@ -3527,10 +3653,24 @@
   },
   {
    "align": 2,
-   "hex": "0000000000000000000000000000000000000000",
+   "hex": "4879000000004eb900000000588f4e75",
+   "kind": "text",
+   "name": ".text.ui_menu_unload_sweep",
+   "size": 16
+  },
+  {
+   "align": 2,
+   "hex": "4879000000004eb900000000588f4e75",
+   "kind": "text",
+   "name": ".text.ui_menu_unload_pending",
+   "size": 16
+  },
+  {
+   "align": 2,
+   "hex": "00000000000000000000000000000000000000000000000000000000",
    "kind": "data",
    "name": ".rodata.g_menu_ops",
-   "size": 20
+   "size": 28
   },
   {
    "align": 2,
@@ -3544,7 +3684,7 @@
    "hex": "",
    "kind": "bss",
    "name": ".bss.g_menu_owners",
-   "size": 388
+   "size": 1156
   },
   {
    "align": 2,
@@ -3688,10 +3828,10 @@
   },
   {
    "align": 2,
-   "hex": "598f4eb9000000002e804eb9000000004eb9000000004eb9000000004a9766384eb9000000004a80662e4eb9000000004a8066244eb9000000004a80661a4ab9000000006712487affb84eb90000000042b900000000588f588f4e75",
+   "hex": "598f4eb9000000002e804eb9000000004eb9000000004eb9000000004eb9000000004a9766424eb9000000004a8066384eb9000000004a80662e4eb9000000004a8066244eb9000000004a80661a4ab9000000006712487affa84eb90000000042b900000000588f588f4e75",
    "kind": "text",
    "name": ".text.ui_poll",
-   "size": 92
+   "size": 108
   },
   {
    "align": 2,
@@ -4038,10 +4178,10 @@
   },
   {
    "align": 2,
-   "hex": "2f02242f000852822f024eb9000000002f024eb9000000002f024eb9000000002f024eb9000000002f024eb9000000002f024eb9000000004fef00182f420008241f4ef900000000",
+   "hex": "2f02242f000852822f024eb9000000002f024eb9000000002f024eb9000000002f024eb9000000004fef00104a8067064eb9000000002f024eb9000000002f024eb900000000508f2f420008241f4ef900000000",
    "kind": "text",
    "name": ".text.ui_owner_gone",
-   "size": 72
+   "size": 84
   },
   {
    "align": 2,
@@ -4255,10 +4395,10 @@
   },
   {
    "align": 2,
-   "hex": "226f000420092049068000000180429042a800045088b08866f4236f000801804e75",
+   "hex": "202f0004204041e801802240429142a900045089b1c966f42200068100000480429042a800045088b28866f42040216f000804804e75",
    "kind": "text",
    "name": ".text.ui_menu_owners_init",
-   "size": 34
+   "size": 54
   },
   {
    "align": 2,
@@ -4276,10 +4416,10 @@
   },
   {
    "align": 2,
-   "hex": "4fefff2848d75c0c246f00dc4aaf00e0670000aa260a2c4a068300000180428220164a80673e222f00e0b2ae00046634206a01802f002f10206800044e90206a01802f162f10206800084e9042ae000443ef00e84fef001041f12c0052822156ff404296508eb68e66b649ef00189dcebdc2660c200e4cd75c0c4fef00d84e75264a20134a806714206a01802f142f002f102068000c4e904fef000c508bb68b66e0206a01802f1c2f2f00e42f10206800104e90528e4fef000c60b49dce60b4",
+   "hex": "4fefff2448d75c1c262f00e42c6f00e04a83670000dc280e244e068400000180428220124a80673ab6aa00046634206e04802f002f10206800044e90206e04802f122f10206800084e9042aa000443ef00ec4fef001041f12c0052822152ff404292508ab88a66ba49ef001c95cab5c2660c200a4cd75c1c4fef00dc4e75264e20134a806714206e04802f142f002f102068000c4e904fef000c508bb88b66e0265c206e04802f0b2f032f10206800104e904fef000c206e04804aa800186720204442814a90661c2001068000000030e788e7892d8b080041f6180021430184528a608a528150887060b08166d660f095ca6000ff7e",
    "kind": "text",
    "name": ".text.ui_menu_owners_detach",
-   "size": 192
+   "size": 246
   },
   {
    "align": 2,
@@ -4287,6 +4427,20 @@
    "kind": "text",
    "name": ".text.ui_menu_owners_used",
    "size": 28
+  },
+  {
+   "align": 2,
+   "hex": "4feffff048d70c0c266f00144282260b06830000048045eb018020124a806736206b04802f002f10206800144e90508f4a806722221252824292202a0004206b048042aa00042f012f002f10206800184e904fef000c508ab68a66be20024cd70c0c4fef00104e75",
+   "kind": "text",
+   "name": ".text.ui_menu_owners_sweep",
+   "size": 104
+  },
+  {
+   "align": 2,
+   "hex": "206f00044280222f000406810000048041e801804a90670252805088b28866f44e75",
+   "kind": "text",
+   "name": ".text.ui_menu_owners_pending",
+   "size": 34
   },
   {
    "align": 2,
@@ -4485,7 +4639,7 @@
    "size": 72
   }
  ],
- "source_sha256": "d90ea5a904973e5136fd67f6c0c818f41ddebf9d73f8af25a67f52b187b5cc1c",
+ "source_sha256": "d0882562251b5a08fba29081a5030f8f1b7c3a245e2aa82812ef9d00b067b369",
  "symbols": [
   {
    "global": false,
@@ -4927,8 +5081,20 @@
   },
   {
    "global": false,
-   "name": ".sec..text.menu_ops_leaked",
-   "section": ".text.menu_ops_leaked",
+   "name": ".sec..text.menu_ops_idle",
+   "section": ".text.menu_ops_idle",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.menu_ops_release",
+   "section": ".text.menu_ops_release",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": ".sec..text.menu_ops_retire",
+   "section": ".text.menu_ops_retire",
    "value": 0
   },
   {
@@ -5959,8 +6125,20 @@
   },
   {
    "global": false,
-   "name": "menu_ops_leaked",
-   "section": ".text.menu_ops_leaked",
+   "name": "menu_ops_idle",
+   "section": ".text.menu_ops_idle",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "menu_ops_release",
+   "section": ".text.menu_ops_release",
+   "value": 0
+  },
+  {
+   "global": false,
+   "name": "menu_ops_retire",
+   "section": ".text.menu_ops_retire",
    "value": 0
   },
   {
@@ -6265,8 +6443,20 @@
   },
   {
    "global": true,
+   "name": "ui_menu_owners_pending",
+   "section": ".text.ui_menu_owners_pending",
+   "value": 0
+  },
+  {
+   "global": true,
    "name": "ui_menu_owners_record",
    "section": ".text.ui_menu_owners_record",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "ui_menu_owners_sweep",
+   "section": ".text.ui_menu_owners_sweep",
    "value": 0
   },
   {
@@ -6301,8 +6491,20 @@
   },
   {
    "global": true,
+   "name": "ui_menu_unload_pending",
+   "section": ".text.ui_menu_unload_pending",
+   "value": 0
+  },
+  {
+   "global": true,
    "name": "ui_menu_unload_record",
    "section": ".text.ui_menu_unload_record",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "ui_menu_unload_sweep",
+   "section": ".text.ui_menu_unload_sweep",
    "value": 0
   },
   {
@@ -6439,6 +6641,12 @@
   },
   {
    "global": true,
+   "name": "ui_sp_use",
+   "section": ".text.ui_sp_use",
+   "value": 0
+  },
+  {
+   "global": true,
    "name": "ui_text_done",
    "section": ".text.ui_text_done",
    "value": 0
@@ -6562,8 +6770,8 @@
   "as": "GNU assembler (GNU Binutils) 2.47.20260726",
   "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
   "gcc": "m68k-elf-gcc (GCC) 16.2.0",
-  "instructions_redecoded": "4575",
-  "isa_check": "0abe3aa61c3ea03b4ae2c1ef9cfb1581ee3e84d7abe777f237c5311eee33d611",
+  "instructions_redecoded": "4751",
+  "isa_check": "7d0aeb7202d8ce503ff980878ac37b809a891fc7eb5debe6d5911c80fd0456e1",
   "ld": "GNU ld (GNU Binutils) 2.47.20260726"
  }
 }

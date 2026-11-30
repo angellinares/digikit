@@ -7067,7 +7067,8 @@
       "subsystem": "mem",
       "users": [
         "core/plusdrive-write",
-        "core/runtime"
+        "core/runtime",
+        "core/ui"
       ],
       "was": [
         "dkrt.fw.free"
@@ -21004,7 +21005,8 @@
       "sig": "void (u32 *ctl)",
       "subsystem": "string",
       "users": [
-        "core/digikit-menu"
+        "core/digikit-menu",
+        "core/ui"
       ],
       "was": [
         "cf.menu.fn.sp_release",

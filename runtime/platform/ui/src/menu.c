@@ -1,6 +1,6 @@
 /* The menus of core/ui: a plain menu and a text page are a stock VerticalMenuView, a DK_UI_LIST a stock MenuWithPopoutSideBarsView (a list with a title bar, check marks and a
-   right side panel). Each is built once, in the firmware heap, through a shared_ptr<View> this module owns (dk_make_sp), so the firmware never frees it; when the owning content
-   module unloads the menu is detached (menu_unload.c) and left in the heap. The view stack only holds copies. */
+   right side panel). Each is built once, in the firmware heap, through a shared_ptr<View> this module owns (dk_make_sp), so the firmware frees the view only with the last copy; when the owning content
+   module unloads the menu is detached and retired (menu_unload.c): its view and allocations are given back when the view stack has let go. The view stack only holds copies. */
 #include <stddef.h>
 #include <dk/core/status.h>
 #include <dk/platform/ui.h>

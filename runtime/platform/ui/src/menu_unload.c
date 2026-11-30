@@ -2,14 +2,20 @@
 #include <stddef.h>
 #include <dk/gen/imports.h>
 #include <dk/gen/log_kinds.h>
+#include "dk_fw_mem.h"
+#include "dk_fw_string.h"
+#include "fw_block.h"
 #include "menu.h"
 #include "menu_owners.h"
 #include "menu_unload.h"
 
-#define UI_MENU_DETACHED                                                                           \
-    2 /* DK_LOG_MENU action: the owner of a menu unloaded; the menu was cut off from it and its firmware view stays in the heap (arg: the owner handle) */
+#define UI_MENU_RETIRED                                                                            \
+    2 /* DK_LOG_MENU action: the owner of a menu unloaded; the menu was cut off from it and queued for release (arg: the owner handle) */
 #define UI_MENU_CAP                                                                                \
     3 /* DK_LOG_MENU action: dk_ui_menu_new refused a menu because UI_MENU_SLOTS menus of unloadable owners exist (said once; arg: the owner handle) */
+
+#define UI_MENU_RELEASED                                                                           \
+    4 /* DK_LOG_MENU action: a retired menu's view and plain allocations were given back (arg: the owner handle) */
 
 static ui_menu_owners g_menu_owners;
 static int g_menu_cap_told;
@@ -62,17 +68,65 @@ static void menu_ops_unlink(void *unused, void *menu, void *gone)
             m->rows[i].sub = 0; /* the row stays (it is a firmware item) and opens nothing */
 }
 
-/* The view and its shared_ptr stay in the firmware heap (they are not given back yet): said once per menu. */
-static void menu_ops_leaked(void *unused, uintptr_t owner, void *menu)
+static void menu_event(uint32_t action, uintptr_t owner)
 {
-    uint32_t args[5] = {UI_MENU_DETACHED, (uint32_t)owner, 0, 0, 0};
-    (void)unused;
-    (void)menu;
+    uint32_t args[5] = {action, (uint32_t)owner, 0, 0, 0};
     dk_log_event(DK_LOG_MENU, 0, args);
 }
 
-static const ui_menu_ops g_menu_ops = {0, menu_ops_close, menu_ops_cut, menu_ops_unlink,
-                                       menu_ops_leaked};
+static void menu_ops_retire(void *unused, uintptr_t owner, void *menu)
+{
+    (void)unused;
+    (void)menu;
+    menu_event(UI_MENU_RETIRED, owner);
+}
+
+/* The firmware's view stack and its sweep hold the other references: when only ours is left the release frees the view. A menu without a shared_ptr (it was never built) is idle. */
+static int menu_ops_idle(void *unused, void *menu)
+{
+    const dk_ui_menu *m = (const dk_ui_menu *)menu;
+    (void)unused;
+    return !m->sp || ui_sp_use(m->sp) == 1;
+}
+
+static void free_rows(dk_ui_menu *m)
+{
+    if (m->rows)
+        dk_fw_mem_free((uint8_t *)m->rows);
+    m->rows = 0;
+    m->cap = 0;
+    m->n = 0;
+}
+
+/* Our reference to the view goes (the view and its MenuItems are destroyed with the last one), then core/ui's own blocks. The menu record stays: a stale submenu row of a core
+   menu may still point at it, and with no view, rows and descriptor it opens nothing. */
+static void menu_ops_release(void *unused, uintptr_t owner, void *menu)
+{
+    dk_ui_menu *m = (dk_ui_menu *)menu;
+    (void)unused;
+    if (m->sp) {
+        dk_fw_string_shared_ptr_release(&m->sp->ctl);
+        dk_fw_mem_free((uint8_t *)m->sp);
+        m->sp = 0;
+    }
+    m->obj = 0;
+    m->font = 0;
+    if (m->panel) {
+        free_rows(m->panel);
+        dk_fw_mem_free((uint8_t *)m->panel);
+        m->panel = 0;
+    }
+    free_rows(m);
+    menu_event(UI_MENU_RELEASED, owner);
+}
+
+static const ui_menu_ops g_menu_ops = {0,
+                                       menu_ops_close,
+                                       menu_ops_cut,
+                                       menu_ops_unlink,
+                                       menu_ops_retire,
+                                       menu_ops_idle,
+                                       menu_ops_release};
 
 void ui_menu_unload_init(void)
 {
@@ -95,4 +149,14 @@ void ui_menu_unload_record(void *menu, uintptr_t owner)
 uint32_t ui_menu_unload_detach(uintptr_t owner)
 {
     return ui_menu_owners_detach(&g_menu_owners, owner);
+}
+
+void ui_menu_unload_sweep(void)
+{
+    ui_menu_owners_sweep(&g_menu_owners);
+}
+
+uint32_t ui_menu_unload_pending(void)
+{
+    return ui_menu_owners_pending(&g_menu_owners);
 }
