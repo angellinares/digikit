@@ -29,7 +29,11 @@ export function withWaitApi(ps: PatchedSession): TestRuntime {
     if (!facts) throw new Error(`no view stack facts for ${session.options.device}`);
     return readViewStack(emulatorRead(session), facts);
   };
-  traceBind({ now: () => clock.now(), test: () => expect.getState().currentTestName });
+  traceBind({
+    now: () => clock.now(),
+    test: () => expect.getState().currentTestName,
+    file: () => expect.getState().testPath,
+  });
   return {
     ...ps,
     clock,

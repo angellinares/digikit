@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { CMD, SERVICE_CMD } from '../src/gen_proto.ts';
-import { compareTraces, formatDivergence, normaliseTrace, type TraceRecord } from '../src/trace-normaliser.ts';
+import {
+  compareTraces,
+  compareTraceSets,
+  formatDivergence,
+  normaliseTrace,
+  type TraceRecord,
+} from '../src/trace-normaliser.ts';
+import { traceFileName } from '../src/trace-recorder.ts';
 
 // synthetic records: the shape of trace-recorder.ts output, never a recorded trace
 const rec = (kind: string, fields: Record<string, unknown> = {}, a = 0, ms = 0): TraceRecord => ({
@@ -79,4 +86,44 @@ test('a missing event or test is a divergence', () => {
   const a = [rec('mark', { test: 't' }), ev(1, 0)];
   assert.equal(compareTraces(a, [rec('mark', { test: 't' })])?.b, undefined);
   assert.equal(compareTraces(a, [])?.test, 't');
+});
+
+test('two folders compare per file: equal, a divergence and a missing file', () => {
+  const text = (rs: TraceRecord[]) => rs.map((r) => JSON.stringify(r)).join('\n');
+  const one = text(run(1000, 5));
+  const other = text([...run(1000, 5), rec('input', { op: 'tap', key: 'PLAY', holdMs: 40 })]);
+  const before = new Map([
+    ['same.ndjson', one],
+    ['changed.ndjson', one],
+    ['gone.ndjson', one],
+  ]);
+  const after = new Map([
+    ['same.ndjson', text(run(1900, 9))],
+    ['changed.ndjson', other],
+    ['new.ndjson', one],
+  ]);
+  const got = compareTraceSets(before, after);
+  assert.deepEqual(
+    got.map((r) => [r.name, r.status]),
+    [
+      ['changed.ndjson', 'differs'],
+      ['gone.ndjson', 'missing in after'],
+      ['new.ndjson', 'missing in before'],
+      ['same.ndjson', 'equal'],
+    ],
+  );
+  assert.ok(compareTraceSets(before, before).every((r) => r.status === 'equal'));
+});
+
+test('directory mode names the file after the test file and the device', () => {
+  const root = '/r';
+  assert.equal(
+    traceFileName('/r/modules/kind/author/name/tests/case-a.device.test.ts', root, 'devb'),
+    'modules-kind-author-name-tests--case-a--devb.ndjson',
+  );
+  assert.notEqual(
+    traceFileName('/r/a/x.device.test.ts', root, 'deva'),
+    traceFileName('/r/a/x.device.test.ts', root, 'devb'),
+  );
+  assert.equal(traceFileName(undefined, root, undefined), 'trace--nodev.ndjson');
 });
