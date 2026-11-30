@@ -229,6 +229,8 @@ export interface ShellHost {
   openRunFolder(run: string): Promise<void>;
   /** Open the project repository in the default browser; the address is the app's own, not the page's. */
   openRepository(): Promise<void>;
+  /** Set the app's icon (Dock, taskbar, app switcher) from PNG bytes. */
+  setAppIcon(png: Uint8Array): Promise<void>;
 }
 
 /** A consecutive window of stereo source samples, before monitor resampling. */

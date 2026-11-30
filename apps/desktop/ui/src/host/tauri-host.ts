@@ -197,6 +197,7 @@ export function createTauriHost(): Host {
       openCardFolder: () => invoke('card_open_folder'),
       openRunFolder: (run) => invoke('dsp_run_open_folder', { run }),
       openRepository: () => invoke('app_open_repository'),
+      setAppIcon: (png) => invoke('app_set_icon', png),
     },
   };
 }

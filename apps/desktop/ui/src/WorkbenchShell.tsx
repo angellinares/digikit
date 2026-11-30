@@ -51,6 +51,7 @@ import type { Page } from './page-core';
 import { failureEntry, healthChanges, healthStart } from './log-core';
 import { createWorkbenchEmulator } from './emulator/emulator';
 import { themes, type createTheme } from './theme';
+import { syncAppIcon } from './app-icon';
 import { createLogFollow, followSession, type FollowEnv } from './log-follow';
 import { createDkProfLoader } from './dkprof-env';
 import { createDeviceNames, createEmulatorNames, selectedSymbolImage } from './log-names-backend';
@@ -114,6 +115,7 @@ export default function WorkbenchShell(
   },
 ) {
   const app = useTransferApp();
+  syncAppIcon({ host: props.host, root: document.documentElement, theme: props.theme.current });
   onCleanup(app.connection.dispose);
   const fw = useFirmwareApp();
   const { drawer, log, logWriter, emulatorActions } = untrack(() => props.tools);

@@ -11,6 +11,7 @@ use digi_control::{
 };
 use elektron_native_boot::Snapshot;
 mod analyzer;
+mod app_icon;
 mod assets;
 mod audio_inputs;
 mod bulk_port;
@@ -819,6 +820,7 @@ fn main() {
             emu_card_load,
             card_open_folder,
             app_open_repository,
+            app_icon::app_set_icon,
             firmware::firmware_prepare,
             firmware::system_package,
             firmware::system_package_plan,

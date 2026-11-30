@@ -30,6 +30,7 @@ const ANSWERS_NOTHING = new Set([
   'shell.openCardFolder',
   'shell.openRunFolder',
   'shell.openRepository',
+  'shell.setAppIcon',
   'emu.stop',
   'emu.card.reset',
   'emu.card.stage',
@@ -159,6 +160,7 @@ export function createFakeHost(replies: Record<string, Reply> = {}): FakeHost {
       openCardFolder: leaf('shell.openCardFolder'),
       openRunFolder: leaf('shell.openRunFolder'),
       openRepository: leaf('shell.openRepository'),
+      setAppIcon: leaf('shell.setAppIcon'),
     },
   };
 }
