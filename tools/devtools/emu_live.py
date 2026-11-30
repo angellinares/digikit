@@ -21,7 +21,7 @@ from tools.firmware import config
 from tools.patchkit import pk_device
 from tools.patchkit import pk_harness as H
 
-DEVICES = pk_device.acceptance_firmware()
+DEVICES = pk_device.ready_firmware()
 
 
 def main() -> int:

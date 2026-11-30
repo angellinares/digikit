@@ -14,7 +14,7 @@ import './dsp-page.css';
 
 type OpenedReport = { root: string; folder?: string; report: QualityReport; sha256: string };
 
-const fixtureDevices = registry.devices.filter((profile) => profile.acceptance);
+const fixtureDevices = registry.devices.filter((profile) => profile.acceptance?.readyDir);
 type FixtureSelection = { module: string; device: string };
 type FixtureResult = FixtureSelection &
   ({ folder: string; outcome: 'pass' | 'fail'; detail?: string | null } | { error: string });

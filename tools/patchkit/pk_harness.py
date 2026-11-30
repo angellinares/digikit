@@ -1421,7 +1421,7 @@ def module_tests(
         for f in sorted((modroots.module_dir(mod) / "tests").glob("*.toml")):
             data = tomllib.loads(f.read_text())
             t = data.get("test", {})
-            if device not in t.get("devices", list(pk_device.acceptance_firmware())):
+            if device not in t.get("devices", list(pk_device.ready_firmware())):
                 continue
             if quick_only and not t.get("quick", True):
                 continue

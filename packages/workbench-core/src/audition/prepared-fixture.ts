@@ -183,7 +183,8 @@ export async function runPreparedFixture(options: PreparedFixtureOptions): Promi
   const { devices, device, module, kind, samplePool, panel, signal, onProgress, stageSamplePool } = options;
   const probe = options.probe ?? PREPARED_FIXTURE_PROBE;
   const profile = devices.devices.find(({ id }) => id === device);
-  if (!profile?.acceptance) throw new Error('Select a device with an acceptance firmware profile.');
+  if (!profile?.acceptance?.readyDir)
+    throw new Error('Select a device with an acceptance firmware profile and a ready snapshot.');
   const os = profile.acceptance.firmware;
   const takes: Partial<Record<TargetTake, NoteTake>> = {};
   const result: PreparedFixtureReport = {

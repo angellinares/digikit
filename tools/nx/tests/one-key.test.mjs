@@ -4,6 +4,7 @@
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { cellShorts } from '../device-files.mjs';
 import { deviceTargets } from '../device-tests.mjs';
 import { forDevice, PATCHKIT_IF_NO_IMAGES } from '../device-test-keys.mjs';
 import { fullTierFlags, TIERS } from '../gate.mjs';
@@ -81,14 +82,14 @@ describe('uncached runs', () => {
 describe('patchkit key of a device without prebuilt images', () => {
   const holdsKey = (inputs, device) =>
     forDevice(inputs, device).some((i) => i?.dependentTasksOutputFiles === `dist/bytes/patchkit-test-${device}.key`);
-  it('is added for a device without ready_dir and not for one with it', () => {
+  it('is added for a device without an acceptance cell and not for one with it', () => {
     const inputs = [PATCHKIT_IF_NO_IMAGES];
-    expect(holdsKey(inputs, 'st')).toBe(true);
-    expect(holdsKey(inputs, 'dn2')).toBe(false);
-    expect(holdsKey(inputs, 'dt2')).toBe(false);
+    // `nocell`: a short id with no device file, so no acceptance cell
+    expect(holdsKey(inputs, 'nocell')).toBe(true);
+    for (const cell of cellShorts()) expect(holdsKey(inputs, cell)).toBe(false);
   });
 
-  it('reaches the halves of a file by device', () => {
+  it('is left out of the halves of every device with prebuilt images', () => {
     const t = deviceTargets(
       'test-device',
       root,
@@ -109,7 +110,7 @@ describe('patchkit key of a device without prebuilt images', () => {
     );
     const has = (half, device) =>
       t[half].inputs.some((i) => i?.dependentTasksOutputFiles === `dist/bytes/patchkit-test-${device}.key`);
-    expect(has('test-device--st', 'st')).toBe(true);
+    expect(has('test-device--st', 'st')).toBe(false);
     expect(has('test-device--dn2', 'dn2')).toBe(false);
   });
 });

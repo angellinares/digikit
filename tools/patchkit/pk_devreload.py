@@ -47,7 +47,7 @@ from tools.devtools.portable_flock import LOCK_EX, LOCK_NB, LOCK_UN, flock  # no
 from tools.patchkit import modroots, patchkit, pk_device, pk_services  # noqa: E402
 from tools.patchkit import pk_harness as H  # noqa: E402
 
-FIRMWARE = pk_device.acceptance_firmware()  # the harness' default firmware per device
+FIRMWARE = pk_device.ready_firmware()  # the harness' default firmware per device
 STOCK_SYX = {"dt2": "Digitakt_II_OS1.17.syx", "dn2": "Digitone_II_OS1.12.syx"}
 DEVICE_FILE = {"dt2": "digitakt-ii.toml", "dn2": "digitone-ii.toml"}
 SHEET_COLUMNS = 4

@@ -141,8 +141,8 @@ export const BUILT_OUTPUTS = outputFiles([...SHARED_BUILT, ...PATCHKIT_BINARIES]
 export const PATCHKIT_TEST_KEY = 'dist/bytes/patchkit-test-{device}.key';
 // Stands for a subject built into the device images: `forDevice` takes its fileset and image hashes on the halves whose image holds it.
 const IMAGE_SUBJECT = Symbol('image-subject');
-// Stands for the patchkit key of a half whose device has no prebuilt images (no `[acceptance] ready_dir`, `hasPrebuiltImages` in
-// tests/regression/runtime/devices.ts): that device builds its image with patchkit in every session. `forDevice` expands it per half.
+// Stands for the patchkit key of a half whose device has no prebuilt images (no `[acceptance]` cell, `hasPrebuiltImages` in
+// packages/test-support/src/firmware-inputs.ts, `cellShorts` here): that device builds its image with patchkit in every session. `forDevice` expands it per half.
 export const PATCHKIT_IF_NO_IMAGES = Symbol('patchkit-if-no-images');
 // Stands for the negative globs of the files of the other devices; `forDevice` expands it.
 export const OTHER_DEVICE_FILES = '!{workspaceRoot}/{other-device-files}';

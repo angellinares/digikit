@@ -8,7 +8,7 @@ import { parseArgs } from 'node:util';
 import { sha256Of } from './digest.mjs';
 import { CELLS } from './device-inputs.mjs';
 import { imageJobs } from './image-jobs.mjs';
-import { read } from './module-manifests.mjs';
+import { moduleManifests, packsFor, read } from './module-manifests.mjs';
 import { objectHash } from './object-hash.mjs';
 import { trackedObjects } from './tracked-objects.mjs';
 
@@ -166,6 +166,7 @@ const collectPacks = (root, projects, entries) => {
   const verdictBytes = fileBytes(join(root, verdictFile));
   const verdicts = JSON.parse(verdictBytes);
   const { modules } = JSON.parse(fileBytes(join(root, 'tests/regression/runtime/needs-packs.json')));
+  const manifests = moduleManifests(root);
   const verdictKeys = new Set();
   for (const [dev, files] of inventory) {
     const dir = `dist/modules/${dev}`;
@@ -174,7 +175,7 @@ const collectPacks = (root, projects, entries) => {
       .map((name) => `${dir}/${name}`);
     exactKeys(dir, new Set(files.keys()), new Set(actual));
     const hashes = new Map([...files.keys()].map((path) => [path, sha(fileBytes(join(root, path)))]));
-    for (const id of modules) {
+    for (const id of modules.filter((id) => packsFor(manifests, id, dev))) {
       const hash = hashes.get(primary.get(`${dev}/${id}`));
       if (!hash) throw new Error(`${verdictFile}: no ${dev} pack for ${id}`);
       const key = `needs:${hash}`;

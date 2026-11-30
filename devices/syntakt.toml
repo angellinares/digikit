@@ -1,6 +1,6 @@
 # Syntakt. Identity level (docs/design/device-data.md "Device levels") plus what the emulator needs: a panel and the free-running timers.
 # Hardware: [patch_sets] `device` is the full set, as on the other devices (the workbench Firmware page flashes it); `device-peer` is an optional first
-# flash with core/peer-image alone. No [acceptance] yet.
+# flash with core/peer-image alone. [acceptance] has no ready_dir: the device has prebuilt images (patchkit:device-images) and boots cold.
 # Plan: docs/plans/syntakt.md; findings 70 and 136.
 #
 # The CPUs are ColdFire only. Sections 1 (FPGA bitstream), 6 and 7 (the peer CPU) are never written, and the FPGA is never modelled
@@ -35,6 +35,11 @@ port = true
 # through the uncached alias 0x4fc00000) and writes every frame (docs/findings/138-syntakt-runtime-facts.md).
 cf_flash_cave = [0x40339730, 0x4033a000]
 cf_expansion = [0x478c0000, 0x47bf0000]
+
+# The test cell: the firmware the device tests run and its prebuilt images. No ready_dir (no snapshot: the daemon boots the image cold), no sample card.
+[acceptance]
+firmware = "1.42"
+sample_card = false
 
 # No SHARC and no seal (finding 70 "Container": no HMAC trailer). The DSP backend is the peer CPU: section 7 is its ColdFire program and MAIN
 # mixes the peer's voices itself (finding 136). `dsp = "peer"` needs [container] cf2.
