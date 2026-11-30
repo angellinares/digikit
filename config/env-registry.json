@@ -217,6 +217,10 @@
    "owner": "rust:packages/emulator",
    "purpose": "Seconds of PCM to capture for DIGI_EMU_PCM_F32LE (unset means unlimited)"
   },
+  "DIGI_EMU_PEER_AUDIO": {
+   "owner": "rust:packages/emulator",
+   "purpose": "1 plays the voices a peer CPU mixes into MAIN (devices with [emulator.peer_audio]); read by coupled/src/peer_companion.rs; the desktop app sets it by default (apps/desktop/src-tauri/src/emulator_env.rs) unless it is set"
+  },
   "DIGI_EMU_PGO": {
    "owner": "python:tests/emulator",
    "purpose": "0 turns off PGO in gate and launcher builds (flag)"
@@ -380,6 +384,10 @@
   "DIGI_PEER_PROFILE": {
    "owner": "rust:packages/emulator",
    "purpose": "Set to 1 to add a profile of the peer CPU's frame handler to the panel_drive peer report."
+  },
+  "DIGI_PGO_BUILD": {
+   "owner": "rust:apps/desktop/src-tauri",
+   "purpose": "compile-time (cargo:rustc-env from build.rs): the -Cprofile-use path the desktop binary was built with, empty without PGO; emu_build_info reports it when DIGI_PGO_STATUS is not set"
   },
   "DIGI_PGO_DETAIL": {
    "owner": "rust:apps/desktop",
