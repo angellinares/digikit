@@ -3,13 +3,13 @@ import { expect, test } from 'vitest';
 import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { needsOf, recordBytesOf } from '@digi/regression/runtime/dkm.ts';
 import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
-import { neededServices, portFile } from '@digi/regression/runtime/service-files.ts';
+import { neededServices, cardPortFile } from '@digi/regression/runtime/service-files.ts';
 import { entry, nameHash } from '../../refusal/dkm-patch.ts';
 import { block, geometryOf, LOADED } from '@digi/regression/runtime/synth.ts';
 import { bootEntries, COUPLED_ROOTS, expectBoot, popcount, SYMBOLS, type Entry } from '../capacity-helpers.ts';
 
 /** The arena of the providers of a module's services: their image blocks and the blocks of their keys tables (loader/role.rs). */
-const providerArena = async (device: Parameters<typeof portFile>[0], file: string) => {
+const providerArena = async (device: Parameters<typeof cardPortFile>[0], file: string) => {
   let sum = 0;
   let needsPort = false;
   for (const { service: name, moduleId } of neededServices([file])) {
@@ -23,7 +23,7 @@ const providerArena = async (device: Parameters<typeof portFile>[0], file: strin
     void name;
   }
   if (needsPort) {
-    const port = portFile(device).file;
+    const port = cardPortFile(device).file;
     const [n] = await needsOf([port]);
     sum += n!.ARENA! + block(fs.readFileSync(port).readUInt32BE(0x94));
   }

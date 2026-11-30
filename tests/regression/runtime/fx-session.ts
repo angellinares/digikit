@@ -9,7 +9,7 @@ import { seededCard, serviceEntries } from './card-builder.ts';
 import { plusdriveBinary } from './card-store.ts';
 import { FIRMWARE, claimRunDir } from './devices.ts';
 import { moduleArtifact } from './module-artifact.ts';
-import { portFile } from './service-files.ts';
+import { cardPortFile } from './service-files.ts';
 import { bounded } from './guest-access.ts';
 import { evidence, evidenceCollector, type RequireAudible } from './fx-evidence.ts';
 import { options } from './devices.ts';
@@ -129,7 +129,7 @@ export function withPreparedFxSession(device: Device, scope: string, config: Pre
             kind: 'fx-route-preset',
             modules: files,
             services,
-            port: services.length ? portFile(device) : undefined,
+            port: services.length ? cardPortFile(device) : undefined,
             selection: preset.selection,
             settings: preset.settings?.length ? preset.settings : undefined,
             onBuilt: (log) => record(artifacts, `card-${tag}`, log),

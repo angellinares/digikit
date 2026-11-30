@@ -5,7 +5,7 @@ import { LOG_KIND } from '@digi/dk-session/gen_proto';
 import { expect } from 'vitest';
 import type { PatchedSession } from '@digi/regression/test-runtime.ts';
 import { liveArtifacts, record } from '@digi/regression/runtime/artifacts.ts';
-import { portFile } from '@digi/regression/runtime/service-files.ts';
+import { cardPortFile } from '@digi/regression/runtime/service-files.ts';
 import { SYSTEM_PACKAGE_STORE_PATH } from '@digi/regression/runtime/system-package.ts';
 import { DEBUG_MODULE } from '@digi/regression/runtime/debug-module.ts';
 import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
@@ -43,7 +43,7 @@ async function expectTransferLive({ session, dk }: PatchedSession): Promise<void
   // the services the modules need went on the card with them
   const services = entries.map((e) => e.path).filter((p) => p.startsWith('services/') && p.endsWith('.dks'));
   expect(services, 'the needed services are in the store listing').not.toEqual([]);
-  expect(entries.map((e) => e.path).filter((p) => p.endsWith('.dkport')), 'with the port file of the firmware').toEqual([portFile(device).name]);
+  expect(entries.map((e) => e.path).filter((p) => p.endsWith('.dkport')), 'with the port file of the firmware').toEqual([cardPortFile(device).name]);
   const entry = entries.find((e) => e.path === modulePath)!;
 
   // The store follows the guest's card writes after its quiet period (about two seconds).

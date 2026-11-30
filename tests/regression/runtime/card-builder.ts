@@ -27,7 +27,7 @@ export interface SeededCard {
   modules: { name: string; file: string }[];
   /** Service files as store entries (`serviceEntries`). */
   services: { name: string; file: string }[];
-  /** The firmware port file (`portFile`), for a card with services. */
+  /** The firmware port file (`cardPortFile`), for a card with services. */
   port?: { name: string; file: string };
   /** The store paths written to `digikit/selection.txt`. */
   selection: string[];

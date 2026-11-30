@@ -9,7 +9,7 @@ import { plusdriveBinary } from './card-store.ts';
 import { seededCard, serviceEntries } from './card-builder.ts';
 import { FIRMWARE, claimRunDir, options } from './devices.ts';
 import { moduleArtifact } from './module-artifact.ts';
-import { portFile } from './service-files.ts';
+import { cardPortFile } from './service-files.ts';
 import { slotsFor } from './device-data.ts';
 import { evidenceCollector, type RequireAudible } from './fx-evidence.ts';
 import { RuntimeClaims } from './runtime-claims.ts';
@@ -51,7 +51,7 @@ async function baseline(
     kind: 'fx-live-reuse',
     modules: files,
     services,
-    port: services.length ? portFile(device) : undefined,
+    port: services.length ? cardPortFile(device) : undefined,
     selection,
     onBuilt: (log) => record(artifacts, `card-${tag}`, log),
   });
