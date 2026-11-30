@@ -1,13 +1,28 @@
 import type { Device, SessionOptions } from '@digi/test-support';
 import { afterEach, describe, test } from 'vitest';
 import { expectRuntimeBoot } from '../runtime-boot.ts';
-import { withPatchedSession } from '../patched-session.ts';
 import type { TestRuntime } from '../test-runtime.ts';
 import { timePhase, timingContext } from '../timing.ts';
 import { FIRMWARE, FULL_TIER, rigPlan, type PatchSet, selectDevices, skipEmptyHalf } from './devices.ts';
 import { traceSection } from '@digi/dk-session';
-import { liveOptions } from './live-options.ts';
-import { replayAfterEach, replayPath, replayRuntime } from './trace-replay.ts';
+import { runtimeRig } from './rig/runtime-rig.ts';
+import { replayAfterEach, replayPath } from './trace-replay.ts';
+
+/**
+ * The rig of a runtime test: one runtime on its own daemon, booted through the daemon's patch set (no prepared image) on the cached live card, with no write watch,
+ * and served from the trace under `DIGI_REPLAY`.
+ */
+function sessionRig(device: Device, name: string, opts: NonNullable<Parameters<typeof runtimeTests>[2]>) {
+  return runtimeRig(device, name, {
+    lifecycle: 'fresh',
+    image: { kind: 'daemon', patchSet: opts.patchSet },
+    dsp: opts.dsp,
+    mirror: opts.mirror,
+    cards: { ...(opts.blankCard ? { initial: 'daemon' as const } : {}), stableBlocks: opts.stableBlocks },
+    safety: { policy: 'off' },
+    replay: 'serve',
+  }).fresh();
+}
 
 /** One test per device, each on its own fresh runtime daemon that has passed `expectRuntimeBoot`. */
 export function runtimeTests(
@@ -33,11 +48,9 @@ export function runtimeTests(
       `${device.toUpperCase()} ${FIRMWARE[device]}`,
       () => {
         if (replayPath) afterEach(replayAfterEach);
-        const handle = replayPath
-          ? undefined
-          : withPatchedSession({ ...liveOptions(device, opts), dsp: rigPlan(device, opts).dsp }, name);
+        const handle = sessionRig(device, name, opts);
         test(name, async () => {
-          if (!handle) return body(replayRuntime(device));
+          if (handle.replayed) return body(handle.runtime);
           await expectRuntimeBoot(handle.runtime);
           await timePhase('scenario.body', () => body(handle.runtime), timingContext(handle.runtime.session));
         });
@@ -63,14 +76,12 @@ export function runtimeSuite(
       `${device.toUpperCase()} ${FIRMWARE[device]}`,
       () => {
         if (replayPath) afterEach(replayAfterEach);
-        const handle = replayPath
-          ? undefined
-          : withPatchedSession({ ...liveOptions(device, opts), dsp: rigPlan(device, opts).dsp }, name);
+        const handle = sessionRig(device, name, opts);
         let ready: Promise<TestRuntime> | undefined;
         // `expectRuntimeBoot` (an `expect.poll`) cannot run in `beforeAll`: the first test that asks for the runtime boots it
         const runtime = () =>
-          !handle
-            ? Promise.resolve(replayRuntime(device))
+          handle.replayed
+            ? Promise.resolve(handle.runtime)
             : (ready ??= (async () => {
                 await expectRuntimeBoot(handle.runtime);
                 traceSection('setup');

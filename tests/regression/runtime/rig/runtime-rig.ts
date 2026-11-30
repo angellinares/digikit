@@ -1,6 +1,9 @@
 import fs from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
+import { afterAll, afterEach, beforeAll, expect } from 'vitest';
+import type { EmuRpcCall } from '@digi/dk-session';
 import {
   PRE_SOCKET_HANG_MS,
   Session,
@@ -9,9 +12,10 @@ import {
   type RuntimeBaseline,
 } from '@digi/test-support';
 import { aggregate } from '../../aggregate-error.ts';
-import { withReusablePatchedSession } from '../../reusable-session.ts';
-import type { RuntimeCase } from '../../test-runtime.ts';
-import { timePhase } from '../../timing.ts';
+import { fileTemp } from '../../file-temp.ts';
+import type { RuntimeCase, TestRuntime } from '../../test-runtime.ts';
+import { setTimingContext, timePhase } from '../../timing.ts';
+import { withWaitApi } from '../../wait-api.ts';
 import { startNoProgressWatchdog, type Watchdog } from '../../watchdog.ts';
 import { record } from '../artifacts.ts';
 import { claimRunDir, FIRMWARE, options } from '../devices.ts';
@@ -25,11 +29,16 @@ import {
   prepareRuntimePlanOffline,
   type PreparedRuntimePlan,
 } from '../runtime-plan.ts';
+import { replayRuntime } from '../trace-replay.ts';
+import { emulatorDk } from '../waits.ts';
+import { LIVE_STABLE_BLOCKS } from '../live-card.ts';
 import { runtimeWatchEnv } from '../write-safety.ts';
 import { bootIdentityGuard } from './boot-guard.ts';
 import type { ResolvedImage } from './image.ts';
 import { LifetimeSafetyWatch } from './lifetime-safety-watch.ts';
+import { liveSessionFiles } from './live-session.ts';
 import { presetBaselines } from './preset-cards.ts';
+import { reusableLifecycle } from './reusable-lifecycle.ts';
 import { resolveRigOptions, type ResolvedRigOptions } from './rig-defaults.ts';
 import type { RigOptions } from './rig-options.ts';
 
@@ -44,6 +53,8 @@ export interface RigStart {
   readonly prepared: PreparedRuntimePlan | undefined;
   /** Undefined without a runtime image or with `safety.policy: 'off'`. */
   readonly watch: LifetimeSafetyWatch | undefined;
+  /** The timing context of the daemon (scope, device and a session id). */
+  readonly context: { scope: string; device: Device; session: string };
 }
 
 /** The effects of the start sequence, so the sequence itself runs against fakes. */
@@ -71,6 +82,11 @@ function sessionArgs(r: ResolvedRigOptions) {
     mirror: r.mirror,
     ...(r.stallMs !== undefined ? { stallMs: r.stallMs } : {}),
   };
+}
+
+/** The daemon options of the device (its firmware image and daemon binary) with the rig's answer of the boot window. */
+function deviceOptions(device: Device, r: ResolvedRigOptions) {
+  return { ...options(device), ...(r.autoNo !== undefined ? { autoNo: r.autoNo } : {}) };
 }
 
 function defaultSteps(device: Device, r: ResolvedRigOptions): RigSteps {
@@ -103,10 +119,17 @@ function defaultSteps(device: Device, r: ResolvedRigOptions): RigSteps {
     },
     startSession: ({ claim, env, onSession }) =>
       Session.start({
-        ...options(device),
+        ...deviceOptions(device, r),
         ...sessionArgs(r),
         env,
         onSession,
+        // a fresh rig starts on the cached live card; a reusable one gets its cards from its baselines
+        ...(r.lifecycle === 'fresh'
+          ? liveSessionFiles(device, r.runDir === 'cached' ? 'cached' : 'temporary', {
+              blank: r.cards.initial === 'daemon',
+              stableBlocks: r.cards.stableBlocks ?? LIVE_STABLE_BLOCKS,
+            })
+          : {}),
         ...(claim ? { runDir: claim.dir, snapshotDir: claim.snapshotDir } : {}),
         runtime: { patchSet: r.image.patchSet, reuse: r.lifecycle === 'reusable' },
       }),
@@ -130,9 +153,11 @@ export interface RigParts {
 
 function refuseReplay(steps: RigSteps, r: ResolvedRigOptions, scope: string): void {
   if (!steps.replayRequested()) return;
-  if (r.replay === 'refuse')
-    throw new Error(`${scope}: DIGI_REPLAY is set and this rig does not serve traces: it would start a real emulator`);
-  throw new Error(`${scope}: serving a trace is not wired yet`);
+  throw new Error(
+    r.replay === 'refuse'
+      ? `${scope}: DIGI_REPLAY is set and this rig does not serve traces: it would start a real emulator`
+      : `${scope}: DIGI_REPLAY is set and this rig serves the trace through fresh(): it starts no emulator`,
+  );
 }
 
 /** Steps 3 and 4 of the start sequence, for the daemon of a rig and for each daemon of a reusable fixture. */
@@ -196,6 +221,7 @@ export async function startRig(
   const claim = r.runDir === 'claimed' ? steps.claimRunDir() : undefined;
   let session: Session | undefined;
   let watchdog: Watchdog | undefined;
+  const context = { scope, device: r.device, session: randomUUID() };
   try {
     const { artifacts, prepared, watch, env } = await prepareRigParts(steps, r, scope, shared);
     session = await timePhase(
@@ -209,18 +235,20 @@ export async function startRig(
             watchdog = steps.startWatchdog(started);
           },
         }),
-      { scope, device: r.device },
+      context,
     );
     return {
       session,
       artifacts,
       prepared,
       watch,
+      context,
       watchdog: () => watchdog,
       cleanup: (failed) => {
         if (failed)
           for (const entry of session?.writtenSnapshots ?? []) fs.rmSync(entry, { recursive: true, force: true });
         claim?.release(failed);
+        fileTemp(artifacts, failed);
       },
     };
   } catch (error) {
@@ -235,12 +263,16 @@ export async function startRig(
 export interface RigFixtureHooks {
   /** After the image is prepared and before the daemon starts (the suite's own artifacts). */
   afterPrepare?: (parts: RigParts) => void;
+  /** Without `cards.presets`: the image of the first card (the rig makes its baseline). Called again when a failed case restarts the daemon. */
+  initialCard?: (session: Session) => Promise<string>;
+  /** Wraps the rpc of each case's protocol session (a card rig refuses calls its paused daemon cannot answer). */
+  protocolCall?: (call: EmuRpcCall, session: Session) => EmuRpcCall;
 }
 
 /** What a reusable fixture gives its suite wrapper. */
 export interface RigFixture {
-  /** Every case reloads a baseline in the one daemon (`withReusablePatchedSession`). */
-  readonly fixture: ReturnType<typeof withReusablePatchedSession>;
+  /** Every case reloads a baseline in the one daemon. */
+  readonly fixture: ReturnType<typeof reusableLifecycle>;
   /** The parts of the current daemon; throws before it is prepared. */
   parts(): RigParts;
   /** A baseline of `cards.presets` once the first daemon booted. */
@@ -257,9 +289,21 @@ export interface RuntimeRig {
   start(): Promise<RigStart>;
   /**
    * The reusable lifecycle, one daemon for a test file: the start sequence's image, watch and environment, the baselines of `cards.presets`, the claims and
-   * evidence at each case end and the checks after close. Registers the test hooks (call it where `withReusablePatchedSession` is called).
+   * evidence at each case end and the checks after close. Registers the test hooks (call it inside the describe block).
    */
   reusable(hooks?: RigFixtureHooks): RigFixture;
+  /**
+   * The fresh lifecycle: one runtime on its own daemon, started on the cached live card with the daemon's patch set unless the image says otherwise.
+   * Registers `beforeAll`, `afterEach` (a failed test keeps its diagnostics) and `afterAll` (call it inside the describe block). Under a trace replay a
+   * rig with `replay: 'serve'` starts no daemon: every `runtime` read gives a runtime on the fake daemon of the trace (`replayed`).
+   */
+  fresh(): { readonly runtime: TestRuntime; readonly replayed: boolean };
+  /** A fresh rig's daemon started now (a test that owns its lifetime): the runtime that `close` shuts down. */
+  runtime(): Promise<TestRuntime>;
+  /** A baseline of the card image for the reusable lifecycle: the prepared image, the boot identity guard and the options of the rig. */
+  cardBaseline(cardImage: string, o?: { deliverExceptions?: boolean }): RuntimeBaseline;
+  /** A trace replay serves this rig (`replay: 'serve'`). */
+  readonly replaying: boolean;
   /** At a case end: the claims and epoch of the boot, then the suite's evidence, under one deadline. */
   endCase(runtime: RuntimeCase): Promise<void>;
   /** Idempotent: stops the watchdog, closes the daemon, checks the lifetime safety and gives the run dir back. A rig that never started closes to nothing. */
@@ -267,8 +311,8 @@ export interface RuntimeRig {
 }
 
 /**
- * One rig for every session kind that runs the runtime on an owned daemon. Staged move: the fixtures of the FX suites use `reusable`; the parts that need
- * a case loop of their own (reload, the card helpers) are not wired.
+ * One rig for every session kind that runs the runtime on an owned daemon. Two lifecycles: `fresh` (one case per daemon: the runtime tests, the conformance loads,
+ * the input adapter) and `reusable` (one daemon, every case reloads a baseline: the FX suites and the card rig).
  */
 export function runtimeRig(device: Device, scope: string, o: RigOptions = {}, steps?: RigSteps): RuntimeRig {
   const resolved = resolveRigOptions(device, o);
@@ -278,7 +322,9 @@ export function runtimeRig(device: Device, scope: string, o: RigOptions = {}, st
   let starting: Promise<RigStart> | undefined;
   let closing: Promise<void> | undefined;
   let current: RigParts | undefined;
+  let cancelPending: (() => void) | undefined;
   let cases = 0;
+  const replaying = resolved.replay === 'serve' && use.replayRequested();
   const rememberEpoch = (epoch: unknown) => {
     if (typeof epoch !== 'number') throw new Error(`${scope}: runtime status lacks epoch`);
     shared.epochs.add(epoch);
@@ -291,9 +337,27 @@ export function runtimeRig(device: Device, scope: string, o: RigOptions = {}, st
     if (watch && prepared) await withinRuntimeDeadline(deadline, () => watch.endCase(runtime.session, prepared.plan));
     await withinRuntimeDeadline(deadline, async () => resolved.evidence.caseEnd?.(runtime, tag));
   };
-  return {
+  const cardBaseline = (cardImage: string, o: { deliverExceptions?: boolean } = {}): RuntimeBaseline => {
+    if (!current) throw new Error(`${scope}: the rig is not prepared`);
+    const { prepared } = current;
+    const { image } = resolved;
+    if (image.source === 'listed' && image.roots && !prepared?.preparedImage)
+      throw new Error('the explicit runtime plan lacks a prepared image identity');
+    return {
+      cardImage,
+      preparedImage: prepared?.preparedImage,
+      guard: bootIdentityGuard(prepared, image.hasRuntime),
+      deliverExceptions: o.deliverExceptions ?? (resolved.deliverExceptions || undefined),
+      initialButtons: resolved.initialButtons,
+      ...(resolved.relaxFs ? { relaxedReady: true } : {}),
+      ...(resolved.hold ? { paused: true } : {}),
+    };
+  };
+  const rig: RuntimeRig = {
     options: resolved,
     overlays: shared.overlays,
+    replaying,
+    cardBaseline,
     rememberEpoch,
     start() {
       if (starting) throw new Error(`${scope}: the rig was started already`);
@@ -306,11 +370,34 @@ export function runtimeRig(device: Device, scope: string, o: RigOptions = {}, st
       if (resolved.lifecycle !== 'reusable') throw new Error(`${scope}: reusable() needs lifecycle 'reusable'`);
       const { presets, inventory } = resolved.cards;
       let baselines = new Map<string, RuntimeBaseline>();
-      const fixture = withReusablePatchedSession(
+      const prepareBaseline = async (session: Session): Promise<RuntimeBaseline> => {
+        if (presets && inventory) {
+          rememberEpoch((await bounded(() => session.status())).epoch);
+          const built = await presetBaselines(device, { presets, inventory }, current!.artifacts, current!.prepared);
+          baselines = built.baselines;
+          current!.watch?.addCardServices(built.services);
+          const initial = baselines.get(resolved.cards.initialPreset ?? '');
+          if (!initial) throw new Error(`${scope}: unknown initial preset ${String(resolved.cards.initialPreset)}`);
+          return initial;
+        }
+        if (!hooks.initialCard)
+          throw new Error(`${scope}: a reusable rig needs cards.presets and cards.inventory, or initialCard`);
+        if (resolved.startEmpty) {
+          const startup = await session.status();
+          record(current!.artifacts, 'startup-empty', startup);
+          expect(startup.firmware, 'the first baseline starts without firmware').toBeNull();
+          expect(startup.cf, 'no ColdFire runtime exists before the first baseline').toBeUndefined();
+        }
+        // A cold daemon (no firmware at spawn) has no emulator, so no watch summary, for its first epoch.
+        if (resolved.dsp !== 'cold' && !resolved.startEmpty) rememberEpoch((await session.status()).epoch);
+        return cardBaseline(await hooks.initialCard(session));
+      };
+      const fixture = reusableLifecycle(
         {
-          ...options(device),
+          ...deviceOptions(device, resolved),
           ...sessionArgs(resolved),
           patchSet: resolved.image.patchSet,
+          protocolCall: hooks.protocolCall,
           runDirClaim: () => {
             refuseReplay(use, resolved, scope);
             return resolved.runDir === 'claimed' ? use.claimRunDir() : undefined;
@@ -324,17 +411,7 @@ export function runtimeRig(device: Device, scope: string, o: RigOptions = {}, st
           },
         },
         {
-          prepareBaseline: async (session) => {
-            rememberEpoch((await bounded(() => session.status())).epoch);
-            if (!presets || !inventory)
-              throw new Error(`${scope}: a reusable rig needs cards.presets and cards.inventory`);
-            const built = await presetBaselines(device, { presets, inventory }, current!.artifacts, current!.prepared);
-            baselines = built.baselines;
-            current!.watch?.addCardServices(built.services);
-            const initial = baselines.get(resolved.cards.initialPreset ?? '');
-            if (!initial) throw new Error(`${scope}: unknown initial preset ${String(resolved.cards.initialPreset)}`);
-            return initial;
-          },
+          prepareBaseline,
           finishCase: endCase,
           tempDirs: () => (current ? [current.artifacts] : []),
           afterClose: async () => afterCloseChecks(resolved, current?.watch),
@@ -354,6 +431,43 @@ export function runtimeRig(device: Device, scope: string, o: RigOptions = {}, st
         },
       };
     },
+    async runtime() {
+      if (resolved.lifecycle !== 'fresh') throw new Error(`${scope}: runtime() needs lifecycle 'fresh'`);
+      const { session, context } = await rig.start();
+      setTimingContext(session, { ...context, dsp: session.dsp });
+      try {
+        const dk = emulatorDk(session);
+        cancelPending = () => dk.cancelPending();
+        return withWaitApi({ session, dk, close: () => rig.close() });
+      } catch (err) {
+        session.keepDiagnostics();
+        await rig.close().catch(() => undefined);
+        throw err;
+      }
+    },
+    fresh() {
+      if (resolved.lifecycle !== 'fresh') throw new Error(`${scope}: fresh() needs lifecycle 'fresh'`);
+      let runtime: TestRuntime | undefined;
+      if (!replaying) {
+        beforeAll(async () => {
+          runtime = await rig.runtime();
+        });
+        afterEach((context) => {
+          if (context.task.result?.state === 'fail') runtime?.session.keepDiagnostics();
+        });
+        afterAll(async () => {
+          await rig.close();
+        });
+      }
+      return {
+        replayed: replaying,
+        get runtime() {
+          if (replaying) return replayRuntime(device);
+          if (!runtime) throw new Error('runtime not started');
+          return runtime;
+        },
+      };
+    },
     endCase,
     close() {
       return (closing ??= (async () => {
@@ -363,7 +477,14 @@ export function runtimeRig(device: Device, scope: string, o: RigOptions = {}, st
         started.watchdog()?.stop();
         const errors: unknown[] = [];
         try {
-          await session.close();
+          await timePhase(
+            'session.shutdown',
+            async () => {
+              cancelPending?.();
+              await session.close();
+            },
+            started.context,
+          );
         } catch (error) {
           errors.push(error);
         }
@@ -377,4 +498,5 @@ export function runtimeRig(device: Device, scope: string, o: RigOptions = {}, st
       })());
     },
   };
+  return rig;
 }

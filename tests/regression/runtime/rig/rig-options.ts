@@ -5,16 +5,19 @@ import type { FxCardPreset } from '../fx-session.ts';
 import type { PatchExec, PreparedRuntimePlan } from '../runtime-plan.ts';
 import type { SafetyPolicy, runtimeSafety } from '../write-safety.ts';
 
-/** The image a rig boots. `listed`: the image made ahead for static module roots; `patchExec`: built at test time; `plain`: a patched-in module without a runtime; `daemon`: the daemon patches stock itself. */
+/** The image a rig boots. `listed`: the image made ahead for static module roots; `patchExec`: built at test time; `plain`: a patched-in module without a runtime (the roots and the runner as `listed` and `patchExec` take them); `daemon`: the daemon patches stock itself. */
 export type RigImageRequest =
   | { kind: 'listed'; roots?: string[]; symbols?: string[]; patchSet?: string }
   | { kind: 'patchExec'; exec?: PatchExec; symbols?: string[] }
-  | { kind: 'plain'; symbols?: string[] }
+  | { kind: 'plain'; symbols?: string[]; roots?: string[]; exec?: PatchExec }
   | { kind: 'daemon'; patchSet?: string };
 
-/** The first card is `small` (a blank 1 MiB file), or the spec a function gives for the rig's module helper. */
+/**
+ * The first card is `small` (a blank 1 MiB file), `daemon` (a fresh rig leaves the card to the daemon: the stock initialisation of a blank card), or the spec a function
+ * gives for the rig's module helper. Without one, a fresh rig starts on the cached live card and a reusable one on a blank store card.
+ */
 export type RigInitialCard =
-  'small' | ((rig: { mod: (id: string, as?: string) => { name: string; file: string } }) => CardSpec);
+  'small' | 'daemon' | ((rig: { mod: (id: string, as?: string) => { name: string; file: string } }) => CardSpec);
 
 export interface RigCards {
   initial?: RigInitialCard;
@@ -32,7 +35,10 @@ export interface RigCards {
   initialPreset?: string;
   /** Seed every card with the stock firmware's project. */
   project?: boolean;
-  /** The stable period of the card's selection record (0: the runtime's default, for a test of the boot counter). */
+  /**
+   * The stable period of the card's selection record in DSP blocks. A fresh rig's live card defaults to `LIVE_STABLE_BLOCKS` (1500: one second); 0 is the runtime's
+   * default of 30 s (a test of the boot counter), which the cards of a reusable rig always have.
+   */
   stableBlocks?: number;
 }
 
@@ -63,8 +69,10 @@ export interface RigOptions {
   dsp?: 'zero' | 'sharc' | 'cold';
   cards?: RigCards;
   safety?: RigSafety;
-  /** `reusable`: one daemon, a claimed run dir, every case reloads; `fresh`: one case per daemon in a temporary run dir. */
+  /** `reusable`: one daemon, a claimed run dir, every case reloads; `fresh`: one case on its own daemon in the cached run dir. */
   lifecycle?: 'fresh' | 'reusable';
+  /** Answer the boot window through the daemon (`auto_no`, default true); a test that sets it false answers the window itself. */
+  autoNo?: boolean;
   /** Boot paused at the ready point and settle by stepping. */
   hold?: boolean;
   /** Accept missing filesystem verification, reject explicit failure. */
@@ -78,7 +86,7 @@ export interface RigOptions {
   stallMs?: number;
   /** Daemon environment besides the write watch; a function gets the prepared plan. */
   env?: Record<string, string> | ((prepared: PreparedRuntimePlan | undefined) => Record<string, string>);
-  /** Mirror the module store under the run dir (needs a fresh run dir). */
+  /** Mirror the module store under the run dir (needs a temporary run dir). */
   mirror?: boolean;
   /** Keep a fresh run dir even for a reusable rig. */
   fresh?: boolean;

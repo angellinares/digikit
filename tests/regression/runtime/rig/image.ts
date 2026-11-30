@@ -28,7 +28,7 @@ export const IMAGE_FACTS: ImageFacts = { hasPrebuiltImages };
 const RUNTIME_SYMBOLS = ['DKRT_BOOT'];
 
 /**
- * The device-data rule: a device without prebuilt images builds its own image at test time (roots are ignored; the caller's runner builds it: a default here
+ * The device-data rule: a `daemon` image is the daemon's own patching on any device; a device without prebuilt images builds its own image at test time (roots are ignored; the caller's runner builds it: a default here
  * would import patchkit.ts, and the test-key scan follows even a literal dynamic import); any other takes the requested source. Pure.
  */
 export function resolveImage(
@@ -39,21 +39,21 @@ export function resolveImage(
   const hasRuntime = requested.kind !== 'plain';
   const own = requested.kind === 'daemon' ? [] : (requested.symbols ?? []);
   const symbols = [...new Set([...(hasRuntime && requested.kind !== 'daemon' ? RUNTIME_SYMBOLS : []), ...own])];
+  // the daemon patches stock itself: there is no image to build or copy, whatever the device
+  if (requested.kind === 'daemon') return { source: 'daemon', patchSet: requested.patchSet, symbols, hasRuntime };
   if (!facts.hasPrebuiltImages(device))
     return {
       source: 'patchExec',
-      exec: requested.kind === 'patchExec' ? requested.exec : undefined,
+      exec: requested.kind === 'patchExec' || requested.kind === 'plain' ? requested.exec : undefined,
       symbols,
       hasRuntime,
     };
   switch (requested.kind) {
-    case 'daemon':
-      return { source: 'daemon', patchSet: requested.patchSet, symbols, hasRuntime };
     case 'patchExec':
       return { source: 'patchExec', exec: requested.exec, symbols, hasRuntime };
     case 'listed':
       return { source: 'listed', roots: requested.roots, patchSet: requested.patchSet, symbols, hasRuntime };
     case 'plain':
-      return { source: 'listed', symbols, hasRuntime };
+      return { source: 'listed', roots: requested.roots, symbols, hasRuntime };
   }
 }

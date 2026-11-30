@@ -20,7 +20,7 @@ vi.mock('vitest', async (original) => ({
 }));
 vi.mock('@digi/test-support', async (original) => ({ ...(await original<object>()), Session: { start: fake.start } }));
 import { flushFileTemps } from '../file-temp.ts';
-import { withReusablePatchedSession } from '../reusable-session.ts';
+import { reusableLifecycle } from '../runtime/rig/reusable-lifecycle.ts';
 
 async function fixture(
   options: {
@@ -58,7 +58,7 @@ async function fixture(
   const finish = vi.fn(async () => {
     calls.push('evidence');
   });
-  const handle = withReusablePatchedSession(
+  const handle = reusableLifecycle(
     { device: 'dn2', firmware: '1.12', dsp: 'sharc' },
     {
       prepareBaseline: async (owned) => {

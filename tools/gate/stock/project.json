@@ -9,8 +9,6 @@
       "{workspaceRoot}/tests/regression/goldens/**/*",
       "{workspaceRoot}/tests/regression/aggregate-error.ts",
       "{workspaceRoot}/tests/regression/free-region-guard.ts",
-      "{workspaceRoot}/tests/regression/patched-session.ts",
-      "{workspaceRoot}/tests/regression/reusable-session.ts",
       "{workspaceRoot}/tests/regression/runtime-boot.ts",
       "{workspaceRoot}/tests/regression/session-handle.ts",
       "{workspaceRoot}/tests/regression/test-runtime.ts",

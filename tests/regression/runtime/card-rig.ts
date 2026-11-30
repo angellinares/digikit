@@ -16,7 +16,7 @@ import {
 } from '@digi/test-support';
 import { describe, expect } from 'vitest';
 import { expectNoGuardHits } from '../free-region-guard.ts';
-import { withReusablePatchedSession } from '../reusable-session.ts';
+import { reusableLifecycle } from './rig/reusable-lifecycle.ts';
 import type { RuntimeCase } from '../test-runtime.ts';
 import { withWaitApi } from '../wait-api.ts';
 import { bootInfo, bootInfoLoaded, pokeKnob } from './guest-mailbox.ts';
@@ -176,7 +176,7 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
     return cachedCard(key, (work) => buildCard(device, { ...options, dir: work, name: 'card' }));
   };
 
-  const fixture = withReusablePatchedSession(
+  const fixture = reusableLifecycle(
     {
       ...options(device),
       runDirClaim: () => claimRunDir(device),

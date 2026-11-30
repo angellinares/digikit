@@ -17,8 +17,11 @@ export const RIG_FACTS: RigFacts = {
   fxSlots: (device) => deviceProfile(device).limits.fx_slots,
 };
 
-/** A reusable rig claims a persistent run dir (wiped of all but the daemon's caches); every other rig starts in a temporary one. */
-export type RunDirPolicy = 'claimed' | 'temporary';
+/**
+ * A reusable rig claims a persistent run dir (wiped of all but the daemon's caches); a fresh one shares the cached run dir of its worker (not wiped);
+ * a mirror or `fresh` rig starts in a temporary one (the mirror folder must start empty).
+ */
+export type RunDirPolicy = 'claimed' | 'cached' | 'temporary';
 
 /** The options of a rig with every default filled from the device data. */
 export interface ResolvedRigOptions {
@@ -36,6 +39,7 @@ export interface ResolvedRigOptions {
   relaxFs: boolean;
   startEmpty: boolean;
   deliverExceptions: boolean;
+  autoNo: boolean | undefined;
   initialButtons: RigOptions['initialButtons'];
   stallMs: number | undefined;
   env: RigOptions['env'];
@@ -46,11 +50,12 @@ export interface ResolvedRigOptions {
 
 /**
  * Fills the options of a rig. The DSP mode defaults to the ColdFire-only one (as `rigDsp`: a device without a DSP runs cold whatever was asked,
- * and a blank `small` first card runs cold too); the run dir follows the lifecycle (a mirror or `fresh` rig always gets a temporary one,
- * the mirror folder must start empty). Pure.
+ * and a blank `small` first card runs cold too); the run dir follows the lifecycle (a mirror or `fresh` rig always gets a temporary one). Pure.
  */
 export function resolveRigOptions(device: Device, o: RigOptions = {}, facts: RigFacts = RIG_FACTS): ResolvedRigOptions {
   const lifecycle = o.lifecycle ?? 'reusable';
+  if (lifecycle === 'fresh' && o.cards && (o.cards.presets || (o.cards.initial && o.cards.initial !== 'daemon')))
+    throw new Error("a fresh rig starts on the live card or leaves it to the daemon (cards.initial: 'daemon')");
   const own = o.mirror === true || o.fresh === true;
   const asked = o.cards?.initial === 'small' ? 'cold' : (o.dsp ?? 'zero');
   return {
@@ -66,13 +71,14 @@ export function resolveRigOptions(device: Device, o: RigOptions = {}, facts: Rig
       onClose: o.safety?.onClose,
     },
     lifecycle,
-    runDir: lifecycle === 'reusable' && !own ? 'claimed' : 'temporary',
+    runDir: own ? 'temporary' : lifecycle === 'reusable' ? 'claimed' : 'cached',
     answerBootWindow: o.hold !== true,
     fxSlots: facts.fxSlots(device),
     hold: o.hold ?? false,
     relaxFs: o.relaxFs ?? false,
     startEmpty: o.startEmpty ?? false,
     deliverExceptions: o.deliverExceptions ?? false,
+    autoNo: o.autoNo,
     initialButtons: o.initialButtons,
     stallMs: o.stallMs,
     env: o.env,

@@ -14,8 +14,6 @@
     "production": [
       "{projectRoot}/aggregate-error.ts",
       "{projectRoot}/free-region-guard.ts",
-      "{projectRoot}/patched-session.ts",
-      "{projectRoot}/reusable-session.ts",
       "{projectRoot}/runtime-boot.ts",
       "{projectRoot}/session-handle.ts",
       "{projectRoot}/test-runtime.ts",

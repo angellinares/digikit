@@ -52,7 +52,7 @@ test('a device without prebuilt images builds its own image and ignores the root
   expect(resolved.source).toBe('patchExec');
   expect(resolved.roots).toBeUndefined();
   expect(resolved.exec).toBeUndefined();
-  expect(resolveImage(building!, { kind: 'daemon' }, imageFacts).source).toBe('patchExec');
+  expect(resolveImage(building!, { kind: 'daemon' }, imageFacts).source).toBe('daemon');
   const own: PatchExec = async () => ({ stdout: '', stderr: '' });
   expect(resolveImage(building!, { kind: 'patchExec', exec: own }, imageFacts).exec).toBe(own);
 });
@@ -71,8 +71,9 @@ test('rig options default from the device data and the lifecycle', () => {
   expect(resolveRigOptions(prebuilt!, { dsp: 'sharc' }, facts).dsp).toBe('sharc');
   expect(resolveRigOptions(building!, { dsp: 'sharc' }, facts)).toMatchObject({ dsp: 'cold', fxSlots: 2 });
   expect(resolveRigOptions(prebuilt!, { cards: { initial: 'small' }, dsp: 'sharc' }, facts).dsp).toBe('cold');
-  for (const o of [{ mirror: true }, { fresh: true }, { lifecycle: 'fresh' as const }])
+  for (const o of [{ mirror: true }, { fresh: true }, { lifecycle: 'fresh' as const, mirror: true }])
     expect(resolveRigOptions(prebuilt!, o, facts).runDir).toBe('temporary');
+  expect(resolveRigOptions(prebuilt!, { lifecycle: 'fresh' }, facts).runDir).toBe('cached');
   expect(resolveRigOptions(prebuilt!, { hold: true }, facts).answerBootWindow).toBe(false);
 });
 
@@ -182,4 +183,42 @@ test('a trace replay refuses a rig that does not serve it, before any run dir is
   const rig = runtimeRig(prebuilt!, 'scope', { image: { kind: 'daemon' } }, steps);
   await expect(rig.start()).rejects.toThrow('DIGI_REPLAY');
   expect(claimRunDir).not.toHaveBeenCalled();
+});
+
+test('a fresh rig serves a trace replay without starting a daemon, and only a fresh rig has a fresh()', () => {
+  const claimRunDir = vi.fn();
+  const { steps } = fakeSteps({ replayRequested: () => true, claimRunDir });
+  const serving = runtimeRig(
+    prebuilt!,
+    'scope',
+    { lifecycle: 'fresh', image: { kind: 'daemon' }, replay: 'serve' },
+    steps,
+  );
+  expect(serving.replaying).toBe(true);
+  expect(serving.fresh().replayed).toBe(true);
+  expect(claimRunDir).not.toHaveBeenCalled();
+  expect(() => runtimeRig(prebuilt!, 'scope', { image: { kind: 'daemon' } }, steps).fresh()).toThrow('fresh()');
+});
+
+test('a rig serving a trace refuses to start a daemon, and a fresh rig has no preset cards', async () => {
+  const { steps } = fakeSteps({ replayRequested: () => true });
+  const rig = runtimeRig(prebuilt!, 'scope', { lifecycle: 'fresh', image: { kind: 'daemon' }, replay: 'serve' }, steps);
+  await expect(rig.start()).rejects.toThrow('serves the trace');
+  expect(() => resolveRigOptions(prebuilt!, { lifecycle: 'fresh', cards: { initial: 'small' } }, facts)).toThrow(
+    'live card',
+  );
+});
+
+test('a plain image keeps its roots and runner, and the daemon image needs no device with prebuilt images', () => {
+  const own: PatchExec = async () => ({ stdout: '', stderr: '' });
+  expect(resolveImage(prebuilt!, { kind: 'plain', roots: ['a'] }, imageFacts)).toMatchObject({
+    source: 'listed',
+    roots: ['a'],
+    hasRuntime: false,
+  });
+  expect(resolveImage(building!, { kind: 'plain', exec: own }, imageFacts)).toMatchObject({
+    source: 'patchExec',
+    exec: own,
+    hasRuntime: false,
+  });
 });
