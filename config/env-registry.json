@@ -449,6 +449,10 @@
    "owner": "python:tools/devtools",
    "purpose": "Size limit of the render cache in GB (default 30)."
   },
+  "DIGI_TRACE": {
+   "owner": "ts:packages/dk-session",
+   "purpose": "Record a semantic trace: a file path is appended to; a path ending in / is a folder with one file per test file and device (docs/TESTING.md \"Semantic traces\")"
+  },
   "DIGI_REPLAY": {
    "owner": "ts:packages/test-support",
    "purpose": "Path of a recorded semantic trace (DIGI_TRACE): runtimeTests and runtimeSuite replay the test body against it without the emulator; any other session kind refuses to start (docs/TESTING.md \"Semantic traces\")"
