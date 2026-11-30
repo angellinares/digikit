@@ -1,18 +1,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { hasDsp, repoRoot, type Device } from '@digi/test-support';
+import { repoRoot, type Device } from '@digi/test-support';
 
 /** The static `--modules` lists of image-roots.json: the one source of patchkit:device-images (tools/nx/device-images.mjs) and the tests. */
 export interface RootSet {
   id: string;
   roots: string[];
-  /** Devices that have the image; absent: every device with a SHARC DSP (every set holds core/dyndsp). */
+  /** Devices that have the image; absent: every device with prebuilt images, each with the roots it has a port for (tools/nx/image-jobs.mjs `rootsOn`: the DSP roots drop out on a device without a DSP). */
   devices?: string[];
 }
 
-/** Whether `device` has the image of `set` (the rule of tools/nx/image-jobs.mjs). */
-export const hasRootSet = (set: RootSet, device: Device): boolean =>
-  set.devices ? set.devices.includes(device) : hasDsp(device);
+/** Whether `device` has the image of `set` (the rule of tools/nx/image-jobs.mjs; the caller asks for devices with prebuilt images). */
+export const hasRootSet = (set: RootSet, device: Device): boolean => !set.devices || set.devices.includes(device);
 
 export function rootSets(): RootSet[] {
   const file = path.join(repoRoot(), 'tests/regression/runtime/image-roots.json');

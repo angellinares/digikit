@@ -1,6 +1,7 @@
 // Shared module manifest and acceptance metadata helpers.
+import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { galleryGaps as rigGalleryGaps, hasGallery } from '../../packages/sharc-rig-kit/src/gallery-gaps.mjs';
 import { read } from './toml.mjs';
 
@@ -10,6 +11,19 @@ export const packDevices = (m) => {
   if (!m.ports?.length) return ['dt2', 'dn2'];
   return [...new Set(m.ports.map((p) => p.split('-')[0]))];
 };
+// The `[module]` table of every tracked module.toml by id, with its directory (templates excluded).
+export const moduleManifests = (root) => {
+  const found = new Map();
+  for (const f of execFileSync('git', ['ls-files', '**/module.toml'], { cwd: root, encoding: 'utf8' }).split('\n')) {
+    if (!f || f.startsWith('sdk/templates/')) continue;
+    const manifest = read(root, f).module;
+    found.set(manifest.id, { root: dirname(f), manifest });
+  }
+  return found;
+};
+// Whether module `id` has a pack for `dev` (packs follow the module's ports).
+export const packsFor = (manifests, id, dev) =>
+  !!manifests.get(id) && packDevices(manifests.get(id).manifest).includes(dev);
 // Shipped module that is loaded at run time: it gets test-conformance.
 export const isFixture = (m) => m.category === 'test';
 export const isUploadable = (m) => !isFixture(m) && !!(m.dynamic || m.host || m.type === 'service');

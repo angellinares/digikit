@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { subjectInputs, withoutDriver } from './device-test-keys.mjs';
 import { DEVICES } from './device-owners.mjs';
 import { defaultDevices, recordDevices } from './device-tests.mjs';
-import { packDevices, read } from './module-manifests.mjs';
+import { moduleManifests, packDevices, read } from './module-manifests.mjs';
 import { testSourceGlobs } from './test-source.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -159,12 +159,7 @@ for (const file of testFiles) {
 
 // A record without `devices` runs on the intersection of the pack devices of its modules (defaultDevices): a note per record that
 // loses a device of its project module's own packs, naming the module that lacks it. Not a failure.
-const manifests = new Map();
-for (const f of execFileSync('git', ['ls-files', '**/module.toml'], { cwd: root, encoding: 'utf8' }).split('\n')) {
-  if (!f || f.startsWith('sdk/templates/')) continue;
-  const m = read(root, f).module;
-  manifests.set(m.id, { root: dirname(f), manifest: m });
-}
+const manifests = moduleManifests(root);
 const byRoot = new Map([...manifests].map(([id, { root: r, manifest }]) => [r, { id, manifest }]));
 const moduleDevices = (id) => (manifests.has(id) ? packDevices(manifests.get(id).manifest) : undefined);
 for (const node of Object.values(nodes)) {
