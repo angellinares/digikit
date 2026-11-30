@@ -716,7 +716,7 @@
   "tests/fixtures/modules/local-step/module.toml": 2,
   "tests/fixtures/modules/native-page/build/gen/gallery.json": 4,
   "tests/fixtures/modules/native-page/tests/native-page.device.test.ts": 2,
-  "tests/fixtures/modules/project-user/module.toml": 2,
+  "tests/fixtures/modules/project-user/module.toml": 3,
   "tests/fixtures/modules/registry-demo/module.toml": 1,
   "tests/fixtures/modules/rust-demo/module.toml": 2,
   "tests/fixtures/modules/settings-a/module.toml": 2,
