@@ -70,10 +70,7 @@ export const TIERS = {
   merge: { targets: MERGE_TARGETS, access: 'rw', narrow: false, pgo: true, ownedDevice: true },
   full: {
     targets: [
-      ...MERGE_TARGETS.filter(
-        (target) => !['test-device', 'test-conformance', 'test-dsp-conformance', 'stock'].includes(target),
-      ),
-      'test-device-all',
+      ...MERGE_TARGETS.filter((target) => !['test-conformance', 'test-dsp-conformance', 'stock'].includes(target)),
       'test-conformance-all',
       'test-dsp-conformance-all',
       'stock-all',

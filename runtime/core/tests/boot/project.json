@@ -85,9 +85,6 @@
         "plusdrive": true,
         "firmwareOnly": "the firmware's heap allocator is initialised at the claim hook and answers the runtime's one request with a block that lies in its heap range: shown on the devices whose [memory] runtime_buffers is heap (the file skips the others); the claim's logic and the guard layout are unit tests (memory), the package at the claimed base an assembly test"
       }
-    ],
-    "mergeTests": [
-      "safe-mode.device.test.ts"
     ]
   }
 }

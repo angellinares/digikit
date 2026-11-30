@@ -4,7 +4,7 @@
     uv run python -m tools.patchkit.pk_modcheck NAME [--device dt2|dn2] [--trace]      (mise run module:check NAME)
 
 NAME is a module id (`<author/name>`) or its last part (`<name>`), or `service/<name>` for a service crate of the runtime (`services/<name>`: the structure check, `patchkit service-check`, then the crate's `rust-tests`). A machine or effect module runs the conformance suite on the SHARC-only rig
-(packages/sharc-rig-kit, docs/TESTING.md "The Vitest kit"), for its devices, then `patchkit uses set` writes its measured DSP cost. Then one pytest process runs the module's own tests: `modules/<group>/<name>/tests/**/test_*.py` and its scenarios in `tests/scenarios/*.toml` (only those run, at every tier). Module-owned Nx `test-device-all` targets (full inputs) then run their declared TypeScript device acceptance; any failing stage stops the check before size/fit.
+(packages/sharc-rig-kit, docs/TESTING.md "The Vitest kit"), for its devices, then `patchkit uses set` writes its measured DSP cost. Then one pytest process runs the module's own tests: `modules/<group>/<name>/tests/**/test_*.py` and its scenarios in `tests/scenarios/*.toml` (only those run, at every tier). Module-owned Nx `test-device` targets (uncached, `DIGIKIT_TIER=full`) then run their declared TypeScript device acceptance; any failing stage stops the check before size/fit.
 Own tests may build or launch an emulator. A service/raw module with no Python tests has its objects checked against their sources, then runs its owned device target if present. Size and fit follow only after both stages pass. This command does not prove every module loads in patched firmware.
 """
 
@@ -439,13 +439,13 @@ def own_device_targets(mid: str) -> list[str]:
             )
         if owner_root:
             roots[owner_root] = owner
-    return [f"{owner}:test-device-all" for owner in sorted(owners)]
+    return [f"{owner}:test-device" for owner in sorted(owners)]
 
 
 def run_device_targets(mid: str, targets: list[str], device: str | None = None) -> int:
     """Resolve the device inputs once, then schedule all owned suites serially through Nx. Without DEVICE both devices run through each
-    project's `test-device-all`. With DEVICE only that device's inputs are resolved (a missing image of the other device does not matter) and
-    only the run halves of the owners run: `test-device-all--<file>--<device>`, or `test-device-all--<device>` in a project with one test file;
+    project's `test-device`, uncached and with `DIGIKIT_TIER=full`. With DEVICE only that device's inputs are resolved (a missing image of the other device does not matter) and
+    only the run halves of the owners run: `test-device--<file>--<device>`, or `test-device--<device>` in a project with one test file;
     with none, there is nothing to run and the result is 0."""
     from tools.devtools import benchlock
     from tools.patchkit import pk_harness
@@ -462,9 +462,9 @@ def run_device_targets(mid: str, targets: list[str], device: str | None = None) 
                 pk_harness.daemon_binary(dev, syx, pgo=None)
             )
     projects = [t.rsplit(":", 1)[0] for t in targets]
-    names = ["test-device-all"]
+    names = ["test-device"]
     if device is not None:
-        pattern = re.compile(rf"^test-device-all(--.+)?--{re.escape(device)}$")
+        pattern = re.compile(rf"^test-device(--.+)?--{re.escape(device)}$")
         found: set[str] = set()
         for project in projects:
             r = subprocess.run(
@@ -499,9 +499,10 @@ def run_device_targets(mid: str, targets: list[str], device: str | None = None) 
             "--projects",
             ",".join(projects),
             "--parallel=1",
+            "--skip-nx-cache",
         ],
         cwd=ROOT,
-        env=python_env({**os.environ, **binaries}),
+        env=python_env({**os.environ, **binaries, "DIGIKIT_TIER": "full"}),
     ).returncode
 
 

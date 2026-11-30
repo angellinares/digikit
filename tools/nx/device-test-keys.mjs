@@ -1,9 +1,9 @@
 // What a device test's cache key contains. It does not hold the shape of the targets (device-tests.mjs).
 // Three keys exist:
-// - full key (DEVICE_INPUTS): all shared reads plus the built outputs, including the patchkit binary;
+// - full key (DEVICE_INPUTS): all shared reads plus the built outputs, including the patchkit binary (the `-all` conformance targets);
 // - merge key: only the bytes the test loads (the image hashes and the daemon key of its device, its packs) plus the reads its
-//   import closure needs, without the files of the other devices; used for the files not listed in metadata.mergeTests;
-// - narrow key: the same bytes (image hashes, daemon key), the packs the test loads, and its imports.
+//   import closure needs, without the files of the other devices (test-conformance);
+// - narrow key: the same bytes (image hashes, daemon key), the packs the test loads, and its imports (every device test file).
 // Merge and narrow keys hold only the artifacts the test loads, its own test files and setup (`ownFiles`), its records' `sources`,
 // its import closure and DRIVER_SUBJECT_FILES; the conformance merge key is built by the same function (`deviceInputs`).
 // Builds key on sources, tests key on what they run: no merge or narrow key holds a source file of the project or its subject.
@@ -81,18 +81,16 @@ const sharedReads = (imports = null, patchkitLive = false) => {
 };
 export const READ_BY_TESTS = [...sharedReads(), ...TEST_READS];
 
-// Core-change policy. A change runs all device tests of the projects it edits. A device test that a change reaches
-// only through shared inputs (other core modules, SDK, device profiles, patchkit, the daemon) runs only if it is
-// listed in `metadata.mergeTests` of its project.json (paths relative to the project root). Every other file gets a
-// narrow merge key (its own folder, test code and loaded packs), so Nx replays its last result. `mise run test:full`
-// runs every file with full inputs and DIGIKIT_TIER=full (`test-device-all`); run it before each push or PR to main.
+// Core-change policy. A change runs all device tests of the projects it edits. Every device test file has a narrow key
+// (its own folder, test code and loaded packs), so a change that reaches it only through shared inputs (other core modules,
+// SDK, device profiles, patchkit, the daemon) replays its last result. `mise run test:full` runs every `test-device` file
+// uncached with DIGIKIT_TIER=full.
 // Vitest runs this file before each test file (`setupFiles`), so no test imports it.
 export const VITEST_SETUP = 'tests/regression/setup-temp.ts';
 
-// Cache inputs of test-device, test-device-all and test-conformance. Two sets exist:
-// - full (DEVICE_INPUTS plus the image input and every pack output): test-conformance, `test-device-all`, and the
-//   merge target of a file in `metadata.mergeTests`;
-// - narrow (narrowDeviceInputs): the merge target of any other file. It drops the SDK, device profiles, committed
+// Cache inputs of test-device and test-conformance. Two sets exist:
+// - full (DEVICE_INPUTS plus the image input and every pack output): the `test-conformance-all` and `stock-all` twins;
+// - narrow (narrowDeviceInputs): every device test file. It drops the SDK, device profiles, committed
 //   core objects, the image input and the blanket pack outputs, and keeps the packs the test loads (and, for a
 //   test-only project, `production` of its subject modules).
 // A key covers what the run consumes:
@@ -352,7 +350,7 @@ export const serviceIds = (byId) =>
   new Set([...byId].filter(([, { manifest }]) => manifest.role === 'service').map(([id]) => id));
 
 // The code a device test drives the device with. Its own host tests cover it: merge and narrow keys leave it out;
-// full keys (test-device-all, conformance, test:full) keep it. Exception: DRIVER_SUBJECT_FILES.
+// full keys (the conformance twins) keep it. Exception: DRIVER_SUBJECT_FILES.
 export const DRIVER_ROOTS = ['packages/dk-session/', 'packages/test-support/', 'packages/control-client/'];
 // Files under the driver roots that stay in every key (merge, narrow, full): the protocol and log layout, the stock
 // MidiRpc protocol, the emulator launch and its settings, the panel key codes. A change here changes what a device test sends or reads.

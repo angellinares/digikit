@@ -9,7 +9,6 @@ import { dirname, join } from 'node:path';
 import {
   read,
   records,
-  mergeTests,
   manifestClosure,
   packDevices,
   isUploadable,
@@ -28,7 +27,6 @@ import { buildSourcesInput } from './not-build-inputs.mjs';
 import { packSourceInputs } from './pack-inputs.mjs';
 import {
   deviceTargets,
-  checkMergeTests,
   checkRecordsCover,
   checkSubjectCoverage,
   conformanceTarget,
@@ -223,21 +221,18 @@ export const createNodesV2 = [
             cwd: '.',
           },
         };
-      checkMergeTests(ctx.workspaceRoot, root, deviceTests, false);
       checkRecordsCover(root, recs, deviceTests);
       checkSubjectCoverage(root, recs, subjectsOf(join(ctx.workspaceRoot, root)), byId, m.id);
       if (shipped && deviceTests.length)
         Object.assign(
           targets,
           deviceTargets('test-device', root, deviceTests, recs, null, importInputs, pythonInputs, uploadable, {
-            twin: true,
             moduleId: m.id,
             services: serviceLeaves(byId),
             serviceIds: serviceIds(byId),
             projectDevices: devices,
             ownId: m.id,
             moduleDevices: (id) => (byId.has(id) ? packDevices(byId.get(id).manifest) : undefined),
-            mergeTests: mergeTests(join(ctx.workspaceRoot, root)),
             base: ctx.workspaceRoot,
           }),
         );

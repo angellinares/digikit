@@ -4,7 +4,6 @@
   "tags": ["test-only"],
   "implicitDependencies": ["core/runtime-package", "dkrt-link", "dkrt-abi", "core/dsp-link", "core/dyndsp", "sdk"],
   "metadata": {
-    "mergeTests": ["module-load.device.test.ts"],
     "runtimeAcceptance": [
       {
         "files": ["module-load.device.test.ts"],
