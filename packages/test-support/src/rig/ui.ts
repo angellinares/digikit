@@ -102,6 +102,12 @@ export class Ui {
     return true;
   }
 
+  /** The firmware's view stack now (top view first); a flow takes it before the input that opens a dialog and waits for the stack to return to it. */
+  async stack(): Promise<StackView[]> {
+    if (!this.views) throw new Error('this Ui has no view stack reader');
+    return this.views();
+  }
+
   private async stackBefore(until: Until): Promise<StackView[] | undefined> {
     if (!('view' in until)) return undefined;
     if (!this.views) throw new Error('this Ui has no view stack reader');
