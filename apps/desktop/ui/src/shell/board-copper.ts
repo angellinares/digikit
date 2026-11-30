@@ -1,5 +1,5 @@
 import { Router, type Path, type RouteOptions } from './board-astar';
-import type { Grid } from './board-grid';
+import { DX, DY, type Grid } from './board-grid';
 import type { Random } from './board-random';
 import type { Layer, Point, Rect, Trace, Via } from './board-types';
 
@@ -27,7 +27,7 @@ export class Copper {
   ) {
     this.router = new Router(grid);
     this.lineWidth = Math.max(1.2, grid.pitch * 0.22);
-    this.noise = this.noiseField(0.6);
+    this.noise = this.noiseField(0);
   }
 
   /** A blocky random cost field (0 up to `amplitude`) that makes a group of traces bend together. */
@@ -49,15 +49,26 @@ export class Copper {
     const taken: { cell: number; layer: number }[] = [];
     const paths: { path: Path; pair: Pair }[] = [];
     let ok = true;
-    // The nearest goal first: that trace turns inside the others instead of cutting across their fronts.
+    // The trace nearest the side the bus turns to goes first: it turns inside the others instead of cutting across their fronts.
     const { cols } = grid;
-    const gap = (p: Pair) =>
-      Math.hypot((p.from % cols) - (p.goal % cols), Math.floor(p.from / cols) - Math.floor(p.goal / cols));
-    for (const pair of [...pairs].sort((a, b) => gap(a) - gap(b))) {
+    const at = (cell: number) => ({ x: cell % cols, y: Math.floor(cell / cols) });
+    const mean = (cells: number[]) => ({
+      x: cells.reduce((sum, c) => sum + at(c).x, 0) / cells.length,
+      y: cells.reduce((sum, c) => sum + at(c).y, 0) / cells.length,
+    });
+    const start = mean(pairs.map((p) => p.from));
+    const goal = mean(pairs.map((p) => p.goal));
+    const along = pairs[0]!.force >= 0 ? { x: DX[pairs[0]!.force]!, y: DY[pairs[0]!.force]! } : { x: 0, y: 0 };
+    const dot = (goal.x - start.x) * along.x + (goal.y - start.y) * along.y;
+    const perp = { x: goal.x - start.x - dot * along.x, y: goal.y - start.y - dot * along.y };
+    const lateral = (p: Pair) => (at(p.from).x - start.x) * perp.x + (at(p.from).y - start.y) * perp.y;
+    const sorted = [...pairs].sort((a, b) => lateral(b) - lateral(a));
+    for (const pair of sorted) {
       const path = this.router.route(pair.from, pair.force, pair.goal, {
-        limit: 20000,
-        weight: 3,
+        limit: 1200,
+        weight: 5,
         viaCost: 9,
+        against: 3,
         ...options,
       });
       const seen = new Set<number>();

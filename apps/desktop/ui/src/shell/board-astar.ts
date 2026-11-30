@@ -131,7 +131,8 @@ export class Router {
       }
       const cx = cell % cols;
       const cy = Math.floor(cell / cols);
-      for (const nd of [dir, (dir + 1) & 7, (dir + 7) & 7]) {
+      for (let turnStep = 0; turnStep < 3; turnStep++) {
+        const nd = turnStep === 0 ? dir : turnStep === 1 ? (dir + 1) & 7 : (dir + 7) & 7;
         const nx = cx + DX[nd]!;
         const ny = cy + DY[nd]!;
         if (!grid.inside(nx, ny)) continue;

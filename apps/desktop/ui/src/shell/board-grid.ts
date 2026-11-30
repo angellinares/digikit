@@ -87,6 +87,28 @@ export class Grid {
     }
   }
 
+  /** Marks the free cells under `rect` as held (no part may be placed there); returns them for `unhold`. */
+  hold(rect: Rect): number[] {
+    const held: number[] = [];
+    for (let cy = 0; cy < this.rows; cy++) {
+      for (let cx = 0; cx < this.cols; cx++) {
+        const x = this.centerX(cx);
+        const y = this.centerY(cy);
+        const i = this.index(cx, cy);
+        if (x < rect.x || x > rect.x + rect.w || y < rect.y || y > rect.y + rect.h) continue;
+        if (this.cells.every((layer) => layer[i] === 0)) {
+          for (const layer of this.cells) layer[i] = -2;
+          held.push(i);
+        }
+      }
+    }
+    return held;
+  }
+
+  unhold(held: number[]) {
+    for (const i of held) for (const layer of this.cells) layer[i] = 0;
+  }
+
   /** Counts the cells still free as the board's usable area; call once after the keep-outs are blocked. */
   freeze() {
     this.usableCount = 0;
@@ -123,6 +145,27 @@ export class Grid {
         if (--this.cover[i]! === 0) this.coveredCount -= this.usable[i]!;
       }
     }
+  }
+
+  /** The share of usable cells in the cell rectangle that have something within two cells (1 when none are usable). */
+  coverageIn(x0: number, y0: number, x1: number, y1: number): number {
+    let usable = 0;
+    let covered = 0;
+    for (let cy = Math.max(0, y0); cy < Math.min(this.rows, y1); cy++) {
+      for (let cx = Math.max(0, x0); cx < Math.min(this.cols, x1); cx++) {
+        const i = this.index(cx, cy);
+        if (!this.usable[i]) continue;
+        usable++;
+        if (this.cover[i]) covered++;
+      }
+    }
+    return usable < 8 ? 1 : covered / usable;
+  }
+
+  /** True when a free, usable cell has nothing within two cells. */
+  isBare(cx: number, cy: number): boolean {
+    const i = this.index(cx, cy);
+    return this.usable[i] === 1 && this.cover[i] === 0 && this.cells[0]![i] === 0;
   }
 
   /** The share of usable cells that have something within two cells. */

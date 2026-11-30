@@ -4,13 +4,13 @@ import { placeDecoupling } from './board-decouple';
 import { holeClearance, mountingHoles, silkscreen } from './board-details';
 import { Grid } from './board-grid';
 import { pairOf } from './board-links';
-import { placeParts, Refs, type PartState } from './board-parts';
+import { placeSectors, Refs, type PartState } from './board-parts';
 import { Random } from './board-random';
 import type { Board, BoardOptions, Chip } from './board-types';
-import { addNets, linkAll, powerRails } from './board-weave';
+import { fillBoard, linkAll, powerRails } from './board-weave';
 
 const HALF = 183;
-const TARGET_COVERAGE = 0.4;
+const TARGET_COVERAGE = 0.76;
 const MAX_LABELS = 34;
 
 /** The default routing pitch (css px) for a board of this size. */
@@ -35,17 +35,21 @@ export function board(width: number, height: number, chip: Chip, options: BoardO
   const copper = new Copper(grid, random);
   const refs = new Refs(random);
 
-  const area = (grid.cols * grid.rows) / 4000;
-  const states = placeParts(grid, random, refs, {
-    chips: Math.max(3, Math.round(2 + area * 1.4)),
-    connectors: area > 1.5 ? 2 : 1,
-    arrays: Math.max(1, Math.round(area * 0.6)),
+  // Parts keep clear of the main chip so its buses have room to leave and turn.
+  const margin = 9 * pitch;
+  const held = grid.hold({
+    x: chip.x - half - margin,
+    y: chip.y - half - margin,
+    w: 2 * (half + margin),
+    h: 2 * (half + margin),
   });
+  const states = placeSectors(grid, random, refs);
   const decouplers = placeDecoupling(grid, random, refs, states, () => copper.newId());
 
   const reach = (state: PartState, hops: number) => {
     state.hops = Math.min(state.hops ?? hops, hops);
   };
+  grid.unhold(held);
   routeBuses(copper, chip, states, reach);
   linkAll(copper, states, reach);
   powerRails(copper, states);
@@ -57,8 +61,7 @@ export function board(width: number, height: number, chip: Chip, options: BoardO
     if (a.chip !== b.chip || a.outer.dx !== b.outer.dx || a.outer.dy !== b.outer.dy) continue;
     copper.connect([pairOf(copper, a.outer, b.outer)], { hops: (a.chip.hops ?? 3) + 2, limit: 600, viaCost: Infinity });
   }
-  addNets(copper, states, TARGET_COVERAGE);
-
+  fillBoard(copper, refs, states, TARGET_COVERAGE);
   const parts = [...states.map((s) => s.part), ...decouplers.map((d) => d.part)];
   return {
     traces: copper.traces,

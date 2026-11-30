@@ -52,6 +52,7 @@ export function linkParts(copper: Copper, a: PartState, b: PartState, count: num
     }
   }
   options.sort((x, y) => x.cost - y.cost);
+  let tries = 0;
   for (const { sa, sb } of options.slice(0, 3)) {
     for (let n = Math.min(count, sa.length, sb.length); n >= 1; n--) {
       const wa = freeWindow(copper, sa, n);
@@ -67,6 +68,7 @@ export function linkParts(copper: Copper, a: PartState, b: PartState, count: num
         wb.map((t) => ({ ...centre(copper, t), t })),
       ).map((e) => e.t);
       const pairs = wa.map((t, i) => pairOf(copper, t, ordered[i]!));
+      if (++tries > 3) return false;
       if (!copper.connect(pairs, { hops, noise: copper.noise })) continue;
       for (const t of [...wa, ...wb]) t.used = true;
       return true;

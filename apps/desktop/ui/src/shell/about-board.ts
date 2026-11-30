@@ -1,3 +1,4 @@
+export { BoardCache } from './board-cache';
 export { board, boardPitch } from './board-router';
 export type { Board, BoardOptions, Chip, Hole, Label, Part, Point, Rect, Trace, Via } from './board-types';
 import type { Point, Trace } from './board-types';

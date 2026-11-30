@@ -1,7 +1,7 @@
 import { Application, Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
 import 'pixi.js/unsafe-eval';
 import { markTokens, resolveMark } from '../app-icon';
-import { bars, board, pointAt, waveform, type Board, type Rect, type Trace } from './about-board';
+import { bars, board, pointAt, waveform, type Board, type BoardCache, type Rect, type Trace } from './about-board';
 
 type Pulse = { trace: Trace; distance: number; speed: number; delay: number; bright: boolean };
 
@@ -12,6 +12,7 @@ const cut = (svg: string, id: string) => svg.replace(new RegExp(`<g id="${id}"[\
 const RESIZE_DELAY = 150;
 const WAVE_HOP = 0.28;
 const FIRST_PULSE = 1.2;
+const SEED = 0x5eed;
 const range = (low: number, high: number) => low + Math.random() * (high - low);
 
 /** The chip alone: the SVG without its background, waveform and spectrum, rasterized at 1024 px. */
@@ -49,7 +50,7 @@ async function chipTexture(svg: string, root: HTMLElement): Promise<Texture> {
 
 export async function mountAboutScene(
   host: HTMLElement,
-  deps: { root: HTMLElement; svg: string; reducedMotion: boolean },
+  deps: { root: HTMLElement; svg: string; reducedMotion: boolean; cache?: BoardCache },
 ): Promise<{ destroy(): void }> {
   let disposed = false;
   let release: (() => void) | undefined;
@@ -137,7 +138,8 @@ export async function mountAboutScene(
     const { width, height, x, y, scale } = layout;
     const bottom = y + 256 * scale;
     const text: Rect = { x: width / 2 - 180, y: bottom + 8, w: 360, h: 102 };
-    pcb = board(width, height, { x, y, scale }, { seed: 0x5eed, keepOut: [text] });
+    const make = () => board(width, height, { x, y, scale }, { seed: SEED, keepOut: [text] });
+    pcb = deps.cache ? deps.cache.get(width, height, SEED, make) : make();
     let total = 0;
     weights = pcb.traces.map((trace) => {
       total += trace.length / trace.hops;
@@ -314,8 +316,9 @@ export async function mountAboutScene(
 
   function step(seconds: number) {
     time += seconds;
-    current.x += (target.x - current.x) * 0.06;
-    current.y += (target.y - current.y) * 0.06;
+    const ease = 1 - Math.pow(1 - 0.06, seconds * 60);
+    current.x += (target.x - current.x) * ease;
+    current.y += (target.y - current.y) * ease;
     applyParallax();
     for (const pulse of pulses) {
       if (pulse.delay > 0) pulse.delay -= seconds;
@@ -424,7 +427,7 @@ export async function mountAboutScene(
   };
   document.addEventListener('visibilitychange', onVisibility);
   for (let i = 0; i < 6; i++) spawn(false, i * 0.6);
-  app.ticker.maxFPS = 60;
+  app.ticker.maxFPS = 30;
   app.ticker.add((ticker) => {
     step(Math.min(ticker.deltaMS, 100) / 1000);
     app.render();

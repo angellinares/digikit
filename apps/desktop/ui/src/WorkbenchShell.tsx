@@ -1,6 +1,7 @@
 import { targetKey } from '@digi/workbench-core/transfer/session-core.ts';
 import { watchOpenModule } from './shell/open-module';
 import AboutDialog from './shell/AboutDialog';
+import { BoardCache } from './shell/board-cache';
 import mark from '@digi/workbench-core/ui/brand/digikit-mark.svg?raw';
 import {
   For,
@@ -129,6 +130,7 @@ export default function WorkbenchShell(
   const { busy, currentJob, jobs, runJob, syncControllerJob } = app.jobs;
   const flashRun = fw.state.run;
   const [controllerJob, setControllerJob] = createSignal<ControllerJob | null>(null);
+  const boardCache = new BoardCache();
   const [error, setError] = createSignal('');
   const [reloadNote, setReloadNote] = createSignal('');
   const [now, setNow] = createSignal(Date.now());
@@ -758,6 +760,7 @@ export default function WorkbenchShell(
                 root: document.documentElement,
                 svg: mark,
                 reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+                cache: boardCache,
               }),
             )
           }
