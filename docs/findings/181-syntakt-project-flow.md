@@ -11,7 +11,7 @@ The stock project menus of Syntakt 1.42 are the DT2 1.17 code with other address
 | Transport words | 0x43bd83bc, 0x43bd8424 | `cf.project.fn.transport_state` 0x4008b838: `move.l (0x43bd8424),D0; or.l (0x43bd83bc),D0` (DT2 0x400d688a, same shape) |
 | Current slot byte | 0x40653441 | port value `cf.project.value.slot_byte` |
 | MmcFs pointer | u32 at 0x444e239c | getter `std::_Sp_counted_ptr<MmcFs*>` 0x4016f292: `tst.l (0x444e239c)` first (DT2 0x4019dbda, `tst.l (0x44f37100)`) |
-| Slot table | record at MmcFs + **0xc**, 129 entries, stride 0x1c, name at +8, 16 bytes | accessor 0x401104fe: `cmpi #0x80`, `(index * 0x1c) + 0xc` byte (DT2 0x4012ef2e: `+0x10`); listing refresh 0x40110952 copies "ERROR" to `0x14(A2,idx*0x1c)` = 0xc + 8 (DT2 0x4012f2fa: 0x18 = 0x10 + 8) |
+| Slot table | record at MmcFs + **0xc**, 129 entries, stride 0x1c, name at +8, 16 bytes | port value `cf.project.value.rec_base` (0xc; 0x10 on DT2 and DN2); accessor 0x401104fe: `cmpi #0x80`, `(index * 0x1c) + 0xc` byte (DT2 0x4012ef2e: `+0x10`); listing refresh 0x40110952 copies "ERROR" to `0x14(A2,idx*0x1c)` = 0xc + 8 (DT2 0x4012f2fa: 0x18 = 0x10 + 8) |
 | PROJECT submenu | 3 rows | `ProjectMenuView` constructor 0x401855d4 builds three MenuItems, labels LOAD PROJECT, SAVE PROJECT AS, MANAGE PROJECTS |
 | SETTINGS rows | PROJECT first, then SONG, PATTERN, MIDI CONFIG, SYSEX DUMP, AUDIO ROUTING, **GLOBAL FX MIX**, OUTBOX 8, PERSONALIZE, SYSTEM | `DiddySettingsMenu` rebuild 0x4005ed72; DT2 0x400a5b04 has the same rows without GLOBAL FX MIX. The flow selects PROJECT by label |
 | Menu layout | view at Menu + 0x38, items +4/+8, selected +0x10 | offset_to_top -56 of the menu vtables; `Menu::ctor_dtor` (188 bytes) and `MenuItem::ctor_dtor` (172) equal DT2's; item count getter 0x400f98a4 is `(end - begin) >> 3` |
@@ -26,4 +26,4 @@ The flows press FUNC, SETTINGS, YES, NO, UP, DOWN, STOP, AMP and FX. `devices/sy
 
 ## Ports
 
-The port files hold the current slot byte (`cf.project.value.slot_byte`, all devices) and the transport function, not the MmcFs pointer (an operand inside the getter), the slot table start or the view classes. `cf.project.fn.mmcfs` has no Syntakt rule: its doc says "Not found on Syntakt", the getter is 0x4016f292 **[O]** (a rule is a port change). `project-flow.toml` keeps the copies; the slot byte is checked against the ports by `tools/nx/project-flow-ports.mjs`.
+The port files hold the current slot byte (`cf.project.value.slot_byte`), the slot table start (`cf.project.value.rec_base`), the MmcFs getter (`cf.project.fn.mmcfs`, with a Syntakt rule) and the transport function; they do not hold the MmcFs pointer (an operand inside the getter) or the view classes. `project-flow.toml` keeps copies because the Workbench is a browser bundle that reads no port file (the ports are large, per-firmware and generated): `tools/nx/project-flow-ports.mjs` checks the slot byte and the slot table offset against the ports.

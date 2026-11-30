@@ -112,7 +112,7 @@
         "command": "node tools/nx/project-flow-ports.mjs",
         "cwd": "."
       },
-      "description": "The current slot byte of every project-flow.toml table equals the port file's cf.project.value.slot_byte (the Workbench copy follows the port)."
+      "description": "The current slot byte and slot table offset of every project-flow.toml table equal the port file's cf.project.value.slot_byte and rec_base (the Workbench copies follow the port)."
     },
     "vitest-host": {
       "executor": "nx:run-commands",
