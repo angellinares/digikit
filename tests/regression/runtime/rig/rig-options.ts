@@ -7,7 +7,7 @@ import type { SafetyPolicy, runtimeSafety } from '../write-safety.ts';
 
 /** The image a rig boots. `listed`: the image made ahead for static module roots; `patchExec`: built at test time; `plain`: a patched-in module without a runtime; `daemon`: the daemon patches stock itself. */
 export type RigImageRequest =
-  | { kind: 'listed'; roots?: string[]; symbols?: string[] }
+  | { kind: 'listed'; roots?: string[]; symbols?: string[]; patchSet?: string }
   | { kind: 'patchExec'; exec?: PatchExec; symbols?: string[] }
   | { kind: 'plain'; symbols?: string[] }
   | { kind: 'daemon'; patchSet?: string };
@@ -18,8 +18,12 @@ export type RigInitialCard =
 
 export interface RigCards {
   initial?: RigInitialCard;
-  /** Named cards of a prepared session (an FX route suite); each is built once into the card cache. */
+  /** Named cards of a prepared session (an FX route suite); each is built once into the card cache. Needs `inventory`. */
   presets?: Record<string, FxCardPreset>;
+  /** The module files every preset card holds (each preset selects among them), the card cache kind and the name of a file on the card (default `m<index>.dkm`). */
+  inventory?: { modules: string[]; kind: string; fileName?: (id: string, index: number) => string };
+  /** The preset the first baseline is. */
+  initialPreset?: string;
   /** Seed every card with the stock firmware's project. */
   project?: boolean;
   /** The stable period of the card's selection record (0: the runtime's default, for a test of the boot counter). */

@@ -18,5 +18,10 @@ export function expectLifetimeSafety(run: {
   const { device, watchOutput, overlays, epochs, artifacts, policy, cardServices, claims } = run;
   const report = runtimeSafety(device, watchOutput, overlays, epochs.size, policy, [], [...cardServices], claims.all());
   record(artifacts, 'lifetime-safety', report);
+  expectSafetyReport(report);
+}
+
+/** The pass check of a recorded report. */
+export function expectSafetyReport(report: { pass: boolean }) {
   expect(report.pass, 'every emulator and exported overlay meets the write-safety policy').toBe(true);
 }

@@ -41,6 +41,12 @@ test('a device with prebuilt images takes the requested image source', () => {
   expect(resolveImage(prebuilt!, { kind: 'plain' }, imageFacts)).toMatchObject({ hasRuntime: false, symbols: [] });
 });
 
+test('a listed image keeps its patch set and plans each symbol once', () => {
+  expect(
+    resolveImage(prebuilt!, { kind: 'listed', patchSet: 'p', symbols: ['DKRT_HOST_DIR', 'X'] }, imageFacts),
+  ).toMatchObject({ source: 'listed', patchSet: 'p', symbols: ['DKRT_BOOT', 'DKRT_HOST_DIR', 'X'] });
+});
+
 test('a device without prebuilt images builds its own image and ignores the roots', () => {
   const resolved = resolveImage(building!, { kind: 'listed', roots: ['a/b/c'] }, imageFacts);
   expect(resolved.source).toBe('patchExec');
