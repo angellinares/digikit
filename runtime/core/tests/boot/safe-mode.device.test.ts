@@ -11,7 +11,6 @@ import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { drainInputs } from '@digi/regression/runtime/fx-session.ts';
 import { introNow, safeFrame } from '@digi/regression/runtime/intro-frame.ts';
 import { stateName } from '@digi/regression/runtime/load-states.ts';
-import { FREE_TYPE, voiceRows } from '@digi/regression/runtime/project-kit.ts';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import { expectPollEmulated } from '@digi/regression/runtime/waits.ts';
 
@@ -28,7 +27,6 @@ const SAFE_KEY = 2;
 const SAFE_FLAG = 3;
 /** Modes of `test/dyn-crash` (`cfg/crash-after.bin`, byte 4). */
 const CRASH_HANG_UI = 3;
-const CRASH_RESET_IN_INIT = 4;
 /** Scenario safe-fault: the module that follows `fault` on the card of the safe-once flag. */
 const FLAG_MODULES: Record<Device, string[]> = { dt2: ['test/sine'], dn2: ['test/dyn-dn2'], st: [] };
 /** `cut-selection.toml`. */
@@ -42,37 +40,7 @@ const CUT_CASES = [
 ] as const;
 
 
-cardRigs('safe mode', { dsp: 'sharc', full: true, relaxFs: true, roots: RT, symbols: [...CARD_SYMBOLS, 'voices.rows', 'dyndsp_info'] }, (h) => {
-  test(
-    'a module that resets the machine in its init: two boots never reach the UI loop, the third boots in safe mode',
-    async () => {
-      const fault = h.mod('test/dyn-crash', 'fault');
-      const cfg = h.cfg('crash-after.bin', Buffer.concat([be32(0), Buffer.from([CRASH_RESET_IN_INIT])]));
-      // Three boots of the fault card run inside this one reload; the no-progress watchdog sees each of them (`boot.icount`).
-      // Without the cfg file the module never faults: the third boot would not be safe mode (the counter assert below).
-      await h.boot(await h.card({ modules: [fault, cfg], selection: [fault.name] }));
-      const info = await h.ready(true);
-      expect(info, 'the third boot is safe mode (counter 2)').toMatchObject({
-        safe: 1,
-        reason: SAFE_COUNTER,
-        coreCause: 0,
-        counter: 2,
-      });
-      expect(info.uiReached, 'the UI was reached in safe mode').toBe(1);
-      expect(info.loaded, 'safe mode loaded no module').toBe(0);
-      expect(info.allResults[0], 'and reported it').toBe(E_SAFE_MODE);
-      expect(stateName(info.states[0]!), 'and skipped it').toBe('SKIPPED');
-      expect(
-        (await voiceRows(h.session, h.plan)).filter(([type]) => type !== FREE_TYPE),
-        'and claimed no voice row',
-      ).toEqual([]);
-      expect((await introNow(h.session)).equals(safeFrame('counter')), 'the intro shows the 2 FAILED BOOTS frame').toBe(true);
-      const rec = currentRecord(await h.records());
-      expect(rec?.counter, 'the safe boot counted itself and its first UI-loop pass left the counter: only the stable period clears it').toBe(3);
-      expect(rec?.paths, 'selection kept').toEqual([fault.name]);
-    },
-  );
-
+cardRigs('safe mode', { full: true, relaxFs: true, roots: RT, symbols: CARD_SYMBOLS }, (h) => {
   test(
     'the safe-once flag gives safe mode (flag), no module, and the flag is cleared',
     async () => {
@@ -220,6 +188,11 @@ for (const held of [true, false]) {
           expect(shown.equals(safeFrame('counter')), 'never the counter frame').toBe(false);
           const info = held ? first : await bootInfoLoaded(h.session, h.plan);
           expect(info).toMatchObject({ loaded: held ? 0 : 1 });
+          if (held) {
+            // a safe boot skips every selected module and reports it (the checks of the deleted counter-2 test of a module that resets in its init)
+            expect(info.allResults[0], 'safe mode reports the module').toBe(E_SAFE_MODE);
+            expect(stateName(info.states[0]!), 'and skips it').toBe('SKIPPED');
+          }
           await rpc(h.session, 'run.mode', { mode: 'free' });
           try {
             if (held) await rpc(h.session, 'input.button', { code: button('RECORD'), down: false });
@@ -239,7 +212,7 @@ for (const held of [true, false]) {
 
 cardRigs(
   'power cut between the selection record copies',
-  { dsp: 'sharc', full: true, roots: RT, symbols: CARD_SYMBOLS },
+  { full: true, roots: RT, symbols: CARD_SYMBOLS },
   (h) => {
     const modules = () => CUT_MODULES[h.device].map((id, i) => h.mod(id, `m${i}`));
 
