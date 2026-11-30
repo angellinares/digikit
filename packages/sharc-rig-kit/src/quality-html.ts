@@ -11,7 +11,7 @@ type Take = AudioComparison['baseline'];
 
 const source = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8');
 const theme = '../../../packages/workbench-core/ui/styles/themes/digikit.css';
-const palette = '../../../packages/workbench-core/ui/styles/palettes/amber.css';
+const palette = '../../../packages/workbench-core/ui/styles/palettes/lavender.css';
 const fonts = createRequire(new URL('../../../apps/desktop/package.json', import.meta.url));
 
 function fontFace(family: string, file: string, weight: string): string {

@@ -71,8 +71,9 @@ export class Copper {
         against: 3,
         ...options,
       });
+      // A path owns its cells on both layers: it may repeat a cell only at a via (the same cell twice in a row).
       const seen = new Set<number>();
-      if (!path || path.cells.some((cell, k) => seen.size === seen.add(cell * 2 + path.layers[k]!).size)) {
+      if (!path || path.cells.some((cell, k) => cell !== path.cells[k - 1] && seen.size === seen.add(cell).size)) {
         ok = false;
         break;
       }

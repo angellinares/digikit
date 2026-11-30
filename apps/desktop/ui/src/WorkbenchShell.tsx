@@ -2,6 +2,8 @@ import { targetKey } from '@digi/workbench-core/transfer/session-core.ts';
 import { watchOpenModule } from './shell/open-module';
 import AboutDialog from './shell/AboutDialog';
 import { BoardCache } from './shell/board-cache';
+import { warmBoardCache } from './shell/board-warmup';
+import { createSceneWarmer } from './shell/about-loader';
 import mark from '@digi/workbench-core/ui/brand/digikit-mark.svg?raw';
 import {
   For,
@@ -136,6 +138,7 @@ export default function WorkbenchShell(
   const flashRun = fw.state.run;
   const [controllerJob, setControllerJob] = createSignal<ControllerJob | null>(null);
   const boardCache = new BoardCache();
+  const warmScene = createSceneWarmer();
   const [error, setError] = createSignal('');
   const [reloadNote, setReloadNote] = createSignal('');
   const [now, setNow] = createSignal(Date.now());
@@ -510,6 +513,14 @@ export default function WorkbenchShell(
       else void reload('Reloaded at');
     }
   };
+  onMount(() => {
+    // About opens at the window size: generate its board once the shell is idle.
+    const cancelWarmup = warmBoardCache({
+      cache: boardCache,
+      size: () => ({ width: document.documentElement.clientWidth, height: document.documentElement.clientHeight }),
+    });
+    onCleanup(cancelWarmup);
+  });
   onMount(() => window.addEventListener('keydown', onKey));
   onCleanup(() => window.removeEventListener('keydown', onKey));
 
@@ -752,6 +763,7 @@ export default function WorkbenchShell(
           onNavigate={setPage}
           onOpenModule={openModule}
           onAbout={() => setAboutOpen(true)}
+          onAboutHover={warmScene}
         />
         <AboutDialog
           open={aboutOpen()}

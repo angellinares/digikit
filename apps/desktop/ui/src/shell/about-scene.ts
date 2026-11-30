@@ -1,7 +1,8 @@
 import { Application, Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
 import 'pixi.js/unsafe-eval';
 import { markTokens, resolveMark } from '../app-icon';
-import { bars, board, pointAt, waveform, type Board, type BoardCache, type Rect, type Trace } from './about-board';
+import { bars, pointAt, waveform, type Board, type BoardCache, type Trace } from './about-board';
+import { aboutBoard } from './board-layout';
 
 type Pulse = { trace: Trace; distance: number; speed: number; delay: number; bright: boolean };
 
@@ -12,7 +13,6 @@ const cut = (svg: string, id: string) => svg.replace(new RegExp(`<g id="${id}"[\
 const RESIZE_DELAY = 150;
 const WAVE_HOP = 0.28;
 const FIRST_PULSE = 1.2;
-const SEED = 0x5eed;
 const range = (low: number, high: number) => low + Math.random() * (high - low);
 
 /** The chip alone: the SVG without its background, waveform and spectrum, rasterized at 1024 px. */
@@ -54,6 +54,9 @@ export async function mountAboutScene(
 ): Promise<{ destroy(): void }> {
   let disposed = false;
   let release: (() => void) | undefined;
+  // Decoding the chip needs no renderer: start it while the Application initialises.
+  let early: Promise<Texture> | undefined = chipTexture(deps.svg, deps.root);
+  early.catch(() => {});
   const app = new Application();
   await app.init({
     preference: 'webgl',
@@ -75,6 +78,12 @@ export async function mountAboutScene(
   glow.blendMode = 'add';
   const glowCircles = [new Graphics(), new Graphics(), new Graphics()];
   glow.addChild(...glowCircles);
+  // Bottom copper floats below the top one: its own container, moved less by the parallax.
+  const bottomLayer = new Container();
+  const bottomGraphic = new Graphics();
+  const bottomPulse = new Graphics();
+  bottomPulse.blendMode = 'add';
+  bottomLayer.addChild(bottomGraphic, bottomPulse);
   const traceLayer = new Container();
   const traceGraphic = new Graphics();
   const silkLayer = new Container();
@@ -86,7 +95,7 @@ export async function mountAboutScene(
   const waveGraphic = new Graphics();
   const barGraphic = new Graphics();
   chipLayer.addChild(chipSprite, waveGraphic, barGraphic);
-  app.stage.addChild(grid, glow, traceLayer, pulseGraphic, chipLayer);
+  app.stage.addChild(grid, glow, bottomLayer, traceLayer, pulseGraphic, chipLayer);
   host.append(app.canvas);
 
   const css = () => {
@@ -135,11 +144,8 @@ export async function mountAboutScene(
 
   /** The routed board for the current size; the text block under the chip is kept clear. */
   function route() {
-    const { width, height, x, y, scale } = layout;
-    const bottom = y + 256 * scale;
-    const text: Rect = { x: width / 2 - 180, y: bottom + 8, w: 360, h: 102 };
-    const make = () => board(width, height, { x, y, scale }, { seed: SEED, keepOut: [text] });
-    pcb = deps.cache ? deps.cache.get(width, height, SEED, make) : make();
+    const { width, height } = layout;
+    pcb = aboutBoard(width, height, deps.cache);
     let total = 0;
     weights = pcb.traces.map((trace) => {
       total += trace.length / trace.hops;
@@ -173,6 +179,7 @@ export async function mountAboutScene(
         .fill({ color: palette.glow, alpha: 0.06 });
     });
     traceGraphic.clear();
+    bottomGraphic.clear();
     traceGraphic.roundRect(8, 8, width - 16, height - 16, 14).stroke({ color: palette.trace, width: 1.5, alpha: 0.3 });
     // Bottom layer first, dimmer and thinner; the top layer over it. Everything dims away from the chip.
     for (const layer of [1, 0] as const) {
@@ -181,9 +188,10 @@ export async function mountAboutScene(
         const [first, ...rest] = trace.points;
         const last = trace.points[trace.points.length - 1]!;
         const k = fade((first!.x + last.x) / 2, (first!.y + last.y) / 2);
-        traceGraphic.moveTo(first!.x, first!.y);
-        for (const p of rest) traceGraphic.lineTo(p.x, p.y);
-        traceGraphic.stroke({
+        const target = layer === 1 ? bottomGraphic : traceGraphic;
+        target.moveTo(first!.x, first!.y);
+        for (const p of rest) target.lineTo(p.x, p.y);
+        target.stroke({
           color: palette.trace,
           width: trace.width * (layer === 1 ? 0.8 : 1),
           alpha: (layer === 1 ? 0.28 : 0.45) * k,
@@ -263,18 +271,21 @@ export async function mountAboutScene(
 
   function drawPulses() {
     pulseGraphic.clear();
+    bottomPulse.clear();
     if (wave >= 0) {
       for (const trace of pcb.traces) {
         const x = (wave - trace.hops * WAVE_HOP) / 0.45;
         const level = Math.exp(-x * x);
         if (level < 0.04) continue;
         const [first, ...rest] = trace.points;
-        pulseGraphic.moveTo(first!.x, first!.y);
-        for (const p of rest) pulseGraphic.lineTo(p.x, p.y);
-        pulseGraphic.stroke({
+        const target = trace.layer === 1 ? bottomPulse : pulseGraphic;
+        target.moveTo(first!.x, first!.y);
+        for (const p of rest) target.lineTo(p.x, p.y);
+        target.stroke({
           color: palette.core,
-          width: trace.width + 1,
-          alpha: 0.7 * level,
+          width: trace.width * (trace.layer === 1 ? 0.8 : 1) + 1,
+          // The bottom layer stays visibly behind the top one while the wave passes.
+          alpha: (trace.layer === 1 ? 0.35 : 0.7) * level,
           join: 'round',
           cap: 'round',
         });
@@ -286,8 +297,9 @@ export async function mountAboutScene(
       const fadeIn = Math.min(f / 0.1, 1) * Math.min((1 - f) / 0.15, 1);
       const p = pointAt(pulse.trace, pulse.distance);
       const k = pulse.bright ? 1.4 : 1;
-      pulseGraphic.circle(p.x, p.y, 7 * k).fill({ color: palette.glow, alpha: 0.25 * fadeIn * k * fade(p.x, p.y) });
-      pulseGraphic.circle(p.x, p.y, 2.5 * k).fill({ color: palette.core, alpha: fadeIn });
+      const target = pulse.trace.layer === 1 ? bottomPulse : pulseGraphic;
+      target.circle(p.x, p.y, 7 * k).fill({ color: palette.glow, alpha: 0.25 * fadeIn * k * fade(p.x, p.y) });
+      target.circle(p.x, p.y, 2.5 * k).fill({ color: palette.core, alpha: fadeIn });
     }
   }
 
@@ -309,6 +321,7 @@ export async function mountAboutScene(
     const base = chipBase();
     grid.position.set(current.x * 3, current.y * 3);
     glow.position.set(current.x * 5, current.y * 5);
+    bottomLayer.position.set(current.x * 4, current.y * 4);
     traceLayer.position.set(current.x * 7, current.y * 7);
     pulseGraphic.position.set(current.x * 7, current.y * 7);
     chipLayer.position.set(base.x + current.x * 11, base.y + current.y * 11);
@@ -344,7 +357,8 @@ export async function mountAboutScene(
   async function loadChip() {
     const version = ++textureVersion;
     try {
-      const texture = await chipTexture(deps.svg, deps.root);
+      const texture = await (early ?? chipTexture(deps.svg, deps.root));
+      early = undefined;
       if (disposed || version !== textureVersion) return;
       chipSprite.texture = texture;
       chipSprite.width = 512;

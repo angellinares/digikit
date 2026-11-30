@@ -15,6 +15,8 @@ export default function Navigation(props: {
   onNavigate(page: Exclude<Page, 'module'>): void;
   onOpenModule(id: string): void;
   onAbout(): void;
+  /** The About entry is pointed at or focused: a chance to load the scene before it is opened. */
+  onAboutHover?(): void;
 }) {
   const { readPref, writePref } = createPrefs(untrack(() => props.storage));
   const [sidebarOpen, setSidebarOpen] = createSignal(readPref(SIDEBAR_KEY) !== 'closed');
@@ -121,7 +123,15 @@ export default function Navigation(props: {
         <Icon d={SETTINGS} />
         <span>Settings</span>
       </button>
-      <button type="button" class="side about-link" aria-label="About" title="About" onClick={() => props.onAbout()}>
+      <button
+        type="button"
+        class="side about-link"
+        aria-label="About"
+        title="About"
+        onPointerEnter={() => props.onAboutHover?.()}
+        onFocus={() => props.onAboutHover?.()}
+        onClick={() => props.onAbout()}
+      >
         <Icon d={INFO} />
         <span>About</span>
       </button>

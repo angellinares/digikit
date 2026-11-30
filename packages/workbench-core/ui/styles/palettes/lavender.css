@@ -1,3 +1,4 @@
+:root,
 :root[data-palette='lavender'] {
   color-scheme: dark;
   --ground: #100f15;
@@ -18,6 +19,17 @@
   --ok-soft: rgba(116, 212, 157, 0.12);
   --warn: #ffa77d;
   --scrim: rgba(8, 8, 10, 0.74);
+
+  /* Aliases for shared site components. */
+  --bg: var(--ground);
+  --surface: var(--panel);
+  --surface-2: var(--panel-2);
+  --text: var(--ink);
+  --muted: var(--ink-2);
+  --border: var(--line-2);
+  --brand: var(--action);
+  --brand-text: var(--action-ink);
+  --info-bg: var(--panel-2);
 
   --ok-bg: var(--ok-soft);
   --warn-bg: rgba(255, 167, 125, 0.12);

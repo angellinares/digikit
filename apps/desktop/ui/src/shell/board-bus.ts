@@ -138,7 +138,7 @@ export function routeBuses(
         id: stub.id,
         prefix: stub.first,
       }));
-      if (!copper.connect(pairs, { hops: 1, group: pinIndex, noise, limit, weight: 5, viaCost: 40, against: 3 }))
+      if (!copper.connect(pairs, { hops: 1, group: pinIndex, noise, limit, weight: 5, viaCost: 2, against: 3 }))
         continue;
       for (const t of window) t.used = true;
       reach(choice.state, 1);

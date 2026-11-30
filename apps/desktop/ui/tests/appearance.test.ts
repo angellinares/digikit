@@ -25,10 +25,10 @@ const T = 'digikit.appearance.theme';
 const P = 'digikit.appearance.palette';
 
 describe('appearance', () => {
-  it('defaults to Digikit with Amber and marks the root', () => {
+  it('defaults to Digikit with Lavender and marks the root', () => {
     const { appearance, root } = make();
-    expect([appearance.theme(), appearance.palette()]).toEqual(['digikit', 'amber']);
-    expect([root.dataset.theme, root.dataset.palette]).toEqual(['digikit', 'amber']);
+    expect([appearance.theme(), appearance.palette()]).toEqual(['digikit', 'lavender']);
+    expect([root.dataset.theme, root.dataset.palette]).toEqual(['digikit', 'lavender']);
   });
 
   it('gives each theme its default palette until one is chosen', () => {
@@ -57,7 +57,7 @@ describe('appearance', () => {
     appearance.selectPalette('nope');
     expect([appearance.theme(), appearance.palette(), storage.get(T), storage.get(P)]).toEqual([
       'digikit',
-      'amber',
+      'lavender',
       null,
       null,
     ]);
@@ -83,14 +83,14 @@ describe('appearance', () => {
 
   it('falls back to the defaults for invalid stored values', () => {
     const { appearance } = make({ [T]: 'cand-nothing', [P]: 'bogus' });
-    expect([appearance.theme(), appearance.palette()]).toEqual(['digikit', 'amber']);
+    expect([appearance.theme(), appearance.palette()]).toEqual(['digikit', 'lavender']);
     const slate = make({ [T]: 'slate', [P]: 'bogus' }).appearance;
     expect(slate.palette()).toBe('violet');
   });
 
-  it('lists the themes and the palettes with Amber and Violet first', () => {
+  it('lists the themes and the palettes with Lavender and Violet first', () => {
     expect(Object.keys(themes)).toEqual(['digikit', 'slate']);
-    expect(Object.keys(palettes).slice(0, 2)).toEqual(['amber', 'violet']);
+    expect(Object.keys(palettes).slice(0, 2)).toEqual(['lavender', 'violet']);
   });
 
   it('sets the root attributes before effects that read the selection re-run', () => {

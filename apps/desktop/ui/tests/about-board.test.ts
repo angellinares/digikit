@@ -75,6 +75,70 @@ test('on one layer no two traces share a grid cell', () => {
   }
 });
 
+type Segment = { a: Point; b: Point; trace: number };
+
+/** The proper-or-touching intersection of two segments, as the point list they share (none, a point, or an overlap). */
+function touch(p: Segment, q: Segment): Point[] {
+  const cross = (o: Point, a: Point, b: Point) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+  const on = (a: Point, b: Point, c: Point) =>
+    Math.min(a.x, b.x) - 1e-6 <= c.x &&
+    c.x <= Math.max(a.x, b.x) + 1e-6 &&
+    Math.min(a.y, b.y) - 1e-6 <= c.y &&
+    c.y <= Math.max(a.y, b.y) + 1e-6;
+  const d1 = cross(q.a, q.b, p.a);
+  const d2 = cross(q.a, q.b, p.b);
+  const d3 = cross(p.a, p.b, q.a);
+  const d4 = cross(p.a, p.b, q.b);
+  const eps = 1e-6;
+  if (((d1 > eps && d2 < -eps) || (d1 < -eps && d2 > eps)) && ((d3 > eps && d4 < -eps) || (d3 < -eps && d4 > eps))) {
+    return [{ x: NaN, y: NaN }];
+  }
+  return [p.a, p.b, q.a, q.b].filter(
+    (c) =>
+      Math.abs(cross(p.a, p.b, c)) < eps && Math.abs(cross(q.a, q.b, c)) < eps && on(p.a, p.b, c) && on(q.a, q.b, c),
+  );
+}
+
+test.each([
+  [1600, 900],
+  [1500, 800],
+])('no two traces of any layer cross or overlap, except at pads and vias (%i by %i)', (w, h) => {
+  const b = make(w, h);
+  const joints = new Set([
+    ...b.vias.map(key),
+    ...b.pads.map((r) => key(center(r))),
+    ...b.parts.flatMap((p) => p.pads.map((r) => key(center(r)))),
+  ]);
+  const segments: Segment[] = [];
+  b.traces.forEach((t, trace) => {
+    for (let i = 1; i < t.points.length; i++) segments.push({ a: t.points[i - 1]!, b: t.points[i]!, trace });
+  });
+  const bad: string[] = [];
+  for (let i = 0; i < segments.length; i++) {
+    for (let j = i + 1; j < segments.length; j++) {
+      const p = segments[i]!;
+      const q = segments[j]!;
+      if (p.trace === q.trace) continue;
+      if (
+        Math.max(p.a.x, p.b.x) < Math.min(q.a.x, q.b.x) - 1e-6 ||
+        Math.max(q.a.x, q.b.x) < Math.min(p.a.x, p.b.x) - 1e-6
+      )
+        continue;
+      if (
+        Math.max(p.a.y, p.b.y) < Math.min(q.a.y, q.b.y) - 1e-6 ||
+        Math.max(q.a.y, q.b.y) < Math.min(p.a.y, p.b.y) - 1e-6
+      )
+        continue;
+      const shared = [...new Map(touch(p, q).map((c) => [key(c), c])).values()];
+      if (shared.length === 0) continue;
+      if (shared.length > 1 || Number.isNaN(shared[0]!.x) || !joints.has(key(shared[0]!))) {
+        bad.push(`${key(p.a)}-${key(p.b)} x ${key(q.a)}-${key(q.b)}`);
+      }
+    }
+  }
+  expect(bad.slice(0, 5)).toEqual([]);
+});
+
 test('traces meet only at pads and vias: no junctions', () => {
   const vias = new Set(sample.vias.map(key));
   const pads = new Set([

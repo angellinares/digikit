@@ -119,9 +119,14 @@ export class Grid {
     }
   }
 
-  /** Marks a cell as owned (id > 0) or blocked (-1) and covers its surroundings. */
+  /**
+   * Marks a cell as owned (id > 0) or blocked (-1) and covers its surroundings. A trace owns its cell on every layer, so
+   * no other trace passes over or under it: traces meet only at pads and vias.
+   */
   occupy(cx: number, cy: number, id: number, layer = 0) {
-    this.cells[layer]![this.index(cx, cy)] = id;
+    const i = this.index(cx, cy);
+    this.cells[layer]![i] = id;
+    if (id > 0) for (const other of this.cells) if (other[i] === 0) other[i] = id;
     for (let dy = -COVER; dy <= COVER; dy++) {
       for (let dx = -COVER; dx <= COVER; dx++) {
         if (!this.inside(cx + dx, cy + dy)) continue;
@@ -137,12 +142,15 @@ export class Grid {
   }
 
   vacate(cx: number, cy: number, layer = 0) {
-    this.cells[layer]![this.index(cx, cy)] = 0;
+    const i = this.index(cx, cy);
+    const was = this.cells[layer]![i]!;
+    for (const other of this.cells) if (was > 0 && other[i] === was) other[i] = 0;
+    this.cells[layer]![i] = 0;
     for (let dy = -COVER; dy <= COVER; dy++) {
       for (let dx = -COVER; dx <= COVER; dx++) {
         if (!this.inside(cx + dx, cy + dy)) continue;
-        const i = this.index(cx + dx, cy + dy);
-        if (--this.cover[i]! === 0) this.coveredCount -= this.usable[i]!;
+        const j = this.index(cx + dx, cy + dy);
+        if (--this.cover[j]! === 0) this.coveredCount -= this.usable[j]!;
       }
     }
   }

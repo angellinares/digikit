@@ -3,10 +3,11 @@ import type { KeyValue } from '@digi/workbench-core/storage.ts';
 
 /** Structure: layout, type and chrome treatments (workbench-core ui/styles/themes). */
 export const themes = { digikit: 'Digikit', slate: 'Slate' } as const;
-/** Colour, in the order the settings select lists them: the two defaults, the soft ones, then the rest (ui/styles/palettes). */
+/** Colour, in the order the settings select lists them: the two defaults, Amber, the soft ones, then the rest (ui/styles/palettes). */
 export const palettes = {
-  amber: 'Amber',
+  lavender: 'Lavender',
   violet: 'Violet',
+  amber: 'Amber',
   'soft-amber': 'Soft amber',
   'soft-coral': 'Soft coral',
   'soft-clay': 'Soft clay',
@@ -18,7 +19,6 @@ export const palettes = {
   'soft-steel': 'Soft steel',
   fog: 'Fog',
   sage: 'Sage',
-  lavender: 'Lavender',
   peach: 'Peach',
   tide: 'Tide',
   graphite: 'Graphite',
@@ -38,7 +38,7 @@ export type ThemeId = keyof typeof themes;
 export type PaletteId = keyof typeof palettes;
 
 /** The palette a theme takes while none has been chosen. */
-const defaultPalette: Record<ThemeId, PaletteId> = { digikit: 'amber', slate: 'violet' };
+const defaultPalette: Record<ThemeId, PaletteId> = { digikit: 'lavender', slate: 'violet' };
 
 const themeKey = 'digikit.appearance.theme';
 const paletteKey = 'digikit.appearance.palette';
