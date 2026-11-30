@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { bootInfo } from '@digi/regression/runtime/guest-mailbox.ts';
 import { cardRig } from '@digi/regression/runtime/card-rig.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
-import { portFile } from '@digi/regression/runtime/device-data.ts';
+import { portDeclaration } from '@digi/regression/runtime/device-data.ts';
 import { DEVICES, FIRMWARE } from '@digi/regression/runtime/devices.ts';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { SETTLE } from '@digi/regression/runtime/panel-waits.ts';
@@ -32,7 +32,7 @@ for (const device of DEVICES) {
       relaxFs: true,
     });
     const anchor = (name: string) => {
-      const a = (portFile(device, FIRMWARE[device]).anchor ?? []).filter((x) => x.name === name);
+      const a = (portDeclaration(device, FIRMWARE[device]).anchor ?? []).filter((x) => x.name === name);
       expect(a.length, name).toBe(1);
       return a[0]!.addr as number;
     };

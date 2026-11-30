@@ -41,7 +41,7 @@ import {
   type PortFile,
   type ServiceFile,
 } from '@digi/workbench-core/modules/services.ts';
-import { fileHashHex } from '@digi/dk-session';
+import { concat, fileHashHex, hexOf } from '@digi/dk-session';
 import {
   deletePaths,
   dependencyBadge,
@@ -55,7 +55,7 @@ import {
 } from '@digi/workbench-core/transfer/transfer-core.ts';
 import { portLine, unusedServices } from '@digi/workbench-core/transfer/pane-groups.ts';
 import { parseSoftwareVersion } from '@digi/workbench-core/transfer/connection-core.ts';
-import { FakeDevice, concat, hex, sha } from '@digi/test-support/fakedevice';
+import { FakeDevice } from '@digi/test-support/fakedevice';
 import { dkm, everythingFits, needsOf } from './support/dkm.ts';
 
 setFitReader(everythingFits);
@@ -65,8 +65,11 @@ const session = (dev: DkTransport, o: Partial<ConstructorParameters<typeof DkSes
 
 test('framing: the vectors of the spec, round trips, partial groups, message splitting', () => {
   // `80 01 02 03 04 05 06` packs to `40 00 01 02 03 04 05 06`; `FF` packs to `40 7F` (tests/digikit/test_dkupload.py has the same)
-  assert.equal(hex(frame(CMD.DATA, 5, Uint8Array.from([0x80, 1, 2, 3, 4, 5, 6]))), 'f07d646b0111054000010203040506f7');
-  assert.equal(hex(frame(CMD.INFO, 1, Uint8Array.of(0xff))).slice(14, -2), '407f');
+  assert.equal(
+    hexOf(frame(CMD.DATA, 5, Uint8Array.from([0x80, 1, 2, 3, 4, 5, 6]))),
+    'f07d646b0111054000010203040506f7',
+  );
+  assert.equal(hexOf(frame(CMD.INFO, 1, Uint8Array.of(0xff))).slice(14, -2), '407f');
   for (const n of [0, 1, 6, 7, 8, 13, 14, 15, 100]) {
     const b = Uint8Array.from({ length: n }, (_, i) => (i * 97 + 13) & 255);
     assert.deepEqual(decode8in7(encode8in7(b)), b, `${n} bytes`);
@@ -134,7 +137,7 @@ test('session: info with caps, list in pages, modules, capacity, read, verify, s
     ls.map((e) => e.path),
     ['modules/a.dkm', 'modules/b.dkm', 'modules/c.dkm'],
   ); // three entries, two per page
-  assert.equal(ls[0].hash, hex(sha(dev.files.get('modules/a.dkm')!)));
+  assert.equal(ls[0].hash, fileHashHex(dev.files.get('modules/a.dkm')!));
   assert.deepEqual(
     (await s.modules()).map((m) => [m.name, m.types, m.needs]),
     [['someone/machine', [17], 0x204]],
@@ -147,7 +150,7 @@ test('session: info with caps, list in pages, modules, capacity, read, verify, s
   const h = await s.header('modules/b.dkm');
   assert.equal(h.length, 0xa0);
   assert.deepEqual(h, dev.files.get('modules/b.dkm')!.subarray(0, 0xa0));
-  assert.equal(await s.verify('modules/b.dkm'), hex(sha(dev.files.get('modules/b.dkm')!)));
+  assert.equal(await s.verify('modules/b.dkm'), fileHashHex(dev.files.get('modules/b.dkm')!));
   await s.select(['modules/a.dkm', 'modules/c.dkm']);
   assert.deepEqual(dev.selection, ['modules/a.dkm', 'modules/c.dkm']);
   await assert.rejects(s.verify('modules/none.dkm'), (e) => e instanceof DkError && e.status === 'E_NOFILE');
@@ -1178,8 +1181,8 @@ test('VERIFY of a range, and verifyFile in pieces', async () => {
   const s = session(dev);
   const data = new Uint8Array(5000).map((_, i) => (i * 7) & 255);
   await s.put('samples/a.wav', data);
-  assert.equal(await s.verify('samples/a.wav'), hex(sha(data)));
-  assert.equal(await s.verify('samples/a.wav', 1024, 2000), hex(sha(data.subarray(1024, 3024))));
+  assert.equal(await s.verify('samples/a.wav'), fileHashHex(data));
+  assert.equal(await s.verify('samples/a.wav', 1024, 2000), fileHashHex(data.subarray(1024, 3024)));
   assert.equal(await s.verifyFile('samples/a.wav', data, 1024), true);
   const other = data.slice();
   other[4999] ^= 1;

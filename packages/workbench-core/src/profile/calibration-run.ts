@@ -1,7 +1,7 @@
 // One calibration run of the Profile pane: the rig of a session (MIDI, counters, clock, log events, modules), the shared runner
 // (calibration/runner.ts, the code `wb profile calibrate run` plays) and a Stop that ends the run at its next wait and lets the runner's teardown play.
 // No module state: the session, the MIDI sink and the modules are arguments, so a test gives fakes. Host tests: tests/calibration-run.test.ts.
-import { MidiOut, RuntimeEvents, wallClock, type Clock, type DkSession, type MidiSink } from '@digi/dk-session';
+import { hexOf, MidiOut, RuntimeEvents, wallClock, type Clock, type DkSession, type MidiSink } from '@digi/dk-session';
 import { SPAN_PHASES } from '@digi/dk-session/gen_proto';
 import { deviceOfInfoPort, registry } from '../data/device-profiles.ts';
 import { restartDevice } from '../modules/dktransfer.ts';
@@ -72,8 +72,6 @@ class Stopped extends Error {
     super('stopped');
   }
 }
-
-const hex = (d: ArrayBuffer): string => Array.from(new Uint8Array(d), (b) => b.toString(16).padStart(2, '0')).join('');
 
 /** The device a session reports: the id of its INFO port (`<id>-<version>`), which must be in the registry and have a `[midi]` table. */
 export function deviceOfInfo(port: string): string {
@@ -169,7 +167,7 @@ export async function runCalibrationOnTarget(deps: RunDeps, opts: RunOptions): P
           if ((ids.includes(f.id) || keep.includes(f.id)) && !byId.has(f.id))
             byId.set(f.id, {
               path: f.path,
-              sha256: hex(await crypto.subtle.digest('SHA-256', f.bytes as Uint8Array<ArrayBuffer>)),
+              sha256: hexOf(new Uint8Array(await crypto.subtle.digest('SHA-256', f.bytes as Uint8Array<ArrayBuffer>))),
             });
         const missing = ids.filter((id) => !byId.has(id));
         if (missing.length)

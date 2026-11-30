@@ -7,7 +7,8 @@
 // and wrote nothing: the next request goes out at the first byte not acknowledged. The session keeps the sequence numbers of the requests whose reply it
 // has not read: a reply that is not the one awaited is dropped and logged (never an error), and after a timeout or a failure the owed replies are read or
 // discarded before the next request. Written without TS-only runtime syntax so node can import it.
-import { DkError, be32, concat } from './dkupload-core.ts';
+import { be32, concat } from './bytes.ts';
+import { DkError } from './dkupload-core.ts';
 import {
   BULK_ALIGN,
   BULK_CMD,

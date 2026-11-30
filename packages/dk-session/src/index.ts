@@ -1,3 +1,4 @@
+export * from './bytes.ts';
 export * from './dkupload-core.ts';
 export type { DkBootReport } from './boot-report.ts';
 export {
