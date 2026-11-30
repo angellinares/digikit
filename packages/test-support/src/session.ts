@@ -28,6 +28,7 @@ import {
   type PreparedRuntimeImage,
 } from './firmware-inputs.ts';
 import { bootWindowFacts } from './boot-window.ts';
+import { refuseLiveStartUnderReplay } from './replay-guard.ts';
 import { button, encoder } from './keys.ts';
 
 /** Does a runtime session settle the boot window itself? Only a device with boot window facts, when `autoNo` is not false, and never a paused baseline (it keeps the daemon's press of NO). */
@@ -312,6 +313,7 @@ export class Session {
   }
 
   static async start(given: SessionOptions): Promise<Session> {
+    refuseLiveStartUnderReplay(given);
     const options: SessionOptions = { ...given, dsp: resolveDsp(given) };
     if (options.startEmpty && (options.dsp !== 'sharc' || !options.runtime?.reuse))
       throw new Error('empty startup requires a reusable coupled session');
