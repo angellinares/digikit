@@ -15,7 +15,8 @@ export interface ProjectFlow {
 }
 
 /** The stock save and load dialogs stay up a moment after the service's event (it is logged at the end of the firmware's work, before the dialog closes): the wait ends when the view stack changes, the dialog closing. */
-const dialogCloses = (rt: Rt): Promise<void> => rt.ui.wait({ view: 'changed', withinMs: 10_000, what: 'the save or load dialog closes' });
+const dialogCloses = (rt: Rt): Promise<void> =>
+  rt.ui.wait({ view: 'changed', withinMs: 10_000, what: 'the save or load dialog closes' });
 
 /** The end of a rename, paste or clear: no event exists and the dialog's view is not known to leave the stack, so the firmware gets emulated time (measured at about 2 s). */
 const DIALOG_MS = 2000;
