@@ -101,6 +101,14 @@
    "owner": "ts:tools/nx",
    "purpose": "Absolute path to the digi-emud daemon for the DSP DDR monitor device test"
   },
+  "DIGI_DECLARED_ARTIFACTS": {
+   "owner": "ts:tests/regression",
+   "purpose": "Comma list of artifacts a device test may load (pack:<leaf>, port, port-test, or * for all), set by the device-test target from its key; loading anything else throws. Unset: no check"
+  },
+  "DIGI_DECLARED_RECORD": {
+   "owner": "ts:tests/regression",
+   "purpose": "Name of the runtimeAcceptance record that declared DIGI_DECLARED_ARTIFACTS, quoted in the guard's error so the record can be fixed"
+  },
   "DIGI_DESKTOP_TRIG1_HOLD": {
    "owner": "rust:packages/emulator",
    "purpose": "Instructions that Trig 1 is held in the desktop Trig 1 capture test (default 40000000)"

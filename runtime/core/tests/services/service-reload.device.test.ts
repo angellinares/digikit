@@ -9,6 +9,7 @@ import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
 import { FIRMWARE } from '@digi/regression/runtime/devices.ts';
 import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
+import { portTestFile } from '@digi/regression/runtime/service-files.ts';
 import { packModuleVariant } from '@digi/regression/runtime/module-variant.ts';
 import { ofKind } from '@digi/regression/runtime/runtime-menu.ts';
 import { entry, nameHash } from '../refusal/dkm-patch.ts';
@@ -52,7 +53,7 @@ cardRigs('service reload', { dsp: 'zero', roots: RT, symbols: CARD_SYMBOLS, uplo
     const debug = h.mod('digikit/debug', 'debug');
     const user = h.mod('test/svc-test-user', 'user');
     const v1 = moduleArtifact(h.device, 'test/svc-test');
-    const port = path.join(repoRoot(), 'dist/ports-test', `${h.device}-${FIRMWARE[h.device]}.dkport`);
+    const port = portTestFile(h.device).file;
     const out = path.join(repoRoot(), 'dist/svc-reload', h.device);
     const v2 = await packModuleVariant({
       moduleDir: 'tests/fixtures/modules/svc-test',

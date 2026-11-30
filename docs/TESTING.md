@@ -1590,6 +1590,26 @@ dep-info files under `dist/cargo-tests` against the crate, its path dependencies
 Dep-info does not show run-time reads (`std::fs`), so a crate is `HERMETIC` only if its tests read no
 firmware, generated core or `out/` data.
 
+### Undeclared-artifact guard and read audit
+
+A narrow key holds only the packs, sidecars and port files its `runtimeAcceptance` record declares (`modules`, `aliases`, the project's own pack, the port
+files that go with a service; `declaredPackIds` and `declaresPorts` in `tools/nx/device-test-keys.mjs`). A test that loads another one from `dist/` would
+replay a cached result when that file changes. Two checks close the gap:
+
+- **Guard (every run).** The device-test target sets `DIGI_DECLARED_ARTIFACTS` (comma list: `pack:<leaf>`, `port`, `port-test`; `*` for a full or merge key, which
+  hold every pack and port file) and `DIGI_DECLARED_RECORD` (the project and test file to fix). The readers of `dist/` artifacts (`moduleArtifact`,
+  `neededServices`, `serviceMapPath`, `portFile`, `portTestFile`) call `requireDeclared` (`tests/regression/runtime/declared-artifacts.ts`), which throws
+  `undeclared artifact pack:<leaf>` and names the record. The fix is the record (add the module to `modules`), not the test. Without the variable (a hand
+  run, a host test) nothing is checked. `pnpm lint` runs `tools/nx/check-artifact-readers.mjs`: no other device test code names `dist/modules`, `dist/ports`,
+  `dist/ports-test` or `DIGI_RUNTIME_MODULES` (`transfer-cli.ts` hands the whole library to `wb transfer` and is the one exception).
+- **Read audit (on request, a command).** `DIGI_READ_AUDIT=<dir> pnpm nx:pilot run <project>:test-device--<file>--dn2 --skip-nx-cache` makes
+  `tests/regression/read-audit-setup.ts` record, per test file, the repository files the test process read (`readFileSync`, read-only `openSync`,
+  `readdirSync`, `createReadStream`, `fs.promises.readFile/readdir`) and the modules Vitest loaded, as `<dir>/<test file>.<device>.json`. Then
+  `node tools/nx/read-audit.mjs <dir>` compares each record with `nx show target inputs <project>:<target> --json` (`files` and `depOutputs`) and lists reads and
+  modules the key does not cover (exit 1). `out/`, `node_modules/`, `.git/` and `.nx/` are ignored; a directory read is covered when any input lies below
+  it. Reads by child processes (patchkit, the daemon) are not seen: their bytes are in the image hashes and the patchkit key. The audit is a measured check,
+  not proof (a branch the run did not take is not read).
+
 ### Owner hashes (`patchkit owners`)
 
 `patchkit owners` writes one hash per owner of the runtime object. The runtime is one object, so `runtime/core/owners.toml` maps the module

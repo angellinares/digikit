@@ -10,7 +10,7 @@ import { RT } from '@digi/regression/runtime/runtime-roots.ts';
 import { type CardRig } from '@digi/regression/runtime/card-rig-api.ts';
 import { FIRMWARE } from '@digi/regression/runtime/devices.ts';
 import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
-import { derivedModule } from '@digi/regression/runtime/service-files.ts';
+import { derivedModule, portTestFile } from '@digi/regression/runtime/service-files.ts';
 import { loadCode } from '@digi/regression/runtime/load-states.ts';
 import { ofKind } from '@digi/regression/runtime/runtime-menu.ts';
 import { entry, nameHash, patched, rehash } from '../refusal/dkm-patch.ts';
@@ -68,7 +68,7 @@ interface Bound {
 function bind(rig: CardRig): Bound {
   const file = moduleArtifact(rig.device, 'test/svc-test');
   // the port file of the test image: it lists the fixture's hook, which a production port file does not (the site is digikit-menu's too)
-  const port = path.join(repoRoot(), 'dist/ports-test', `${rig.device}-${FIRMWARE[rig.device]}.dkport`);
+  const port = portTestFile(rig.device).file;
   const svc = fs.readFileSync(file);
   const hooks = entry(svc, TAG_HOOKS);
   expect(hooks.count, 'the service takes its one hook').toBe(1);
@@ -275,8 +275,8 @@ cardRigs('service providers', { dsp: 'zero', roots: RT, symbols: CARD_SYMBOLS },
     const client = h.mod('test/local-patch-user', 'local-patch-user');
     const file = moduleArtifact(h.device, 'test/local-patch');
     const provider = { name: 'services/local-patch.dks', file };
-    const portFile = path.join(repoRoot(), 'dist/ports-test', `${h.device}-${FIRMWARE[h.device]}.dkport`);
-    const port = { name: `ports/${h.device}-${FIRMWARE[h.device]}.dkport`, file: portFile };
+    const port = portTestFile(h.device);
+    const portFile = port.file;
     // the port file lists the patch as a site of two bytes, and the service names it with a HOOKS item whose entry is the patch entry (the low 24 bits set)
     const pf = fs.readFileSync(portFile);
     const sites = entry(pf, TAG_SITES);
@@ -287,7 +287,8 @@ cardRigs('service providers', { dsp: 'zero', roots: RT, symbols: CARD_SYMBOLS },
     expect([pf.readUInt16BE(item + 8), pf.readUInt8(item + 10)], 'the site is two bytes of the patch kind').toEqual([2, KIND_PATCH]);
     const svc = fs.readFileSync(file);
     const hooks = entry(svc, TAG_HOOKS);
-    expect([hooks.count, svc.readUInt32BE(hooks.at), svc.readUInt32BE(hooks.at + 4) & 0xffffff], 'one HOOKS item, the patch').toEqual([1, nameHash(PATCH), 0xffffff]);
+    // entry word: bits 0-22 all set mark a patch (HOOK_ENTRY_PATCH, packages/dkneeds/src/keys.rs); bit 23 (HOOK_OPTIONAL) clear
+    expect([hooks.count, svc.readUInt32BE(hooks.at), svc.readUInt32BE(hooks.at + 4) & 0xffffff], 'one HOOKS item, the patch, not optional').toEqual([1, nameHash(PATCH), 0x7fffff]);
 
     const rt = await h.load('local-patch', { modules: [debug, client, provider, port], selection: [debug.name, client.name] });
     const log = await h.usb(rt, (dk) => dk.readLog());

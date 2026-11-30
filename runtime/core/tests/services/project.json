@@ -26,6 +26,9 @@
             "reason": "loaded for its debug service (log and panel hooks the test uses); its own behaviour is not asserted here"
           }
         ],
+        "aliases": {
+          "test/svc-test-user-b": "test/svc-test-user"
+        },
         "plusdrive": true
       },
       {
