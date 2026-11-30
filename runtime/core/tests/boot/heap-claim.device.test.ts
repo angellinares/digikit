@@ -4,6 +4,7 @@ import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
 import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
 import { devicesOf, FIRMWARE } from '@digi/regression/runtime/devices.ts';
+import { patchkit } from '@digi/regression/runtime/patchkit.ts';
 import { word } from '@digi/regression/runtime/guest-access.ts';
 import { systemPackagePlacedBytes } from '@digi/regression/runtime/system-package.ts';
 import { memoryLayout, liveHeapRange, liveMemory } from '@digi/regression/runtime/memory-cell.ts';
@@ -25,6 +26,7 @@ cardRigs(
   {
     dsp: 'zero',
     roots: RT,
+    patchExec: patchkit,
     symbols: [...CARD_SYMBOLS, 'DKRT_MEM'],
     initial: () => ({}),
     devices: devicesOf(heapDevice),

@@ -26,12 +26,21 @@ import { drainInputs, withPausedFxProtocol } from './fx-session.ts';
 import { refusePausedProtocol, RigMode } from './paused-protocol.ts';
 import { emulatorDk, pollEmulated } from './waits.ts';
 import { record } from './artifacts.ts';
-import { FIRMWARE, FULL_TIER, claimRunDir, selectDevices, skipEmptyHalf } from './devices.ts';
+import {
+  FIRMWARE,
+  FULL_TIER,
+  claimRunDir,
+  hasPrebuiltImages,
+  rigDsp,
+  selectDevices,
+  skipEmptyHalf,
+} from './devices.ts';
 import { moduleArtifact, moduleStorePath } from './module-artifact.ts';
 import { neededServices, portFile, requireCoupledForServices, servicePath } from './service-files.ts';
 import { expectRuntimeUi } from './ready.ts';
 import {
   planSymbol,
+  prepareOfflineWith,
   prepareRuntimePlanListedOffline,
   prepareRuntimePlanOffline,
   validateRuntimePlan,
@@ -100,9 +109,10 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
   const claimed = new Map<string, [number, number]>();
   const symbols = [...(o.plain ? [] : ['DKRT_BOOT', 'DKRT_HOST_DIR']), ...(o.symbols ?? [])];
 
+  // a device with prebuilt images copies the listed roots' image; any other builds the emulator patch set image with `o.patchExec`
+  const listed = o.roots !== undefined && hasPrebuiltImages(device);
   const baseline = (cardImage: string, deliverExceptions = o.deliverExceptions): RuntimeBaseline => {
-    if (o.roots && !prepared.preparedImage)
-      throw new Error('the explicit runtime plan lacks a prepared image identity');
+    if (listed && !prepared.preparedImage) throw new Error('the explicit runtime plan lacks a prepared image identity');
     const boot = o.plain ? 0 : planSymbol(prepared.plan, 'DKRT_BOOT');
     return {
       cardImage,
@@ -167,7 +177,7 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
       runDirClaim: () => claimRunDir(device),
       protocolCall: (call) => refusePausedProtocol(call, mode),
       ...(o.stallMs !== undefined ? { stallMs: o.stallMs } : {}),
-      dsp: o.initial === 'small' ? 'cold' : o.dsp,
+      dsp: o.initial === 'small' ? 'cold' : rigDsp(device, o.dsp),
       startEmpty: o.startEmpty,
       env: async () => {
         artifacts = fs.mkdtempSync(
@@ -175,9 +185,13 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
         );
         console.info('card scenario artifacts:', artifacts);
         const target = { device, firmware: FIRMWARE[device] };
-        prepared = o.roots
-          ? await prepareRuntimePlanListedOffline(target, artifacts, artifacts, symbols, { modules: o.roots })
-          : await prepareRuntimePlanOffline(target, artifacts, artifacts, symbols);
+        if (!hasPrebuiltImages(device) && !o.patchExec)
+          throw new Error(`${device} has no prebuilt images: the rig needs patchExec to build its image`);
+        prepared = !hasPrebuiltImages(device)
+          ? await prepareOfflineWith(o.patchExec!, target, artifacts, artifacts, symbols)
+          : o.roots
+            ? await prepareRuntimePlanListedOffline(target, artifacts, artifacts, symbols, { modules: o.roots })
+            : await prepareRuntimePlanOffline(target, artifacts, artifacts, symbols);
         watchOutput = path.join(artifacts, 'writewatch.jsonl');
         // a plain image has no runtime areas to watch
         const env = o.plain ? {} : runtimeWatchEnv(prepared.planFile, watchOutput);
@@ -198,7 +212,7 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
           expect(startup.cf, 'no ColdFire runtime exists before the first baseline').toBeUndefined();
         }
         // A cold daemon (no firmware at spawn) has no emulator, so no watch summary, for its first epoch.
-        if (o.initial !== 'small' && o.dsp !== 'cold' && !o.startEmpty)
+        if (o.initial !== 'small' && rigDsp(device, o.dsp) !== 'cold' && !o.startEmpty)
           epochs.add((await session.status()).epoch as number);
         if (o.initial === 'small') {
           image = path.join(freshDir(session), 'small-card.img');

@@ -2,7 +2,7 @@
 // conformance, test-only and regression nodes. The cache keys are in device-test-keys.mjs; build and pack targets are in module-build.mjs.
 import { globSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { noDspShorts } from './device-files.mjs';
+import { deviceShortsWhere, noDspShorts } from './device-files.mjs';
 import { packAliasesTarget } from './module-build.mjs';
 import { isUploadable, mergeTests, manifestClosure, read, records } from './module-manifests.mjs';
 import {
@@ -202,14 +202,23 @@ export const checkSubjectCoverage = (root, recs, subjects, byId, own) => {
 
 const ALL_DEVICES = ['dt2', 'dn2'];
 const KNOWN_DEVICES = ['dt2', 'dn2', 'st'];
+// A record's `devices`: a list of device ids, or a capability selector `{ where: 'memory.runtime_buffers', is: 'heap' }` that names
+// the devices whose device data (devices/*.toml) has that value. The one place a selector becomes a list.
+export const recordDevices = (devices, workspaceRoot, owner) =>
+  devices && !Array.isArray(devices) && typeof devices === 'object' && 'where' in devices
+    ? deviceShortsWhere(devices.where, devices.is, workspaceRoot, owner)
+    : devices;
+
 const unionDevices = (lists) => KNOWN_DEVICES.filter((d) => lists.some((list) => list.includes(d)));
 
 // The devices a device test file runs on (docs/TESTING.md "Nx gate"): the `devices` of the runtimeAcceptance records that
 // list the file, else `projectDevices` (the pack devices of a module project), else both. A file that the records do not list
 // runs on `projectDevices` or both.
-export const fileDevices = (file, recs, projectDevices) => {
+export const fileDevices = (file, recs, projectDevices, workspaceRoot) => {
   const own = recs.filter((rec) => rec.files?.includes(file));
-  const declared = own.filter((rec) => rec.devices !== undefined);
+  const declared = own
+    .filter((rec) => rec.devices !== undefined)
+    .map((rec) => ({ ...rec, devices: recordDevices(rec.devices, workspaceRoot, file) }));
   for (const rec of declared)
     if (!Array.isArray(rec.devices) || !rec.devices.length || rec.devices.some((d) => !KNOWN_DEVICES.includes(d)))
       throw new Error(`metadata.runtimeAcceptance devices of ${file} must be a list of ${KNOWN_DEVICES.join(', ')}`);

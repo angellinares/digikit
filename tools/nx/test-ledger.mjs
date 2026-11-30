@@ -22,6 +22,7 @@ import { availableParallelism, tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ARTIFACT_TESTS } from './cargo.mjs';
+import { recordDevices } from './device-tests.mjs';
 import { EXTRA_LEVELS, levelOfTarget, targetOfVitestProject } from './test-levels.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -428,7 +429,9 @@ const recordFacts = (project, file) => {
   const rel = project.root ? file.slice(project.root.length + 1) : file;
   const own = project.records.filter((r) => (r.files ?? []).includes(rel));
   if (!own.length) return {};
-  const devices = ['dt2', 'dn2', 'st'].filter((d) => own.some((r) => (r.devices ?? []).includes(d)));
+  const devices = ['dt2', 'dn2', 'st'].filter((d) =>
+    own.some((r) => (recordDevices(r.devices, ROOT, file) ?? []).includes(d)),
+  );
   return { ...(devices.length ? { devices } : {}), dsp: own.some((r) => r.dsp === 'sharc') ? 'sharc' : 'zero' };
 };
 
