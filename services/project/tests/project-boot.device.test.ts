@@ -7,7 +7,6 @@ import { ProjectUser } from '../../../tests/fixtures/modules/project-user/workbe
 import { pollUntil } from '@digi/test-support';
 import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
 import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
-import { patchkit } from '@digi/regression/runtime/patchkit.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
 import { devicesOf } from '@digi/regression/runtime/devices.ts';
 import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
@@ -43,21 +42,19 @@ const unused = async (): Promise<never> => {
 };
 const noFiles: ModuleFileClient = { list: unused, read: unused, send: unused, remove: unused };
 
-const withoutDsp = (device: Device) => deviceProfile(device).capabilities?.dsp === 'none';
+const withoutSharc = (device: Device) => deviceProfile(device).capabilities?.dsp === 'peer';
 
 cardRigs(
   'project service without a DSP',
   {
     dsp: 'zero',
     roots: RT,
-    // a device without a SHARC has no prebuilt images: the rig builds the emulator patch set image at test time (the service files come from the card)
-    patchExec: patchkit,
     symbols: CARD_SYMBOLS,
     initial: () => ({}),
     project: true,
     uploads: true,
     relaxFs: true,
-    devices: devicesOf(withoutDsp),
+    devices: devicesOf(withoutSharc),
   },
   (run) => {
     test('the service boots with its hooks, answers a module project read, and lists a project saved through the stock panel', async () => {
