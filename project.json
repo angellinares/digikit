@@ -98,6 +98,22 @@
       },
       "description": "Every Rust file that matches config/test-source-patterns.json is declared behind #[cfg(test)]: the daemon, patchkit and device-test keys leave such files out by name."
     },
+    "project-flow-ports": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "{workspaceRoot}/tools/nx/project-flow-ports.mjs",
+        "{workspaceRoot}/packages/workbench-core/src/data/device-facts/project-flow.toml",
+        "{workspaceRoot}/ports/*.toml",
+        { "externalDependencies": ["smol-toml"] }
+      ],
+      "outputs": [],
+      "options": {
+        "command": "node tools/nx/project-flow-ports.mjs",
+        "cwd": "."
+      },
+      "description": "The current slot byte of every project-flow.toml table equals the port file's cf.project.value.slot_byte (the Workbench copy follows the port)."
+    },
     "vitest-host": {
       "executor": "nx:run-commands",
       "cache": true,
@@ -182,7 +198,7 @@
       "description": "Selector rules of the merge gate (platform areas, port-declaration users, device files) over fixture file lists."
     },
     "lint": {
-      "dependsOn": ["device-literals", "env-registry", "fixed-waits", "key-abi", "test-source", "vitest-host", "device-keys", "runtime-areas", "windows-paths", "layercheck"],
+      "dependsOn": ["device-literals", "project-flow-ports", "env-registry", "fixed-waits", "key-abi", "test-source", "vitest-host", "device-keys", "runtime-areas", "windows-paths", "layercheck"],
       "executor": "nx:run-commands",
       "cache": true,
       "outputs": [],
