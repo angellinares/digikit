@@ -24,3 +24,11 @@ it('bounds every text helper to its buffer and formats numbers', () => {
 it('joins, splits and names paths within the public limit', () => {
   runHostC('sdk/tests/core/path.c', 'sdk/src/core/path.c', 'sdk/src/core/text.c');
 }, 40_000);
+
+it('the native page callback reports H and level independently and rejects short frames', () => {
+  // the fixture module's own C file is compiled in, with fakes for the builder imports
+  buildCHarness({
+    sources: ['sdk/tests/page/native-frame.c'],
+    includes: ['.', 'sdk/include', 'tests/fixtures/modules/native-page/build/gen'],
+  }).run({ timeoutMs: 10_000 });
+}, 40_000);
