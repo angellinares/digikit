@@ -114,7 +114,7 @@ for (const [name, node] of Object.entries(nodes)) {
   }
 }
 
-// The devices a record declares agree with what the test source pins: a file that the source pins to one device and the record leaves on both
+// The devices a record declares agree with what the test source pins: a file that the source pins to one device and the record leaves on all
 // queues an empty half, and a record that drops a device the source runs loses that coverage.
 const pinned = (source) => {
   const found = new Set();
@@ -147,6 +147,8 @@ for (const file of testFiles) {
   const pins = pinned(source);
   // a file whose source pins a device in only some tests, or several devices, is left on both
   const expected = pins.size === 1 && !/describeOn\(\s*\w+\./.test(source) ? [...pins] : undefined;
+  // a selector over device data (`where`) names its devices itself: a source that pins none (it walks the selected devices) needs no list
+  if (declared && !Array.isArray(declared) && pins.size === 0) continue;
   if (JSON.stringify(declaredList?.length === 2 ? undefined : declaredList) !== JSON.stringify(expected))
     problems.push(
       `${file}: its source pins ${JSON.stringify([...pins])}, its record declares devices ${JSON.stringify(declared)}`,

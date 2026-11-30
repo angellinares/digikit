@@ -15,7 +15,7 @@ use std::collections::VecDeque;
 
 use serde::Serialize;
 
-use crate::common::{data_mask, unique};
+use crate::common::{MAIN_LOAD, data_mask, unique};
 
 /// eDMA channel 36 transfer control descriptor.
 pub(crate) const TCD36_BASE: u32 = 0xfc04_5480;
@@ -56,6 +56,8 @@ pub(crate) struct UsbPort {
     pub calls: u64,
     /// The vendor bulk interface of `core/usb-bulk` (EP2): the firmware's dTD queue function, watched for transfers queued on EP2 IN. 0: not armed.
     pub bulk_queue_fn: u32,
+    /// The base of the controller's queue head list (`usb_queue_head_base`), read from the image when the interface is armed.
+    pub qh_base: u32,
     /// What the guest queued on EP2 IN, in order, not yet taken.
     pub bulk_out: Vec<u8>,
     pub bulk_in_bytes: u64,
@@ -103,10 +105,29 @@ impl UsbItem {
 
 /// The firmware's USB queue function (queue index, dTD; `FUN_40005a86` on DT2 1.17), found by its prologue.
 const QUEUE_TD_SIG: [u8; 8] = [0x4f, 0xef, 0xff, 0xec, 0x20, 0x2f, 0x00, 0x18];
-/// The queue heads sit in the controller's SRAM at this base: the head of EP2 OUT's list of dTDs is a pointer at +0x30 of its queue head, its tail at +0x34.
-pub(crate) const QH_BASE: u32 = 0x8000_0000;
-pub(crate) const QH_EP2_OUT: u32 = QH_BASE + 0x100;
-pub(crate) const QH_EP2_IN: u32 = QH_BASE + 0x140;
+/// Offsets of the EP2 queue heads from the base of the controller's list in its SRAM window: the head of EP2 OUT's list of dTDs is a pointer at
+/// +0x30 of its queue head, its tail at +0x34. The base is a per-firmware fact (`usb_queue_head_base`).
+pub(crate) const QH_EP2_OUT: u32 = 0x100;
+pub(crate) const QH_EP2_IN: u32 = 0x140;
+/// Offset of the EP1 IN queue head, the one `cf.usb.value.qh_ep1_in` of the port files names.
+const QH_EP1_IN: u32 = 0xc0;
+
+/// The firmware's USB connect function from its entry to the first store of the connect body (`move.l d0,(abs).l` of the EP1 IN queue head,
+/// `cf.usb.fn.connect`; the RAM operands in between are masked): the operand after it is the address of that queue head.
+const CONNECT_SIG: [u8; 36] = [
+    0x2f, 0x02, 0x24, 0x2f, 0x00, 0x08, 0x4e, 0xba, 0xff, 0x84, 0x42, 0xb9, 0x40, 0x96, 0x59, 0xe4,
+    0x42, 0xb9, 0x40, 0x96, 0x59, 0xdc, 0x42, 0xb9, 0x40, 0x96, 0x59, 0xec, 0x20, 0x3c, 0x20, 0x40,
+    0x00, 0x00, 0x23, 0xc0,
+];
+
+/// The base of the controller's queue head list in its SRAM window, read from the connect function of the image: the same fact as the port value
+/// `cf.usb.value.qh_ep1_in` (the EP1 IN head, 0xc0 above the base), which the guest module reads through its bindings.
+pub(crate) fn usb_queue_head_base(main: &[u8]) -> Option<u32> {
+    let entry = unique_at(main, &CONNECT_SIG)?;
+    let at = (entry - MAIN_LOAD) as usize + CONNECT_SIG.len();
+    let head = u32::from_be_bytes(main.get(at..at + 4)?.try_into().ok()?);
+    head.checked_sub(QH_EP1_IN)
+}
 
 /// The address of the firmware's USB queue function in the image, when its prologue is unique.
 pub(crate) fn resolve_queue_td(main: &[u8]) -> Option<u32> {

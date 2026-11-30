@@ -3509,11 +3509,13 @@ impl Emulator {
         connect: Option<u32>,
         zlp: Option<bool>,
     ) -> Result<usize, String> {
-        use crate::midi::{UsbItem, resolve_queue_td};
+        use crate::midi::{UsbItem, resolve_queue_td, usb_queue_head_base};
         self.enable_usb()?;
         if self.midi.usb.bulk_queue_fn == 0 {
             let queue_td = resolve_queue_td(&self.main)
                 .ok_or("this image has no USB queue function this emulator knows")?;
+            self.midi.usb.qh_base = usb_queue_head_base(&self.main)
+                .ok_or("this image has no USB queue head base this emulator knows")?;
             self.midi.usb.bulk_queue_fn = queue_td;
             self.rebuild_watch();
         }
@@ -3660,7 +3662,11 @@ impl Emulator {
     /// and the remaining count in the dTD, the unlink from the endpoint's list, then its free callback (+0x38) and completion callback (+0x24).
     /// With nothing to complete (no dTD queued) the item stays and the host retries a period later.
     fn service_usb_bulk(&mut self) -> Result<bool, String> {
-        use crate::midi::{QH_EP2_IN, QH_EP2_OUT, UsbItem};
+        use crate::midi::UsbItem;
+        let (qh_ep2_out, qh_ep2_in) = (
+            self.midi.usb.qh_base + crate::midi::QH_EP2_OUT,
+            self.midi.usb.qh_base + crate::midi::QH_EP2_IN,
+        );
         const LEVEL: u8 = USB_LEVEL;
         struct Plan {
             pokes: Vec<(u32, Vec<u8>)>,
@@ -3709,7 +3715,7 @@ impl Emulator {
                 UsbItem::Bulk(msg, zlp) => {
                     // the controller: EP2 OUT must be on and a dTD queued and active, else the host is NAKed
                     let ctrl = rd(board, USB_ENDPTCTRL2)?;
-                    let head = rd(board, QH_EP2_OUT + 0x30)?;
+                    let head = rd(board, qh_ep2_out + 0x30)?;
                     if ctrl & 0x80 == 0 || head == 0 {
                         return retry(self);
                     }
@@ -3784,9 +3790,9 @@ impl Emulator {
                         };
                         words.push((head + 4, ((remaining as u32) << 16) | (token & 0x8000)));
                         words.push((head, 0));
-                        words.push((QH_EP2_OUT + 0x30, new_head));
+                        words.push((qh_ep2_out + 0x30, new_head));
                         if clear_tail {
-                            words.push((QH_EP2_OUT + 0x34, 0));
+                            words.push((qh_ep2_out + 0x34, 0));
                         }
                     } else {
                         // a partly filled dTD stays active with its remaining count
@@ -3801,7 +3807,7 @@ impl Emulator {
                     }
                 }
                 UsbItem::BulkTxDone(dtd) => {
-                    let head = rd(board, QH_EP2_IN + 0x30)?;
+                    let head = rd(board, qh_ep2_in + 0x30)?;
                     let token = rd(board, dtd + 4)?;
                     if head != *dtd || token & 0x80 == 0 {
                         // the dTD is gone (the endpoint was reset): nothing to complete
@@ -3833,10 +3839,10 @@ impl Emulator {
                         let mut words = vec![
                             (dtd + 4, token & 0x8000),
                             (*dtd, 0),
-                            (QH_EP2_IN + 0x30, new_head),
+                            (qh_ep2_in + 0x30, new_head),
                         ];
                         if clear_tail {
-                            words.push((QH_EP2_IN + 0x34, 0));
+                            words.push((qh_ep2_in + 0x34, 0));
                         }
                         Plan {
                             pokes: vec![],
@@ -3947,7 +3953,11 @@ impl Emulator {
         for (k, page) in pages.iter_mut().enumerate() {
             *page = self.bus.board.read32(dtd + 8 + 4 * k as u32).unwrap_or(0);
         }
-        let caps = self.bus.board.read32(crate::midi::QH_EP2_IN).unwrap_or(0);
+        let caps = self
+            .bus
+            .board
+            .read32(self.midi.usb.qh_base + crate::midi::QH_EP2_IN)
+            .unwrap_or(0);
         let max_packet = (((caps >> 16) & 0x7ff) as usize).max(1);
         let zlp = caps & 0x2000_0000 == 0 && len > 0 && len % max_packet == 0;
         let mut fault = dtd_prime_fault(dtd, token, &pages, false);
@@ -4014,7 +4024,11 @@ impl Emulator {
                 self.midi.usb.bulk_out_bytes += bytes.len() as u64;
                 self.midi.usb.bulk_out.extend_from_slice(&bytes);
                 // zero-length termination (QH caps bit 29 clear): a transfer of a multiple of 512 bytes is followed by a zero-length packet
-                let caps = self.bus.board.read32(crate::midi::QH_EP2_IN).unwrap_or(0);
+                let caps = self
+                    .bus
+                    .board
+                    .read32(self.midi.usb.qh_base + crate::midi::QH_EP2_IN)
+                    .unwrap_or(0);
                 if caps & 0x2000_0000 == 0 && len > 0 && len % 512 == 0 {
                     self.midi.usb.bulk_out_zlps += 1;
                 }
@@ -5755,6 +5769,43 @@ mod tests {
                 anchor("fs_checked")
             )
         );
+    }
+
+    /// The queue head base the emulator reads from an image is the port value `cf.usb.value.qh_ep1_in` of the same image (the guest's `usb_bulk`
+    /// derives its heads from it): 0xc0 below it.
+    #[test]
+    fn usb_queue_head_base_equals_the_port_value() {
+        let mut seen = 0;
+        for (device, file, firmware) in listed_images() {
+            let Some(main) = main_of(&file) else {
+                eprintln!("skipped {file}: image not in firmware/");
+                continue;
+            };
+            let port = format!("../../../ports/{}-{}.toml", device.short, firmware.version);
+            let Ok(toml) = std::fs::read_to_string(&port) else {
+                continue;
+            };
+            let Some(at) = toml.find("name = \"cf.usb.value.qh_ep1_in\"") else {
+                continue; // a port without the USB bulk interface
+            };
+            let line = toml[at..]
+                .lines()
+                .find(|l| l.starts_with("addr = "))
+                .unwrap();
+            let head = u32::from_str_radix(line.trim_start_matches("addr = 0x"), 16).unwrap();
+            assert_eq!(
+                crate::midi::usb_queue_head_base(&main),
+                Some(head - 0xc0),
+                "{file}"
+            );
+            seen += 1;
+        }
+        eprintln!("checked {seen} image(s)");
+    }
+
+    #[test]
+    fn usb_queue_head_base_rejects_an_image_without_the_connect_function() {
+        assert_eq!(crate::midi::usb_queue_head_base(&[0; 256]), None);
     }
 
     #[test]
