@@ -11,6 +11,7 @@
       },
       {
         "files": ["tests/debug-observers.device.test.ts"],
+        "devices": { "where": "capabilities.dsp", "is": "sharc" },
         "dsp": "sharc",
         "firmwareOnly": "the firmware build emits lifecycle events to the debug module's log (a live load logs a begin and an end for each step, named by the module file), the observer's view snapshot equals the stock view stack, the span table counts the module tick, and core/health's heap walk, read through dk_debug_heap, answers a free figure above 0 with the largest block within it",
         "modules": ["digikit/debug", "digikit/probe"],
@@ -56,6 +57,7 @@
         "files": [
           "tests/debug-dsp-stats.device.test.ts"
         ],
+        "devices": { "where": "capabilities.dsp", "is": "sharc" },
         "dsp": "sharc",
         "modules": [
           "digikit/debug",
@@ -69,6 +71,7 @@
         "files": [
           "tests/setup.device.test.ts"
         ],
+        "devices": { "where": "patch_sets.emulator", "contains": "core/rows" },
         "modules": [
           "digikit/debug"
         ]
