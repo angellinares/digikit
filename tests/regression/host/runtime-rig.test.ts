@@ -4,7 +4,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { Session } from '@digi/test-support';
 import { devicesOf } from '../runtime/devices.ts';
-import { defaultPatchExec, resolveImage, type ImageFacts } from '../runtime/rig/image.ts';
+import { resolveImage, type ImageFacts } from '../runtime/rig/image.ts';
 import { LifetimeSafetyWatch } from '../runtime/rig/lifetime-safety-watch.ts';
 import { resolveRigOptions, type RigFacts } from '../runtime/rig/rig-defaults.ts';
 import { runtimeRig, type RigSteps } from '../runtime/rig/runtime-rig.ts';
@@ -45,7 +45,7 @@ test('a device without prebuilt images builds its own image and ignores the root
   const resolved = resolveImage(building!, { kind: 'listed', roots: ['a/b/c'] }, imageFacts);
   expect(resolved.source).toBe('patchExec');
   expect(resolved.roots).toBeUndefined();
-  expect(resolved.exec).toBe(defaultPatchExec);
+  expect(resolved.exec).toBeUndefined();
   expect(resolveImage(building!, { kind: 'daemon' }, imageFacts).source).toBe('patchExec');
   const own: PatchExec = async () => ({ stdout: '', stderr: '' });
   expect(resolveImage(building!, { kind: 'patchExec', exec: own }, imageFacts).exec).toBe(own);

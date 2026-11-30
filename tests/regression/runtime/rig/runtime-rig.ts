@@ -78,7 +78,11 @@ function defaultSteps(device: Device, r: ResolvedRigOptions): RigSteps {
         case 'daemon':
           return undefined;
         case 'patchExec':
-          return prepareOfflineWith(image.exec!, target, artifacts, artifacts, image.symbols);
+          if (!image.exec)
+            throw new Error(
+              `${device} has no prebuilt images: the rig needs image.exec (kind patchExec) to build its image`,
+            );
+          return prepareOfflineWith(image.exec, target, artifacts, artifacts, image.symbols);
         case 'listed':
           return image.roots
             ? prepareRuntimePlanListedOffline(target, artifacts, artifacts, image.symbols, { modules: image.roots })

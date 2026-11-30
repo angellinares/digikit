@@ -1,6 +1,5 @@
 import type { Device } from '@digi/test-support';
 import { hasPrebuiltImages } from '../devices.ts';
-import { patchkit } from '../patchkit.ts';
 import type { PatchExec } from '../runtime-plan.ts';
 import type { RigImageRequest } from './rig-options.ts';
 
@@ -26,14 +25,11 @@ export interface ImageFacts {
 
 export const IMAGE_FACTS: ImageFacts = { hasPrebuiltImages };
 
-/** The default runner of a device without prebuilt images: the patchkit helper that marks the test live. */
-export const defaultPatchExec: PatchExec = (args, opts) => patchkit(args, opts);
-
 const RUNTIME_SYMBOLS = ['DKRT_BOOT', 'DKRT_HOST_DIR'];
 
 /**
- * The device-data rule: a device without prebuilt images builds its own image at test time (roots are ignored, the default patchkit runner is
- * used unless the request names one); any other takes the requested source. Pure.
+ * The device-data rule: a device without prebuilt images builds its own image at test time (roots are ignored; the caller's runner builds it: a default here
+ * would import patchkit.ts, and the test-key scan follows even a literal dynamic import); any other takes the requested source. Pure.
  */
 export function resolveImage(
   device: Device,
@@ -46,7 +42,7 @@ export function resolveImage(
   if (!facts.hasPrebuiltImages(device))
     return {
       source: 'patchExec',
-      exec: requested.kind === 'patchExec' ? (requested.exec ?? defaultPatchExec) : defaultPatchExec,
+      exec: requested.kind === 'patchExec' ? requested.exec : undefined,
       symbols,
       hasRuntime,
     };
@@ -54,7 +50,7 @@ export function resolveImage(
     case 'daemon':
       return { source: 'daemon', patchSet: requested.patchSet, symbols, hasRuntime };
     case 'patchExec':
-      return { source: 'patchExec', exec: requested.exec ?? defaultPatchExec, symbols, hasRuntime };
+      return { source: 'patchExec', exec: requested.exec, symbols, hasRuntime };
     case 'listed':
       return { source: 'listed', roots: requested.roots, symbols, hasRuntime };
     case 'plain':
