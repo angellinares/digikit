@@ -151,7 +151,7 @@ Concept files stay where they are until they are extracted, so each file moves o
 
 The file is one, but the source stays split. Neutral code and adapter code are separate folders linked at build time, and the layer check stops neutral code from using firmware bindings. If separate files are ever needed, that stays cheap.
 
-`services/` needs a folder role in `docs/ARCHITECTURE.md`, `docs/LAYOUT.md` and `tools/devtools/layercheck.py`.
+`services/` needs a folder role in `docs/ARCHITECTURE.md`, `docs/LAYOUT.md` and `tools/nx/layercheck.mjs`.
 
 ### 3.4 What users see
 

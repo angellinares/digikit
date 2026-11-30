@@ -109,7 +109,7 @@ devices/*.toml  sdk/  packages/  tools/  apps/  tests/  docs/          unchanged
 
 What does not move or change name: module ids, Nx project names (a module id or a crate name), crate names (the rename of crate `dkrt-svc-rows` to `dkrt-svc-rows` is a later PR with an objdiff proof, because Rust symbol names may reach the objects), the `dkrt-sdk` name, `tests/fixtures/modules`, `devices/*.toml`, the text of findings and handovers.
 
-Code that reads the paths and must change with the move: `tools/nx/modules.mjs` (the glob and `startsWith('modules/')`), `tools/devtools/layercheck.py`, literal paths in `modules/core/runtime/project.json`, Cargo path dependencies, the patchkit manifest roots. Before the move, check that the Rust objects embed no source path.
+Code that reads the paths and must change with the move: `tools/nx/modules.mjs` (the glob and `startsWith('modules/')`), `tools/nx/layercheck.mjs`, literal paths in `modules/core/runtime/project.json`, Cargo path dependencies, the patchkit manifest roots. Before the move, check that the Rust objects embed no source path.
 
 Roles proposed at the time in `module.toml`: `runtime`, `installer`, `platform`, `image-half` (with `service = "<x>"`), `adapter`, `fix`, `proof`, `app`, `service`.
 

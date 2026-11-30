@@ -1,5 +1,5 @@
 // The ported layer rules (tools/nx/layercheck/) on small fixture trees: de-naming (the cases of the Python boundary tests), roles,
-// spans, apps, imports and the Rust text scans (arrows, platform, service-crates, kind-free) and the resident boundary.
+// spans, apps, imports, sources, objects, self-contained and the Rust text scans (arrows, platform, service-crates, kind-free), the resident boundary and its report.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -7,13 +7,17 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { checkApps } from '../layercheck/apps.mjs';
 import { checkArrows } from '../layercheck/arrows.mjs';
 import { checkDeNaming } from '../layercheck/de-naming.mjs';
+import { boundaryReport } from '../layercheck/boundary-report.mjs';
 import { checkImports } from '../layercheck/imports.mjs';
 import { checkKindFree } from '../layercheck/kind-free.mjs';
 import { loadModules } from '../layercheck/modules.mjs';
 import { checkPlatform } from '../layercheck/platform.mjs';
+import { checkCommittedObjects, checkObjects } from '../layercheck/objects.mjs';
 import { checkResidentBoundary } from '../layercheck/resident-boundary.mjs';
 import { checkRoles } from '../layercheck/roles.mjs';
+import { checkSelfContained } from '../layercheck/self-contained.mjs';
 import { checkServiceCrates } from '../layercheck/service-crates.mjs';
+import { checkSources } from '../layercheck/sources.mjs';
 import { checkSpans } from '../layercheck/spans.mjs';
 
 const dirs = [];
@@ -494,5 +498,147 @@ describe('resident boundary', () => {
         'package/loader.rs': '',
       }),
     ).toEqual([['boundary-table', 'package/files.rs']]);
+  });
+});
+
+describe('sources', () => {
+  const content = (name, extra = {}) => ({
+    [`modules/fx/a/${name}/module.toml`]: manifest(`a/${name}`),
+    ...Object.fromEntries(Object.entries(extra).map(([k, v]) => [`modules/fx/a/${name}/${k}`, v])),
+  });
+  const run = (files) => {
+    const root = tree(files);
+    return checkSources(root, loadModules(root)).map((v) => v.text);
+  };
+
+  it('allows the own files and the SDK and flags a firmware binding, a core header and another module', () => {
+    expect(
+      run({
+        'sdk/include/dk/x.h': '',
+        'ports/bindings/dk_fw_x.h': '',
+        'runtime/core/include/dkrt.h': '',
+        ...content('b', {
+          'src/own.h': '',
+          'src/x.c': [
+            '#include "own.h"',
+            '#include "../../../../../sdk/include/dk/x.h"',
+            '#include "../../../../../ports/bindings/dk_fw_x.h"',
+            '#include "../../../../../runtime/core/include/dkrt.h"',
+            '#include "../../c/src/other.h"',
+            '#include <stdint.h>',
+          ].join('\n'),
+        }),
+        ...content('c', { 'src/other.h': '' }),
+      }),
+    ).toEqual([
+      'modules/fx/a/b/src/x.c:3: sources: a content module (a/b) includes the firmware binding ../../../../../ports/bindings/dk_fw_x.h. ' +
+        'Instead: use the SDK (<dk/...>) or move the firmware access into an adapter and call it by an exported function.',
+      'modules/fx/a/b/src/x.c:4: sources: a content module (a/b) includes ../../../../../runtime/core/include/dkrt.h, a header of a core layer. Instead: include only <dk/...>.',
+      "modules/fx/a/b/src/x.c:5: sources: a content module (a/b) includes ../../c/src/other.h of module a/c. Instead: include only <dk/...> and the module's own files.",
+    ]);
+  });
+
+  it('lets an app include dkrt.h, and reads Rust sources and Cargo dependencies', () => {
+    const out = run({
+      'runtime/core/include/dkrt.h': '',
+      'runtime/core/abi/Cargo.toml': '[package]\nname = "abi"\n',
+      'runtime/apps/ui/module.toml': manifest('apps/ui', 'category = "core"\nrole = "app"\n'),
+      'runtime/apps/ui/src/y.c': '#include "../../../core/include/dkrt.h"\n',
+      'runtime/apps/ui/src/z.rs': 'use dkfw::x;\n',
+      'runtime/apps/ui/Cargo.toml': '[dependencies]\nabi = { path = "../../core/abi" }\n',
+    });
+    expect(out).toEqual([
+      'runtime/apps/ui/src/z.rs:1: sources: an app (apps/ui) uses the firmware crate dkfw. ' +
+        "Instead: call the adapter's API (<dk/...> or an export of core/runtime); the firmware bindings belong to adapters.",
+      'runtime/apps/ui/Cargo.toml:2: sources: an app (apps/ui) depends on the core crate abi. ' +
+        'Instead: depend only on dkrt-sdk (the Rust view of the SDK); firmware bindings belong to adapters.',
+    ]);
+  });
+});
+
+describe('objects', () => {
+  const sym = (name, section = null) => ({ name, section });
+  it('flags an object file in a content module and an anchor mapped by [object.externs]', () => {
+    const root = tree({
+      'modules/fx/a/b/module.toml': manifest(
+        'a/b',
+        '[[object]]\npath = "build/o.dko.json"\n[object.externs]\nfoo = "cf.anchor"\n',
+      ),
+      'modules/fx/a/b/build/o.dko.json': '{}',
+    });
+    const mods = loadModules(root);
+    expect(checkCommittedObjects(root, mods).map((v) => v.where)).toEqual(['modules/fx/a/b/build/o.dko.json:1']);
+    expect(checkObjects(root, mods).map((v) => v.text)).toEqual([
+      'modules/fx/a/b/module.toml:6: objects: a/b maps its symbol foo to the firmware anchor cf.anchor. ' +
+        'Instead: call an SDK import or an adapter export; anchors are resolved only by adapters.',
+    ]);
+  });
+
+  it('reads the undefined symbols of a built object and lets declared imports through', () => {
+    const root = tree({
+      'sdk/sdk.toml': '[[import]]\nname = "dk_known"\n',
+      'modules/fx/a/b/module.toml': manifest('a/b', '[[object]]\npath = "build/o.dko.json"\n'),
+      'out/cache/dko/a/b/build/o.dko.json': JSON.stringify({
+        symbols: [sym('dk_known'), sym('dkrt_x'), sym('cf.anchor'), sym('mystery'), sym('defined', '.text')],
+      }),
+    });
+    expect(checkObjects(root, loadModules(root)).map((v) => v.text)).toEqual([
+      'out/cache/dko/a/b/build/o.dko.json:1: objects: the object of a/b needs the symbol cf.anchor, which is neither a declared import nor a permitted adapter export. ' +
+        'Instead: use the SDK, a [[service_import]] declaration or an adapter export; a firmware anchor belongs to an adapter.',
+      'out/cache/dko/a/b/build/o.dko.json:1: objects: the object of a/b needs the symbol mystery, which is neither a declared import nor a permitted adapter export. ' +
+        'Instead: use the SDK, a [[service_import]] declaration or an adapter export; a firmware anchor belongs to an adapter.',
+    ]);
+  });
+});
+
+describe('self-contained', () => {
+  const base = {
+    'modules/fx/a/b/module.toml': manifest('a/b'),
+    'modules/fx/a/b/src/own.c': 'a/b\n',
+    'modules/fx/a/host/module.toml': manifest('a/host', 'host = true\n'),
+  };
+  const hits = (files) => {
+    const root = tree({ ...base, ...files });
+    return checkSelfContained(root, loadModules(root)).map((v) => v.where);
+  };
+
+  it('flags a name outside the own directory, except for docs, markdown, fixtures and host modules', () => {
+    expect(
+      hits({
+        'tools/x.txt': 'x\nsee a/b here\n',
+        'tools/y.txt': 'fx/a/b, a/b-two and xa/b\n',
+        'docs/a.txt': 'a/b\n',
+        'tools/readme.md': 'a/b\n',
+        'tests/fixtures/modules/f/a.txt': 'a/b\n',
+        'tools/host.txt': 'a/host\n',
+      }),
+    ).toEqual(['tools/x.txt:2', 'tools/y.txt:1']);
+  });
+
+  it('reads the runtime project outside its runtimeAcceptance value', () => {
+    expect(
+      hits({
+        'runtime/core/tests/capacity/inferred/project.json':
+          '{\n"runtimeAcceptance": {\n"m": "a/b"\n},\n"other": "a/b"\n}\n',
+      }),
+    ).toEqual(['runtime/core/tests/capacity/inferred/project.json:5']);
+  });
+});
+
+describe('boundary report', () => {
+  it('lists the crossings with counts per rule and file', () => {
+    const SRC = 'runtime/core/src/rs/src/';
+    const root = tree({
+      [`${SRC}dlog.rs`]: '',
+      [`${SRC}package/files.rs`]: 'use crate::dlog;\n',
+    });
+    expect(boundaryReport(root)).toEqual([
+      expect.stringContaining('boundary-table:'),
+      '',
+      'per rule:',
+      '  boundary-table: 1',
+      'per file:',
+      `  boundary-table    1 ${SRC}package/files.rs`,
+    ]);
   });
 });

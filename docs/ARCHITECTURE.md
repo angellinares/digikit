@@ -1,6 +1,6 @@
 # Architecture
 
-This file is the reference for the layers (L0 to L4), what each layer may depend on, the interfaces between the runtime, services and modules, and how a new device or firmware version fits. `tools/devtools/layercheck.py` enforces the rules it can check today (`mise run check:layers`).
+This file is the reference for the layers (L0 to L4), what each layer may depend on, the interfaces between the runtime, services and modules, and how a new device or firmware version fits. `tools/nx/layercheck.mjs` enforces the rules it can check today (`mise run check:layers`).
 
 ## Layers
 
@@ -222,17 +222,17 @@ Use the lowest layer that sees the behavior. A host test replaces device coverag
 
 8. **Kind-free core.** Builders, record semantics and machine or effect state belong to services. The core walks generic records and calls the owning row for checks, application and teardown. `patchkit records --check` and the service share the rules for records a module can validate before it loads. Device- and registry-dependent checks run at load. The core owns generic DSP allocation and load state, while services own voice and effect rows, guard counts and diagnostics. See [remaining ownership work](#remaining-ownership-work) for the current bridges and policy seams.
 
-9. **Resident/package boundary** (rules `boundary-hook`, `boundary-table`, `boundary-abi`; [resident core and system package](plans/resident-core-and-system-package.md), section 4). In the runtime crate, resident code is every file outside `package/` and package code is `package/`. Resident code names package code only in `hooks.rs` (the hooks the package fills at entry, and `install`); package code names no resident module: it calls the resident table through its facade `package/resident.rs` and `package/resident/`; a type that crosses the boundary is declared in the abi crate (`dkrt_abi`) and named from there on both sides. Host-test files and every item behind `#[cfg(test)]` are not read. What the rule does not see: the `use package::loader;` alias of `lib.rs`, items inside inline modules and impls (only top-level declarations count as module items), a `#[path]` module outside `lib.rs`, and paths a macro builds. The rules are enforced (`BOUNDARY_ENFORCED = True` in `layercheck.py`, no baseline file). `uv run python -m tools.devtools.layercheck --boundary-report` lists every crossing with counts per rule and file.
-10. **De-naming** (rule `de-naming`). Under `runtime/` (the platform leaves and the core; tests and build outputs aside) no manifest, build file or source (comments stripped, so a comment edit never stales the committed runtime object) names a service: no `core/services/<name>` id, no `services/<name>/` path, no `dkrt_svc_<name>`, and a `requires` names only modules under `runtime/`. A platform leaf names the concept (a window of dsp-link, a view capture, a type-row dispatch) and the service registers itself. The allow-list in `layercheck.py` (`DENAME_ALLOWED`) holds the runtime crate's service table and handlers, `owners.toml`, and the project records that list the services a device test loads.
+9. **Resident/package boundary** (rules `boundary-hook`, `boundary-table`, `boundary-abi`; [resident core and system package](plans/resident-core-and-system-package.md), section 4). In the runtime crate, resident code is every file outside `package/` and package code is `package/`. Resident code names package code only in `hooks.rs` (the hooks the package fills at entry, and `install`); package code names no resident module: it calls the resident table through its facade `package/resident.rs` and `package/resident/`; a type that crosses the boundary is declared in the abi crate (`dkrt_abi`) and named from there on both sides. Host-test files and every item behind `#[cfg(test)]` are not read. What the rule does not see: the `use package::loader;` alias of `lib.rs`, items inside inline modules and impls (only top-level declarations count as module items), a `#[path]` module outside `lib.rs`, and paths a macro builds. The rules are enforced (always on in `tools/nx/layercheck.mjs`, no baseline file). `node tools/nx/layercheck.mjs --boundary-report` lists every crossing with counts per rule and file.
+10. **De-naming** (rule `de-naming`). Under `runtime/` (the platform leaves and the core; tests and build outputs aside) no manifest, build file or source (comments stripped, so a comment edit never stales the committed runtime object) names a service: no `core/services/<name>` id, no `services/<name>/` path, no `dkrt_svc_<name>`, and a `requires` names only modules under `runtime/`. A platform leaf names the concept (a window of dsp-link, a view capture, a type-row dispatch) and the service registers itself. The allow-list in `tools/nx/layercheck/de-naming.mjs` (`ALLOWED`) holds the runtime crate's service table and handlers, `owners.toml`, and the project records that list the services a device test loads.
 
 `check:layers` enforces the source and object boundaries it can inspect. The assembly and device checks cover declaration and execution behavior.
 
-Exceptions are listed in `layercheck.py` with a reason: `test/registry-demo` patches the firmware itself (it is patchkit's example of a hook).
+Exceptions are listed in `tools/nx/layercheck/` with a reason: `test/registry-demo` patches the firmware itself (it is patchkit's example of a hook).
 
 Run it:
 
 ```sh
-mise run check:layers          # or: uv run python -m tools.devtools.layercheck
+mise run check:layers          # or: node tools/nx/layercheck.mjs [--root DIR] [--boundary-report]
 ```
 
 Each violation prints `file:line: rule: what is wrong. Instead: what to do.` The gate runs it in `python-checks` (with ruff and mypy) whenever modules, the SDK or the firmware declarations change; `mise run test` runs it too.
