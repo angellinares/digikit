@@ -67,11 +67,34 @@ test('a load stages the file, loads it through the controller with the session t
   assert.equal(got.status.icount, 1);
   const [staged] = host.argsOf('emu.stageSyx');
   assert.equal(staged![1], 'a.syx');
-  const [load] = host.argsOf('rpc.call');
+  const [, load] = host.argsOf('rpc.call');
   assert.deepEqual(load, ['firmware.load', { syx: '/tmp/staged.syx', replace: true, runtime: true }, 2]);
   runtime.dispose();
   await stopped;
   assert.equal(host.commands().at(-1), 'emu.stop');
+});
+
+test.each([
+  ['continues the controller session after a page reload', () => ({ session: 5 }), 6],
+  [
+    'falls back to session 1 when status fails',
+    () => {
+      throw new Error('no controller');
+    },
+    2,
+  ],
+])('the next load %s', async (_name, statusAnswer, token) => {
+  const host = createFakeHost({
+    'emu.startup': snapshot(1),
+    'emu.stageSyx': '/tmp/staged.syx',
+    'emu.step': snapshot(2),
+    'rpc.call': (method: string) => (method === 'status' ? statusAnswer() : {}),
+  });
+  const runtime = (await createNativeRuntime(host, () => {}))!;
+  await runtime.loadPath!('/tmp/firmware.syx');
+  const loads = host.argsOf('rpc.call').filter(([method]) => method === 'firmware.load');
+  assert.equal(loads[0]![2], token);
+  runtime.dispose();
 });
 
 test('restart lets the current capture clean up before replacing its running firmware', async () => {
@@ -86,13 +109,16 @@ test('restart lets the current capture clean up before replacing its running fir
     const restarting = runtime.restart();
     await vi.advanceTimersByTimeAsync(1);
     assert.ok(host.commands().includes('emu.step'));
-    assert.deepEqual(host.argsOf('rpc.call'), []);
+    assert.deepEqual(host.argsOf('rpc.call'), [['status', {}, undefined]]);
     assert.equal(runtime.captureSession!(), undefined);
 
     detach();
     done();
     await restarting;
-    assert.deepEqual(host.argsOf('rpc.call'), [['restart', {}, token + 1]]);
+    assert.deepEqual(host.argsOf('rpc.call'), [
+      ['status', {}, undefined],
+      ['restart', {}, token + 1],
+    ]);
     assert.equal(runtime.captureSession!(), token + 1);
   } finally {
     detach();
@@ -143,14 +169,14 @@ test.each([false, true])(
       });
       const host = createFakeHost({
         'emu.startup': snapshot(1),
-        'rpc.call': () => load,
+        'rpc.call': (method: string) => (method === 'status' ? {} : load),
         'emu.step': snapshot(2),
       });
       const updates: RuntimeUpdate[] = [];
       const runtime = (await createNativeRuntime(host, (update) => updates.push(update)))!;
       const loading = runtime.loadPath!('/tmp/firmware.syx');
       await vi.advanceTimersByTimeAsync(0);
-      assert.equal(host.argsOf('rpc.call').length, 1);
+      assert.equal(host.argsOf('rpc.call').length, 2);
 
       const firstStop = stopFirst ? runtime.stop() : undefined;
       runtime.dispose();

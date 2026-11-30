@@ -1,6 +1,7 @@
 fn main() {
     tauri_build::build();
     symbol_port_fingerprints();
+    pgo_build();
 
     // Tauri embeds this in dev mode and merges it into .app bundles. The
     // workbench launcher also runs the unbundled custom-protocol executable.
@@ -9,10 +10,21 @@ fn main() {
         let path = std::path::PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap())
             .join("Info.plist");
         println!(
-            "cargo:rustc-link-arg-bin=digiemu-desktop=-Wl,-sectcreate,__TEXT,__info_plist,{}",
+            "cargo:rustc-link-arg-bin=digikit=-Wl,-sectcreate,__TEXT,__info_plist,{}",
             path.display()
         );
     }
+}
+
+/// Record whether this binary is built with a PGO profile: its path in `DIGI_PGO_BUILD`, empty when there is none.
+fn pgo_build() {
+    println!("cargo:rerun-if-env-changed=CARGO_ENCODED_RUSTFLAGS");
+    let flags = std::env::var("CARGO_ENCODED_RUSTFLAGS").unwrap_or_default();
+    let profile = flags
+        .split('\x1f')
+        .find_map(|flag| flag.strip_prefix("-Cprofile-use="))
+        .unwrap_or("");
+    println!("cargo:rustc-env=DIGI_PGO_BUILD={profile}");
 }
 
 /// Embed only the stock and section fingerprints needed to identify local symbol sources.

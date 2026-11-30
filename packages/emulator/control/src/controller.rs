@@ -386,6 +386,9 @@ pub fn load_scenario(spec: &str) -> Result<Scenario, String> {
     }
 }
 
+/// The audio inputs for the firmware with the given base SHA-256 (hex), or why there are none.
+pub type AudioResolver = Arc<dyn Fn(&str) -> Result<AudioOptions, String> + Send + Sync>;
+
 pub struct Config {
     pub audio: Option<AudioOptions>,
     /// The desktop analyzer source, when the host supplies one.
@@ -394,6 +397,9 @@ pub struct Config {
     /// the second generated core: a firmware loaded for one of them boots coupled (audio, DSP, restart) instead of
     /// ColdFire only. Matched by the firmware the inputs were made for (`SOURCE.json`, else `expected_syx`).
     pub audio_alt: Vec<AudioOptions>,
+    /// Resolves the audio inputs per firmware load from the base firmware's SHA-256 (the desktop app, from the device profile).
+    /// An `Err` is reported as an `audio.unavailable` event and the load runs ColdFire only. None: `audio` and `audio_alt` apply.
+    pub audio_resolver: Option<AudioResolver>,
     pub scenario: Option<ScenarioSetup>,
     pub mode: Mode,
     /// The run directory. Patched-firmware snapshots are cached in `Config::snapshot_dir`, else `<run_dir>/patched`, or in `DIGI_SNAPSHOT_DIR` when it is set
@@ -434,6 +440,11 @@ pub struct Config {
     /// None meaning on. On: coupled DSP audio when its inputs are set, a peer CPU that runs its program. Off: no DSP session, and the
     /// mailbox responder for a peer CPU. A webview reads it as `status.dsp_flag` and adopts it instead of its own saved choice.
     pub dsp: Option<bool>,
+    /// Where runtime patching caches patched images (default `<repo root>/out/runtime-cache`); the desktop app uses its state directory.
+    pub runtime_cache_dir: Option<PathBuf>,
+    /// Where +Drive exports and mirror backups go when the request names none. `$DIGI_PLUSDRIVE_OUT` still wins;
+    /// None: `out/plusdrive`.
+    pub plusdrive_out_dir: Option<PathBuf>,
 }
 
 /// A +Drive folder and what to do with the firmware's changes to its card.
@@ -452,6 +463,7 @@ impl Config {
             audio,
             pcm_source: None,
             audio_alt: Vec::new(),
+            audio_resolver: None,
             scenario: None,
             mode: Mode::Ui,
             run_dir: PathBuf::from("out/native/run"),
@@ -466,6 +478,8 @@ impl Config {
             device_folders: None,
             repo_root: None,
             dsp: None,
+            runtime_cache_dir: None,
+            plusdrive_out_dir: None,
         }
     }
 }
@@ -782,6 +796,8 @@ struct Actor {
     audio_default: Option<AudioOptions>,
     /// The ready inputs of other devices (`Config::audio_alt`): a firmware of one of them boots coupled on its own DSP.
     audio_alt: Vec<AudioOptions>,
+    /// Per-load audio inputs from the host (`Config::audio_resolver`); when set it replaces `audio_default`/`audio_alt`.
+    audio_resolver: Option<AudioResolver>,
     run_dir: PathBuf,
     snapshot_dir: Option<PathBuf>,
     events: Events,
@@ -791,13 +807,19 @@ struct Actor {
     /// DSP blocks, instructions and idle-skipped instructions the worker had counted when `sharc.profile` started counting.
     sharc_profile_base: (u64, u64, u64),
     /// `cf.profile` and `sharc.profile` were switched on and not off since: a new runtime (firmware load, restart) starts them again.
+    #[cfg(feature = "cf-profile")]
     cf_profile_wanted: bool,
+    #[cfg(feature = "cf-profile")]
     cf_profile_peer_wanted: bool,
+    #[cfg(feature = "sharc-profile")]
     sharc_profile_wanted: bool,
     /// How many times a new runtime re-armed each profile since the last explicit `enable` of that profile: the counters of a
     /// read restarted that many times, and the reader can tell its recording has a gap.
+    #[cfg(feature = "cf-profile")]
     cf_profile_restarts: u64,
+    #[cfg(feature = "cf-profile")]
     cf_profile_peer_restarts: u64,
+    #[cfg(feature = "sharc-profile")]
     sharc_profile_restarts: u64,
     /// The session id the webview protocol checks.
     session: u64,
@@ -853,6 +875,10 @@ struct Actor {
     /// Taken by the first load that mounts a card image.
     startup_card_folder: Option<CardSource>,
     repo_root: Option<PathBuf>,
+    /// `Config::runtime_cache_dir`.
+    runtime_cache_dir: Option<PathBuf>,
+    /// `Config::plusdrive_out_dir`.
+    plusdrive_out_dir: Option<PathBuf>,
     /// The last guest flash that installed the current image. Explicit loads drop the receipt.
     flash_boot: Option<FlashBoot>,
     /// The ready state `dev.reload` restores before it writes module code (see `rpc_dev_reload`).
@@ -966,6 +992,7 @@ impl Actor {
             rx,
             audio_default: config.audio.clone(),
             audio_alt: config.audio_alt,
+            audio_resolver: config.audio_resolver,
             audio: config.audio.filter(|_| config.dsp != Some(false)),
             run_dir: config.run_dir,
             snapshot_dir: config.snapshot_dir,
@@ -974,11 +1001,17 @@ impl Actor {
             runtime: None,
             pcm_source: config.pcm_source,
             sharc_profile_base: (0, 0, 0),
+            #[cfg(feature = "cf-profile")]
             cf_profile_wanted: false,
+            #[cfg(feature = "cf-profile")]
             cf_profile_peer_wanted: false,
+            #[cfg(feature = "sharc-profile")]
             sharc_profile_wanted: false,
+            #[cfg(feature = "cf-profile")]
             cf_profile_restarts: 0,
+            #[cfg(feature = "cf-profile")]
             cf_profile_peer_restarts: 0,
+            #[cfg(feature = "sharc-profile")]
             sharc_profile_restarts: 0,
             session: 0,
             epoch: 0,
@@ -1024,6 +1057,8 @@ impl Actor {
             pace_anchor: None,
             startup_card_folder: config.card_folder,
             repo_root: config.repo_root,
+            runtime_cache_dir: config.runtime_cache_dir,
+            plusdrive_out_dir: config.plusdrive_out_dir,
             flash_boot: None,
             reload: None,
             maps_cache: None,
@@ -1051,6 +1086,15 @@ impl Actor {
     /// The launch audio options of the device whose firmware has SHA-256 `base_sha` (the stock image a patched one is made from): the
     /// default or the alternate whose ready inputs were made for it, else the default (which then reports why it cannot be used).
     fn audio_for_base(&self, base_sha: &str) -> Option<AudioOptions> {
+        if let Some(resolver) = &self.audio_resolver {
+            return match resolver(base_sha) {
+                Ok(options) => Some(options),
+                Err(reason) => {
+                    self.emit("audio.unavailable", json!({"reason": reason}));
+                    None
+                }
+            };
+        }
         let default = self.audio_default.as_ref();
         default
             .into_iter()
@@ -2659,8 +2703,14 @@ impl Actor {
             .ok_or("no runtime")?;
         let base = plusdrive_format::export::FileImage::open(&image)?;
         let mut options = plusdrive_format::export::Options::new(out.unwrap_or_else(|| {
-            std::env::var_os("DIGI_PLUSDRIVE_OUT")
-                .map_or_else(|| PathBuf::from("out/plusdrive"), PathBuf::from)
+            std::env::var_os("DIGI_PLUSDRIVE_OUT").map_or_else(
+                || {
+                    self.plusdrive_out_dir
+                        .clone()
+                        .unwrap_or_else(|| PathBuf::from("out/plusdrive"))
+                },
+                PathBuf::from,
+            )
         }));
         options.prune = prune;
         options.include_working_project = working_project;
@@ -2867,8 +2917,14 @@ impl Actor {
             let stamp = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0, |d| d.as_secs());
-            let out = std::env::var_os("DIGI_PLUSDRIVE_OUT")
-                .map_or_else(|| PathBuf::from("out/plusdrive"), PathBuf::from);
+            let out = std::env::var_os("DIGI_PLUSDRIVE_OUT").map_or_else(
+                || {
+                    self.plusdrive_out_dir
+                        .clone()
+                        .unwrap_or_else(|| PathBuf::from("out/plusdrive"))
+                },
+                PathBuf::from,
+            );
             let backup = out.join("backup").join(format!("mirror-{stamp}"));
             let mut seen = self
                 .mirror
@@ -4111,7 +4167,9 @@ impl Actor {
             let started = Instant::now();
             let patch_error = |m: String| rejected(format!("runtime patch: {m}"));
             let root = runtime_patch::find_root(self.repo_root.as_deref()).map_err(&patch_error)?;
-            match runtime_patch::prepare(&root, &bytes, set).map_err(&patch_error)? {
+            match runtime_patch::prepare(&root, self.runtime_cache_dir.as_deref(), &bytes, set)
+                .map_err(&patch_error)?
+            {
                 runtime_patch::Outcome::AlreadyPatched => {
                     runtime_report =
                         Some(json!({"patched": false, "reason": "the input has a patch record"}));
@@ -4588,7 +4646,9 @@ impl Actor {
             initial_buttons,
             reply,
         )? {
+            #[cfg(feature = "sharc")]
             CoupledLoad::Done => return Ok(false),
+            #[cfg(feature = "sharc")]
             CoupledLoad::Started => return Ok(true),
             CoupledLoad::Unavailable(why) => {
                 if initial_buttons.is_some() {
@@ -4745,8 +4805,10 @@ fn decode_hex(text: &str) -> Result<Vec<u8>, String> {
 /// What `load_patched_coupled` did.
 enum CoupledLoad {
     /// Installed now (a cached ready pair).
+    #[cfg(feature = "sharc")]
     Done,
     /// A worker is cold booting; the reply comes when it is ready.
+    #[cfg(feature = "sharc")]
     Started,
     /// No coupled inputs for this base; the ColdFire-only path takes over.
     Unavailable(String),
@@ -4777,6 +4839,7 @@ struct PatchBooted {
 
 const PHASE_DSP: u8 = 0;
 const PHASE_COLDFIRE: u8 = 1;
+#[cfg(feature = "sharc")]
 const PHASE_STARTING: u8 = 2;
 
 struct PatchJob {
@@ -5364,6 +5427,7 @@ impl Actor {
                     initial_buttons.as_deref(),
                     &reply,
                 ) {
+                    #[cfg(feature = "sharc")]
                     Ok(CoupledLoad::Started) => {
                         self.patch_job.as_mut().expect("started").flash_boot = job.flash_boot;
                         return;
@@ -6249,7 +6313,10 @@ mod pace_tests {
 
 #[cfg(all(test, feature = "sharc"))]
 mod tests {
-    use super::{CfCore, boot_cache_applies, patched_pair_key, require_peer};
+    use super::{
+        Actor, AudioOptions, AudioResolver, CfCore, Config, boot_cache_applies, patched_pair_key,
+        require_peer,
+    };
 
     #[test]
     fn a_running_peer_cpu_boots_cold_and_the_responder_keeps_the_cache() {
@@ -6271,6 +6338,36 @@ mod tests {
         require_peer(true).unwrap();
         let e = require_peer(false).unwrap_err();
         assert!(e.to_string().contains("no peer CPU"), "{e}");
+    }
+
+    fn options(name: &str) -> AudioOptions {
+        AudioOptions {
+            image: name.into(),
+            ..AudioOptions::default()
+        }
+    }
+
+    fn actor(config: Config) -> Actor {
+        Actor::new(std::sync::mpsc::channel().1, config)
+    }
+
+    #[test]
+    fn the_audio_resolver_replaces_the_launch_audio_and_its_absence_keeps_it() {
+        let sha = "ab".repeat(32);
+        let resolver: AudioResolver = std::sync::Arc::new(|_| Ok(options("resolved")));
+        let mut config = Config::new(Some(options("default")));
+        config.audio_resolver = Some(resolver);
+        let image = actor(config).audio_for_base(&sha).map(|a| a.image);
+        assert_eq!(image, Some("resolved".into()));
+        let plain = actor(Config::new(Some(options("default"))));
+        assert_eq!(
+            plain.audio_for_base(&sha).map(|a| a.image),
+            Some("default".into())
+        );
+        let failing: AudioResolver = std::sync::Arc::new(|_| Err("no".into()));
+        let mut config = Config::new(Some(options("default")));
+        config.audio_resolver = Some(failing);
+        assert!(actor(config).audio_for_base(&sha).is_none());
     }
 
     #[test]

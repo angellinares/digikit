@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Build the desktop emulator once, then run the binary.
 
+This is the launcher of `mise run wb:app`, the daemon (`emu:serve`), PGO training and
+the scenarios.
+
 With local ready inputs and a generated core (built as a core library into the shared store, tools/devtools/core_store.py: the
 app and the daemon hold no generated core themselves), the app gets coupled audio; it
 opens with no firmware loaded unless a FILE is given (the daemon loads the
@@ -568,12 +571,12 @@ def daemon_command(args: list[str]) -> list[str]:
 
 
 def app_binary(command: list[str], plan: object | None) -> pathlib.Path:
-    """The binary the build command produces (digiemu-desktop, or digi-emud)."""
+    """The binary the build command produces (digikit, or digi-emud)."""
     target = pathlib.Path(command[command.index("--target-dir") + 1])
     name = (
         command[command.index("--bin") + 1]
         if "--bin" in command[: command.index("--")]
-        else "digiemu-desktop"
+        else "digikit"
     )
     if plan is not None:
         return target / digi_env.TRIPLE / "release" / name

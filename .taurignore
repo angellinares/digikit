@@ -1,0 +1,6 @@
+# tauri dev (mise run wb) rebuilds and relaunches the app on a change it watches. Only apps/desktop
+# triggers that: an emulator crate edit is a deliberate rerun of mise run wb.
+/*
+!/apps/
+/apps/*
+!/apps/desktop/

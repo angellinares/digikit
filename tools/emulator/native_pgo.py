@@ -600,6 +600,7 @@ def save_manifest(
             "is unchanged (--set-current overwrites it)"
         )
         print(not_current_notice(device, key))
+    link_current(device)
 
 
 def profdata_path(manifest: dict[str, object], device: str = "dn2") -> pathlib.Path:
@@ -828,6 +829,48 @@ def pgo_state(
         device,
         second_generated(environ) if device == BOTH else None,
     )
+
+
+def newest_profile(
+    device: str, environ: dict[str, str] | os._Environ[str] | None = None
+) -> str | None:
+    """The device's newest usable profile file, whatever its status (ok, partial or stale), else None."""
+    environ = os.environ if environ is None else environ
+    status, detail = pgo_state(environ, device)
+    if status == "ok":
+        return detail
+    if status not in ("partial", "stale"):
+        return None
+    try:
+        gen = device_generated(device, environ)
+        second = second_generated(environ) if device == BOTH else None
+        return current_profile(device, gen, second)
+    except SystemExit:
+        return None
+
+
+def link_current(
+    device: str, environ: dict[str, str] | os._Environ[str] | None = None
+) -> pathlib.Path | None:
+    """Point `current.profdata` in the device's state directory at its newest profile (the symlink is replaced
+    atomically; relative when the profile is inside the state directory). No profile: remove the link."""
+    state = device_state(device)
+    link = state / "current.profdata"
+    profile = newest_profile(device, environ)
+    if not profile or not pathlib.Path(profile).exists():
+        link.unlink(missing_ok=True)
+        print(f"native PGO off for {device}: no profile")
+        return None
+    target = pathlib.Path(profile).resolve()
+    with contextlib.suppress(ValueError):
+        target = target.relative_to(state.resolve())
+    state.mkdir(parents=True, exist_ok=True)
+    tmp = state / f"current.profdata.{os.getpid()}.tmp"
+    tmp.unlink(missing_ok=True)
+    tmp.symlink_to(target)
+    tmp.replace(link)
+    print(f"native PGO {device}: {link} -> {target}")
+    return link
 
 
 def pgo_variant(
@@ -1135,7 +1178,7 @@ def pgo_binary(
 ) -> pathlib.Path:
     """The app binary the launcher's PGO build produces for DEVICE's profile."""
     target = native_target().target_dir("", pgo_variant(environ, device))
-    return pathlib.Path(target) / TRIPLE / "release" / "digiemu-desktop"
+    return pathlib.Path(target) / TRIPLE / "release" / "digikit"
 
 
 def verify_binary(
@@ -1217,7 +1260,7 @@ def build_tests(
         "run",
         TOOLCHAIN,
         "cargo",
-        *(["build", "--bin", "digiemu-desktop"] if app else ["test", "--no-run"]),
+        *(["build", "--bin", "digikit"] if app else ["test", "--no-run"]),
         "--release",
         "--locked",
         "--manifest-path",
@@ -2950,6 +2993,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     verify.add_argument("--binary", help="default: the launcher's pgo-use app binary")
     verify.add_argument("--device", choices=["dn2", "dt2", BOTH], default="dn2")
+    link = sub.add_parser(
+        "link-current",
+        help="point current.profdata in the state dir at the newest profile (none: remove it)",
+    )
+    link.add_argument("--device", choices=["dn2", "dt2", BOTH], default=BOTH)
     plan = sub.add_parser("plan", help="show what the launcher would do")
     plan.add_argument("--device", choices=["dn2", "dt2", BOTH], default="dn2")
     bench = sub.add_parser("bench", help="paired control vs profile-use benchmark")
@@ -3021,6 +3069,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_check_dt2() if args.device == "dt2" else cmd_check(args)
     elif args.command == "verify":
         return cmd_verify(args)
+    elif args.command == "link-current":
+        link_current(args.device)
     else:
         return cmd_plan(args)
     return 0

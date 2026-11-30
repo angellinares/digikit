@@ -14,8 +14,17 @@ export function createPreviewAnalyzer(): AnalyzerHost {
     },
     async read(id) {
       if (id !== token || !pitch) return null;
-      const left = Array.from({ length: 2048 }, (_, i) => 0.5 * Math.sin((2 * Math.PI * pitch * (i + offset)) / rate));
-      offset += left.length;
+      // a fundamental with decaying harmonics under a slow amplitude envelope
+      const left = Array.from({ length: 2048 }, (_, i) => {
+        const n = i + offset;
+        const w = (2 * Math.PI * pitch * n) / rate;
+        const envelope = 0.85 + 0.15 * Math.sin((2 * Math.PI * 3 * n) / rate);
+        return (
+          envelope *
+          (0.42 * Math.sin(w) + 0.18 * Math.sin(2 * w + 0.6) + 0.09 * Math.sin(3 * w + 1.3) + 0.04 * Math.sin(4 * w))
+        );
+      });
+      if (!new URLSearchParams(location.search).has('seed')) offset += left.length; // seeded: the same frame every read
       return { generation: id, rate, left, right: left.map((sample) => sample * 0.5) };
     },
     async close(id) {

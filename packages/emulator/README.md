@@ -117,7 +117,8 @@ uv run python -m tools.devtools.verify_build cores [--device dn2,dt2] [--env-out
 
 That command builds the library into the store, `<git common dir>/sharc-core-cache/<device>/<key>/` (shared by every
 worktree; tools/devtools/core_store.py), or restores it, and writes the two variables. The launchers call the same code:
-`tools/emulator/native_emu.py` (workbench and `emu:serve`), `tools/emulator/coupled.py` (`coupled-run`: `build`, `scenario`,
+`tools/emulator/native_emu.py` (`wb:app` and `emu:serve`), `mise run emu:cores` (`mise run wb` runs it; it writes
+`out/native/run/cores.json`, which the desktop app reads for `DIGI_SHARC_CORE_LIB_DN2` and `_DT2`), `tools/emulator/coupled.py` (`coupled-run`: `build`, `scenario`,
 `replay`, `tools/devtools/sharc_cells.py`, `coupled_ab.py`), `verify_build daemons` (writes them into `dist/daemons.json` and
 adds the library key to `dist/bytes/daemon-test.key`; Vitest reads them with `coreLibEnv`) and
 `Emu.spawn_coupled` of `tools/control/digi_client.py`. A variable already set in the environment wins and nothing is

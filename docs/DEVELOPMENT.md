@@ -91,22 +91,43 @@ It needs the shared core (`mise run gen:core`). The files go to the `[acceptance
 ## Desktop emulator
 
 ```sh
-mise run workbench                # build once and open the app (`-- --build-only` builds only)
-mise run workbench -- FILE.syx    # load that firmware at start (else the Emulator page's "Auto-load firmware" tick loads the last opened file)
-mise run workbench:inputs         # prepare the Workbench artifacts (the workbench runs it first)
+mise run wb                       # dev loop: tauri dev, Vite on localhost:5174 with hot reload
+mise run wb -- FILE.syx           # arguments go straight to the app: load that firmware at start
+mise run wb:assets                # build the wasm, ports and services the app reads (wb runs it in the background)
+mise run wb:toolchain             # gcc-wasm and its inputs (slow when cold)
+mise run wb:app                   # production mode: the UI is built into the binary (PGO training, timing)
 mise run wasm:dkprof              # only public/dkprof.wasm (`wb` addrmap, module and profile commands load it)
-mise run workbench -- --cf-only --plus-drive DIR firmware/Digitakt_II_OS1.17.syx   # a +Drive folder (default: plus_drive/<device>/; --samples is the same option)
-mise run workbench -- --dsp-patch FILE  # overlay a DSP patch (DN2 audio)
-mise run workbench -- --cf-only   # ColdFire only: no DSP, no audio (a build without the DSP core)
-mise run workbench -- --no-dsp    # start with the "DSP" tick off: ColdFire only, a peer CPU is replaced by the mailbox responder; the tick turns it on again
+mise run wb:app -- --cf-only --plus-drive DIR firmware/Digitakt_II_OS1.17.syx   # a +Drive folder (default: plus_drive/<device>/; --samples is the same option)
+mise run wb:app -- --dsp-patch FILE  # overlay a DSP patch (DN2 audio)
+mise run wb:app -- --cf-only      # ColdFire only: no DSP, no audio (a build without the DSP core)
+mise run wb -- --no-dsp           # start with the "DSP" tick off: ColdFire only, a peer CPU is replaced by the mailbox responder; the tick turns it on again
+mise run icons                   # regenerate the app icons from packages/workbench-core/ui/brand/digikit.svg
 ```
 
-A ColdFire-only launch can run offline DSP reports when the generated core libraries are already
-in the local store. The launcher restores those paths for the report runner.
+The brand SVG lives in `packages/workbench-core/ui/brand`: `digikit.svg` in fixed colours for icons, and `digikit-mark.svg` themed through `--mark-*` tokens, used by `DigikitMark` in the app and the site.
 
-`mise run workbench:inputs` builds the desktop UI in `apps/desktop/ui/dist`, the Patchkit, upload and sample Wasm
-files in `apps/web/public`, the port files in `dist/ports`, the production services in `dist/modules/<device>`,
-and the system package at `dist/syspkg/runtime/system.dksp` for card construction and testing. Nx restores unchanged
+`mise run wb` (alias of `workbench`) runs `emu:cores` (Python, only when a core source changed; writes
+`out/native/run/cores.json`) and then `tauri dev --release --features repo-modules,sharc,play,cf-profile -- --no-default-features`
+directly (without the default `custom-protocol` feature, so the window loads the Vite server instead of a UI built into the
+binary). The app sets its own emulator environment (core libraries from `cores.json`, fast tiers from
+`config/emulator.json`, peer audio), and an explicitly set variable wins. PGO is used when
+`out/native/pgo/both/<triple>/current.profdata` exists (training points it; a stale profile is still used). Plain
+`pnpm --filter @digi/desktop dev` works the same once `cores.json` exists. Vite serves the UI with hot reload, including the
+workspace packages (their exports point at `src`). A change in the desktop crate makes tauri rebuild and relaunch the app.
+
+The window opens with no emulator. The emulator starts when a firmware is loaded, from the file chooser or by the
+"Auto-load firmware" tick with Target = Emulator. At load the app resolves the coupled-audio inputs of the device from
+`[acceptance].ready_dir` in `devices/*.toml` (`DIGI_EMU_READY_DIR` or `DIGI_EMU_READY_DIR_<DEV>` override it). A missing or
+mismatched ready set reports `mise run emu:ready -- <dev>` and the load runs ColdFire-only.
+
+The assets (Nx `@digi/desktop:wb-assets`: the patchkit wasm, ports and services) build in the background. The marker
+`out/native/run/wb-assets.pending` exists while they build, and the log is `out/native/run/wb-assets.log`. `--no-assets`
+skips the build.
+
+`mise run wb:app` is the old launch through `tools/emulator/native_emu.py` and `workbench:inputs`. `mise run workbench:inputs` builds the desktop UI in `apps/desktop/ui/dist`, the Patchkit, upload and sample Wasm
+files in `apps/web/public`, the port files in `dist/ports`, the production services in `dist/modules/<device>` and the
+module toolchain. The system package for card construction and testing (`dist/syspkg/runtime/system.dksp`) is
+`pnpm nx:pilot run core/runtime:package`; the desktop builds its own from the committed runtime objects. Nx restores unchanged
 artifacts from cache. Desktop Workbench and the native Patchkit CLI link their install package from the checkout's
 runtime package and DIGIKIT menu objects. Both drive the actions from `patchkit::syspkg::install_plan` over their own
 device sessions. See [Patching](PATCHING.md#patch-a-firmware) for paired firmware and package outputs and
@@ -196,13 +217,15 @@ The sample declaration and page live in `tests/fixtures/modules/settings-a/workb
 
 Fixture URLs seed specific states for development and screenshots, including `?page=transfer`, `?mode=samples&folder=empty` and `?page=log&log=crash`. After startup the sidebar and target selector work normally. The Samples, Profile and Calibration fixtures simulate their respective backends, and explicit Memory fixtures supply synthetic resource readings.
 
-The appearance presets live in `packages/workbench-core/ui/styles/themes/digikit.css` and `violet-slate.css`. Each declares its complete palette and typography. Put a preset’s distinctive component treatments in that same file. Shared component CSS owns layout and consumes role tokens such as `--action`, `--status-ok` and `--meter-machine`. Physical controls take their colors from the device artwork. Both hosts load the presets through `ui/styles/site.css`; the desktop preference keeps its original storage ID across display-name changes.
+Appearance is a theme times a palette. A theme (`packages/workbench-core/ui/styles/themes/digikit.css`, `slate.css`) owns structure: typography, sizes, radii and its distinctive component treatments (Slate scopes them under `:root[data-theme='slate']`). A palette (`ui/styles/palettes/<id>.css`, scoped `:root[data-palette='<id>']`) owns the complete set of colour tokens, including `--mark-*`; `amber.css` is also the default on `:root`, so a page without the attribute still has colours. A theme's colour-only rules use tokens, never hex literals; Slate-only roles (`--chrome-*`, `--status-green`, `--status-gold`) have derived defaults in `slate.css` that a palette may override. The desktop settings page picks both (`apps/desktop/ui/src/appearance.ts`; each theme has a default palette: Digikit with Amber, Slate with Violet). Shared component CSS owns layout and consumes role tokens such as `--action`, `--status-ok` and `--meter-machine`. Physical controls take their colors from the device artwork. The site loads Digikit and Amber through `ui/styles/site.css`; the desktop app also imports Slate and every palette in `mount-workbench.tsx`. The desktop preference lives under `digikit.appearance.theme` and `digikit.appearance.palette`; the old `linear` and `cand-*` theme values migrate on load.
 
 In the preview’s Transfer page, hover or focus **2 deps** beside **shot** in the destination pane to see the installed machines and samples services. Run `node tools/devtools/ui_shots.mjs modules-emulator-deps modules-device-deps` against the preview to check both targets and capture their tooltips.
 
 To check an install across Transfer and Files, run `node tools/devtools/ui_shots.mjs workbench-card-roundtrip` against the preview. It checks the new file and removes the module through Transfer.
 
 To check the desktop target switch with fake devices, start the UI preview and run `node tools/devtools/ui_shots.mjs run-target-switch`. The scene opens Remote during an emulator boot, visits Files, and opens the selected device’s Metrics from the footer. It checks the readings and writes a screenshot under `out/runs/ui-shots/`.
+
+`mise run preview-assets` regenerates the README screenshots and the social card (also the README banner) from the preview (`tools/devtools/preview_assets.mjs`, built on `ui_shots.mjs`); usage, outputs and the GitHub social preview upload are in [TESTING.md](TESTING.md) (search "preview-assets").
 
 Host tests can supply `fakeStoreOps` and `demoStore` from `target-ops/fake-store.ts`. In the Workbench preview, Files reads the selected target through the production session store.
 
@@ -432,7 +455,7 @@ The desktop app and the site compile an imported `.dkmod` with the module toolch
 
 - Build: `pnpm nx:pilot run patchkit:gcc-wasm` runs `tools/patchkit/gcc_wasm_build.sh out/gcc-wasm` (pins in `tools/patchkit/gcc-wasm.lock.json`: wasi-sdk per host, gmp, mpfr, mpc, all by sha256; gcc and binutils sources from `tools/patchkit/toolchain/pins.toml`) and `gcc_wasm_pack.sh`, and writes `dist/gcc-wasm/` (the five `.wasm` tools, `include/`, `libgcc-cf54418.a`, `toolchain.json` with the version and hash the compiler keys its build cache on). It needs the native m68k toolchain (`uv run python -m tools.patchkit.pk_toolchains m68k`), because gcc's configure probes its assembler. A cold build takes tens of minutes; the target is cached on the recipe files, the pins and the native toolchain's identity (`tools/patchkit/gcc_wasm_identity.mjs`), so it replays from the local and the shared Nx cache otherwise. The work folder `out/gcc-wasm` keeps finished steps: after a recipe change that must redo a step, delete that step's output there.
 - Inputs: `pnpm nx:pilot run patchkit:gcc-wasm-inputs` adds the repository's side of the build (the include folders, `sdk/src`, `sdk/dsp`, gcc's headers and libgcc) as `dist/gcc-wasm-inputs/inputs.bin`.
-- Desktop: `@digi/desktop:workbench-inputs` depends on `patchkit:gcc-wasm-inputs`; in development the app reads `dist/gcc-wasm/` and `dist/gcc-wasm-inputs/inputs.bin` of the checkout (`apps/desktop/src-tauri/src/toolchain.rs`). `pnpm --filter @digi/desktop build` merges `src-tauri/tauri.bundle.conf.json`, which builds the inputs first and bundles the files as resources under `gcc-wasm/`; the app prefers them over the checkout.
+- Desktop: `mise run wb:toolchain` builds both (slow when cold); `@digi/desktop:workbench-inputs`, which `wb:app` runs, depends on `patchkit:gcc-wasm-inputs`; in development the app reads `dist/gcc-wasm/` and `dist/gcc-wasm-inputs/inputs.bin` of the checkout (`apps/desktop/src-tauri/src/toolchain.rs`). `pnpm --filter @digi/desktop build` merges `src-tauri/tauri.bundle.conf.json`, which builds the inputs first and bundles the files as resources under `gcc-wasm/`; the app prefers them over the checkout.
 - Proof: `pnpm nx:pilot run @digi/web:test-compile` compiles the `.dkmod` of `test/c-demo` (its `dkmod-export` target) with `WasmModuleCompiler` in the real compile worker on `dist/gcc-wasm` and compares each device's `.dkm` byte for byte with the native `test/c-demo:pack` output (Vitest project `web-compile`, `apps/web/tests/compile/`).
 - Compile: `WasmModuleCompiler` (`packages/workbench-core/src/library/wasm/`) runs the build in a worker of kind `compile` (`compile-worker.ts`) from the files its `WasmSource` names: `gcc-wasm/{cc1,as,ld,nm,objcopy}.wasm`, `gcc-wasm/inputs.bin`, `gcc-wasm/toolchain.json` and `patchkit.wasm`. The site loads the compiler only where those files exist: `pnpm nx:pilot run @digi/web:gcc-wasm-public` copies the toolchain and `inputs.bin` to `apps/web/public/gcc-wasm/` (git-ignored); the Pages workflow runs it before the site build and restores `.nx/cache` for the `gcc-wasm` step, so the toolchain is rebuilt only when its recipe, pins or native toolchain change.
 

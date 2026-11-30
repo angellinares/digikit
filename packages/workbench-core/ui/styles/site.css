@@ -1,5 +1,5 @@
 @import './themes/digikit.css';
-@import './themes/violet-slate.css';
+@import './palettes/lavender.css';
 
 * {
   box-sizing: border-box;
@@ -115,19 +115,15 @@ button {
   color: var(--ink);
 }
 .brand-mark {
-  display: grid;
-  grid-template-columns: repeat(2, 5px);
-  gap: 2px;
+  display: inline-block;
+  flex: none;
+  width: 22px;
+  height: 22px;
 }
-.brand-mark i {
-  width: 5px;
-  height: 5px;
-  background: var(--ink-3);
-  border-radius: 1px;
-}
-.brand-mark i:first-child {
-  background: var(--action);
-  box-shadow: 0 0 8px var(--action);
+.brand-mark svg {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 .nav-links {
   display: flex;

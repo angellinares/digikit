@@ -107,6 +107,8 @@ export type ProfileReading =
       /** The target is the emulator (the controller's instruction profiles go with the spans). */
       emulator: boolean;
       observedAt: number;
+      /** The preview only: earlier readings the history graph starts with (a finished minute without the wait). */
+      backfill?: Snapshot[];
       imageId?: string | null;
       dspBlocks?: DspBlockCapture;
       dspBlockNote?: string;

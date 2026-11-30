@@ -19,7 +19,7 @@ use sharc_native::GenCore;
 
 /// The suffix of the per-core environment variables of a device (`SHARC_FAST_REGIONS_2`): the DN2 has none, the
 /// DT2 has `_2`.
-fn env_suffix(device: &str) -> &'static str {
+pub fn env_suffix(device: &str) -> &'static str {
     if device == "dt2" { "_2" } else { "" }
 }
 

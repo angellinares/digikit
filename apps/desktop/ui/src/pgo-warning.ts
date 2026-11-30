@@ -2,6 +2,8 @@
 export interface BuildInfo {
   pgo?: string | null;
   pgo_detail?: string | null;
+  version?: string;
+  repository?: string;
 }
 
 const WARN = new Set(['stale', 'missing', 'failed', 'skipped', 'mismatch']);

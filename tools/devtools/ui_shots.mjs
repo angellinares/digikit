@@ -197,6 +197,11 @@ const analyzerScenes = ['Scope', 'Spectrum'].map((mode) => ({
   },
 }));
 
+async function aboutStill(p) {
+  await p.until("!!document.querySelector('.about-canvas[data-ready] canvas')", 'the About still frame did not render');
+  await p.wait(300);
+}
+
 const SCENES = [
   ...analyzerScenes,
   {
@@ -1809,7 +1814,11 @@ const SCENES = [
       })()`);
       await p.wait(600);
       await showTab(p, 'Profile');
-      await p.wait(2500);
+      await p.until(
+        "document.querySelectorAll('.profile-panel .graph .col').length >= 59 && document.querySelector('.performance-panel canvas, .performance-chart')",
+        'Profile history missing',
+      );
+      await p.wait(300);
       await p.eval("document.querySelector('.dsp-mods')?.scrollIntoView()");
       await p.wait(300);
     },
@@ -2049,6 +2058,46 @@ const SCENES = [
     steps: async (p) => p.wait(700),
   },
   {
+    // the Analyzer drawer on the emulator's output (the preview's harmonic source) and the Metrics tab beside it
+    name: 'readme-analyzer',
+    q: 'page=emulator&card=dn2&frame=device-modules&seed=1',
+    size: WIDE,
+    steps: async (p) => {
+      await p.click(/^Analyzer$/);
+      await waitForAnalyzer(
+        p,
+        "document.querySelector('.analyzer-plot canvas')?.width > 0 && Math.abs(parseFloat(document.querySelector('.analyzer-meters tbody td:last-child')?.textContent) - 440) < 2",
+        'Missing emulator trace or pitch',
+      );
+      await p.click(/^Freeze$/);
+      await showTab(p, 'Metrics');
+      await p.until(
+        "[...document.querySelectorAll('.metrics dd')].length > 0 && [...document.querySelectorAll('.metrics dd')].every((d) => d.textContent !== '—') && /real time/.test(document.querySelector('.metrics')?.textContent)",
+        'Metrics still have empty readings',
+      );
+      await p.wait(1500);
+    },
+  },
+  {
+    // the Performance drawer with a full minute of utilization and the Profile tab of a recording (both seeded by perfHistory)
+    name: 'readme-performance',
+    q: 'page=emulator&card=dn2&frame=device-modules&perfHistory=60&seed=1',
+    size: WIDE,
+    steps: async (p) => {
+      await p.click(/^Performance$/);
+      await p.until(
+        "document.querySelector('.performance-cf dd')?.textContent?.endsWith('%') && document.querySelector('.performance-dsp dd')?.textContent?.endsWith('%')",
+        'Missing emulator load',
+      );
+      await showTab(p, 'Profile');
+      await p.until(
+        "document.querySelectorAll('.profile-panel .graph .col').length >= 59 && document.querySelector('.performance-panel canvas, .performance-chart')",
+        'Profile history missing',
+      );
+      await p.wait(300);
+    },
+  },
+  {
     name: 'readme-transfer',
     q: 'mode=modules&lib=site',
     size: WIDE,
@@ -2060,11 +2109,14 @@ const SCENES = [
       );
     },
   },
+  // The repository's social preview (GitHub Settings > Social preview), the README banner and the site's og:image: 1280x640 at scale 1.
+  // About as one deterministic frame (`about-still=t,wave`: scene seconds and the board-wide pulse phase). The scene sets
+  // data-ready on its host once the frame is drawn, so the picture never shows the fade-in or a half-built board.
   {
-    name: 'readme-remote',
-    q: 'page=remote&frame=device-digikit',
-    size: WIDE,
-    steps: async (p) => p.wait(800),
+    name: 'social-card',
+    q: 'about=1&about-still=3.2,0.45',
+    size: [1280, 640],
+    steps: aboutStill,
   },
 ];
 
@@ -2245,5 +2297,5 @@ try {
 } finally {
   await chrome.stop();
 }
-// a failed step or a failed page makes the run fail, so readme_shots.mjs does not copy a wrong picture
+// a failed step or a failed page makes the run fail, so preview_assets.mjs does not copy a wrong picture
 process.exit(failed ? 1 : 0);

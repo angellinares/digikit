@@ -4,7 +4,7 @@
   "private": true,
   "license": "AGPL-3.0-or-later",
   "scripts": {
-    "dev": "tauri dev --release",
+    "dev": "tauri dev --release --features repo-modules,sharc,play,cf-profile -- --no-default-features",
     "build": "tauri build --config src-tauri/tauri.bundle.conf.json",
     "build:ui": "vite build ui",
     "check:ui": "tsc -p ui",

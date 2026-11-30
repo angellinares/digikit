@@ -58,19 +58,12 @@ body {
   color: var(--ink-3);
 }
 .titlebar .brand-mark {
-  display: grid;
-  grid-template-columns: repeat(2, 5px);
-  gap: 2px;
+  display: inline-block;
+  flex: none;
 }
-.titlebar .brand-mark i {
-  width: 5px;
-  height: 5px;
-  border-radius: 1px;
-  background: var(--ink-3);
-}
-.titlebar .brand-mark i:first-child {
-  background: var(--action);
-  box-shadow: 0 0 8px var(--action);
+.titlebar .brand-mark svg {
+  width: 100%;
+  height: 100%;
 }
 .titlebar .conn .word,
 .titlebar .conn .part {
@@ -968,6 +961,109 @@ body {
 .sidebar .settings-link {
   margin-top: auto;
 }
+.sidebar .about-link {
+  font-size: 11px;
+  color: var(--ink-3);
+}
+.sidebar .about-link:hover {
+  background: transparent;
+  color: var(--ink);
+}
+.about-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  outline: none;
+  background: color-mix(in srgb, var(--ground) 85%, black);
+}
+.about-scene {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+.about-screen::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse at 50% 45%,
+    transparent 45%,
+    color-mix(in srgb, var(--ground) 78%, transparent) 100%
+  );
+  box-shadow: inset 0 0 120px 40px color-mix(in srgb, black 45%, transparent);
+}
+.about-canvas {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 300ms ease-out;
+}
+.about-canvas.loaded {
+  opacity: 1;
+}
+/* The still frame (screenshots) appears at once. */
+.about-canvas[data-ready] {
+  transition: none;
+}
+.about-canvas canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.about-fallback {
+  position: absolute;
+  width: 38vmin;
+  height: 38vmin;
+  top: 42%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+.about-fallback svg {
+  width: 100%;
+  height: 100%;
+}
+.about-content {
+  position: absolute;
+  z-index: 2;
+  left: 0;
+  right: 0;
+  top: calc(42% + 19vmin + 28px);
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  text-align: center;
+  pointer-events: none;
+}
+.about-content h2 {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--ink);
+}
+.about-content .about-tagline {
+  margin: 0;
+  font-size: 11px;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  color: var(--mark-accent-2);
+}
+.about-content .about-version {
+  margin: 0;
+  color: var(--ink-3);
+}
+.about-content .about-repo {
+  pointer-events: auto;
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: var(--action);
+  cursor: pointer;
+  text-decoration: underline;
+}
 .appearance-page {
   flex: 1;
   overflow: auto;
@@ -991,6 +1087,9 @@ body {
   background: var(--content-inset);
   border: 1px solid var(--content-border);
   border-radius: var(--nav-radius);
+}
+.appearance-page label + label {
+  margin-top: 8px;
 }
 .appearance-page select {
   padding: 5px 8px;

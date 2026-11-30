@@ -34,6 +34,8 @@ export async function invoke<T>(cmd: string, args?: Record<string, unknown>): Pr
     case 'midi_ports':
       return [] as T;
     case 'card_open_folder':
+    case 'app_open_repository':
+    case 'app_set_icon':
     case 'midi_close':
     case 'midi_cancel':
       return undefined as T;

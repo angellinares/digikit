@@ -14,14 +14,80 @@ description = "Install the Python and web dependencies"
 
 [workbench]
 alias = "wb"
+depends = ["emu:cores"]
+usage = '''
+arg "[args]..." var=#true help="arguments for the app"
+'''
+run = '''
+eval set -- "$usage_args"
+ORIG="${MISE_ORIGINAL_CWD:-$PWD}"
+cd "$MISE_PROJECT_ROOT"
+VARIANT=cfprof
+TARGET=""
+PROFDATA="$PWD/out/native/pgo/both/aarch64-apple-darwin/current.profdata"
+if [ "$(uname -sm)" = "Darwin arm64" ] && [ -e "$PROFDATA" ]; then
+  export RUSTFLAGS="-Cprofile-use=$PROFDATA -Cllvm-args=-no-pgo-warn-mismatch"
+  VARIANT=pgo-use-both
+  TARGET="--target aarch64-apple-darwin"
+fi
+ASSETS=1
+for a in "$@"; do
+  shift
+  case "$a" in
+    --no-assets) ASSETS=0 ;;
+    -*|/*) set -- "$@" "$a" ;;
+    *) if [ -e "$ORIG/$a" ]; then set -- "$@" "$ORIG/$a"; else set -- "$@" "$a"; fi ;;
+  esac
+done
+PENDING=out/native/run/wb-assets.pending
+if [ "$ASSETS" = 1 ]; then
+  if [ -f "$PENDING" ] && kill -0 "$(cat "$PENDING")" 2>/dev/null; then
+    echo "assets already building in the background: out/native/run/wb-assets.log"
+  else
+    mkdir -p out/native/run
+    ( pnpm nx:pilot run @digi/desktop:wb-assets --output-style=stream > out/native/run/wb-assets.log 2>&1; rm -f out/native/run/wb-assets.pending ) &
+    echo $! > "$PENDING"
+    echo "assets building in the background: out/native/run/wb-assets.log"
+  fi
+fi
+exec node tools/nx/rust-env.mjs --variant "$VARIANT" -- pnpm --filter @digi/desktop exec tauri dev --release --features repo-modules,sharc,play,cf-profile $TARGET -- --locked --no-default-features -- "$@"
+'''
+description = "Open the desktop Workbench in development mode: Tauri dev with Vite hot reload, release Rust with PGO when a profile exists (out/native/pgo/both/<triple>/current.profdata, a stale profile is still used), and the emulator started only when a firmware is loaded. The app sets its own emulator environment (core libraries from out/native/run/cores.json, fast tiers, peer audio); only `emu:cores` (core libraries, skipped by mise when its sources are unchanged) runs before `tauri dev`. Arguments go to the app (`mise run wb -- FILE.syx`). Assets (patchkit wasm, ports, services) build in the background; `--no-assets` skips them. Use `wb:app` for the production-mode launch."
+
+["icons"]
+run = '''
+pnpm --filter @digi/desktop exec tauri icon ../../packages/workbench-core/ui/brand/digikit.svg -o src-tauri/icons
+cd "$MISE_PROJECT_ROOT"
+rm -rf apps/desktop/src-tauri/icons/android apps/desktop/src-tauri/icons/ios apps/desktop/src-tauri/icons/Square*.png apps/desktop/src-tauri/icons/StoreLogo.png
+'''
+description = "Regenerate the desktop app icons (apps/desktop/src-tauri/icons) from packages/workbench-core/ui/brand/digikit.svg."
+
+["emu:cores"]
+sources = ["out/native/*-audio/gen/**", "out/native/gen-index.json", "packages/emulator/sharc-core-lib/**", "packages/emulator/sharc-gen/**", "packages/emulator/sharc-rt/**", "Cargo.lock", "mise.toml", "out/native/pgo/*/*/profiles/*.profdata"]
+outputs = ["out/native/run/cores.json"]
+run = [
+  "uv run python -m tools.devtools.verify_build cores --pgo --env-out out/native/run/cores.json",
+  "uv run python -m tools.emulator.native_pgo link-current --device both",
+]
+description = "Build or restore each device's SHARC core library from the core store and record the paths in out/native/run/cores.json; also point the PGO profile link. mise skips it when no source changed."
+
+["wb:app"]
 depends = ["workbench:inputs"]
 run = "uv run python -m tools.emulator.native_emu"
-description = "Build once and open the desktop app with DN2 and DT2 audio engines when both local input sets are ready. Set DIGI_EMU_SECOND_CORE=0 to select one device. `mise run workbench -- FILE.syx` opens that firmware at startup. Without a launch file, Auto-load firmware reopens the last opened file. Boot with runtime controls patching unless the command line specifies `--runtime` or `--no-runtime`. Pass `-- --build-only` to build without opening Workbench. The +Drive uses plus_drive/<device>/ when present. Pick a different folder with `--plus-drive DIR` or `--samples DIR`, and use `--no-sync` to skip exporting changes on exit."
+description = "The production-mode launch, with the UI built into the binary (used for PGO training and timing): build once and open the desktop app with DN2 and DT2 audio engines when both local input sets are ready. Set DIGI_EMU_SECOND_CORE=0 to select one device. `mise run wb:app -- FILE.syx` opens that firmware at startup. Without a launch file, Auto-load firmware reopens the last opened file. Boot with runtime controls patching unless the command line specifies `--runtime` or `--no-runtime`. Pass `-- --build-only` to build without opening Workbench. The +Drive uses plus_drive/<device>/ when present. Pick a different folder with `--plus-drive DIR` or `--samples DIR`, and use `--no-sync` to skip exporting changes on exit."
 
 ["workbench:inputs"]
 hide = true
 run = "pnpm nx:pilot run @digi/desktop:workbench-inputs --output-style=stream"
-description = "Build the desktop UI, Patchkit and transfer Wasm files, port files, production services (dist/modules/<device>/*.dks), and the system package (dist/syspkg/runtime/system.dksp). Nx restores unchanged outputs from cache."
+description = "Build everything the production-mode app reads: the desktop UI, patchkit wasm, ports, services and the module toolchain."
+
+["wb:assets"]
+run = "pnpm nx:pilot run @digi/desktop:wb-assets --output-style=stream"
+description = "Build the files the Workbench reads on demand: patchkit wasm, port files and services."
+
+["wb:toolchain"]
+run = "pnpm nx:pilot run patchkit:gcc-wasm-inputs --output-style=stream"
+description = "Build the in-app module compiler (gcc-wasm); slow on a cold cache."
 
 ["emu:serve"]
 run = "uv run python -m tools.emulator.native_emu --daemon"
@@ -65,10 +131,10 @@ dir = "{{config_root}}"
 description = "Capture the device screens used by the site and README (coupled emulator, DT2)"
 run = "node apps/web/scripts/site-shots.mjs"
 
-["readme:shots"]
+["preview-assets"]
 dir = "{{config_root}}"
-description = "Regenerate the README screenshots and table (--device also recaptures the device screens)"
-run = "node tools/devtools/readme_shots.mjs"
+description = "Regenerate the README screenshots, the About image and the social card (starts the preview itself; --device also recaptures the device screens)"
+run = "node tools/devtools/preview_assets.mjs"
 
 ["web:wasm"]
 run = "node tools/nx/wasm.mjs"

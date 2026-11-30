@@ -378,6 +378,8 @@ const nodeImported: ImportedHost = {
 const nodeShell: ShellHost = {
   openCardFolder: unsupported('shell.openCardFolder'),
   openRunFolder: unsupported('shell.openRunFolder'),
+  openRepository: unsupported('shell.openRepository'),
+  setAppIcon: unsupported('shell.setAppIcon'),
 };
 
 /** A Host for a command line. `close()` ends the control socket and the fixture binary, if they were used. */

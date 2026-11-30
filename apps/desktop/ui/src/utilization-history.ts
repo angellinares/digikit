@@ -39,10 +39,13 @@ export function createUtilizationHistory(
   binding: () => TargetBinding,
   deviceHealth: () => ReceivedHealth | undefined,
   clock = Date.now,
+  seed?: (now: number) => UtilizationPoint[],
 ) {
   const history = createMemo(() => {
     const source = binding();
-    const [points, setPoints] = createSignal<UtilizationPoint[]>([]);
+    const [points, setPoints] = createSignal<UtilizationPoint[]>(
+      source.target.kind === 'emulator' ? (seed?.(clock()) ?? []) : [],
+    );
     const append = (at: number, cf?: number | null, dsp?: number | null) => {
       const next = { at, cf: valid(cf), dsp: valid(dsp) };
       setPoints((previous) => {

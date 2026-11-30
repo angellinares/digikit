@@ -15,12 +15,18 @@ pub fn pack(summary: &str, image: &[u8]) -> Vec<u8> {
 }
 
 /// Patch and check `stock` (or, with `restore`, check the stock file itself) with the checkout's modules, ports and device files.
-pub fn prepare(root: &Path, stock: &[u8], restore: bool, set: &str) -> Result<Vec<u8>, String> {
+pub fn prepare(
+    root: &Path,
+    addrmap: &Path,
+    stock: &[u8],
+    restore: bool,
+    set: &str,
+) -> Result<Vec<u8>, String> {
     let p = patchkit::flash::prepare_in_repo(root, stock, restore, set).map_err(|e| e.0)?;
     // the names of the image's addresses (the Log pane of a device that runs it): a failure to keep them must not stop the flash
     if let (Some(map), Some(id)) = (&p.ship_map, p.image_id_hex())
         && let Err(e) = crate::library::store_ship(
-            root,
+            addrmap,
             &p.device,
             &crate::library::ShipRecord {
                 image_id: id,
@@ -50,9 +56,11 @@ pub(crate) fn body(request: &tauri::ipc::Request<'_>) -> Result<Vec<u8>, String>
 /// is no known stock image; a failed check is in the summary.
 #[tauri::command]
 pub async fn firmware_prepare(
+    dirs: tauri::State<'_, crate::state_dirs::StateDirs>,
     request: tauri::ipc::Request<'_>,
 ) -> Result<tauri::ipc::Response, String> {
     let stock = body(&request)?;
+    let addrmap = dirs.addrmap();
     let restore = request.headers().get("x-restore").is_some_and(|v| v == "1");
     // the patch set: `device` or `device-introblank` (the Custom boot screen toggle); anything else is refused by the device file
     let set = request
@@ -64,7 +72,7 @@ pub async fn firmware_prepare(
         .to_string();
     tauri::async_runtime::spawn_blocking(move || {
         let root = digi_control::runtime_patch::find_root(None)?;
-        prepare(&root, &stock, restore, &set).map(tauri::ipc::Response::new)
+        prepare(&root, &addrmap, &stock, restore, &set).map(tauri::ipc::Response::new)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -76,7 +84,7 @@ pub async fn system_package() -> Result<tauri::ipc::Response, String> {
     tauri::async_runtime::spawn_blocking(|| {
         let root = digi_control::runtime_patch::find_root(None)?;
         let package = syspkg::build_from_repo(&root).map_err(|e| {
-            format!("Could not build the system package ({e}). Rebuild Workbench inputs.")
+            format!("Could not build the system package ({e}) from runtime/core/build: run `pnpm nx:pilot run patchkit:objects-check`.")
         })?;
         let mut response = Vec::with_capacity(4 + package.bytes().len());
         response.extend_from_slice(&package.metadata().runtime_version().to_be_bytes());
@@ -183,8 +191,9 @@ mod tests {
         ] {
             std::os::unix::fs::symlink(repo.join(d), dir.join(d)).unwrap();
         }
-        prepare(&dir, &stock, false, "device").unwrap();
-        let maps = crate::library::read_maps(&dir, "dn2").unwrap();
+        let (library, addrmap) = (dir.join("library"), dir.join("addrmap"));
+        prepare(&dir, &addrmap, &stock, false, "device").unwrap();
+        let maps = crate::library::read_maps(&library, &addrmap, "dn2").unwrap();
         assert_eq!(maps.ships.len(), 1);
         let ship = &maps.ships[0];
         assert_eq!(ship.image_id.len(), 16);

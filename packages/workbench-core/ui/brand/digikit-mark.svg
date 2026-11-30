@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <title>DigiKit</title>
+  <defs>
+    <linearGradient id="dkm-slate" x2="0.8" y2="1"><stop style="stop-color: var(--mark-body-1)"/><stop offset=".48" style="stop-color: var(--mark-body-2)"/><stop offset="1" style="stop-color: var(--mark-body-3)"/></linearGradient>
+    <linearGradient id="dkm-violet" x2=".8" y2="1"><stop style="stop-color: var(--mark-accent-1)"/><stop offset=".48" style="stop-color: var(--mark-accent-2)"/><stop offset="1" style="stop-color: var(--mark-accent-3)"/></linearGradient>
+    <linearGradient id="dkm-rim" x2="1" y2="1"><stop style="stop-color: var(--mark-rim-1)"/><stop offset=".48" style="stop-color: var(--mark-rim-2)"/><stop offset="1" style="stop-color: var(--mark-rim-3)"/></linearGradient>
+    <radialGradient id="dkm-ambient"><stop style="stop-color: var(--mark-glow)" stop-opacity=".18"/><stop offset="1" style="stop-color: var(--mark-glow)" stop-opacity="0"/></radialGradient>
+    <filter id="dkm-glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="5"/></filter>
+  </defs>
+  <g id="dkm-background">
+    <rect x="24" y="24" width="464" height="464" rx="112" fill="url(#dkm-slate)" style="stroke: var(--mark-line)" stroke-opacity=".45" stroke-width="2"/>
+    <rect x="27" y="27" width="458" height="458" rx="109" fill="url(#dkm-ambient)"/>
+  </g>
+  <g id="dkm-chip-pins" fill="url(#dkm-violet)">
+    <rect x="188" y="73" width="24" height="55" rx="5"/><rect x="244" y="73" width="24" height="55" rx="5"/><rect x="300" y="73" width="24" height="55" rx="5"/>
+    <rect x="188" y="384" width="24" height="55" rx="5"/><rect x="244" y="384" width="24" height="55" rx="5"/><rect x="300" y="384" width="24" height="55" rx="5"/>
+    <rect x="73" y="188" width="55" height="24" rx="5"/><rect x="73" y="244" width="55" height="24" rx="5"/><rect x="73" y="300" width="55" height="24" rx="5"/>
+    <rect x="384" y="188" width="55" height="24" rx="5"/><rect x="384" y="244" width="55" height="24" rx="5"/><rect x="384" y="300" width="55" height="24" rx="5"/>
+  </g>
+  <g id="dkm-chip-body">
+    <path d="M154 117 H358 Q364 117 369 122 L390 143 Q395 148 395 155 V357 Q395 364 390 369 L369 390 Q364 395 357 395 H155 Q148 395 143 390 L122 369 Q117 364 117 357 V155 Q117 148 122 143 L143 122 Q148 117 154 117Z" style="fill: var(--mark-ink); stroke: var(--mark-glow)" stroke-width="9" opacity=".35" filter="url(#dkm-glow)"/>
+    <path d="M154 117 H358 Q364 117 369 122 L390 143 Q395 148 395 155 V357 Q395 364 390 369 L369 390 Q364 395 357 395 H155 Q148 395 143 390 L122 369 Q117 364 117 357 V155 Q117 148 122 143 L143 122 Q148 117 154 117Z" fill="url(#dkm-rim)"/>
+    <path d="M159 131 H353 L381 159 V353 L353 381 H159 L131 353 V159Z" style="fill: var(--mark-ink); stroke: var(--mark-rim-1)" stroke-opacity=".35"/>
+  </g>
+  <g id="dkm-monogram" fill="url(#dkm-violet)" style="stroke: var(--mark-accent-1)" stroke-opacity=".5" stroke-width=".8" stroke-linejoin="round">
+    <path d="M253 166 L287 132 V317 L251 353 H162 L141 332 V257 L182 216 H245 V251 H196 L177 270 V317 H239 L253 303Z" transform="translate(7 0)"/>
+    <path d="M294 249 L338 205 H377 L319 263 L375 319 H333 L294 280Z"/>
+  </g>
+  <g id="dkm-waveform" fill="none" style="stroke: var(--mark-accent-2)" stroke-width="3.5" stroke-linecap="round">
+    <path d="M139 189 Q151 170 162 190 T183 188 Q194 140 207 180 T231 185 Q240 169 251 188"/>
+  </g>
+  <g id="dkm-spectrum" style="fill: var(--mark-accent-2)" opacity=".7">
+    <rect x="277" y="363" width="5" height="9"/><rect x="290" y="353" width="5" height="19"/><rect x="303" y="340" width="5" height="32"/><rect x="316" y="330" width="5" height="42"/><rect x="329" y="340" width="5" height="32"/><rect x="342" y="349" width="5" height="23"/><rect x="355" y="356" width="5" height="16"/>
+  </g>
+</svg>

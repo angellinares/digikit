@@ -11,6 +11,7 @@ type Take = AudioComparison['baseline'];
 
 const source = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8');
 const theme = '../../../packages/workbench-core/ui/styles/themes/digikit.css';
+const palette = '../../../packages/workbench-core/ui/styles/palettes/lavender.css';
 const fonts = createRequire(new URL('../../../apps/desktop/package.json', import.meta.url));
 
 function fontFace(family: string, file: string, weight: string): string {
@@ -173,6 +174,7 @@ export function qualityHtml(report: QualityReport, out: string, files: Partial<R
 ${fontFace('Archivo Variable', '@fontsource-variable/archivo/files/archivo-latin-wdth-normal.woff2', '100 900')}
 ${fontFace('JetBrains Mono', '@fontsource/jetbrains-mono/files/jetbrains-mono-latin-400-normal.woff2', '400')}
 ${source(theme)}
+${source(palette)}
 ${source('./quality-html.css')}
 </style>
 </head>

@@ -122,8 +122,15 @@ pub fn cache_key(
     Ok(format!("{:x}", h.finalize())[..16].to_string())
 }
 
-fn cache_file(root: &Path, stock_sha256: &str, set: &str, key: &str) -> PathBuf {
-    root.join("out/runtime-cache")
+fn cache_file(
+    root: &Path,
+    cache: Option<&Path>,
+    stock_sha256: &str,
+    set: &str,
+    key: &str,
+) -> PathBuf {
+    cache
+        .map_or_else(|| root.join("out/runtime-cache"), Path::to_path_buf)
         .join(format!("{stock_sha256}-{set}-{key}.syx"))
 }
 
@@ -136,7 +143,12 @@ fn emulator_options() -> apply::Options {
 }
 
 /// Patch `stock` with the device's `set` (or take the cached result). The cache is written whole or not at all.
-pub fn prepare(root: &Path, stock: &[u8], set: &str) -> Result<Outcome, String> {
+pub fn prepare(
+    root: &Path,
+    cache: Option<&Path>,
+    stock: &[u8],
+    set: &str,
+) -> Result<Outcome, String> {
     let e = |x: patchkit::Error| x.to_string();
     if verify::patch_record(stock).map_err(e)?.is_some() {
         return Ok(Outcome::AlreadyPatched);
@@ -149,7 +161,7 @@ pub fn prepare(root: &Path, stock: &[u8], set: &str) -> Result<Outcome, String> 
     let lib = Library::scan_repo_for(root, false, Some(roots)).map_err(e)?;
     let (modules, _) = lib.with_requires(roots).map_err(e)?;
     let key = cache_key(root, &lib, &modules, &fw.syx_sha256, set)?;
-    let file = cache_file(root, &fw.syx_sha256, set, &key);
+    let file = cache_file(root, cache, &fw.syx_sha256, set, &key);
     let base_sha256 = fw.syx_sha256.clone();
     let patched = |syx, modules, image_id, cache_hit| {
         Ok(Outcome::Patched(Patched {
@@ -546,7 +558,7 @@ mod tests {
         ] {
             std::os::unix::fs::symlink(root().join(d), dir.join(d)).unwrap();
         }
-        let first = match prepare(&dir, &stock, "emulator").unwrap() {
+        let first = match prepare(&dir, None, &stock, "emulator").unwrap() {
             Outcome::Patched(p) => p,
             Outcome::AlreadyPatched => panic!("stock has no patch record"),
         };
@@ -566,7 +578,7 @@ mod tests {
         assert!(first.cache_file.is_file());
         let record = verify::patch_record(&first.syx).unwrap().unwrap();
         assert_eq!(record.base_sha256, first.base_sha256);
-        let again = match prepare(&dir, &stock, "emulator").unwrap() {
+        let again = match prepare(&dir, None, &stock, "emulator").unwrap() {
             Outcome::Patched(p) => p,
             Outcome::AlreadyPatched => panic!("stock has no patch record"),
         };
@@ -580,7 +592,7 @@ mod tests {
         assert_eq!(again.syx, first.syx);
         assert!(first.image_id.is_some());
         assert_eq!(again.image_id, first.image_id);
-        let device_recipe = match prepare(&dir, &stock, "device").unwrap() {
+        let device_recipe = match prepare(&dir, None, &stock, "device").unwrap() {
             Outcome::Patched(p) => p,
             Outcome::AlreadyPatched => panic!("stock has no patch record"),
         };
@@ -597,7 +609,7 @@ mod tests {
         );
         // The patched image goes on as it is.
         assert!(matches!(
-            prepare(&dir, &first.syx, "emulator").unwrap(),
+            prepare(&dir, None, &first.syx, "emulator").unwrap(),
             Outcome::AlreadyPatched
         ));
         let _ = std::fs::remove_dir_all(&dir);

@@ -1,12 +1,18 @@
 {
   "build": {
-    "beforeBuildCommand": "pnpm nx:pilot run patchkit:gcc-wasm-inputs && pnpm --filter @digi/desktop run build:ui"
+    "beforeBuildCommand": "pnpm nx:pilot run @digi/desktop:workbench-inputs"
   },
   "bundle": {
     "resources": {
+      "../../../apps/web/public/patchkit.wasm": "wasm/patchkit.wasm",
+      "../../../apps/web/public/dkprof.wasm": "wasm/dkprof.wasm",
+      "../../../apps/web/public/dksample.wasm": "wasm/dksample.wasm",
       "../../../dist/gcc-wasm/*.wasm": "gcc-wasm/",
       "../../../dist/gcc-wasm/toolchain.json": "gcc-wasm/toolchain.json",
-      "../../../dist/gcc-wasm-inputs/inputs.bin": "gcc-wasm/inputs.bin"
+      "../../../dist/gcc-wasm-inputs/inputs.bin": "gcc-wasm/inputs.bin",
+      "../../../dist/modules/dn2/": "services/dn2/",
+      "../../../dist/modules/dt2/": "services/dt2/",
+      "../../../dist/ports/": "ports/"
     }
   }
 }

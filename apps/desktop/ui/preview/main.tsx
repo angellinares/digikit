@@ -17,6 +17,7 @@ import { createPreviewAnalyzer } from './analyzer-mock';
 import { previewFirmware } from './default-modules-mock';
 import { createPreviewLibrary } from './module-library';
 import { previewSessions } from './remote-mock';
+import { previewUtilizationSeed } from './emulator-mock';
 import { previewLog } from './runtime-log-mock';
 import { createPreviewNames } from './runtime-names-mock';
 import { PARAMS, SAMPLES_ROOT, bindSimApp, control, sim } from './sim';
@@ -82,6 +83,9 @@ export function createWorkbenchEnvironment(): WorkbenchEnvironment {
         },
       ),
       modulePageLoaders: previewPageLoaders,
+      ...(query.has('perfHistory')
+        ? { utilizationSeed: (now: number) => previewUtilizationSeed(now, Number(query.get('perfHistory'))) }
+        : {}),
       initialPage:
         page === 'transfer' || page === 'files' || page === 'firmware' || page === 'settings' ? page : undefined,
       ...(page === 'log'

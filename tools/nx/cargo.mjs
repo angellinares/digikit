@@ -393,6 +393,7 @@ export const HERMETIC = {
   // The HTML report embeds the theme, the style and the player.
   'dsp-quality': [
     '{workspaceRoot}/packages/workbench-core/ui/styles/themes/digikit.css',
+    '{workspaceRoot}/packages/workbench-core/ui/styles/palettes/lavender.css',
     '{workspaceRoot}/packages/sharc-rig-kit/src/quality-html.css',
     '{workspaceRoot}/packages/sharc-rig-kit/src/quality-listen.js',
   ],

@@ -10,6 +10,8 @@ import { sim } from './sim';
 import { previewSymbolImage } from './symbols-mock';
 
 const query = new URLSearchParams(location.search);
+// `seed`: a fixed clock, so time-relative views (the utilization window) are the same on every run
+if (query.has('seed')) Date.now = () => 1_800_000_000_000;
 export const emulator = previewEmulator(query);
 export const isTauri = (): boolean => true;
 export const convertFileSrc = (path: string): string => path;
@@ -56,7 +58,7 @@ export async function invoke<T>(cmd: string, args?: any, _options?: { headers?: 
       emulator.screen.key(args.code, false);
       return (symbols ? symbolsSnapshot : await emulator.snapshot()) as T;
     case 'emu_audio_status':
-      return null as T;
+      return emulator.audioStatus() as T;
     case 'emu_stop':
       return undefined as T;
     case 'emu_pick_syx':
@@ -70,6 +72,8 @@ export async function invoke<T>(cmd: string, args?: any, _options?: { headers?: 
     case 'local_pick_folder':
       return (await pickFolder()) as T;
     case 'card_open_folder':
+    case 'app_open_repository':
+    case 'app_set_icon':
       return undefined as T;
     case 'remote_audio_inputs':
       return [{ id: 'audio-input', name: remotePort }] as T;
@@ -97,6 +101,12 @@ export async function invoke<T>(cmd: string, args?: any, _options?: { headers?: 
       return (await firmware.midi.recv(Number(args?.timeoutMs))) as T;
     case 'bulk_list':
       return [] as T;
+    case 'imported_folder':
+      return { path: '', custom: false } as T;
+    case 'imported_scan':
+      return [] as T;
+    case 'app_edition':
+      return { listsRepoModules: false } as T;
     case 'dkprof_wasm':
       return (await (await fetch(dkprofUrl)).arrayBuffer()) as T;
     case 'sample_wasm':

@@ -6,6 +6,7 @@ use std::{fmt::Write, path::Path};
 mod comparison;
 
 const THEME: &str = include_str!("../../workbench-core/ui/styles/themes/digikit.css");
+const PALETTE: &str = include_str!("../../workbench-core/ui/styles/palettes/lavender.css");
 const STYLE: &str = include_str!("../../sharc-rig-kit/src/quality-html.css");
 const PLAYER: &str = include_str!("../../sharc-rig-kit/src/quality-listen.js");
 const TAKES: [(&str, &str); 2] = [("baseline", "A · Baseline"), ("candidate", "B · Candidate")];
@@ -261,6 +262,7 @@ pub(crate) fn html(report: &Value, out: &Path) -> String {
 <title>{title} · DSP quality</title>
 <style>
 {THEME}
+{PALETTE}
 {STYLE}
 </style>
 </head>

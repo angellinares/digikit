@@ -71,28 +71,17 @@ fn module_id_is_two_safe_components() {
 
 #[test]
 fn reservations_keep_existing_reports() {
-    let checkout = tempfile::tempdir().unwrap();
-    let root = checkout.path().canonicalize().unwrap();
-    let first = reserve_folder(&root).unwrap();
-    let report = root.join(&first).join("quality.json");
+    let state = tempfile::tempdir().unwrap();
+    let runs = state.path().canonicalize().unwrap().join("runs");
+    let first = reserve_folder(&runs).unwrap();
+    let report = first.join("quality.json");
     fs::write(&report, "first run").unwrap();
 
-    let second = reserve_folder(&root).unwrap();
+    let second = reserve_folder(&runs).unwrap();
     assert_ne!(first, second);
-    assert!(second.starts_with("out/runs"));
-    assert!(root.join(second).is_dir());
+    assert!(second.starts_with(&runs));
+    assert!(second.is_dir());
     assert_eq!(fs::read_to_string(report).unwrap(), "first run");
-}
-
-#[cfg(unix)]
-#[test]
-fn report_reservation_refuses_an_output_tree_outside_the_checkout() {
-    let checkout = tempfile::tempdir().unwrap();
-    let outside = tempfile::tempdir().unwrap();
-    std::os::unix::fs::symlink(outside.path(), checkout.path().join("out")).unwrap();
-
-    assert!(reserve_folder(&checkout.path().canonicalize().unwrap()).is_err());
-    assert!(!outside.path().join("runs").exists());
 }
 
 #[test]
@@ -117,11 +106,12 @@ fn a_failed_outcome_is_a_report_and_a_wrong_module_is_an_error() {
 fn history_keeps_matching_runs_in_stable_newest_first_order() {
     use std::time::Duration;
 
-    let checkout = tempfile::tempdir().unwrap();
-    let root = checkout.path().canonicalize().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let state_dir = state.path().canonicalize().unwrap();
     let module = "acme/delay";
-    assert!(reports(&root, module).unwrap().is_empty());
-    let runs = runs_directory(&root, true).unwrap();
+    let runs = state_dir.join("runs");
+    assert!(reports(&runs, module).unwrap().is_empty());
+    fs::create_dir_all(&runs).unwrap();
     let write = |name: &str, id: &str, outcome: &str, seconds| {
         let folder = runs.join(name);
         fs::create_dir_all(&folder).unwrap();
@@ -171,7 +161,7 @@ fn history_keeps_matching_runs_in_stable_newest_first_order() {
         fs::create_dir(&linked).unwrap();
         symlink(b.join("quality.json"), linked.join("quality.json")).unwrap();
     }
-    let discovered: Vec<_> = reports(&root, module)
+    let discovered: Vec<_> = reports(&runs, module)
         .unwrap()
         .into_iter()
         .map(|run| (run.folder, run.outcome))

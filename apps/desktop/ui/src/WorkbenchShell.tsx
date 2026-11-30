@@ -1,5 +1,13 @@
 import { targetKey } from '@digi/workbench-core/transfer/session-core.ts';
 import { watchOpenModule } from './shell/open-module';
+import AboutDialog from './shell/AboutDialog';
+import { BoardCache } from './shell/board-cache';
+import { warmBoardCache } from './shell/board-warmup';
+import { createSceneWarmer } from './shell/about-loader';
+import { aboutPreview } from './shell/about-preview';
+import { createScenePreparer } from './shell/about-prep';
+import type { PreparedScene } from './shell/about-scene';
+import mark from '@digi/workbench-core/ui/brand/digikit-mark.svg?raw';
 import {
   For,
   Match,
@@ -44,12 +52,13 @@ import { createTargetHealth } from './target-health';
 import type { SpanRecording } from './span-recording';
 import type { PerformanceView } from './PerformancePanel';
 import { createSavedPerformance } from './saved-performance';
-import { createUtilizationHistory } from './utilization-history';
+import { createUtilizationHistory, type UtilizationPoint } from './utilization-history';
 import { percent } from './device-health';
 import type { Page } from './page-core';
 import { failureEntry, healthChanges, healthStart } from './log-core';
 import { createWorkbenchEmulator } from './emulator/emulator';
-import { themes, type createTheme } from './theme';
+import { themes, palettes, type Appearance } from './appearance';
+import { syncAppIcon } from './app-icon';
 import { createLogFollow, followSession, type FollowEnv } from './log-follow';
 import { createDkProfLoader } from './dkprof-env';
 import { createDeviceNames, createEmulatorNames, selectedSymbolImage } from './log-names-backend';
@@ -102,17 +111,25 @@ export interface WorkbenchShellOptions {
   browserPreview?: boolean;
   logSources?: Pick<FollowEnv, 'emulator' | 'device'>;
   initialDockHeight?: number;
+  /** The preview only: utilization samples the emulator history starts with (a minute of readings without the wait). */
+  utilizationSeed?: (now: number) => UtilizationPoint[];
 }
 
 export default function WorkbenchShell(
   props: WorkbenchShellOptions & {
-    theme: ReturnType<typeof createTheme>;
+    appearance: Appearance;
     host: Host;
     analyzerWorkers: WorkerFactory<'analyzer'>;
     tools: Pick<DesktopApps, 'drawer' | 'log' | 'logWriter' | 'emulatorActions'>;
   },
 ) {
   const app = useTransferApp();
+  syncAppIcon({
+    host: props.host,
+    root: document.documentElement,
+    theme: props.appearance.theme,
+    palette: props.appearance.palette,
+  });
   onCleanup(app.connection.dispose);
   const fw = useFirmwareApp();
   const { drawer, log, logWriter, emulatorActions } = untrack(() => props.tools);
@@ -125,6 +142,18 @@ export default function WorkbenchShell(
   const { busy, currentJob, jobs, runJob, syncControllerJob } = app.jobs;
   const flashRun = fw.state.run;
   const [controllerJob, setControllerJob] = createSignal<ControllerJob | null>(null);
+  const boardCache = new BoardCache();
+  const warmScene = createSceneWarmer();
+  const scenePreparer = createScenePreparer<PreparedScene>({
+    create: () =>
+      import('./shell/about-scene').then((m) => m.prepareAboutScene({ root: document.documentElement, svg: mark })),
+    destroy: (prepared) => prepared.destroy(),
+  });
+  onCleanup(scenePreparer.dispose);
+  const prepareAbout = () => {
+    warmScene();
+    scenePreparer.prepare();
+  };
   const [error, setError] = createSignal('');
   const [reloadNote, setReloadNote] = createSignal('');
   const [now, setNow] = createSignal(Date.now());
@@ -344,7 +373,7 @@ export default function WorkbenchShell(
     selected,
     () => !app.target.switching() && !busy('target') && app.connection.connection().state === 'connected',
   );
-  const utilization = createUtilizationHistory(selected, remoteHealth);
+  const utilization = createUtilizationHistory(selected, remoteHealth, Date.now, props.utilizationSeed);
   // a memo, so its readers re-run only when the id changes
   const device = createMemo(() => {
     const d = knownDevice();
@@ -499,6 +528,14 @@ export default function WorkbenchShell(
       else void reload('Reloaded at');
     }
   };
+  onMount(() => {
+    // About opens at the window size: generate its board once the shell is idle.
+    const cancelWarmup = warmBoardCache({
+      cache: boardCache,
+      size: () => ({ width: document.documentElement.clientWidth, height: document.documentElement.clientHeight }),
+    });
+    onCleanup(cancelWarmup);
+  });
   onMount(() => window.addEventListener('keydown', onKey));
   onCleanup(() => window.removeEventListener('keydown', onKey));
 
@@ -523,6 +560,16 @@ export default function WorkbenchShell(
     } catch (e) {
       setError(`Diagnostics failed: ${message(e)}`);
       logInput(failureEntry('emulator', 'diagnostics', message(e)));
+    }
+  };
+  // `?about=1` opens About at startup (previews and screenshots); `?about-still=t,wave` freezes its scene.
+  const [aboutOpen, setAboutOpen] = createSignal(aboutPreview(location.search).open);
+  const openRepository = async () => {
+    try {
+      await props.host.shell.openRepository();
+    } catch (e) {
+      setError(`Opening the repository failed: ${message(e)}`);
+      logInput(failureEntry('emulator', 'open repository', message(e)));
     }
   };
   const chooseSamples = async (list: FileList | null) => {
@@ -731,6 +778,28 @@ export default function WorkbenchShell(
           moduleId={moduleId()}
           onNavigate={setPage}
           onOpenModule={openModule}
+          onAbout={() => setAboutOpen(true)}
+          onAboutHover={prepareAbout}
+        />
+        <AboutDialog
+          open={aboutOpen()}
+          version={buildInfo()?.version}
+          repository={buildInfo()?.repository}
+          onOpenRepository={() => void openRepository()}
+          onClose={() => setAboutOpen(false)}
+          mountScene={async (host) => {
+            const prepared = await scenePreparer.take();
+            const m = await import('./shell/about-scene');
+            const { still } = aboutPreview(location.search);
+            return m.mountAboutScene(host, {
+              root: document.documentElement,
+              svg: mark,
+              reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+              cache: boardCache,
+              ...(prepared ? { prepared } : {}),
+              ...(still ? { still } : {}),
+            });
+          }}
         />
         <div class="content">
           {/* The faceplate stays mounted behind the Transfer and Remote pages: the emulator, its audio and the snapshot pump run on. */}
@@ -929,10 +998,19 @@ export default function WorkbenchShell(
               <label>
                 Theme
                 <select
-                  value={props.theme.current()}
-                  onChange={(event) => props.theme.select(event.currentTarget.value)}
+                  value={props.appearance.theme()}
+                  onChange={(event) => props.appearance.selectTheme(event.currentTarget.value)}
                 >
                   <For each={Object.entries(themes)}>{([id, label]) => <option value={id}>{label}</option>}</For>
+                </select>
+              </label>
+              <label>
+                Palette
+                <select
+                  value={props.appearance.palette()}
+                  onChange={(event) => props.appearance.selectPalette(event.currentTarget.value)}
+                >
+                  <For each={Object.entries(palettes)}>{([id, label]) => <option value={id}>{label}</option>}</For>
                 </select>
               </label>
             </section>

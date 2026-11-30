@@ -75,6 +75,7 @@ export function createProfileSession(deps: ProfileSessionDeps) {
             if (previous && previous.imageId !== next.imageId) clearSpans();
             spans.push(next.observedAt, next.snap, next.modules);
             setIntervals(spans.intervals());
+            for (const earlier of next.backfill ?? []) history.push(earlier, next.modules);
             history.push(next.snap, next.modules);
             setHistoryVersion((v) => v + 1);
             if (next.dsp) setDsp(next.dsp);

@@ -30,8 +30,8 @@ pub mod sharc_profile;
 pub mod snapshot_store;
 
 pub use controller::{
-    CardSource, Command, Config, Handle, JsonReply, Mode, Reply, ScenarioSetup, load_scenario,
-    spawn,
+    AudioResolver, CardSource, Command, Config, Handle, JsonReply, Mode, Reply, ScenarioSetup,
+    load_scenario, spawn,
 };
 pub use devicefolders::DeviceFoldersConfig;
 pub use events::Events;

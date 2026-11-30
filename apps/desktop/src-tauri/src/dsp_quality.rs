@@ -10,14 +10,13 @@ use serde_json::Value;
 use tauri::ipc::Channel;
 
 use dsp_fixture::{
-    REPORT_LIMIT, TargetScenario, require_directory, runs_directory, target_scenarios,
-    valid_module_id,
+    REPORT_LIMIT, TargetScenario, require_directory, target_scenarios, valid_module_id,
 };
 use dsp_quality::Progress as RigProgress;
 
 pub(crate) mod target_fixture;
 
-const RUNS: &str = "out/runs";
+use crate::state_dirs::StateDirs;
 
 #[derive(Serialize)]
 pub struct DspQualityRun {
@@ -106,51 +105,62 @@ pub async fn dsp_target_scenarios(module: String) -> Result<Vec<TargetScenario>,
 
 #[tauri::command]
 pub async fn dsp_quality_run(
+    dirs: tauri::State<'_, StateDirs>,
     module: String,
     progress: Channel<RigProgress>,
 ) -> Result<DspQualityRun, String> {
     if !valid_module_id(&module) {
         return Err("Choose a lowercase module ID in author/name form.".into());
     }
+    let runs = dirs.runs();
     tauri::async_runtime::spawn_blocking(move || {
         let root = digi_control::runtime_patch::find_root(None)?;
         let root = fs::canonicalize(&root).map_err(|e| format!("{}: {e}", root.display()))?;
-        run(&root, &module, progress)
+        run(&root, &runs, &module, progress)
     })
     .await
     .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-pub async fn dsp_quality_reports(module: String) -> Result<Vec<DspQualityReport>, String> {
+pub async fn dsp_quality_reports(
+    dirs: tauri::State<'_, StateDirs>,
+    module: String,
+) -> Result<Vec<DspQualityReport>, String> {
     if !valid_module_id(&module) {
         return Ok(Vec::new());
     }
-    tauri::async_runtime::spawn_blocking(move || {
-        let root = digi_control::runtime_patch::find_root(None)?;
-        let root = fs::canonicalize(&root).map_err(|e| format!("{}: {e}", root.display()))?;
-        reports(&root, &module)
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    let runs = dirs.runs();
+    tauri::async_runtime::spawn_blocking(move || reports(&runs, &module))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
-fn reserve_folder(root: &Path) -> Result<PathBuf, String> {
-    let runs =
-        runs_directory(root, true).map_err(|e| format!("{}: {e}", root.join(RUNS).display()))?;
-    let folder = tempfile::Builder::new()
+/// The report folders' parent, made first when `create`; it must be a regular directory (a link is followed once, here, not inside it).
+fn runs_folder(runs: &Path, create: bool) -> io::Result<PathBuf> {
+    if create {
+        fs::create_dir_all(runs)?;
+    }
+    let dir = fs::canonicalize(runs)?;
+    require_directory(&dir)?;
+    Ok(dir)
+}
+
+/// A new, empty report folder in `runs`; its path.
+fn reserve_folder(runs: &Path) -> Result<PathBuf, String> {
+    let parent = runs_folder(runs, true).map_err(|e| format!("{}: {e}", runs.display()))?;
+    Ok(tempfile::Builder::new()
         .prefix("dsp-quality-")
-        .tempdir_in(runs)
+        .tempdir_in(parent)
         .map_err(|e| format!("Could not reserve a DSP quality report folder: {e}"))?
-        .keep();
-    Ok(Path::new(RUNS).join(folder.file_name().expect("temporary directory name")))
+        .keep())
 }
 
-fn reports(root: &Path, module: &str) -> Result<Vec<DspQualityReport>, String> {
-    let entries = match runs_directory(root, false).and_then(fs::read_dir) {
+fn reports(runs: &Path, module: &str) -> Result<Vec<DspQualityReport>, String> {
+    let entries = match runs_folder(runs, false).and_then(fs::read_dir) {
         Ok(entries) => entries,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(e) => return Err(format!("{}: {e}", root.join(RUNS).display())),
+        Err(e) => return Err(format!("{}: {e}", runs.display())),
     };
     let mut matches: Vec<_> = entries
         .filter_map(Result::ok)
@@ -189,8 +199,13 @@ fn reports(root: &Path, module: &str) -> Result<Vec<DspQualityReport>, String> {
     Ok(matches.into_iter().map(|(_, report)| report).collect())
 }
 
-fn run(root: &Path, module: &str, progress: Channel<RigProgress>) -> Result<DspQualityRun, String> {
-    let folder = root.join(reserve_folder(root)?);
+fn run(
+    root: &Path,
+    runs: &Path,
+    module: &str,
+    progress: Channel<RigProgress>,
+) -> Result<DspQualityRun, String> {
+    let folder = reserve_folder(runs)?;
     let mut channel = Some(progress);
     dsp_quality::write_report(
         root,

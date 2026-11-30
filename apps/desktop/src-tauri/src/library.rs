@@ -1,14 +1,13 @@
-//! The module library: the `.dkm` files of the run-time modules, one folder per device (`out/modules/<device>/<id>.dkm`).
+//! The module library: the `.dkm` files of the run-time modules, one folder per device (`<library>/<device>/<id>.dkm`, the folder is `StateDirs::library`).
 //! The modules are listed from their manifests (`lib_manifests`) and compiled when installed (`lib_package` gives a module folder as the bytes of a
 //! `.dkmod`); this folder holds what is not compiled on install: the built services and port files that `lib_services` copies in. `lib_scan` and
-//! `lib_read` let the page read the folder (the one thing the page cannot do itself: file access). A packaged app would bundle a
-//! folder and point LIBRARY_DIR there.
+//! `lib_read` let the page read the folder (the one thing the page cannot do itself: file access).
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-/// The library folder, relative to the repository root (one subfolder per device short name).
-const LIBRARY_DIR: &str = "out/modules";
+use crate::assets::Assets;
+use crate::state_dirs::StateDirs;
 
 #[derive(Serialize, Debug, PartialEq)]
 pub struct LibFile {
@@ -17,7 +16,7 @@ pub struct LibFile {
     pub size: u64,
 }
 
-fn device_dir(root: &Path, device: &str) -> Result<PathBuf, String> {
+fn device_dir(library: &Path, device: &str) -> Result<PathBuf, String> {
     if device.is_empty()
         || !device
             .bytes()
@@ -25,7 +24,7 @@ fn device_dir(root: &Path, device: &str) -> Result<PathBuf, String> {
     {
         return Err(format!("not a device id: {device:?}"));
     }
-    Ok(root.join(LIBRARY_DIR).join(device))
+    Ok(library.join(device))
 }
 
 fn walk(dir: &Path, base: &Path, out: &mut Vec<LibFile>) -> std::io::Result<()> {
@@ -55,8 +54,8 @@ fn walk(dir: &Path, base: &Path, out: &mut Vec<LibFile>) -> std::io::Result<()> 
 }
 
 /// The `.dkm` module files, the `.dks` service files and the `.dkport` port files under the device's folder, by path. A missing folder is an empty library.
-pub fn scan(root: &Path, device: &str) -> Result<Vec<LibFile>, String> {
-    let dir = device_dir(root, device)?;
+pub fn scan(library: &Path, device: &str) -> Result<Vec<LibFile>, String> {
+    let dir = device_dir(library, device)?;
     let mut out = vec![];
     match walk(&dir, &dir, &mut out) {
         Ok(()) => {}
@@ -68,8 +67,8 @@ pub fn scan(root: &Path, device: &str) -> Result<Vec<LibFile>, String> {
 }
 
 /// The bytes of one library file; a path that leaves the device's folder is refused.
-pub fn read(root: &Path, device: &str, rel: &str) -> Result<Vec<u8>, String> {
-    let dir = device_dir(root, device)?;
+pub fn read(library: &Path, device: &str, rel: &str) -> Result<Vec<u8>, String> {
+    let dir = device_dir(library, device)?;
     if rel
         .split('/')
         .any(|p| p.is_empty() || p == "." || p == "..")
@@ -85,8 +84,8 @@ const MAP_EXT: &str = ".addrmap.json";
 
 /// Keep the address map of a module the app compiled, as `<device folder>/<author/name>.addrmap.json` (the map names the build it is of: its key holds the
 /// `.dkm`'s sha256, so a rebuild's map replaces the old one). The id is `author/name`; a path that leaves the folder is refused.
-pub fn store_map(root: &Path, device: &str, id: &str, json: &str) -> Result<(), String> {
-    let dir = device_dir(root, device)?;
+pub fn store_map(library: &Path, device: &str, id: &str, json: &str) -> Result<(), String> {
+    let dir = device_dir(library, device)?;
     if id.split('/').count() != 2
         || id
             .split('/')
@@ -133,9 +132,7 @@ pub struct LibMap {
     pub json: String,
 }
 
-/// Where the ship maps of prepared firmware images are kept, one folder per device: `out/addrmap/<device>/<image id>.ship.json`.
-const SHIP_DIR: &str = "out/addrmap";
-
+/// The ship maps of prepared firmware images are kept in `StateDirs::addrmap`, one folder per device: `<device>/<image id>.ship.json`.
 /// The ship map of a firmware image and the addresses of its load-table symbols (`firmware_prepare` writes it; docs/ADDRMAP.md "Workbench").
 #[derive(Serialize, serde::Deserialize, Debug, PartialEq, Clone)]
 pub struct ShipRecord {
@@ -147,7 +144,7 @@ pub struct ShipRecord {
     pub symbols: std::collections::BTreeMap<String, u64>,
 }
 
-fn ship_file(root: &Path, device: &str, image_id: &str) -> Result<PathBuf, String> {
+fn ship_file(addrmap: &Path, device: &str, image_id: &str) -> Result<PathBuf, String> {
     if image_id.is_empty() || !image_id.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err(format!("not an image id: {image_id:?}"));
     }
@@ -158,15 +155,12 @@ fn ship_file(root: &Path, device: &str, image_id: &str) -> Result<PathBuf, Strin
     {
         return Err(format!("not a device id: {device:?}"));
     }
-    Ok(root
-        .join(SHIP_DIR)
-        .join(device)
-        .join(format!("{image_id}.ship.json")))
+    Ok(addrmap.join(device).join(format!("{image_id}.ship.json")))
 }
 
 /// Keep the ship map of a prepared image for the workbench (written when its bytes changed).
-pub fn store_ship(root: &Path, device: &str, record: &ShipRecord) -> Result<(), String> {
-    let path = ship_file(root, device, &record.image_id)?;
+pub fn store_ship(addrmap: &Path, device: &str, record: &ShipRecord) -> Result<(), String> {
+    let path = ship_file(addrmap, device, &record.image_id)?;
     let text = serde_json::to_string(record).map_err(|e| e.to_string())?;
     if std::fs::read(&path).ok().as_deref() == Some(text.as_bytes()) {
         return Ok(());
@@ -185,8 +179,8 @@ pub struct LibMaps {
 }
 
 /// The kept ship maps of a device, by image id; a file that does not parse is left out.
-fn read_ships(root: &Path, device: &str) -> Result<Vec<ShipRecord>, String> {
-    let dir = ship_file(root, device, "0")?
+fn read_ships(addrmap: &Path, device: &str) -> Result<Vec<ShipRecord>, String> {
+    let dir = ship_file(addrmap, device, "0")?
         .parent()
         .map(Path::to_path_buf)
         .ok_or("no folder")?;
@@ -210,8 +204,8 @@ fn read_ships(root: &Path, device: &str) -> Result<Vec<ShipRecord>, String> {
 }
 
 /// The address maps of the device: the ship maps of its prepared images, and the maps of the modules compiled for it (`store_map`); a missing folder is an empty list.
-pub fn read_maps(root: &Path, device: &str) -> Result<LibMaps, String> {
-    let dir = device_dir(root, device)?;
+pub fn read_maps(library: &Path, addrmap: &Path, device: &str) -> Result<LibMaps, String> {
+    let dir = device_dir(library, device)?;
     let mut modules = vec![];
     match walk_maps(&dir, &dir, &mut modules) {
         Ok(()) => {}
@@ -220,7 +214,7 @@ pub fn read_maps(root: &Path, device: &str) -> Result<LibMaps, String> {
     }
     modules.sort_by(|a, b| a.id.cmp(&b.id));
     Ok(LibMaps {
-        ships: read_ships(root, device)?,
+        ships: read_ships(addrmap, device)?,
         modules,
     })
 }
@@ -290,28 +284,22 @@ pub struct LibFailure {
     pub error: String,
 }
 
-/// Where the built `.dks` services of a device are, relative to the repository root: `dist/modules/<device>/<stem>.dks`.
-const SERVICES_DIST_DIR: &str = "dist/modules";
-/// Where the port files are (`patchkit:ports`): `dist/ports/<device>-<version>.dkport`.
-const PORTS_DIST_DIR: &str = "dist/ports";
-
-/// Copy the `.dks` files of `dist/modules/<device>/` and the `.dkport` files of `dist/ports/` for the device (`<device>-<version>.dkport`) into the device's library
-/// folder when their bytes changed (as for a `.dkm`). A missing source folder is none. A failure goes to `failures`.
-fn copy_services(root: &Path, device: &str, dir: &Path, failures: &mut Vec<LibFailure>) {
-    copy_files(
-        &root.join(SERVICES_DIST_DIR).join(device),
-        "dks",
-        None,
-        dir,
-        failures,
-    );
-    copy_files(
-        &root.join(PORTS_DIST_DIR),
-        "dkport",
-        Some(device),
-        dir,
-        failures,
-    );
+/// Copy the `.dks` files of the `services/<device>` asset and the `.dkport` files of the `ports` asset for the device (`<device>-<version>.dkport`) into the
+/// device's library folder when their bytes changed (as for a `.dkm`). A source that is not there is a failure. A failure goes to `failures`.
+fn copy_services(assets: &Assets, device: &str, dir: &Path, failures: &mut Vec<LibFailure>) {
+    let sources = [
+        (assets.dir(&format!("services/{device}")), "dks", None),
+        (assets.dir("ports"), "dkport", Some(device)),
+    ];
+    for (source, ext, prefix) in sources {
+        match source {
+            Ok(source) => copy_files(&source, ext, prefix, dir, failures),
+            Err(error) => failures.push(LibFailure {
+                id: "services".to_string(),
+                error,
+            }),
+        }
+    }
 }
 
 /// The files of `source` with the extension `ext` (and, with `prefix`, a name that starts with `<prefix>-`) copied into `dir` when their bytes changed.
@@ -322,9 +310,8 @@ fn copy_files(
     dir: &Path,
     failures: &mut Vec<LibFailure>,
 ) {
-    let entries = match std::fs::read_dir(&source) {
+    let entries = match std::fs::read_dir(source) {
         Ok(entries) => entries,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return,
         Err(e) => {
             failures.push(LibFailure {
                 id: "services".to_string(),
@@ -364,12 +351,16 @@ fn copy_files(
 /// Copy the built services (`.dks`) and the port files of a device into its library folder: the one part of the library that is not compiled on install.
 /// Returns what could not be copied.
 #[tauri::command]
-pub async fn lib_services(device: String) -> Result<Vec<LibFailure>, String> {
+pub async fn lib_services(
+    app: tauri::AppHandle,
+    dirs: tauri::State<'_, StateDirs>,
+    device: String,
+) -> Result<Vec<LibFailure>, String> {
+    let (assets, library) = (Assets::of(&app), dirs.library());
     tauri::async_runtime::spawn_blocking(move || {
-        let root = root()?;
-        let dir = device_dir(&root, &device)?;
+        let dir = device_dir(&library, &device)?;
         let mut failures = vec![];
-        copy_services(&root, &device, &dir, &mut failures);
+        copy_services(&assets, &device, &dir, &mut failures);
         Ok(failures)
     })
     .await
@@ -378,77 +369,91 @@ pub async fn lib_services(device: String) -> Result<Vec<LibFailure>, String> {
 
 /// The built modules of a device (its short name): path and size of each.
 #[tauri::command]
-pub async fn lib_scan(device: String) -> Result<Vec<LibFile>, String> {
-    tauri::async_runtime::spawn_blocking(move || scan(&root()?, &device))
+pub async fn lib_scan(
+    dirs: tauri::State<'_, StateDirs>,
+    device: String,
+) -> Result<Vec<LibFile>, String> {
+    let library = dirs.library();
+    tauri::async_runtime::spawn_blocking(move || scan(&library, &device))
         .await
         .map_err(|e| e.to_string())?
 }
 
 /// The address maps of a device: its prepared images' ship maps (`firmware_prepare`) and its built modules' maps (the files beside the `.dkm` files of the folder).
 #[tauri::command]
-pub async fn lib_maps(device: String) -> Result<LibMaps, String> {
-    tauri::async_runtime::spawn_blocking(move || read_maps(&root()?, &device))
+pub async fn lib_maps(
+    dirs: tauri::State<'_, StateDirs>,
+    device: String,
+) -> Result<LibMaps, String> {
+    let (library, addrmap) = (dirs.library(), dirs.addrmap());
+    tauri::async_runtime::spawn_blocking(move || read_maps(&library, &addrmap, &device))
         .await
         .map_err(|e| e.to_string())?
 }
 
 /// Keep the address map of a module the app compiled (`store_map`).
 #[tauri::command]
-pub async fn lib_store_map(device: String, id: String, json: String) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || store_map(&root()?, &device, &id, &json))
+pub async fn lib_store_map(
+    dirs: tauri::State<'_, StateDirs>,
+    device: String,
+    id: String,
+    json: String,
+) -> Result<(), String> {
+    let library = dirs.library();
+    tauri::async_runtime::spawn_blocking(move || store_map(&library, &device, &id, &json))
         .await
         .map_err(|e| e.to_string())?
 }
 
 /// One library file as raw bytes.
 #[tauri::command]
-pub async fn lib_read(device: String, path: String) -> Result<tauri::ipc::Response, String> {
+pub async fn lib_read(
+    dirs: tauri::State<'_, StateDirs>,
+    device: String,
+    path: String,
+) -> Result<tauri::ipc::Response, String> {
+    let library = dirs.library();
     tauri::async_runtime::spawn_blocking(move || {
-        read(&root()?, &device, &path).map(tauri::ipc::Response::new)
+        read(&library, &device, &path).map(tauri::ipc::Response::new)
     })
     .await
     .map_err(|e| e.to_string())?
 }
 
-/// The converter of the Samples tab (`apps/web/public/dksample.wasm`, built by `mise run wasm:patchkit`),
-/// as raw bytes. The page cannot import it: the file is a build product, not in the repository.
-#[tauri::command]
-pub async fn sample_wasm() -> Result<tauri::ipc::Response, String> {
-    tauri::async_runtime::spawn_blocking(|| {
-        let path = root()?.join("apps/web/public/dksample.wasm");
+/// The bytes of a file asset.
+async fn asset_bytes(
+    app: tauri::AppHandle,
+    name: &'static str,
+) -> Result<tauri::ipc::Response, String> {
+    let assets = Assets::of(&app);
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = assets.file(name)?;
         std::fs::read(&path)
             .map(tauri::ipc::Response::new)
-            .map_err(|e| format!("{}: {e} (build it: mise run wasm:patchkit)", path.display()))
+            .map_err(|e| format!("{}: {e}", path.display()))
     })
     .await
     .map_err(|e| e.to_string())?
 }
 
-/// The needs reader of the Transfer page: `apps/web/public/patchkit.wasm` (`pk_needs`, the Rust code that infers what a `.dkm` takes of the device;
+/// The converter of the Samples tab (`wasm/dksample.wasm`, built by `mise run wasm:patchkit`), as raw bytes. The page cannot import it: the file is a
+/// build product, not in the repository.
+#[tauri::command]
+pub async fn sample_wasm(app: tauri::AppHandle) -> Result<tauri::ipc::Response, String> {
+    asset_bytes(app, "wasm/dksample.wasm").await
+}
+
+/// The needs reader of the Transfer page: `wasm/patchkit.wasm` (`pk_needs`, the Rust code that infers what a `.dkm` takes of the device;
 /// built by `mise run wasm:patchkit`), as raw bytes.
 #[tauri::command]
-pub async fn patchkit_wasm() -> Result<tauri::ipc::Response, String> {
-    tauri::async_runtime::spawn_blocking(|| {
-        let path = root()?.join("apps/web/public/patchkit.wasm");
-        std::fs::read(&path)
-            .map(tauri::ipc::Response::new)
-            .map_err(|e| format!("{}: {e} (build it: mise run wasm:patchkit)", path.display()))
-    })
-    .await
-    .map_err(|e| e.to_string())?
+pub async fn patchkit_wasm(app: tauri::AppHandle) -> Result<tauri::ipc::Response, String> {
+    asset_bytes(app, "wasm/patchkit.wasm").await
 }
 
-/// The profile and address-lookup code of the Log pane: `apps/web/public/dkprof.wasm` (built by `mise run wasm:dkprof`), as raw bytes.
+/// The profile and address-lookup code of the Log pane: `wasm/dkprof.wasm` (built by `mise run wasm:dkprof`), as raw bytes.
 #[tauri::command]
-pub async fn dkprof_wasm() -> Result<tauri::ipc::Response, String> {
-    tauri::async_runtime::spawn_blocking(|| {
-        let path = root()?.join("apps/web/public/dkprof.wasm");
-        std::fs::read(&path)
-            .map(tauri::ipc::Response::new)
-            .map_err(|e| format!("{}: {e} (build it: mise run wasm:dkprof)", path.display()))
-    })
-    .await
-    .map_err(|e| e.to_string())?
+pub async fn dkprof_wasm(app: tauri::AppHandle) -> Result<tauri::ipc::Response, String> {
+    asset_bytes(app, "wasm/dkprof.wasm").await
 }
 
 #[cfg(test)]
@@ -461,6 +466,10 @@ mod tests {
         let mut shorts = registry.devices().iter().map(|d| d.short.clone());
         (shorts.next().unwrap(), shorts.next().unwrap())
     }
+
+    /// The library and ship-map folders of a scratch root (what `StateDirs` gives the app).
+    const LIBRARY_DIR: &str = "library";
+    const ADDRMAP_DIR: &str = "addrmap";
 
     fn library(name: &str) -> PathBuf {
         let root =
@@ -520,8 +529,9 @@ mod tests {
         let (full, empty) = two_devices();
         let dir = root.join(LIBRARY_DIR).join(&full);
         std::fs::write(dir.join("fx.dks"), b"FXSV").unwrap();
+        let lib = root.join(LIBRARY_DIR);
         assert_eq!(
-            scan(&root, &full).unwrap(),
+            scan(&lib, &full).unwrap(),
             vec![
                 LibFile {
                     path: "acme/synth.dkm".into(),
@@ -537,9 +547,9 @@ mod tests {
                 }
             ]
         );
-        assert_eq!(scan(&root, &empty).unwrap(), vec![]);
-        assert!(scan(&root, "../x").is_err());
-        assert_eq!(read(&root, &full, "acme/synth.dkm").unwrap(), b"SYNTH");
+        assert_eq!(scan(&lib, &empty).unwrap(), vec![]);
+        assert!(scan(&lib, "../x").is_err());
+        assert_eq!(read(&lib, &full, "acme/synth.dkm").unwrap(), b"SYNTH");
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -547,19 +557,19 @@ mod tests {
     fn the_maps_are_the_stored_module_maps_and_the_kept_ship_maps() {
         let root = library("maps");
         let (full, empty) = two_devices();
-        let dir = root.join(LIBRARY_DIR).join(&full);
-        store_map(&root, &full, "acme/synth", "{\"kind\":\"module\"}").unwrap();
-        store_map(&root, &full, "acme/synth", "{\"kind\":\"module\"}").unwrap(); // unchanged: not written again
-        assert!(store_map(&root, &full, "../x", "{}").is_err());
-        assert!(store_map(&root, &full, "acme/../../x", "{}").is_err());
+        let (lib, addrmap) = (root.join(LIBRARY_DIR), root.join(ADDRMAP_DIR));
+        store_map(&lib, &full, "acme/synth", "{\"kind\":\"module\"}").unwrap();
+        store_map(&lib, &full, "acme/synth", "{\"kind\":\"module\"}").unwrap(); // unchanged: not written again
+        assert!(store_map(&lib, &full, "../x", "{}").is_err());
+        assert!(store_map(&lib, &full, "acme/../../x", "{}").is_err());
         let ship = ShipRecord {
             image_id: "0123456789abcdef".into(),
             ship: "{\"kind\":\"ship\"}".into(),
             symbols: [("DKRT_STATE".to_string(), 0x4010_0000)].into(),
         };
-        store_ship(&root, &full, &ship).unwrap();
-        store_ship(&root, &full, &ship).unwrap(); // unchanged: not written again
-        let maps = read_maps(&root, &full).unwrap();
+        store_ship(&addrmap, &full, &ship).unwrap();
+        store_ship(&addrmap, &full, &ship).unwrap(); // unchanged: not written again
+        let maps = read_maps(&lib, &addrmap, &full).unwrap();
         assert_eq!(
             maps.modules,
             vec![LibMap {
@@ -569,12 +579,12 @@ mod tests {
         );
         assert_eq!(maps.ships, vec![ship.clone()]);
         // another device has neither
-        let none = read_maps(&root, &empty).unwrap();
+        let none = read_maps(&lib, &addrmap, &empty).unwrap();
         assert!(none.modules.is_empty() && none.ships.is_empty());
-        assert!(read_maps(&root, "../x").is_err());
+        assert!(read_maps(&lib, &addrmap, "../x").is_err());
         assert!(
             store_ship(
-                &root,
+                &addrmap,
                 &full,
                 &ShipRecord {
                     image_id: "../x".into(),
@@ -587,16 +597,18 @@ mod tests {
     }
 
     #[test]
-    fn the_services_of_dist_are_copied_into_the_library_when_changed() {
+    fn the_built_services_are_copied_into_the_library_when_changed() {
         let root = library("services");
         let (full, empty) = two_devices();
         let dir = root.join(LIBRARY_DIR).join(&full);
-        let dist = root.join(SERVICES_DIST_DIR).join(&full);
+        let dist = root.join("dist/modules").join(&full);
         std::fs::create_dir_all(&dist).unwrap();
+        std::fs::create_dir_all(root.join("dist/ports")).unwrap();
         std::fs::write(dist.join("fx.dks"), b"FXSV").unwrap();
         std::fs::write(dist.join("notes.txt"), b"not a service").unwrap();
+        let assets = Assets::new(None, Some(root.clone()));
         let mut failures = vec![];
-        copy_services(&root, &full, &dir, &mut failures);
+        copy_services(&assets, &full, &dir, &mut failures);
         assert_eq!(std::fs::read(dir.join("fx.dks")).unwrap(), b"FXSV");
         // only `.dks` files are copied: the library's own notes.txt is untouched
         assert_eq!(
@@ -605,23 +617,26 @@ mod tests {
         );
         // a changed file is written again, the .dkm files stay as they are
         std::fs::write(dist.join("fx.dks"), b"FXS2").unwrap();
-        copy_services(&root, &full, &dir, &mut failures);
+        copy_services(&assets, &full, &dir, &mut failures);
         assert_eq!(std::fs::read(dir.join("fx.dks")).unwrap(), b"FXS2");
         assert_eq!(std::fs::read(dir.join("acme/synth.dkm")).unwrap(), b"SYNTH");
-        // no source folder for another device: nothing copied, nothing failed
+        assert!(failures.is_empty());
+        // no source folder for another device: nothing copied, one failure that says how to build it
         copy_services(
-            &root,
+            &assets,
             &empty,
             &root.join(LIBRARY_DIR).join(&empty),
             &mut failures,
         );
-        assert!(failures.is_empty());
+        assert_eq!(failures.len(), 1);
+        assert!(failures[0].error.contains("not built"), "{failures:?}");
         let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
     fn a_read_stays_inside_the_device_folder() {
         let root = library("read");
+        let lib = root.join(LIBRARY_DIR);
         let (full, empty) = two_devices();
         let outside = format!("../{empty}/x.dkm");
         for bad in [
@@ -632,9 +647,9 @@ mod tests {
             "",
             "a//b.dkm",
         ] {
-            assert!(read(&root, &full, bad).is_err(), "{bad}");
+            assert!(read(&lib, &full, bad).is_err(), "{bad}");
         }
-        assert!(read(&root, &full, "nothing.dkm").is_err());
+        assert!(read(&lib, &full, "nothing.dkm").is_err());
         let _ = std::fs::remove_dir_all(&root);
     }
 }
