@@ -1,6 +1,6 @@
 // The one-key rule (docs/TESTING.md "What a device test's cache key contains"): every device test file takes the narrow key, a
-// `mergeTests` file included; the `-all` twins differ from it only in the run environment. The full tier never replays and the
-// smoke set never replays.
+// `mergeTests` file included; the `-all` twins differ from it only in the run environment. The full tier never replays; the smoke set
+// runs cached like every other selected task.
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -61,29 +61,19 @@ describe('uncached runs', () => {
     expect(fullTierFlags(TIERS.merge)).toEqual({ flags: [], env: {} });
   });
 
-  it('runs the smoke halves uncached after their dependencies, which stay cached', () => {
+  it('runs the smoke set in the same cached call as the other selected tasks', () => {
     const projects = [
       { name: 'p', targets: ['test-device--x--dn2'] },
-      { name: 'q', targets: ['pack', 'test-device--live--dn2'] },
-      {
-        name: 'gate-device-smoke',
-        targets: ['device'],
-        targetDeps: { device: [{ projects: ['q'], target: 'test-device--live--dn2' }] },
-      },
+      { name: 'gate-device-smoke', targets: ['device'] },
     ];
     const pairs = [
       { project: 'p', target: 'test-device--x--dn2' },
       { project: 'gate-device-smoke', target: 'device' },
     ];
-    const calls = invocations(pairs, projects, [{ project: 'q', target: 'pack' }]);
-    const flags = (c) => c.filter((a) => a.startsWith('--'));
-    expect(calls.map(flags)).toEqual([[], ['--skip-nx-cache', '--exclude-task-dependencies']]);
-    expect(calls[1].slice(0, 5)).toEqual(['run-many', '-t', 'test-device--live--dn2', '-p', 'q']);
-    expect(calls[0][2].split(',')).toContain('pack');
     expect(
-      invocations([pairs[0]], projects)
+      invocations(pairs, projects)
         .flat()
-        .filter((a) => a.startsWith('--')),
+        .filter((arg) => arg.startsWith('--')),
     ).toEqual([]);
   });
 });

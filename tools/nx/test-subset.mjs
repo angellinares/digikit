@@ -97,41 +97,9 @@ export const modeSummary = (tests, work = workCores()) => {
 
 // The `run-many` calls for the selection. One call when the cross product of its projects and targets is exact (a project that does not
 // have a target is skipped by Nx); else one call per target.
-// The smoke set is the canary for key gaps: its halves run uncached and alone (`--skip-nx-cache --exclude-task-dependencies`), after
-// the dependencies of the halves (pack, daemons, objects) ran in a normal cached call. `smokeDeps`: the `{ project, target }` pairs of
-// those dependencies (smokeDependencies); the halves come from the graph nodes (smokeHalves).
-export const invocations = (all, projects, smokeDeps = []) => {
-  const isSmoke = (p) => p.project === DEVICE_SMOKE.project && p.target === DEVICE_SMOKE.target;
-  const calls = cachedInvocations(
-    [...all.filter((p) => !isSmoke(p)), ...(all.some(isSmoke) ? smokeDeps : [])],
-    projects,
-  );
-  if (!all.some(isSmoke)) return calls;
-  const halves = smokeHalves(projects).map((id) => ({
-    project: id.slice(0, id.indexOf(':')),
-    target: id.slice(id.indexOf(':') + 1),
-  }));
-  const uncached = cachedInvocations(halves, projects).map((c) => [
-    ...c,
-    '--skip-nx-cache',
-    '--exclude-task-dependencies',
-  ]);
-  return [...calls, ...uncached];
-};
-// The tasks the smoke target depends on, without the halves and the smoke target itself (read from the Nx task graph).
-export const smokeDependencies = (root, run = spawnSync) => {
-  const file = resolve(root, process.env.DIGI_SUBSET_DIR || 'out/runs/test-subset', 'smoke-tasks.json');
-  const done = run(
-    'node',
-    ['tools/nx/nx.mjs', 'run-many', '-t', DEVICE_SMOKE.target, '-p', DEVICE_SMOKE.project, `--graph=${file}`],
-    { cwd: root, encoding: 'utf8' },
-  );
-  if (done.status !== 0) throw new Error(`nx task graph of the smoke set failed:\n${done.stderr || done.stdout}`);
-  const ids = Object.keys(JSON.parse(readFileSync(file, 'utf8')).tasks?.tasks ?? {});
-  return ids
-    .filter((id) => id !== `${DEVICE_SMOKE.project}:${DEVICE_SMOKE.target}` && !deviceHalves([id]).length)
-    .map((id) => ({ project: id.slice(0, id.indexOf(':')), target: id.slice(id.indexOf(':') + 1).split(':')[0] }));
-};
+// The smoke set runs cached like every other selected task: the undeclared-artifact guard, the rig preflight, the read audit and the
+// weekly full CI run catch key gaps, so an uncached smoke run (about an hour per gate) buys too little. `test:full` still runs uncached.
+export const invocations = (all, projects) => cachedInvocations(all, projects);
 const cachedInvocations = (pairs, projects) => {
   if (!pairs.length) return [];
   const have = new Map(projects.map((p) => [p.name, new Set(p.targets)]));
@@ -501,11 +469,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     console.log('test:subset: nothing to run');
     process.exit(0);
   }
-  const calls = invocations(
-    pairs,
-    projects,
-    pairs.some((p) => p.project === DEVICE_SMOKE.project) ? smokeDependencies(root) : [],
-  );
+  const calls = invocations(pairs, projects);
   for (const c of calls) console.log(`test:subset: pnpm nx:pilot ${c.join(' ')}`);
   if (!run) process.exit(0);
   for (const c of calls) {

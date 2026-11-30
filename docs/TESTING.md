@@ -1550,7 +1550,7 @@ Three keys exist:
 
 `affected`, `test:plan` and `test:subset` stay source based and list the coarse set; the cache keys decide what runs.
 
-`mise run test:all` selects device tests by ownership, and their narrow keys decide what replays. `mise run test:full` runs for real: the gate exports `DIGIKIT_TIER=full` and passes `--skip-nx-cache`, so nothing replays. The device smoke set also never replays: `test:subset` runs `gate-device-smoke:device` in its own `run-many` call with `--skip-nx-cache`, because smoke is the canary for key gaps (the call re-runs the smoke halves and their build dependencies).
+`mise run test:all` selects device tests by ownership, and their narrow keys decide what replays. `mise run test:full` runs for real: the gate exports `DIGIKIT_TIER=full` and passes `--skip-nx-cache`, so nothing replays. The device smoke set runs cached like every other selected task: the undeclared-artifact guard, the rig preflight, the read audit and the weekly full CI run catch key gaps, and an uncached smoke run cost about an hour per gate.
 
 Files of a device without an acceptance cell (`devices/syntakt*.toml`, its ports and peer file) are no input of a device test key, except of a test that loads the whole registry (its import closure holds `packages/devices/src/node.ts`); the daemon test key leaves them out too (`tools/nx/device-files.mjs`, `emud_key.non_cell_device_prefixes`). A live test follows `dist/bytes/patchkit-test-<device>.key`, which holds only the files of its own device; a merge half leaves out the other device's files (`filesOf` in `tools/nx/device-files.mjs`, `forDevice` in `device-test-keys.mjs`), and takes `images-<device>.sha256` and `daemon-test-<device>.key` of its own device. Full keys keep them all.
 
