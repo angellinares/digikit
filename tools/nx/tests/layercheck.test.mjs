@@ -1,14 +1,18 @@
 // The ported layer rules (tools/nx/layercheck/) on small fixture trees: de-naming (the cases of the Python boundary tests), roles,
-// spans, apps and imports.
+// spans, apps, imports and the Rust text scans (arrows, platform, service-crates, kind-free).
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { checkApps } from '../layercheck/apps.mjs';
+import { checkArrows } from '../layercheck/arrows.mjs';
 import { checkDeNaming } from '../layercheck/de-naming.mjs';
 import { checkImports } from '../layercheck/imports.mjs';
+import { checkKindFree } from '../layercheck/kind-free.mjs';
 import { loadModules } from '../layercheck/modules.mjs';
+import { checkPlatform } from '../layercheck/platform.mjs';
 import { checkRoles } from '../layercheck/roles.mjs';
+import { checkServiceCrates } from '../layercheck/service-crates.mjs';
 import { checkSpans } from '../layercheck/spans.mjs';
 
 const dirs = [];
@@ -133,5 +137,155 @@ describe('imports', () => {
       "runtime/core/module.toml:2: imports: dk_ui_gone is an import of another module but is not in the runtime's optional list. " +
         'Instead: add it to `optional`, or patchkit cannot link the runtime when that module is missing.',
     ]);
+  });
+});
+
+const RT = 'runtime/core/src/rs/src';
+// Fixture text the checks would flag, built from parts so this file does not hold it whole.
+const FW = 'dkfw' + '::call();\n';
+const SVC_PATH = 'crate::serv' + 'ices::fx';
+
+describe('arrows', () => {
+  it('flags a service naming a core module or another service, and the core naming services outside handlers', () => {
+    const root = tree({
+      [`${RT}/services/fx/a.rs`]: `use crate::core_api::X;\nuse crate::${'serv' + 'ices'}::fx::Y;\nuse crate::${'serv' + 'ices'}::lfo::Z;\nuse crate::state::S;\n`,
+      [`${RT}/services/fx/tests.rs`]: 'use crate::state::S;\n',
+      [`${RT}/services/mod.rs`]: `use ${SVC_PATH};\n`,
+      [`${RT}/package/handlers.rs`]: `use ${SVC_PATH};\n`,
+      [`${RT}/core.rs`]: `use ${SVC_PATH};\nlet a = ${'serv' + 'ices'}::fx::f();\n// ${SVC_PATH}\n`,
+    });
+    expect(checkArrows(root).map((v) => v.text.split(': arrows: ')[0] + ': ' + v.message)).toEqual([
+      `${RT}/core.rs:1: the core names crate::services::fx`,
+      `${RT}/core.rs:2: the core names services::`,
+      `${RT}/services/fx/a.rs:3: service fx names services::lfo`,
+      `${RT}/services/fx/a.rs:4: service fx names core module crate::state`,
+    ]);
+  });
+
+  it('reads a brace list and passes a tree without the runtime crate', () => {
+    const root = tree({ [`${RT}/services/fx/a.rs`]: 'use crate::{core_api, state};\n' });
+    expect(checkArrows(root).map((v) => v.message)).toEqual(['service fx names core module crate::state']);
+    expect(checkArrows(tree({ 'x/y': '' }))).toEqual([]);
+  });
+});
+
+describe('platform', () => {
+  const adapter = 'impl dkrt_abi::fw::Fw for Real {}\n';
+
+  it('flags firmware calls and device compares outside the L1 files and a nested fw.rs', () => {
+    const root = tree({
+      [`${RT}/platform.rs`]: FW,
+      [`${RT}/fw.rs`]: adapter + FW,
+      [`${RT}/a.rs`]: `${FW}if device() == 1 {}\n// ${FW}`,
+      [`${RT}/b/fw.rs`]: adapter,
+    });
+    expect(checkPlatform(root).map((v) => `${v.where} ${v.message}`)).toEqual([
+      `${RT}/a.rs:1 the runtime names the firmware crate dkfw outside platform.rs`,
+      `${RT}/a.rs:2 the runtime compares the device id outside platform.rs`,
+      `${RT}/b/fw.rs:1 an adapter file fw.rs below the source root of the runtime`,
+    ]);
+  });
+
+  it('flags an adapter that implements nothing and a hook the runtime installs itself', () => {
+    const root = tree({
+      [`${RT}/fw.rs`]: 'fn x() {}\n',
+      'runtime/core/module.toml': '[module]\nid = "core/a"\n[[op]]\nhook = "ui.loop"\n',
+    });
+    expect(checkPlatform(root).map((v) => v.text)).toEqual([
+      'runtime/core/module.toml:4: platform: the runtime installs the firmware hook ui.loop itself. ' +
+        'Instead: put the hook and its trampoline in the platform adapter (runtime/platform/platform); the runtime exports the function it calls.',
+      `${RT}/fw.rs:1: platform: fw.rs does not implement dkrt_abi::fw::Fw. ` +
+        'Instead: fw.rs is exempt from the dkfw rule only as the declared adapter of that interface.',
+    ]);
+    expect(checkPlatform(tree({ 'x/y': '' }))).toEqual([]);
+  });
+});
+
+describe('service-crates', () => {
+  const cargo = (deps, extra = '') => `[package]\nname = "dkrt-svc-x"\n${extra}[dependencies]\n${deps}`;
+
+  it('allows the listed dependencies and a self dev-dependency', () => {
+    const root = tree({
+      'services/x/Cargo.toml': `${cargo('dkrt-abi = "1"\n')}[dev-dependencies]\ndkrt-svc-x = "1"\ndkrt-test-support = "1"\n`,
+    });
+    expect(checkServiceCrates(root)).toEqual([]);
+  });
+
+  it('flags a foreign dependency (with its alias) and test fakes in a normal table', () => {
+    const root = tree({
+      'services/x/Cargo.toml': cargo(
+        'other = "1"\nal = { package = "dkrt-link", features = ["fake"] }\ndkrt-test-support = "1"\n',
+      ),
+      'runtime/core/src/rs/Cargo.toml': '[dependencies]\ndkrt-test-support = "1"\n',
+    });
+    expect(checkServiceCrates(root).map((v) => v.message)).toEqual([
+      'the service crate depends on other ([dependencies])',
+      'the service crate depends on dkrt-link (as al) ([dependencies])',
+      'the service crate depends on dkrt-test-support ([dependencies])',
+      'the fake feature of dkrt-link is a [dependencies] entry',
+      'dkrt-test-support is a [dependencies] entry',
+      'dkrt-test-support is a [dependencies] entry',
+    ]);
+  });
+
+  it('flags firmware, device compare and runtime names in a crate, with dks exempt from the firmware rule', () => {
+    const root = tree({
+      'services/x/Cargo.toml': cargo(''),
+      'services/x/src/a.rs': `${FW}if device_id() != 2 {}\nuse dkrt::Core;\n`,
+      'services/x/dks/src/fw.rs': FW,
+      'services/x/target/gen.rs': FW,
+    });
+    expect(checkServiceCrates(root).map((v) => `${v.where} ${v.message}`)).toEqual([
+      'services/x/src/a.rs:1 the service crate names the firmware crate dkfw',
+      'services/x/src/a.rs:2 the service crate compares the device id with a number',
+      'services/x/src/a.rs:3 the service crate names the runtime crate',
+    ]);
+  });
+
+  it('flags a service folder or module in the runtime crate and a service crate named outside the handlers', () => {
+    const ref = 'use dkrt_svc_' + 'fx::X;\n';
+    const root = tree({
+      [`${RT}/services/lfo/a.rs`]: '',
+      [`${RT}/services/mod.rs`]: 'pub mod lfo;\n',
+      [`${RT}/package/handlers.rs`]: ref,
+      [`${RT}/package/handlers/x.rs`]: ref,
+      [`${RT}/package/other.rs`]: `${ref}use dkrt_svc_rt::Y;\n`,
+    });
+    expect(checkServiceCrates(root).map((v) => `${v.where} ${v.message}`)).toEqual([
+      `${RT}/services/lfo the service lfo is a folder of the runtime crate`,
+      `${RT}/services/mod.rs:1 services/mod.rs declares the service lfo`,
+      `${RT}/package/other.rs:1 the core names a service crate outside handlers.rs and gen_services.rs`,
+    ]);
+  });
+});
+
+describe('kind-free', () => {
+  const sdk =
+    '[[import]]\nname = "dk_add_thing"\nprovided = true\nservice = "fx"\n[[import]]\nname = "dk_param_get"\nprovided = true\nservice = "fx"\nwrapper = "fw"\n';
+  const kind = 'KIND_' + 'EFFECT';
+
+  it('flags builders and kinds in the runtime and abi crates, nothing in exempt files, test files or test modules', () => {
+    const root = tree({
+      'sdk/sdk.toml': sdk,
+      [`${RT}/a.rs`]: `fn f() { dk_add_thing(); dk_param_get(); }\nlet k = ${kind}; // ${kind}\n`,
+      [`${RT}/b.rs`]: `#[cfg(test)]\nmod t {\n  let k = ${kind};\n  {}\n}\nlet r = RegState::new();\n`,
+      [`${RT}/package/handlers.rs`]: kind,
+      [`${RT}/package/handlers/tests.rs`]: kind,
+      [`${RT}/c_tests.rs`]: kind,
+      [`${RT}/fake_x.rs`]: kind,
+      'runtime/core/abi/src/lib.rs': `${kind}\n`,
+      'runtime/core/abi/src/keys.rs': kind,
+      'runtime/core/abi/src/gen_x.rs': kind,
+    });
+    expect(checkKindFree(root).map((v) => `${v.where} ${v.message}`)).toEqual([
+      `${RT}/a.rs:1 the core names dk_add_thing`,
+      `${RT}/a.rs:2 the core names ${kind}`,
+      `${RT}/b.rs:6 the core names RegState`,
+      'runtime/core/abi/src/lib.rs:1 the core names ' + kind,
+    ]);
+  });
+
+  it('passes a clean tree', () => {
+    expect(checkKindFree(tree({ 'sdk/sdk.toml': sdk, [`${RT}/a.rs`]: 'fn f() {}\n' }))).toEqual([]);
   });
 });
