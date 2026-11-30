@@ -13,7 +13,7 @@
 // MANAGE's) presses nothing: the flow fails, naming the operation, so the user resolves it on the device. NO is otherwise only sent where it means cancel, or to close a popup.
 // Progress windows (WAIT, LOADING, INITIALIZING PROJECT, SAVING) are waited out on the view observer. A result popup (PopupWindow) is read by PEEK (its line vector, `[project_flow] popup_text`)
 // and closed with NO: LOAD OK, SAVE OK and SUCCESS end the flow (the runtime event is preferred when it follows; with `acceptPopupOk` a flow also ends on the popup text alone, returning no event),
-// any other text (LOAD ERROR, SAVE ERROR, ERROR, WRITE PROTECTED) stops the flow with that text. Every popup and dialog text read is passed to `onScreen`.
+// any other text (LOAD ERROR, SAVE ERROR, ERROR, WRITE PROTECTED) is a refusal (`ProjectRefusedError`, its `reason` the text): the project service sends no event on a failed load. Every popup and dialog text read is passed to `onScreen`.
 // Nothing is pressed again after a missing event.
 import {
   PollTimeout,
@@ -133,6 +133,15 @@ export class SavedElsewhereError extends Error {
   constructor(slot: number, intended: number) {
     super(`The project was saved in slot ${slot + 1}, not ${intended + 1}.`);
     this.slot = slot;
+  }
+}
+
+/** The firmware refused a project flow: it showed a result popup (LOAD ERROR, WRITE PROTECTED, ...) and sent no event. `reason` is the popup text. */
+export class ProjectRefusedError extends Error {
+  readonly reason: string;
+  constructor(what: string, kind: string, reason: string) {
+    super(`${what}: the device refused (result popup ${JSON.stringify(reason)}, no ${kind}). It was closed with NO.`);
+    this.reason = reason;
   }
 }
 
@@ -490,9 +499,7 @@ export class ProjectPanel {
         const late = await events.tryUntil(kind, () => true, { withinMs: SLICE_MS });
         if (late) return late;
         if (this.deps.acceptPopupOk && POPUP_OK.test(text)) return undefined;
-        throw new Error(
-          `${what}: a result popup ${JSON.stringify(text)} came up with no ${kind}. It was closed with NO.`,
-        );
+        throw new ProjectRefusedError(what, kind, text);
       }
       if (kind === 'PROJECT_LOADED' && top === views.nameEditor) {
         // YES on a row of SAVE PROJECT AS (the current slot's own row) opens the name editor: the submenu cursor was on the wrong item.
