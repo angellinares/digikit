@@ -1,5 +1,6 @@
 import { fmtVersion } from '@digi/dk-session';
-import { pollUntil } from '@digi/test-support';
+import { pollUntil, type StackView } from '@digi/test-support';
+import { stackKey } from '../ui.ts';
 import { expect } from 'vitest';
 import type { TestRuntime } from '../../test-runtime.ts';
 import { record } from '../artifacts.ts';
@@ -112,8 +113,19 @@ export async function openRuntimeAbout(
  * The cursor may rest below the first row after the dialog: go to the top, then to ABOUT.
  */
 export async function openSafeAbout(rt: Rt, plan: RuntimePlan, o: MenuOpts = {}): Promise<string[]> {
-  await openDigikitMenu(rt, o);
-  await viewKey(rt, 'NO', 'safe-mode dialog closes', o);
+  // The SETTINGS list is on top of the stack at the ninth-row checkpoint, just before YES opens DIGIKIT. In safe mode the dialog sits above the menu: the list is then two or more
+  // views down (or gone with the menu replacing it and the stack one deeper). NO is only taken then, because on the menu itself it would leave it.
+  let list: StackView | undefined;
+  await openDigikitMenu(rt, {
+    ...o,
+    checkpoint: async (name) => {
+      if (name === 'settings-ninth-row') list = (await rt.ui.stack())[0];
+    },
+  });
+  const now = await rt.ui.stack();
+  const at = list ? now.findIndex((v) => stackKey([v]) === stackKey([list!])) : -1;
+  const dialogUp = at >= 2 || (at < 0 && now.length > 1);
+  if (dialogUp) await viewKey(rt, 'NO', 'safe-mode dialog closes', o);
   for (let i = 0; i < 3; i++) await key(rt, 'UP', o);
   await key(rt, 'DOWN', o);
   return pressAbout(rt, plan, o);
