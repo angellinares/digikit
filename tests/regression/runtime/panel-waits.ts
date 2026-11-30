@@ -33,8 +33,7 @@ export async function stableFrameHash(rt: Rt): Promise<string> {
 export async function pickSine(rt: Rt, selection?: number, ups = 0): Promise<void> {
   const hint = selection ?? (rt.session.options.device === 'dt2' ? 7 : 5);
   if (!Number.isInteger(hint) || hint < 0) throw new Error('FX input hint must be a nonnegative list position');
-  await rt.ui.tap('SRC', { until: { drained: true }, held: 'FUNC' });
-  await rt.ui.wait({ ms: 200, why: REDRAW });
+  await rt.ui.tap('SRC', { until: viewChange('input list'), held: 'FUNC' });
   // `ups` UP presses first: every try starts from the top of the list
   for (let i = 0; i < ups; i++) {
     await rt.ui.tap('UP', { until: { drained: true } });

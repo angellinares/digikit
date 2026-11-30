@@ -30,9 +30,15 @@ const settle = async (rt: Rt, k: string, ms: number, why: string, o: MenuOpts): 
   await rt.ui.wait({ ms, why });
 };
 
+/** A key that opens or closes a view: ends when the firmware's view stack changes. */
+const viewKey = async (rt: Rt, k: string, what: string, o: MenuOpts): Promise<void> => {
+  await rt.ui.tap(k, { until: { view: 'changed', what }, holdMs: o.holdMs });
+  if (o.gapMs) await rt.ui.wait({ ms: o.gapMs, why: 'this input path has no drained state' });
+};
+
 /**
  * SETTINGS > DIGIKIT, from any state. `checkpoint` runs after the eighth DOWN (the ninth row) and after the menu opened.
- * The page changes of NO, SETTINGS and YES have no state row, so they keep a fixed wait; the DOWN moves end when the firmware took the input.
+ * NO may find the main screen already (no view change), so it keeps a fixed wait; SETTINGS and YES wait on the view stack; the DOWN moves end when the firmware took the input.
  */
 export async function openDigikitMenu(
   rt: Rt,
@@ -40,13 +46,13 @@ export async function openDigikitMenu(
 ): Promise<void> {
   const { checkpoint } = o;
   await settle(rt, 'NO', 2000, 'the menu page change has no state row', o);
-  await settle(rt, 'SETTINGS', 3000, 'the SETTINGS page has no state row', o);
+  await viewKey(rt, 'SETTINGS', 'SETTINGS list', o);
   for (let i = 0; i < 8; i++) await key(rt, 'DOWN', o);
   if (checkpoint) {
     await rt.ui.wait({ ms: 300, why: 'the cursor redraw before a frame checkpoint' });
     await checkpoint('settings-ninth-row');
   }
-  await settle(rt, 'YES', 3000, 'the DIGIKIT page has no state row', o);
+  await viewKey(rt, 'YES', 'DIGIKIT page', o);
   await checkpoint?.('digikit-main');
 }
 
@@ -108,7 +114,7 @@ export async function openRuntimeAbout(
  */
 export async function openSafeAbout(rt: Rt, plan: RuntimePlan, o: MenuOpts = {}): Promise<string[]> {
   await openDigikitMenu(rt, o);
-  await settle(rt, 'NO', 1000, 'closing the safe-mode dialog has no state row', o);
+  await viewKey(rt, 'NO', 'safe-mode dialog closes', o);
   for (let i = 0; i < 3; i++) await key(rt, 'UP', o);
   await key(rt, 'DOWN', o);
   return pressAbout(rt, plan, o);
