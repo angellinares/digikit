@@ -32,7 +32,7 @@ fn name16(s: &[u8]) -> [u8; 16] {
 
 #[test]
 fn each_build_reads_the_record_at_its_own_base() {
-    // 0x10 on the Digitakt and Digitone builds, 0xc on the Syntakt build
+    // 0x10 with the extra library base, 0xc without it
     for base in [0x10, 0xc] {
         let mut fs = FakeFs::new(base);
         fs.put(3, b"KICKS", 0x1234_5678);
@@ -49,7 +49,7 @@ fn each_build_reads_the_record_at_its_own_base() {
 fn the_other_builds_base_reads_the_wrong_record() {
     let mut fs = FakeFs::new(0xc);
     fs.put(3, b"KICKS", 1);
-    // with the Digitakt base the first byte of slot 3 is inside the previous record's stamp: nothing the service would take for this slot
+    // with the 0x10 base the first byte of slot 3 is inside the previous record's stamp: nothing the service would take for this slot
     assert_ne!(
         ListingLayout::new(0x10)
             .record(0, 3, fs.byte())
