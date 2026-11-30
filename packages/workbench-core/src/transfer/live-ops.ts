@@ -95,6 +95,10 @@ export function liveReason(code: number, words?: RuntimeWords, platformRequires:
   return text ? `${text.replace(/^E_\w+: /, '').replace(/^./, (c) => c.toUpperCase())}.` : `Status ${code}.`;
 }
 
+/** The platform modules an outcome names: the runtime's reported need when it gave one, else the manifest's `requires`. */
+const requiresOf = (r: ReloadOutcome, manifest: readonly string[]): readonly string[] =>
+  r.needs ? [`core/${r.needs}`] : manifest;
+
 /** The result of one change from the lists `liveModules` returns for its path. */
 export function liveResult(
   op: LiveOp,
@@ -116,7 +120,7 @@ export function liveResult(
     return {
       op,
       kind: 'refused',
-      text: `${liveReason(refused.result, refused.words, platformRequires)} Nothing changed.`,
+      text: `${liveReason(refused.result, refused.words, requiresOf(refused, platformRequires))} Nothing changed.`,
       detail: `${LIVE_LABEL[op]} refused: ${liveCode(refused.result)}`,
     };
   const failed = out.failed.find((r) => r.path === path);
@@ -124,7 +128,7 @@ export function liveResult(
     return {
       op,
       kind: 'failed',
-      text: `${liveReason(failed.result, failed.words, platformRequires)} The module is not loaded.`,
+      text: `${liveReason(failed.result, failed.words, requiresOf(failed, platformRequires))} The module is not loaded.`,
       detail: `${LIVE_LABEL[op]} failed: ${liveCode(failed.result)}`,
     };
   if (!out.done.includes(path)) return { op, kind: 'failed', text: `${LIVE_LABEL[op]} did not finish.` };

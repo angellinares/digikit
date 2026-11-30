@@ -421,6 +421,11 @@ test('E_IMPORT names the platform modules the manifest requires, and blames a se
   expect(liveResult('load', p, refused, ['core/usb-bulk']).text).toBe(
     'Needs core/usb-bulk in the firmware image. Flash a firmware that includes it. Nothing changed.',
   );
+  const reported = { ...none, refused: [{ path: p, result: -7, needs: 'usb-bulk' }] };
+  expect(liveResult('load', p, reported).text).toBe(
+    'Needs core/usb-bulk in the firmware image. Flash a firmware that includes it. Nothing changed.',
+  );
+  expect(liveResult('load', p, reported, ['core/other']).text).toContain('Needs core/usb-bulk ');
   expect(missingPlatformText(['core/a', 'core/b'])).toBe(
     'Needs core/a, core/b in the firmware image. Flash a firmware that includes it.',
   );

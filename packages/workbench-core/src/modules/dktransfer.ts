@@ -1275,11 +1275,13 @@ export async function liveModules(
       const { result, unloaded } = await run.call(s, path, opts);
       if (result === 0) done.push(path);
       else if (unloaded) {
-        failed.push({ path, result });
+        const needs = await reportedNeeds(s, path);
+        failed.push({ path, result, ...(needs ? { needs } : {}) });
         emit({ event: `${op}-failed`, path, result });
       } else {
         const words = result === E_CONTRACT ? await contractWords(s, path, info.runtime) : undefined;
-        refused.push({ path, result, ...(words ? { words } : {}) });
+        const needs = await reportedNeeds(s, path);
+        refused.push({ path, result, ...(words ? { words } : {}), ...(needs ? { needs } : {}) });
         emit({ event: `${op}-refused`, path, result });
       }
     } catch (e) {
@@ -1312,6 +1314,18 @@ export interface ReloadOutcome {
   result: number;
   /** E_CONTRACT only: the runtime word of the file and of the device, for the refusal text. */
   words?: RuntimeWords;
+  /** E_IMPORT only: the platform module the runtime reports as missing from the image (without the `core/` prefix), when it reported one. */
+  needs?: string;
+}
+
+/** The module the runtime reports its imports need that is not in the image, for the module at `path`; none when it reported nothing or cannot be asked. */
+async function reportedNeeds(s: DkSession, path: string): Promise<string | undefined> {
+  try {
+    const name = path.slice(path.lastIndexOf('/') + 1);
+    return (await s.loadStates()).find((m) => m.name === name)?.needs;
+  } catch {
+    return undefined;
+  }
 }
 
 /** The words of an E_CONTRACT refusal of the file at `path`; none when the header cannot be read. */

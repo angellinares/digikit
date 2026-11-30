@@ -6,7 +6,7 @@ import { eventText } from '../src/transfer/transfer-core';
 type Answer = { result: number; unloaded: boolean } | Error;
 
 /** A session whose `reloadAndWait` answers, per path, the job's end or an error the device gave when it queued the reload. */
-const fakeSession = (answers: Record<string, Answer>) => {
+const fakeSession = (answers: Record<string, Answer>, states: { name: string; needs?: string }[] = []) => {
   const asked: string[] = [];
   const answer = async (op: string, path: string) => {
     asked.push(op === 'reload' ? path : `${op} ${path}`);
@@ -18,6 +18,7 @@ const fakeSession = (answers: Record<string, Answer>) => {
     info: async () => ({ runtime: 0x205, card_read_only: false }),
     reloadAndWait: async (path: string) => answer('reload', path),
     loadAndWait: async (path: string) => answer('load', path),
+    loadStates: async () => states,
     unloadAndWait: async (path: string) => answer('unload', path),
   } as unknown as DkSession;
   return { s, asked };
@@ -93,4 +94,13 @@ test('liveModules: a load and an unload sort their results the same way and name
   expect(eventText(events.at(-1) as never)).toBe('Loaded m/a.dkm');
   const gone = await liveModules(fakeSession({ 'm/a.dkm': { result: 0, unloaded: true } }).s, 'unload', ['m/a.dkm']);
   expect(gone).toEqual({ done: ['m/a.dkm'], refused: [], failed: [] });
+});
+
+test('liveModules: an E_IMPORT refusal carries the module the runtime reports missing', async () => {
+  const { s } = fakeSession({ 'm/a.dkm': { result: -7, unloaded: false } }, [{ name: 'a.dkm', needs: 'usb-bulk' }]);
+  expect((await liveModules(s, 'load', ['m/a.dkm'])).refused).toEqual([
+    { path: 'm/a.dkm', result: -7, needs: 'usb-bulk' },
+  ]);
+  const bare = fakeSession({ 'm/a.dkm': { result: -7, unloaded: false } });
+  expect((await liveModules(bare.s, 'load', ['m/a.dkm'])).refused).toEqual([{ path: 'm/a.dkm', result: -7 }]);
 });
