@@ -24,7 +24,7 @@ const fake = vi.hoisted(() => ({
 vi.mock('node:child_process', () => ({
   execFile: Object.assign(vi.fn(), { [Symbol.for('nodejs.util.promisify.custom')]: fake.exec }),
 }));
-vi.mock('../runtime/rig/reusable-lifecycle.ts', async (original) => ({
+vi.mock('../../../packages/test-support/src/rig/reusable-lifecycle.ts', async (original) => ({
   ...(await original<object>()),
   reusableLifecycle: fake.fixture,
 }));
@@ -32,7 +32,7 @@ vi.mock('../free-region-guard.ts', async (original) => ({
   ...(await original<object>()),
   expectNoGuardHits: fake.noGuardHits,
 }));
-vi.mock('../runtime/runtime-plan.ts', async (original) => ({
+vi.mock('../../../packages/test-support/src/rig/runtime-plan.ts', async (original) => ({
   ...(await original<object>()),
   prepareRuntimePlanListedOffline: fake.prepare,
 }));
@@ -41,8 +41,8 @@ vi.mock('../runtime/service-symbols.ts', async (original) => ({
   ...(await original<object>()),
   bindServiceSymbols: vi.fn(async () => {}),
 }));
-vi.mock('../runtime/write-safety.ts', () => ({ runtimeWatchEnv: fake.watchEnv, runtimeSafety: fake.safety }));
-vi.mock('../runtime/devices.ts', async (original) => ({
+vi.mock('../../../packages/test-support/src/safety/write-safety.ts', () => ({ runtimeWatchEnv: fake.watchEnv, runtimeSafety: fake.safety }));
+vi.mock('../../../packages/test-support/src/emulator/devices.ts', async (original) => ({
   ...(await original<object>()),
   options: (device: string) => ({ device, firmware: device === 'dt2' ? '1.17' : '1.12' }),
   // the host has no images made ahead; the rig takes the listed image of the device data
@@ -50,7 +50,7 @@ vi.mock('../runtime/devices.ts', async (original) => ({
 }));
 vi.mock('../runtime/fx-evidence.ts', async (original) => ({ ...(await original<object>()), evidence: fake.evidence }));
 // the host card builder makes no card file to seed, and no OLED frames exist to render: what these tests observe is what they are given
-vi.mock('../runtime/project-kit.ts', async (original) => ({
+vi.mock('../../../packages/test-support/src/card/settings-record.ts', async (original) => ({
   ...(await original<object>()),
   seedSettingsCard: fake.seed,
 }));
