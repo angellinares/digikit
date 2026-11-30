@@ -1119,13 +1119,14 @@
           {
             "addr": "0x4011c79c"
           }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x40101498"
+          }
         ]
       },
       "cpu": "cf",
-      "devices": [
-        "dt2",
-        "dn2"
-      ],
       "doc": "core/input's walker decides (it offers the event to its key subscribers, `input_keys_info`: the services that react to a key subscribe, none takes the site). Consume: `moveq #1,%d0; rts` (the event reaches no view and no release callback; the runner's idle reset and the Brain+0x94 listeners already ran). Pass: the displaced `lea; movem` and a jump to the end of the site (the tail). Strict liveness at the tail: only the flags (N, Z, V, C) are dead; D0, D1, A0 and A1 are live (the stock code calls a function that may read them), so a routine saves them; D2 and A2 are saved by the displaced `movem` itself.",
       "file": "devices/fw/input.toml",
       "kind": "hook",
@@ -1224,10 +1225,16 @@
             "addr": "0x4011c79c",
             "len": 8
           }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x40101498",
+            "len": 8
+          }
         ]
       },
       "cpu": "cf",
-      "doc": "Entry of `bool f(ViewController *vc, KeyEvent *ev)`, the walker every key event passes: it runs the release callbacks of the key code, then offers the event to the views top down. DT2 0x4011c79c, DN2 0x4011e110. `lea (-0x60,SP),SP; movem.l {D2-D7 A2-A6},(SP)` (8 bytes, no PC-relative form). 4(SP) = vc, 8(SP) = KeyEvent (+0xc code, +0x10 flags, bit 0 set on a press).",
+      "doc": "Entry of `bool f(ViewController *vc, KeyEvent *ev)`, the walker every key event passes: it runs the release callbacks of the key code, then offers the event to the views top down. DT2 0x4011c79c, DN2 0x4011e110, Syntakt 1.42 0x40101498 (the same strict hash). `lea (-0x60,SP),SP; movem.l {D2-D7 A2-A6},(SP)` (8 bytes, no PC-relative form). 4(SP) = vc, 8(SP) = KeyEvent (+0xc code, +0x10 flags, bit 0 set on a press).",
       "file": "devices/fw/input.toml",
       "kind": "site",
       "mark": "V",
@@ -1241,6 +1248,12 @@
         "dt2": {
           "kind": "cf_func",
           "len": 8,
+          "offset": 0
+        },
+        "st": {
+          "kind": "cf_func",
+          "len": 8,
+          "mark": "D",
           "offset": 0
         }
       },

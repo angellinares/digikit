@@ -118,6 +118,16 @@ mark = "D"
 rule = "fw/input:cf_func"
 
 [[anchor]]
+name = "cf.input.site.key_event_walk"
+cpu = "cf"
+kind = "code"
+addr = 0x40101498
+len = 8
+sha256 = "3d25d06bf11f3a7bccef894d0016b52adbb4ae468a0f475dd497d7b5966e2694"
+mark = "D"
+rule = "fw/input:cf_func"
+
+[[anchor]]
 name = "cf.link.site.block_isr.counter_lit"
 cpu = "cf"
 kind = "code"
@@ -2932,6 +2942,12 @@ len = 4
 sha256 = "8eec9a3b88ec1a2c27362042d5db3189319dcecf6cb1a3a36c63eb1a75ca2e08"
 mark = "O"
 rule = "fw/window:cf_ptr"
+
+[[hook]]
+name = "cf.input.hook.key_event"
+site = "cf.input.site.key_event_walk"
+mode = "before"
+clobbers = ["ccr"]
 
 [[hook]]
 name = "cf.machine.hook.dispatch"

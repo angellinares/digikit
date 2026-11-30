@@ -11,6 +11,7 @@
         "files": [
           "shortcuts.device.test.ts"
         ],
+        "devices": { "where": "patch_sets.emulator", "contains": "core/input" },
         "modules": [
           "test/shortcut-demo",
           "core/services/shortcuts"

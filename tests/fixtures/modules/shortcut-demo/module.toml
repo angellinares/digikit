@@ -13,6 +13,7 @@ conflicts = []
 [targets]
 "dt2-1.17" = "experimental"
 "dn2-1.12" = "experimental"
+"st-1.42" = "experimental"
 
 # C, built by `patchkit build`. Loaded by the digikit runtime from the card store (`patchkit pack test/shortcut-demo`).
 [[object]]

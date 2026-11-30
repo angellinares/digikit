@@ -458,10 +458,44 @@ backend = "panel-uart"
 # channel * 8 + bit; finding 138 "Safe key", finding 153): YES = channel 4 bit 6 = 12, NO = channel 3 bit 3 = 13, RIGHT = channel 3 bit 6 = 17 **[V]**; LEVEL_PUSH = 48
 # (channel 6 bit 0), a second YES key: the compact view's key handler (CompactVerticalMenuView, 0x400f5c82) treats ids 0xc and 0x30 alike **[D]**. Only the four names core/ui needs.
 # These are not the wire codes that `dk_input_key` injects.
+# The names that the panel labels the same way as the SDK's logical keys (sdk/sdk.toml `[keys] order`) are listed too, so that a service can bind them (core/services/shortcuts):
+# each id is the table word of the wire position code - 1 (the panel code of the label in syntakt-leds.toml), read from the image's decoder table **[D]**: SETTINGS code 25 = 6, TRK 18 = 1, FUNC 17 = 2, PTN 34 = 3,
+# PLAY 37 = 10, STOP 38 = 11, trig keys 1..16 = 24..39 (finding 138 "Safe key"). A name the panel has no key for (SRC, MOD, PRESET, PAGE_TRIG, KEYBOARD, SONG, ENC1..8) is absent and maps to 0.
 [input.keys]
+TRK = 1
+FUNC = 2
+PTN = 3
+SETTINGS = 6
+FX = 7
+TEMPO = 8
+RECORD = 9
+PLAY = 10
+STOP = 11
 YES = 12
 NO = 13
+UP = 14
+DOWN = 15
+LEFT = 16
 RIGHT = 17
+PAGE = 18
+FLTR = 21
+AMP = 22
+TRIG1 = 24
+TRIG2 = 25
+TRIG3 = 26
+TRIG4 = 27
+TRIG5 = 28
+TRIG6 = 29
+TRIG7 = 30
+TRIG8 = 31
+TRIG9 = 32
+TRIG10 = 33
+TRIG11 = 34
+TRIG12 = 35
+TRIG13 = 36
+TRIG14 = 37
+TRIG15 = 38
+TRIG16 = 39
 LEVEL_PUSH = 48
 
 # The bits of the flags word (+0x10) of a key event, by meaning (Digitakt II finding 71, finding 155). Same handler on this device: the accessors 0x400f97e4 (`and #1`, ids 15, 16
