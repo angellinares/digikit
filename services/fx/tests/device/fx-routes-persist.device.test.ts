@@ -8,17 +8,19 @@ import { bounded, rpc } from '@digi/regression/runtime/guest-access.ts';
 import { pausedTrigger } from '@digi/regression/runtime/note-capture.ts';
 import { runToFrame } from '@digi/regression/runtime/dsp-state.ts';
 import { pickSine, REDRAW, SETTLE } from '@digi/regression/runtime/panel-waits.ts';
-import { SEND, SINE, triggerFrame } from '@digi/regression/runtime/fixtures.ts';
-import { withRouteFxSession } from '@digi/regression/runtime/fx-route-live.ts';
+import { GAIN, SEND, SINE, triggerFrame } from '@digi/regression/runtime/fixtures.ts';
+import { SEND3, SENDONLY, withRouteFxSession } from '@digi/regression/runtime/fx-route-live.ts';
 import { inspectFxBoot, withPausedFxProtocol } from '@digi/regression/runtime/fx-session.ts';
 import { listLine, MASTER, routingUi, SEND_ROUTE } from '@digi/regression/runtime/fx-routing-ui.ts';
 import { record } from '@digi/regression/runtime/artifacts.ts';
 import { patchkit } from '@digi/regression/runtime/patchkit.ts';
 import { DEVICES, FIRMWARE } from '@digi/regression/runtime/devices.ts';
+import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
 import { expectRuntimeUi } from '@digi/regression/runtime/ready.ts';
 import { emulatorDk } from '@digi/regression/runtime/waits.ts';
 
 const routeKey = `fx/route/${SEND}`;
+const selection = (...indices: number[]) => indices.map((index) => `modules/m${index}.dkm`);
 
 async function compareRoutePcm(base: string, sample: string, gain: number, artifacts: string, tag: string) {
   // Separate boots may move the onset by up to four 64-sample DSP sub-blocks (128 frames).
@@ -45,6 +47,7 @@ async function storedRoute(runtime: TestRuntime, artifacts: string, tag: string)
 }
 
 for (const device of DEVICES) {
+  const sendCells = deviceProfile(device).limits.send_slots!;
   describe(`${device.toUpperCase()} ${FIRMWARE[device]} FX route persistence`, () => {
     const context = withRouteFxSession(device, 'FX routes dry/apply/back', {
       image: 'routes',
@@ -53,12 +56,20 @@ for (const device of DEVICES) {
         dry: { selection: ['modules/m0.dkm'] },
         apply: { selection: ['modules/m0.dkm', 'modules/m2.dkm'] },
         back: { selection: ['modules/m0.dkm', 'modules/m2.dkm'], settings: [[routeKey, '00']] },
+        // two effects with a page, the second on the master route: the stock choice returns the row after the first
+        list: { selection: selection(0, 1, 2), settings: [[routeKey, '00']] },
+        // the send cells are taken (the count is the device's `send_slots`); the last effect is on the master route
+        full: {
+          selection: sendCells > 1 ? selection(2, 3, 4) : selection(2, 4),
+          settings: [[`fx/route/${SEND3}`, '00']],
+        },
       },
-      requireAudible: true,
+      // the list and full cases are silent; the audible cases ask in their own evidence call and compareRoutePcm checks the levels
+      requireAudible: false,
     });
 
     test('a pick in FX ROUTING persists both route directions and a restart boots into the matching audio and FX pages', async () => {
-      const { fixture, plan, artifacts, slots, rememberEpoch } = context;
+      const { fixture, plan, artifacts, slots, rememberEpoch, sendSlots } = context;
       const inspect = async (runtime: TestRuntime, tag: string, effect: boolean, afterEpoch?: number) => {
         const state = await inspectFxBoot(runtime, plan, effect ? [SINE, SEND] : [SINE], artifacts, tag, undefined, {
           afterEpoch,
@@ -152,7 +163,7 @@ for (const device of DEVICES) {
           expect(await storedRoute(reboot, artifacts, tag)).toBe(send ? 'send' : 'master');
           const file = await capture(reboot, tag === 'apply' ? 'master' : 'send1');
           await pages(reboot, `${tag}-after`, send);
-          await context.evidence(reboot, `${tag}-after-restart`);
+          await context.evidence(reboot, `${tag}-after-restart`, true);
           // the list shows the route the settings gave the restarted boot
           const afterUi = routingUi(reboot, plan, artifacts, slots);
           expect((await afterUi.open()).items).toEqual([listLine(SEND, send ? SEND_ROUTE : MASTER)]);
@@ -166,7 +177,7 @@ for (const device of DEVICES) {
       const dryRuntime = fixture.runtime;
       await inspect(dryRuntime, 'dry-boot', false);
       const dry = await capture(dryRuntime, 'dry');
-      await context.evidence(dryRuntime, 'dry');
+      await context.evidence(dryRuntime, 'dry', true);
       const sendRuntime = await fixture.reload(context.baseline('apply'));
       await inspect(sendRuntime, 'apply-boot', true);
       await expectRoute(sendRuntime, true);
@@ -181,6 +192,32 @@ for (const device of DEVICES) {
       await compareRoutePcm(dry, send0, 1, artifacts, 'send0');
       await compareRoutePcm(dry, master, 0.5, artifacts, 'master');
       await compareRoutePcm(dry, send1, 1, artifacts, 'send1');
+
+      // the stock choice returns the index of a row after the first: row 1 opens the popup of the second effect and the route lands on it
+      const listRuntime = await fixture.reload(context.baseline('list'));
+      rememberEpoch((await inspectFxBoot(listRuntime, plan, [SINE, GAIN, SEND], artifacts, 'list-boot')).epoch);
+      const listUi = routingUi(listRuntime, plan, artifacts, slots);
+      expect(await listUi.routes(2), 'both effects start on the master route').toEqual([MASTER, MASTER]);
+      expect((await listUi.open()).items).toEqual([listLine(GAIN, MASTER), listLine(SEND, MASTER)]);
+      expect((await listUi.pickEffect(1, SEND)).items, 'the second row is the second effect').toEqual(['SEND', 'MASTER']);
+      await listUi.pickRoute(0);
+      await listUi.waitRoutes(2, [MASTER, SEND_ROUTE]);
+      await listUi.leave();
+
+      // the full send bus read from the popup window: no free send cell, so the effect on the master route is not offered SEND
+      const fullRuntime = await fixture.reload(context.baseline('full'));
+      const fullIds = sendCells > 1 ? [SEND, SENDONLY, SEND3] : [SEND, SEND3];
+      rememberEpoch((await inspectFxBoot(fullRuntime, plan, fullIds, artifacts, 'full-boot')).epoch);
+      const fullUi = routingUi(fullRuntime, plan, artifacts, slots);
+      const fullRoutes = [...Array<number>(sendCells).fill(SEND_ROUTE), MASTER];
+      expect(await fullUi.routes(fullIds.length)).toEqual(fullRoutes);
+      expect((await fullUi.sendUsed())!.used, 'every send cell is taken').toBe(sendSlots);
+      await fullUi.open();
+      expect((await fullUi.pickEffect(fullIds.length - 1, SEND3)).items, 'no free send cell: SEND is not offered').toEqual([
+        'MASTER',
+      ]);
+      await fullUi.pickRoute(0);
+      await fullUi.leave();
     });
   });
 }

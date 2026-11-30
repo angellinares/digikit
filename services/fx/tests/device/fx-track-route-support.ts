@@ -7,6 +7,7 @@ import { REDRAW } from '@digi/regression/runtime/panel-waits.ts';
 import { FX, SINE, triggerFrame as triggerFor } from '@digi/regression/runtime/fixtures.ts';
 import { withRouteFxSession } from '@digi/regression/runtime/fx-route-live.ts';
 import { inspectFxBoot, withPausedFxProtocol, selectSine, shot } from '@digi/regression/runtime/fx-session.ts';
+import { stockPages } from '@digi/regression/runtime/fx-pages-ui.ts';
 import { trackNote } from '@digi/regression/runtime/fx-track-ui.ts';
 import { record } from '@digi/regression/runtime/artifacts.ts';
 import { patchkit } from '@digi/regression/runtime/patchkit.ts';
@@ -44,7 +45,7 @@ function makeTrackRoute(
   device: Device,
   context: ReturnType<typeof withRouteFxSession>,
   triggerFrame: number,
-  base: { hash: string; pcm: string },
+  base: { hash: string; pages: string[]; pcm: string },
 ) {
       const pcm = new Map<string, string>();
       const locks = new Map<string, { overlay: string; cc: string; shown: number }>();
@@ -107,7 +108,7 @@ export function trackRouteSuite(
 ): void {
   for (const device of DEVICES) {
     describe(`${device.toUpperCase()} ${FIRMWARE[device]} track FX send page`, () => {
-      const base = { hash: '', pcm: '' };
+      const base = { hash: '', pages: [] as string[], pcm: '' };
       const triggerFrame = triggerFor(device);
       if (opts.base) {
         describe('image without the page hook', () => {
@@ -128,6 +129,9 @@ export function trackRouteSuite(
             await runtime.ui.tap('NO', { until: { ms: 300, why: REDRAW } });
             base.pcm = path.join(artifacts, 'base.wav');
             await trackNote(runtime, base.pcm, triggerFrame);
+            // the three stock FUNC + FX pages (DEL, REV, CHO): fx-pages compares nothing with the stock image, this is their reference
+            base.pages = await stockPages(runtime, artifacts, 'base');
+            await runtime.ui.tap('NO', { until: { ms: 300, why: REDRAW } });
           });
         });
       }
