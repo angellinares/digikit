@@ -35,8 +35,14 @@ afterEach(() => {
 
 test('disposing during native startup releases a late runtime without publishing or polling', async () => {
   const startup = deferred<typeof snapshot>();
-  const host = createFakeHost({ 'emu.startup': () => startup.promise, 'emu.step': snapshot, 'emu.launch': launch });
+  const host = createFakeHost({
+    'rpc.call': { session: 0 },
+    'emu.startup': () => startup.promise,
+    'emu.step': snapshot,
+    'emu.launch': launch,
+  });
   const owner = mountSession(host);
+  await vi.advanceTimersByTimeAsync(0);
   expect(host.argsOf('emu.startup')).toHaveLength(1);
 
   owner.dispose();

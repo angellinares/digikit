@@ -48,7 +48,7 @@ function measuredUtilization(length: number) {
   const rand = mulberry32(0x5eed);
   const between = (lo: number, hi: number) => lo + (hi - lo) * rand();
   const clamp = (v: number) => Math.min(100, Math.max(0, v));
-  const burst: number[] = new Array(length).fill(0);
+  const burst: number[] = Array.from({ length }, () => 0);
   for (let at = Math.round(between(4, 9)); at < length; at += Math.round(between(8, 15))) {
     const span = 1 + Math.floor(rand() * 3);
     const size = rand();

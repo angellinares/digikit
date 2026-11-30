@@ -199,9 +199,16 @@ export async function createNativeRuntime(
   try {
     metrics.reset();
     // After a page reload the controller keeps its session: continue from it, or its next load would be refused as stale.
-    const current = await call<{ session?: number }>('status')
-      .then((s) => (Number.isInteger(s?.session) ? s.session! : 0))
-      .catch(() => 0);
+    let statusTimer: ReturnType<typeof setTimeout> | undefined;
+    const current = await Promise.race([
+      call<{ session?: number }>('status')
+        .then((s) => (Number.isInteger(s?.session) ? s.session! : 0))
+        .catch(() => 0),
+      new Promise<number>((resolve) => {
+        statusTimer = globalThis.setTimeout(() => resolve(0), 500);
+      }),
+    ]);
+    globalThis.clearTimeout(statusTimer);
     generation = current;
     const startup = await host.emu.startup<RuntimeSnapshot>();
     const first = Math.max(1, current);
