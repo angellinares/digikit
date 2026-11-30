@@ -42,9 +42,14 @@ def test_smp_is_latched_but_other_parameter_words_remain_live(device):
     assert r.sess.peek(called) == 2 << 8
     for word, pid in enumerate(("start", "end", "play", "pitch"), 1):
         assert r.sess.peek(called + word) == changed[pid]
-    # Entry 5 is empty: a new trigger must now use it and finish silently.
+    # Entry 5 is empty: the new trigger latches SMP 5 and plays the nearest published entry below it (entry 2),
+    # so its first block equals a fresh trigger on entry 2. Silence for no published entry is a rig case.
     s.index = 5
     s.start()
     left, _ = s.step(1)
-    assert not np.any(left)
+    ref = Shot(device, index=2)
+    ref.start()
+    ref_left, _ = ref.step(1)
+    assert np.any(left)
+    np.testing.assert_allclose(left, ref_left, atol=1e-6)
     assert r.sess.peek(called) == 5 << 8
