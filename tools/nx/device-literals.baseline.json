@@ -355,6 +355,7 @@
   "packages/test-support/src/guest-memory.ts": 1,
   "packages/test-support/src/session.ts": 1,
   "packages/test-support/tests/support.test.ts": 49,
+  "packages/workbench-core/src/data/device-facts/project-flow.toml": 6,
   "packages/workbench-core/src/data/device-facts/stimulus.toml": 1,
   "packages/workbench-core/src/data/device-profiles.ts": 2,
   "packages/workbench-core/src/firmware/firmware-core.ts": 1,

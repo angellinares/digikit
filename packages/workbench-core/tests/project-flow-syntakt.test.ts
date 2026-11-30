@@ -37,13 +37,14 @@ class Memory {
 const clock = { now: async () => 0, pause: async () => {}, pauseEmulated: async () => {} };
 
 function session(memory: Memory, view: { classId: number; object: number }) {
-  return {
+  const fake = {
     peek: memory.peek,
     clock,
     info: async () => ({ port: 'fake', log_sink: 1 }),
     viewObserver: async () => ({ supported: true, enabled: true, generation: 1, snapshot: view }),
     setViewObserver: async () => ({ generation: 1 }),
   };
+  return fake as unknown as Parameters<typeof projectStateFor>[0] & Parameters<typeof menuReaderFor>[0];
 }
 
 describe('Workbench project flow on Syntakt 1.42', () => {
