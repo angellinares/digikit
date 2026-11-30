@@ -301,6 +301,10 @@
    "owner": "python:tools/emulator",
    "purpose": "Control socket path of the emulator for the web Firmware page test; set by os_upgrade_rig.py"
   },
+  "DIGI_GATE_READ_AUDIT": {
+   "owner": "ts:tools/nx",
+   "purpose": "Gate read audit: fail makes an uncovered device-test read fail the gate, 0 turns the step off (default: report only)"
+  },
   "DIGI_INTC_FORCE": {
    "owner": "rust:packages/emulator",
    "purpose": "Set to 0 to turn off delivery of guest-forced interrupt sources (INTFRCH/INTFRCL); on by default (A/B)."
@@ -425,6 +429,10 @@
    "owner": "rust:packages/emulator",
    "purpose": "Root of the plus_drive device folders for the control daemon (default the repository's plus_drive/)."
   },
+  "DIGI_READ_AUDIT_SETUP_ONLY": {
+   "owner": "ts:packages/test-support",
+   "purpose": "1 makes the rig run every setup step of a start (image, cards, packs, ports) and stop before the daemon, the tests ending skipped (read audit, docs/TESTING.md \"Read audit modes\")"
+  },
   "DIGI_READ_WATCH": {
    "owner": "rust:packages/emulator",
    "purpose": "Hex guest ranges LO-HI or LO+LEN; logs CPU loads from them with the PC and per-byte load counts (read-watch instrument)."
@@ -456,10 +464,6 @@
   "DIGI_RENDER_CACHE_MAX_GB": {
    "owner": "python:tools/devtools",
    "purpose": "Size limit of the render cache in GB (default 30)."
-  },
-  "DIGI_TRACE": {
-   "owner": "ts:packages/dk-session",
-   "purpose": "Record a semantic trace: a file path is appended to; a path ending in / is a folder with one file per test file and device (docs/TESTING.md \"Semantic traces\")"
   },
   "DIGI_REPLAY": {
    "owner": "ts:packages/test-support",
@@ -509,13 +513,13 @@
    "owner": "ts:packages/sharc-rig-kit",
    "purpose": "Path to the sharc-rig binary (default dist/bin/sharc-rig)"
   },
-  "DIGI_SNAPSHOT_MAX_GB": {
-   "owner": "rust:packages/emulator",
-   "purpose": "Size cap in GB of the daemon's snapshot store (least recently used entries are deleted after a new one is published; default 5, 0 for no cap)."
-  },
   "DIGI_SNAPSHOT_DIR": {
    "owner": "rust:packages/emulator",
    "purpose": "Directory of the daemon's boot snapshots (default: <run dir>/patched, private to the run dir); device tests set <git dir>/snap-cache/<daemon key>/<device>, shared by all worktrees."
+  },
+  "DIGI_SNAPSHOT_MAX_GB": {
+   "owner": "rust:packages/emulator",
+   "purpose": "Size cap in GB of the daemon's snapshot store (least recently used entries are deleted after a new one is published; default 5, 0 for no cap)."
   },
   "DIGI_SNAP_CAP_GIB": {
    "owner": "ts:packages/test-support",
@@ -560,6 +564,10 @@
   "DIGI_SYMBOL_DB_OUT": {
    "owner": "rust:apps/desktop",
    "purpose": "Directory containing cfdb and sharcdb for the opt-in desktop symbol source test"
+  },
+  "DIGI_TRACE": {
+   "owner": "ts:packages/dk-session",
+   "purpose": "Record a semantic trace: a file path is appended to; a path ending in / is a folder with one file per test file and device (docs/TESTING.md \"Semantic traces\")"
   },
   "DIGI_USB_TRACE": {
    "owner": "rust:packages/emulator",

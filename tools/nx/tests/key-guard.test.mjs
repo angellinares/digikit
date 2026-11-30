@@ -40,21 +40,21 @@ describe('compact read audit report', () => {
   const records = [
     {
       testFile: 'a/x.test.ts',
-      device: 'dn2',
+      device: 'unit-a',
       project: 'p',
       target: 't',
       reads: ['sdk/sdk.toml', 'devices/other/'],
       modules: ['m/y.ts'],
     },
-    { testFile: 'b/z.test.ts', device: 'dt2', reads: ['q'], modules: [] },
+    { testFile: 'b/z.test.ts', device: 'unit-b', reads: ['q'], modules: [] },
   ];
 
   it('lists one line per uncovered read or module and counts the records without a task', () => {
     const { lines, count } = compactReport(records, () => inputs);
     expect(count).toBe(2);
     expect(lines).toEqual([
-      "a/x.test.ts: dn2: read devices/other/ — add to the record's sources/modules",
-      "a/x.test.ts: dn2: module m/y.ts — add to the record's sources/modules",
+      "a/x.test.ts: unit-a: read devices/other/ — add to the record's sources/modules",
+      "a/x.test.ts: unit-a: module m/y.ts — add to the record's sources/modules",
       'read audit: 2 records, 2 uncovered reads, 1 without an Nx task',
     ]);
   });
