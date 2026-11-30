@@ -12,7 +12,7 @@ digikit patches your own copy of the stock firmware once, with a small runtime. 
 
 ## Screenshots
 
-<!-- readme-shots:start -->
+<!-- preview-assets:start -->
 <table>
   <tr>
     <td align="center" valign="top"><a href="apps/web/public/images/device-modules.png"><img src="apps/web/public/images/device-modules.png" alt="The MODULES list on the device" width="256"></a><br><sub>Pick which modules load</sub></td>
@@ -27,7 +27,13 @@ digikit patches your own copy of the stock firmware once, with a small runtime. 
     <td align="center" valign="top"><a href="docs/images/workbench-remote.png"><img src="docs/images/workbench-remote-thumb.png" alt="The workbench Remote page" width="280"></a><br><sub>Press keys and turn encoders from your computer</sub></td>
   </tr>
 </table>
-<!-- readme-shots:end -->
+
+<table>
+  <tr>
+    <td align="center" valign="top"><a href="docs/images/workbench-about.png"><img src="docs/images/workbench-about-thumb.png" alt="The workbench About screen" width="280"></a><br><sub>About: the digikit chip on its board</sub></td>
+  </tr>
+</table>
+<!-- preview-assets:end -->
 
 ## Features
 

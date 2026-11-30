@@ -1003,6 +1003,10 @@ body {
 .about-canvas.loaded {
   opacity: 1;
 }
+/* The still frame (screenshots) appears at once. */
+.about-canvas[data-ready] {
+  transition: none;
+}
 .about-canvas canvas {
   width: 100%;
   height: 100%;

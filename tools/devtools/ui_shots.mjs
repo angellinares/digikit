@@ -197,6 +197,11 @@ const analyzerScenes = ['Scope', 'Spectrum'].map((mode) => ({
   },
 }));
 
+async function aboutStill(p) {
+  await p.until("!!document.querySelector('.about-canvas[data-ready] canvas')", 'the About still frame did not render');
+  await p.wait(300);
+}
+
 const SCENES = [
   ...analyzerScenes,
   {
@@ -2066,6 +2071,21 @@ const SCENES = [
     size: WIDE,
     steps: async (p) => p.wait(800),
   },
+  // About as one deterministic frame (`about-still=t,wave`: scene seconds and the board-wide pulse phase). The scene sets
+  // data-ready on its host once the frame is drawn, so the picture never shows the fade-in or a half-built board.
+  {
+    name: 'readme-about',
+    q: 'about=1&about-still=3.2,0.45',
+    size: WIDE,
+    steps: aboutStill,
+  },
+  // The repository's social preview (GitHub Settings > Social preview) and the site's og:image: 1280x640 at scale 1.
+  {
+    name: 'social-card',
+    q: 'about=1&about-still=3.2,0.45',
+    size: [1280, 640],
+    steps: aboutStill,
+  },
 ];
 
 if (args.includes('--list')) {
@@ -2245,5 +2265,5 @@ try {
 } finally {
   await chrome.stop();
 }
-// a failed step or a failed page makes the run fail, so readme_shots.mjs does not copy a wrong picture
+// a failed step or a failed page makes the run fail, so preview_assets.mjs does not copy a wrong picture
 process.exit(failed ? 1 : 0);

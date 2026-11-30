@@ -13,7 +13,19 @@ const cut = (svg: string, id: string) => svg.replace(new RegExp(`<g id="${id}"[\
 const RESIZE_DELAY = 150;
 const WAVE_HOP = 0.28;
 const FIRST_PULSE = 1.2;
-const range = (low: number, high: number) => low + Math.random() * (high - low);
+
+/** A small seeded generator for the still frame, so the pulses are the same on every run. */
+function seeded(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const STILL_SEED = 0x1d171;
 
 /** The chip alone: the SVG without its background, waveform and spectrum, rasterized at 1024 px. */
 const chipSvg = (svg: string) =>
@@ -85,9 +97,16 @@ export async function mountAboutScene(
     cache?: BoardCache;
     /** A scene prepared on hover; adopted instead of creating an Application. */
     prepared?: PreparedScene;
+    /**
+     * One deterministic frame for screenshots: `t` is the scene time in seconds (waveform, bars), `wave` the
+     * board-wide pulse phase (0 to 1 of the wave sweep, -1 for none). The ticker does not run and nothing fades in.
+     */
+    still?: { t: number; wave: number };
   },
 ): Promise<{ destroy(): void }> {
   let disposed = false;
+  const random = deps.still ? seeded(STILL_SEED) : Math.random;
+  const range = (low: number, high: number) => low + random() * (high - low);
   let release: (() => void) | undefined;
   const prepared = deps.prepared;
   // A chip decoded under another palette is decoded again. Decoding needs no renderer, so it overlaps the init.
@@ -288,7 +307,7 @@ export async function mountAboutScene(
   /** A random trace, favouring those near the chip (few hops). */
   function pick(): Trace {
     const total = weights[weights.length - 1] ?? 0;
-    const r = Math.random() * total;
+    const r = random() * total;
     let low = 0;
     let high = weights.length - 1;
     while (low < high) {
@@ -419,6 +438,29 @@ export async function mountAboutScene(
   if (disposed) {
     app.destroy({ removeView: true }, { children: true });
     return { destroy() {} };
+  }
+
+  if (deps.still) {
+    const { t, wave: phase } = deps.still;
+    time = t;
+    for (let i = 0; i < 6; i++) spawn(false, 0);
+    // Pulses sit part-way along their traces, as they would mid-run.
+    for (const pulse of pulses) pulse.distance = random() * pulse.trace.length * 0.8;
+    wave = phase < 0 ? -1 : phase * (maxHops * WAVE_HOP + 2);
+    drawPulses();
+    drawChip(t);
+    app.render();
+    host.dataset.ready = '1';
+    release = () => {
+      app.destroy({ removeView: true }, { children: true });
+    };
+    return {
+      destroy() {
+        if (disposed) return;
+        disposed = true;
+        release?.();
+      },
+    };
   }
 
   const resize = new ResizeObserver(() => {

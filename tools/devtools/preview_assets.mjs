@@ -1,9 +1,10 @@
 #!/usr/bin/env node
-// Regenerates the README's screenshots and the image table between the README markers.
+// Regenerates the preview images: the README's screenshots and the image table between the README markers, the About image,
+// and the social card (the repository's social preview and the site's og:image).
 // The device screens come from apps/web/public/images (recaptured with --device, about 2.5 min, boots the emulator).
 // The workbench screens come from the UI preview through tools/devtools/ui_shots.mjs: a full image and a half-size thumbnail each.
 //
-//   node tools/devtools/readme_shots.mjs [--device]
+//   node tools/devtools/preview_assets.mjs [--device]
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
@@ -11,8 +12,12 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(fileURLToPath(import.meta.url), '../../..');
 const previewUrl = 'http://127.0.0.1:5199/';
-const START = '<!-- readme-shots:start -->';
-const END = '<!-- readme-shots:end -->';
+const START = '<!-- preview-assets:start -->';
+const END = '<!-- preview-assets:end -->';
+
+// The social card: 1280x640 at scale 1, from the About scene's still frame.
+const CARD = { scene: 'social-card', file: 'apps/web/public/images/social-preview.png' };
+const CARD_LIMIT = 1024 * 1024;
 
 const SHOTS = [
   {
@@ -48,12 +53,20 @@ const SHOTS = [
     caption: 'Press keys and turn encoders from your computer',
     kind: 'scene',
   },
+  {
+    file: 'docs/images/workbench-about.png',
+    scene: 'readme-about',
+    alt: 'The workbench About screen',
+    caption: 'About: the digikit chip on its board',
+    kind: 'scene',
+    scale: 1,
+  },
 ];
 for (const s of SHOTS) s.thumb = s.kind === 'device' ? s.file : s.file.replace(/\.png$/, '-thumb.png');
 
 const abs = (p) => path.join(root, p);
 const fail = (msg) => {
-  console.error(`readme_shots: ${msg}`);
+  console.error(`preview_assets: ${msg}`);
   process.exit(1);
 };
 const run = (cmd, args, cwd = root) => {
@@ -102,14 +115,21 @@ async function main() {
   }
 
   const scenes = SHOTS.filter((s) => s.kind === 'scene');
-  const names = scenes.map((s) => s.scene);
-  const tmp = abs('out/runs/readme-shots');
+  const at = (scale) => scenes.filter((s) => (s.scale ?? 2) === scale).map((s) => s.scene);
+  const tmp = abs('out/runs/preview-assets');
   const full = path.join(tmp, 'full');
   const thumb = path.join(tmp, 'thumb');
   fs.mkdirSync(full, { recursive: true });
   fs.mkdirSync(thumb, { recursive: true });
-  run('node', ['tools/devtools/ui_shots.mjs', '--out', full, '--scale', '2', ...names]);
-  run('node', ['tools/devtools/ui_shots.mjs', '--out', thumb, '--scale', '0.5', ...names]);
+  const card = path.join(tmp, 'card');
+  fs.mkdirSync(card, { recursive: true });
+  for (const [dir, scale, names] of [
+    [full, 2, at(2)],
+    [full, 1, at(1)],
+    [thumb, 0.5, scenes.map((s) => s.scene)],
+    [card, 1, [CARD.scene]],
+  ])
+    if (names.length) run('node', ['tools/devtools/ui_shots.mjs', '--out', dir, '--scale', String(scale), ...names]);
 
   fs.mkdirSync(abs('docs/images'), { recursive: true });
   for (const s of scenes) {
@@ -124,16 +144,25 @@ async function main() {
     }
   }
 
+  const cardSrc = path.join(card, `${CARD.scene}.png`);
+  if (!fs.existsSync(cardSrc)) fail(`${cardSrc} was not written`);
+  fs.mkdirSync(path.dirname(abs(CARD.file)), { recursive: true });
+  fs.copyFileSync(cardSrc, abs(CARD.file));
+  const cardSize = fs.statSync(abs(CARD.file)).size;
+  console.log(`wrote ${CARD.file} (${cardSize} bytes)`);
+  if (cardSize > CARD_LIMIT)
+    console.warn(`warning: ${CARD.file} is over 1 MB; GitHub accepts up to 1 MB for a social preview`);
+
   const cell = (s) =>
     `    <td align="center" valign="top"><a href="${s.file}"><img src="${s.thumb}" alt="${s.alt}" width="${s.kind === 'device' ? 256 : 280}"></a><br><sub>${s.caption}</sub></td>`;
   const table = (list) => `<table>\n  <tr>\n${list.map(cell).join('\n')}\n  </tr>\n</table>`;
-  const tables = `${table(SHOTS.slice(0, 2))}\n\n${table(SHOTS.slice(2))}`;
+  const tables = `${table(SHOTS.slice(0, 2))}\n\n${table(SHOTS.slice(2, 5))}\n\n${table(SHOTS.slice(5))}`;
 
   const readme = abs('README.md');
   const text = fs.readFileSync(readme, 'utf8');
   const a = text.indexOf(START);
   const b = text.indexOf(END);
-  if (a < 0 || b < a) fail('README.md is missing the readme-shots markers');
+  if (a < 0 || b < a) fail('README.md is missing the preview-assets markers');
   fs.writeFileSync(readme, `${text.slice(0, a + START.length)}\n${tables}\n${text.slice(b)}`);
   console.log('wrote README.md');
 }

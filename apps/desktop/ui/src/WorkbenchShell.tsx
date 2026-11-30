@@ -4,6 +4,7 @@ import AboutDialog from './shell/AboutDialog';
 import { BoardCache } from './shell/board-cache';
 import { warmBoardCache } from './shell/board-warmup';
 import { createSceneWarmer } from './shell/about-loader';
+import { aboutPreview } from './shell/about-preview';
 import { createScenePreparer } from './shell/about-prep';
 import type { PreparedScene } from './shell/about-scene';
 import mark from '@digi/workbench-core/ui/brand/digikit-mark.svg?raw';
@@ -559,7 +560,8 @@ export default function WorkbenchShell(
       logInput(failureEntry('emulator', 'diagnostics', message(e)));
     }
   };
-  const [aboutOpen, setAboutOpen] = createSignal(false);
+  // `?about=1` opens About at startup (previews and screenshots); `?about-still=t,wave` freezes its scene.
+  const [aboutOpen, setAboutOpen] = createSignal(aboutPreview(location.search).open);
   const openRepository = async () => {
     try {
       await props.host.shell.openRepository();
@@ -786,12 +788,14 @@ export default function WorkbenchShell(
           mountScene={async (host) => {
             const prepared = await scenePreparer.take();
             const m = await import('./shell/about-scene');
+            const { still } = aboutPreview(location.search);
             return m.mountAboutScene(host, {
               root: document.documentElement,
               svg: mark,
               reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
               cache: boardCache,
               ...(prepared ? { prepared } : {}),
+              ...(still ? { still } : {}),
             });
           }}
         />

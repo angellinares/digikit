@@ -50,6 +50,7 @@
   "apps/web/src/components/Faceplate.tsx": 2,
   "apps/web/src/data/site-devices.mjs": 4,
   "apps/web/src/firmware/site-policy.ts": 2,
+  "apps/web/src/layouts/Base.astro": 4,
   "apps/web/src/pages/index.astro": 2,
   "apps/web/src/session.ts": 1,
   "apps/web/tests/browser-runtime.test.ts": 3,

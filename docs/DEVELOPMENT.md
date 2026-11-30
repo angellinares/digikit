@@ -225,6 +225,8 @@ To check an install across Transfer and Files, run `node tools/devtools/ui_shots
 
 To check the desktop target switch with fake devices, start the UI preview and run `node tools/devtools/ui_shots.mjs run-target-switch`. The scene opens Remote during an emulator boot, visits Files, and opens the selected device’s Metrics from the footer. It checks the readings and writes a screenshot under `out/runs/ui-shots/`.
 
+`mise run preview-assets` regenerates the README screenshots, the About image and the social card from the preview (`tools/devtools/preview_assets.mjs`, built on `ui_shots.mjs`); usage, outputs and the GitHub social preview upload are in [TESTING.md](TESTING.md) (search "preview-assets").
+
 Host tests can supply `fakeStoreOps` and `demoStore` from `target-ops/fake-store.ts`. In the Workbench preview, Files reads the selected target through the production session store.
 
 ### The app object, KeyValue and BlobStore (desktop UI and site)
