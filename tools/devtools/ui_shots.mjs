@@ -1814,7 +1814,11 @@ const SCENES = [
       })()`);
       await p.wait(600);
       await showTab(p, 'Profile');
-      await p.wait(2500);
+      await p.until(
+        "document.querySelectorAll('.profile-panel .graph .col').length >= 59 && document.querySelector('.performance-panel canvas, .performance-chart')",
+        'Profile history missing',
+      );
+      await p.wait(300);
       await p.eval("document.querySelector('.dsp-mods')?.scrollIntoView()");
       await p.wait(300);
     },
@@ -2052,6 +2056,46 @@ const SCENES = [
     q: 'page=emulator&card=dn2&frame=device-modules',
     size: WIDE,
     steps: async (p) => p.wait(700),
+  },
+  {
+    // the Analyzer drawer on the emulator's output (the preview's harmonic source) and the Metrics tab beside it
+    name: 'readme-analyzer',
+    q: 'page=emulator&card=dn2&frame=device-modules&seed=1',
+    size: WIDE,
+    steps: async (p) => {
+      await p.click(/^Analyzer$/);
+      await waitForAnalyzer(
+        p,
+        "document.querySelector('.analyzer-plot canvas')?.width > 0 && Math.abs(parseFloat(document.querySelector('.analyzer-meters tbody td:last-child')?.textContent) - 440) < 2",
+        'Missing emulator trace or pitch',
+      );
+      await p.click(/^Freeze$/);
+      await showTab(p, 'Metrics');
+      await p.until(
+        "[...document.querySelectorAll('.metrics dd')].length > 0 && [...document.querySelectorAll('.metrics dd')].every((d) => d.textContent !== '—') && /real time/.test(document.querySelector('.metrics')?.textContent)",
+        'Metrics still have empty readings',
+      );
+      await p.wait(1500);
+    },
+  },
+  {
+    // the Performance drawer with a full minute of utilization and the Profile tab of a recording (both seeded by perfHistory)
+    name: 'readme-performance',
+    q: 'page=emulator&card=dn2&frame=device-modules&perfHistory=60&seed=1',
+    size: WIDE,
+    steps: async (p) => {
+      await p.click(/^Performance$/);
+      await p.until(
+        "document.querySelector('.performance-cf dd')?.textContent?.endsWith('%') && document.querySelector('.performance-dsp dd')?.textContent?.endsWith('%')",
+        'Missing emulator load',
+      );
+      await showTab(p, 'Profile');
+      await p.until(
+        "document.querySelectorAll('.profile-panel .graph .col').length >= 59 && document.querySelector('.performance-panel canvas, .performance-chart')",
+        'Profile history missing',
+      );
+      await p.wait(300);
+    },
   },
   {
     name: 'readme-transfer',

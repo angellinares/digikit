@@ -79,7 +79,9 @@ const MODULES = (t: number): ModuleRef[] => [
 
 export function createRecorder(deps: ProfileDeps): Recorder {
   const emulator = !!deps.rpc;
-  let running = state === 'rec';
+  // `seed`: a finished capture from the start (a minute recorded, then stopped), the same on every run
+  const seeded = query.has('seed');
+  let running = !seeded && state === 'rec';
   const traceSupported = !query.has('legacyProfile');
   let withDspBlocks = false;
   let dspBlocks: Extract<ProfileReading, { noDebug: false }>['dspBlocks'];
@@ -130,6 +132,40 @@ export function createRecorder(deps: ProfileDeps): Recorder {
       { owner: 2, fn: 0x47e20040 },
     ],
   });
+  const stopCapture = () => {
+    if (traceSupported) {
+      const events = Array.from({ length: 48 }, (_, i) => ({
+        owner: [0x100, 0, 0x101, 2][i % 4]!,
+        startTicks: String(Math.floor(i / 4) * 24000 + (i % 4) * 4000),
+        durationTicks: i % 4 === 0 ? 11000 : 1500 + (i % 3) * 1000,
+      }));
+      capture = {
+        trace: { version: 1, generation: 1, hz: HZ, dropped: 12, events },
+        names: new Map([
+          [0, 'test/saw'],
+          [2, 'test/mon'],
+          [0x100, 'early'],
+          [0x101, 'late'],
+        ]),
+      };
+    }
+  };
+  let backfill: Snapshot[] | undefined;
+  if (seeded && state !== 'nodebug') {
+    backfill = [];
+    for (let s = 1; s <= 60; s++) {
+      t = s;
+      elapsed += BigInt(HZ);
+      MODEL.forEach((m, i) => {
+        const share = m.share(t);
+        sums[i] += BigInt(Math.round(share * HZ));
+        calls[i] += share > 0 ? Math.round(share / (m.meanUs * 1e-6)) : 0;
+      });
+      backfill.push(snap());
+    }
+    backfill.pop(); // the last one is the reading itself
+    stopCapture();
+  }
   return {
     async read(_detail, liveDsp): Promise<ProfileReading> {
       await new Promise((r) => setTimeout(r, 60));
@@ -149,6 +185,7 @@ export function createRecorder(deps: ProfileDeps): Recorder {
         },
         observedAt: Date.now(),
         snap: snap(),
+        backfill: backfill?.splice(0),
         modules,
         traceSupported,
         frozenTrace: capture,
@@ -199,22 +236,7 @@ export function createRecorder(deps: ProfileDeps): Recorder {
       advance();
       running = false;
       if (withDspBlocks) dspBlocks = sampleDsp();
-      if (traceSupported) {
-        const events = Array.from({ length: 48 }, (_, i) => ({
-          owner: [0x100, 0, 0x101, 2][i % 4]!,
-          startTicks: String(Math.floor(i / 4) * 24000 + (i % 4) * 4000),
-          durationTicks: i % 4 === 0 ? 11000 : 1500 + (i % 3) * 1000,
-        }));
-        capture = {
-          trace: { version: 1, generation: 1, hz: HZ, dropped: 12, events },
-          names: new Map([
-            [0, 'test/saw'],
-            [2, 'test/mon'],
-            [0x100, 'early'],
-            [0x101, 'late'],
-          ]),
-        };
-      }
+      stopCapture();
     },
     async reset() {
       capture = undefined;

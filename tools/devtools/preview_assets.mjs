@@ -23,7 +23,7 @@ const SHOTS = [
   {
     file: 'apps/web/public/images/device-modules.png',
     alt: 'The MODULES list on the device',
-    caption: 'Pick which modules load',
+    caption: 'Select modules to load',
     kind: 'device',
   },
   {
@@ -36,7 +36,7 @@ const SHOTS = [
     file: 'docs/images/workbench-emulator.png',
     scene: 'readme-emulator',
     alt: 'The workbench emulator page',
-    caption: 'The real firmware on your computer',
+    caption: 'Run patched firmware in the emulator',
     kind: 'scene',
   },
   {
@@ -51,6 +51,21 @@ const SHOTS = [
     scene: 'readme-remote',
     alt: 'The workbench Remote page',
     caption: 'Press keys and turn encoders from your computer',
+    kind: 'scene',
+    inReadme: false, // the README table no longer lists it; the image is still produced
+  },
+  {
+    file: 'docs/images/workbench-analyzer.png',
+    scene: 'readme-analyzer',
+    alt: 'Analyzer with scope and metrics',
+    caption: 'Scope, spectrum and live metrics',
+    kind: 'scene',
+  },
+  {
+    file: 'docs/images/workbench-performance.png',
+    scene: 'readme-performance',
+    alt: 'Performance drawer with profile',
+    caption: 'CPU and DSP load, and profile captures',
     kind: 'scene',
   },
 ];
@@ -148,14 +163,16 @@ async function main() {
   const cell = (s) =>
     `    <td align="center" valign="top"><a href="${s.file}"><img src="${s.thumb}" alt="${s.alt}" width="${s.kind === 'device' ? 256 : 280}"></a><br><sub>${s.caption}</sub></td>`;
   const table = (list) => `<table>\n  <tr>\n${list.map(cell).join('\n')}\n  </tr>\n</table>`;
-  const tables = `${table(SHOTS.slice(0, 2))}\n\n${table(SHOTS.slice(2))}`;
+  const listed = SHOTS.filter((s) => s.inReadme !== false);
+  const tables = [];
+  for (let i = 0; i < listed.length; i += 2) tables.push(table(listed.slice(i, i + 2)));
 
   const readme = abs('README.md');
   const text = fs.readFileSync(readme, 'utf8');
   const a = text.indexOf(START);
   const b = text.indexOf(END);
   if (a < 0 || b < a) fail('README.md is missing the preview-assets markers');
-  fs.writeFileSync(readme, `${text.slice(0, a + START.length)}\n${tables}\n${text.slice(b)}`);
+  fs.writeFileSync(readme, `${text.slice(0, a + START.length)}\n${tables.join('\n\n')}\n${text.slice(b)}`);
   console.log('wrote README.md');
 }
 

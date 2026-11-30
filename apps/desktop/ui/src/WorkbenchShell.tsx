@@ -52,7 +52,7 @@ import { createTargetHealth } from './target-health';
 import type { SpanRecording } from './span-recording';
 import type { PerformanceView } from './PerformancePanel';
 import { createSavedPerformance } from './saved-performance';
-import { createUtilizationHistory } from './utilization-history';
+import { createUtilizationHistory, type UtilizationPoint } from './utilization-history';
 import { percent } from './device-health';
 import type { Page } from './page-core';
 import { failureEntry, healthChanges, healthStart } from './log-core';
@@ -111,6 +111,8 @@ export interface WorkbenchShellOptions {
   browserPreview?: boolean;
   logSources?: Pick<FollowEnv, 'emulator' | 'device'>;
   initialDockHeight?: number;
+  /** The preview only: utilization samples the emulator history starts with (a minute of readings without the wait). */
+  utilizationSeed?: (now: number) => UtilizationPoint[];
 }
 
 export default function WorkbenchShell(
@@ -371,7 +373,7 @@ export default function WorkbenchShell(
     selected,
     () => !app.target.switching() && !busy('target') && app.connection.connection().state === 'connected',
   );
-  const utilization = createUtilizationHistory(selected, remoteHealth);
+  const utilization = createUtilizationHistory(selected, remoteHealth, Date.now, props.utilizationSeed);
   // a memo, so its readers re-run only when the id changes
   const device = createMemo(() => {
     const d = knownDevice();

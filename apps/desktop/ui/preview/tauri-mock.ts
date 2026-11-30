@@ -10,6 +10,8 @@ import { sim } from './sim';
 import { previewSymbolImage } from './symbols-mock';
 
 const query = new URLSearchParams(location.search);
+// `seed`: a fixed clock, so time-relative views (the utilization window) are the same on every run
+if (query.has('seed')) Date.now = () => 1_800_000_000_000;
 export const emulator = previewEmulator(query);
 export const isTauri = (): boolean => true;
 export const convertFileSrc = (path: string): string => path;
@@ -56,7 +58,7 @@ export async function invoke<T>(cmd: string, args?: any, _options?: { headers?: 
       emulator.screen.key(args.code, false);
       return (symbols ? symbolsSnapshot : await emulator.snapshot()) as T;
     case 'emu_audio_status':
-      return null as T;
+      return emulator.audioStatus() as T;
     case 'emu_stop':
       return undefined as T;
     case 'emu_pick_syx':
