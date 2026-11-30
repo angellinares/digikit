@@ -1,6 +1,13 @@
 import { RuntimeEvents, traceBind, type WaitRecord } from '@digi/dk-session';
 import { expect } from 'vitest';
-import { emulatorClock, panelInput } from '@digi/test-support';
+import {
+  emulatorClock,
+  emulatorRead,
+  panelInput,
+  readViewStack,
+  viewStackFacts,
+  type Device,
+} from '@digi/test-support';
 import { Ui } from './runtime/ui.ts';
 import type { PatchedSession, TestRuntime } from './test-runtime.ts';
 import { recordPhase } from './timing.ts';
@@ -15,6 +22,13 @@ export function withWaitApi(ps: PatchedSession): TestRuntime {
   const { session, dk } = ps;
   const clock = emulatorClock(session);
   let current: RuntimeEvents | undefined;
+  // Built on first use: a host test of a helper (a fake session) never reads the view stack, and the device data it needs exists only for a device.
+  let facts: ReturnType<typeof viewStackFacts> | undefined;
+  const views = async () => {
+    facts ??= viewStackFacts(session.options.device as Device);
+    if (!facts) throw new Error(`no view stack facts for ${session.options.device}`);
+    return readViewStack(emulatorRead(session), facts);
+  };
   traceBind({ now: () => clock.now(), test: () => expect.getState().currentTestName });
   return {
     ...ps,
@@ -25,6 +39,6 @@ export function withWaitApi(ps: PatchedSession): TestRuntime {
       current = events;
       return events;
     },
-    ui: new Ui(panelInput(session, clock), clock, () => current, recordWait, session),
+    ui: new Ui(panelInput(session, clock), clock, () => current, recordWait, session, views),
   };
 }

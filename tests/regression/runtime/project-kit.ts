@@ -7,7 +7,7 @@ import { expect } from 'vitest';
 import { postRaw } from './guest-mailbox.ts';
 import { readSectors } from './card-record.ts';
 import { cardStore, TRACK_OBJ_WORD } from './device-data.ts';
-import { REDRAW, SETTLE, pickSine, type Rt } from './panel-waits.ts';
+import { REDRAW, SETTLE, pickSine, viewChange, type Rt } from './panel-waits.ts';
 import { bounded, word } from './guest-access.ts';
 import { dspBytes } from './dsp-state.ts';
 import { planSymbol, type RuntimePlan } from './runtime-plan.ts';
@@ -506,11 +506,11 @@ async function slotCursor(rt: Rt, from: number, to: number): Promise<void> {
  * two UP presses first put it on LOAD PROJECT.
  */
 async function openProjectItem(rt: Rt, item: number): Promise<void> {
-  await rt.ui.tap('SETTINGS', { until: { ms: 300, why: REDRAW } });
-  await rt.ui.tap('YES', { until: { ms: 500, why: REDRAW } }); // PROJECT
+  await rt.ui.tap('SETTINGS', { until: viewChange('SETTINGS list') });
+  await rt.ui.tap('YES', { until: viewChange('PROJECT menu') }); // PROJECT
   for (let i = 0; i < 2; i++) await rt.ui.tap('UP', { until: { ms: 200, why: REDRAW } });
   for (let i = 0; i < item; i++) await rt.ui.tap('DOWN', { until: { ms: 200, why: REDRAW } });
-  await rt.ui.tap('YES', { until: { ms: 500, why: REDRAW } });
+  await rt.ui.tap('YES', { until: viewChange('project item list') });
 }
 
 /**
@@ -548,8 +548,8 @@ export async function savePanelProject(
   { events, from = 0 }: ProjectFlow = {},
 ): Promise<RuntimeEvent | undefined> {
   const since = await events?.mark();
-  await rt.ui.tap('SETTINGS', { until: { ms: 300, why: REDRAW }, held: 'FUNC' });
-  await rt.ui.tap('YES', { until: { ms: 500, why: REDRAW } }); // the slot (opens the name editor), or the confirmation (saves)
+  await rt.ui.tap('SETTINGS', { until: viewChange('SETTINGS list'), held: 'FUNC' });
+  await rt.ui.tap('YES', { until: viewChange('slot list or confirmation') }); // the slot (opens the name editor), or the confirmation (saves)
   await rt.ui.tap('YES', { until: { drained: true } }); // the name editor: save; or nothing on the main screen
   if (events) {
     const saved = await events.until('PROJECT_SAVED', forSlot(from), { since, what: `PROJECT_SAVED slot ${from}` });
@@ -568,8 +568,8 @@ export async function loadPanelProject(
 ): Promise<RuntimeEvent | undefined> {
   const { session } = rt;
   const since = await events?.mark();
-  await rt.ui.tap('SETTINGS', { until: { ms: 300, why: REDRAW } });
-  for (let i = 0; i < 3; i++) await rt.ui.tap('YES', { until: { ms: 500, why: REDRAW } });
+  await rt.ui.tap('SETTINGS', { until: viewChange('SETTINGS list') });
+  for (let i = 0; i < 3; i++) await rt.ui.tap('YES', { until: viewChange('next settings view') });
   await rt.ui.tap('YES', { until: { drained: true } });
   // No firmware word or runtime event marks the end of `loadProjectFromMmc` (only the popup text); callers read the loaded state afterwards. Measure before shortening.
   let loaded: RuntimeEvent | undefined;
