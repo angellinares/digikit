@@ -3,10 +3,11 @@ import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { repoRoot, resolveInputs, Session } from '@digi/test-support';
+import { repoRoot, resolveInputs, type Session } from '@digi/test-support';
 import { describe, expect, test } from 'vitest';
 import { planSymbol, type RuntimePlan } from './runtime-plan.ts';
 import { validateStorageWatch, type StorageWatchEvent as Event } from './storage-fault-watch.ts';
+import { startEmulator, type Emulator } from './emulator/start-emulator.ts';
 import { optInPatchkit } from './patchkit.ts';
 
 const binary = process.env.DIGI_STORAGE_FAULT_EMUD;
@@ -43,6 +44,7 @@ describe.skipIf(!binary || !patchkit)('private DT2 boot-scoped raw storage obser
     const save = (name: string, value: unknown) =>
       fs.writeFileSync(path.join(runDir, name), JSON.stringify(value, null, 2));
     let session: Session | undefined;
+    let emulator: Emulator | undefined;
     let plan: Plan | undefined;
     let latch = 0;
     let phase = 'preflight';
@@ -140,7 +142,15 @@ describe.skipIf(!binary || !patchkit)('private DT2 boot-scoped raw storage obser
           else process.env[key] = value;
         }
         // The latch is resolved before spawning; every later emulator inherits this watch.
-        session = await Session.start({ runDir, binary, device: 'dt2', firmware: '1.17', dsp: 'sharc', autoNo: true });
+        emulator = await startEmulator('dt2', {
+          runDir,
+          binary,
+          firmware: '1.17',
+          dsp: 'sharc',
+          autoNo: true,
+          scope: 'storage fault proof',
+        });
+        session = emulator.session;
       } finally {
         for (const [key, value] of Object.entries(previous)) {
           if (value === undefined) delete process.env[key];
@@ -148,7 +158,7 @@ describe.skipIf(!binary || !patchkit)('private DT2 boot-scoped raw storage obser
         }
       }
       if (stopped) {
-        await session.close();
+        await emulator.close();
         throw new Error('late session startup after proof timeout');
       }
       evidence.stockLoad = session.loadResult;
@@ -218,9 +228,9 @@ describe.skipIf(!binary || !patchkit)('private DT2 boot-scoped raw storage obser
         ).catch(String);
     } finally {
       stopped = true;
-      if (session) {
+      if (emulator) {
         try {
-          await bounded(session.close(), 15000, 'owned daemon shutdown');
+          await bounded(emulator.close(), 15000, 'owned daemon shutdown');
         } catch (error) {
           failure ??= error;
           errors.push(String(error));

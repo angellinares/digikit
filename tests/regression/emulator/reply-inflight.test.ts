@@ -1,9 +1,9 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { Session } from '@digi/test-support';
 import { afterAll, describe, expect, test } from 'vitest';
 import { FIRMWARE } from '../runtime/devices.ts';
+import { startEmulator } from '../runtime/emulator/start-emulator.ts';
 import { liveOptions } from '../runtime/live-options.ts';
 
 /** Stock firmware with the reply-record check on (SHARC_REPLY_INFLIGHT, docs/INSTRUMENTATION.md): the firmware builds the next record while the
@@ -27,13 +27,18 @@ for (const device of ['dt2'] as const) {
 
     test('stock firmware changes no word of the record while it is sent', async () => {
       const runDir = fs.mkdtempSync(path.join(os.tmpdir(), 'digi-reply-inflight-'));
-      const session = await Session.start({ ...liveOptions(device), dsp: 'sharc', runDir });
+      const emulator = await startEmulator(device, {
+        ...liveOptions(device),
+        dsp: 'sharc',
+        runDir,
+        scope: 'reply record in flight',
+      });
       let stderr = '';
       try {
-        await session.wait(WAIT_MS);
-        await session.expectNoFault('reply record in flight');
+        await emulator.session.wait(WAIT_MS);
+        await emulator.session.expectNoFault('reply record in flight');
       } finally {
-        await session.close();
+        await emulator.close();
         stderr = fs.readFileSync(path.join(runDir, 'daemon.stderr'), 'utf8');
         fs.rmSync(runDir, { recursive: true, force: true });
       }
