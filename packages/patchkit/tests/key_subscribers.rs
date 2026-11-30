@@ -65,7 +65,8 @@ impl Rig {
     fn new(lib: &Library, dev: &str) -> Option<Rig> {
         let m = lib.get(MODULE).expect("core/input is in the library");
         let (_, dko): (_, &Dko) = m.manifest.object.iter().zip(&m.objects).find(|(o, _)| {
-            o.path.contains("key-subscribers") && o.devices.iter().any(|d| d == dev)
+            o.path.contains("key-subscribers")
+                && (o.devices.is_empty() || o.devices.iter().any(|d| d == dev))
         })?;
         let externs: BTreeMap<String, u64> = [("input_key_tail".to_string(), TAIL as u64)].into();
         let l = link::link(dko, BASE, &externs).unwrap();

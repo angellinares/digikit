@@ -490,12 +490,8 @@ fn the_dispatch_entry_translates_the_panel_code_with_the_device_profile() {
 fn a_binding_with_a_key_the_device_lacks_is_disabled_and_never_keeps_the_pair() {
     let (mut s, mut core) = fresh();
     let rec = one_record(&mut s, &core, &hint());
-    // a device with no key names: the keys have no panel code
-    let bare = ALL
-        .iter()
-        .find(|p| p.key_code(TRK) == 0)
-        .expect("a profile without key names");
-    core.device = bare.id;
+    // a device the profile table does not know has no key names: the keys have no panel code
+    core.device = 999;
     assert_eq!(apply(&mut s, &core, 1, &rec), OK, "the module loads");
     let b = s.table().get(0).unwrap();
     assert!(b.disabled && b.inactive);
