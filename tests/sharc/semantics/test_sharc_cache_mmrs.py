@@ -27,6 +27,7 @@ def test_adjacent_cache_range_words_do_not_overlap_ram_bytes():
     assert not state.overlay  # These stores went to word MMRs, not RAM aliases.
 
 
+@pytest.mark.integration
 def test_packed_names_enable_adjacent_cache_words_in_existing_native_engine():
     library = os.environ.get("SHARC_NATIVE_LIB", nr.DEFAULT_LIB)
     if not Path(library).is_file():

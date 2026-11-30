@@ -4,14 +4,18 @@ import { mkdirSync, realpathSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readRuns, report, retrySummary, traceSummary } from './gate-history.mjs';
+import { changedObjects, objectChangeMessage, objectState } from './object-state.mjs';
+import { levelNameOf } from './test-levels.mjs';
 
 const MERGE_TARGETS = [
   'lint',
+  'workbench-ts-check',
   'fmt-check',
   'rust-fmt',
   'rust-clippy',
   'typecheck',
   'test-host',
+  'test-host-integration',
   'test-wasm',
   'check',
   'build:ui',
@@ -32,6 +36,7 @@ const MERGE_TARGETS = [
   'fx-dt2',
   'python-checks',
   'python-tests',
+  'python-tests-integration',
   'pins',
   'fast-roots',
   'tier-quick',
@@ -81,6 +86,24 @@ export const TIERS = {
     pgo: true,
   },
 };
+
+// The levels (docs/TESTING.md "Levels"): `all` is the merge gate; the others select the targets of their level, taken from
+// tools/nx/test-levels.mjs. A target of no level (build, pack, clippy, check) runs only in `all`.
+const STATIC_CHECKS = TIERS.changed.targets.filter((t) => !levelNameOf('', t) && t !== 'test-host');
+const OF_LEVEL = (level) => [...MERGE_TARGETS, 'test-assembly'].filter((t) => levelNameOf('', t) === level);
+const E2E_TARGETS = OF_LEVEL('e2e');
+export const LEVELS = {
+  all: TIERS.merge,
+  // rust-tests (level test) runs as the cached second command: the crates marked hermetic in tools/nx/cargo.mjs.
+  test: {
+    ...TIERS.changed,
+    targets: [...STATIC_CHECKS, ...OF_LEVEL('test').filter((t) => t !== 'rust-tests')],
+  },
+  integration: { targets: OF_LEVEL('integration'), access: 'rw', narrow: false },
+  e2e: { targets: E2E_TARGETS, access: 'rw', narrow: false, pgo: true, ownedDevice: true },
+};
+// `e2e --all`: every e2e target on every project, the device tests included, without `affected`.
+LEVELS['e2e-all'] = { ...LEVELS.e2e, ownedDevice: false, runMany: true };
 
 // Whether the tier's device tests are selected by ownership and not by `affected` (the tier says so and `--all-affected` is not given).
 export const deviceByOwnership = (tier, allAffected) => Boolean(tier?.ownedDevice) && !allAffected;
@@ -141,30 +164,57 @@ export function pgoReport(read = pgoRead, env = process.env) {
   return warnings;
 }
 
+// `nx affected` arguments for the gate's diff: `--base` DIGI_GATE_BASE, and `--head` DIGI_GATE_HEAD when set (a plan replay builds
+// synthetic commits; without it Nx diffs the working tree against the merge base).
+export const baseArgs = (env = process.env) => [
+  '--base',
+  env.DIGI_GATE_BASE,
+  ...(env.DIGI_GATE_HEAD ? ['--head', env.DIGI_GATE_HEAD] : []),
+];
+
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   let args = process.argv.slice(2);
   let allAffected = false;
   let wide = false;
+  let allDevices = false;
+  // The last --level wins, so `mise run test:plan -- --level test` overrides the task's own.
+  let levelName;
+  for (let i = 0; i < args.length;) {
+    const inline = args[i].startsWith('--level=');
+    if (inline || args[i] === '--level') {
+      levelName = inline ? args[i].slice('--level='.length) : args[i + 1];
+      args.splice(i, inline ? 1 : 2);
+    } else i++;
+  }
   const tierIndex = args.findIndex((arg) => arg === '--tier' || arg.startsWith('--tier='));
   let tier;
-  if (tierIndex >= 0) {
-    const inline = args[tierIndex].startsWith('--tier=');
-    const name = inline ? args[tierIndex].slice('--tier='.length) : args[tierIndex + 1];
-    tier = TIERS[name];
+  if (tierIndex >= 0 || levelName) {
+    let name = levelName;
+    if (tierIndex >= 0) {
+      const inline = args[tierIndex].startsWith('--tier=');
+      name = inline ? args[tierIndex].slice('--tier='.length) : args[tierIndex + 1];
+      args.splice(tierIndex, inline ? 1 : 2);
+    }
+    if (tierIndex < 0 && name === 'e2e' && args.includes('--all')) {
+      name = 'e2e-all';
+      args = args.filter((arg) => arg !== '--all');
+    }
+    tier = (tierIndex >= 0 ? TIERS : LEVELS)[name];
     if (!tier) {
-      console.error(`gate: unknown tier ${name}`);
+      console.error(`gate: unknown ${tierIndex >= 0 ? 'tier' : 'level'} ${name}`);
       process.exit(2);
     }
-    args = args.filter((_, i) => i !== tierIndex && (inline || i !== tierIndex + 1));
     allAffected = args.includes('--all-affected');
     args = args.filter((arg) => arg !== '--all-affected');
     wide = args.includes('--wide');
     args = args.filter((arg) => arg !== '--wide');
+    allDevices = args.includes('--all-devices');
+    args = args.filter((arg) => arg !== '--all-devices');
     process.env.DIGI_GATE_BASE ||= 'main';
     const targets = deviceByOwnership(tier, allAffected)
       ? tier.targets.filter((t) => t !== 'test-device' && t !== 'test-conformance').join(',')
       : tier.targets.join(',');
-    args = tier.runMany ? ['-t', targets, ...args] : ['--base', process.env.DIGI_GATE_BASE, '-t', targets, ...args];
+    args = tier.runMany ? ['-t', targets, ...args] : [...baseArgs(), '-t', targets, ...args];
   }
   const explain = args.includes('--explain');
   if (tier?.pgo) {
@@ -188,22 +238,17 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     tier && !explain && !process.env.NX_DEFAULT_OUTPUT_STYLE && !args.some((arg) => arg.startsWith('--output-style'))
       ? [...command, '--output-style=static-failures-only']
       : command;
+  // A CI runner has no shared cache server: the gate neither starts nor asks one (DIGI_NX_REMOTE=0 does the same by hand).
+  const noRemote = Boolean(process.env.CI) || process.env.DIGI_NX_REMOTE === '0';
+  if (noRemote) process.env.DIGI_NX_REMOTE = '0';
   const wrap = (command) =>
-    tier && !explain
+    tier && !explain && !noRemote
       ? ['node', ['tools/nx/remote-cache.mjs', 'exec', '--access', tier.access, '--', 'pnpm', 'nx:pilot', ...command]]
       : ['pnpm', ['nx:pilot', ...command]];
   const commands = [tier?.runMany ? ['run-many', ...args] : ['affected', ...args]];
   if (tier?.cachedRustTests) {
     // Affected against the gate base, limited to the cached crates by excluding the others (`--projects` would reach cargo through `affected`).
-    commands.push([
-      'affected',
-      '--base',
-      process.env.DIGI_GATE_BASE,
-      '-t',
-      'rust-tests',
-      '--exclude',
-      '!tag:rust-cached',
-    ]);
+    commands.push(['affected', ...baseArgs(), '-t', 'rust-tests', '--exclude', '!tag:rust-cached']);
   }
   console.log(`gate: ${commands[0][0]} ${tier ? 'over the tier targets' : 'with the given arguments'}`);
   // The device tests the changed files select by ownership and the fixed smoke set: test-subset.mjs plans the run (it runs it itself, with the
@@ -217,6 +262,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
           '--base',
           process.env.DIGI_GATE_BASE,
           ...(wide ? ['--wide'] : []),
+          ...(allDevices ? ['--all-devices'] : []),
           ...(explain ? [] : ['--run']),
         ],
       ]
@@ -237,6 +283,9 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     );
     if (guard.status !== 0) process.exit(guard.status ?? 1);
   }
+  // The committed objects at the start: a change during the run fails the gate (object-state.mjs).
+  const objectsAtStart = tier && !explain ? objectState('.') : undefined;
+  const objectsMoved = () => (objectsAtStart ? changedObjects(objectsAtStart, objectState('.')) : []);
   for (const command of [...commands, ...(ownedCommand ? [ownedCommand] : [])]) {
     const isArea = command === ownedCommand;
     const [file, fileArgs] = isArea ? command : wrap(styled(command));
@@ -272,6 +321,11 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       } catch (error) {
         console.log(`gate: no retry summary (${error.message})`);
       }
+    }
+    const moved = objectsMoved();
+    if (moved.length) {
+      console.error(objectChangeMessage(moved));
+      process.exit(1);
     }
     if (result.status !== 0) process.exit(result.status ?? 1);
   }

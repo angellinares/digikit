@@ -20,15 +20,28 @@ struct Task {
 /// The tasks that reach a `task` hook (finding u0-entry-contexts, section 3).
 const TASKS: [Task; 2] = [
     // the BgWorker: the cell holds the object, the job semaphore is at object + 0x14, its waiter word 4 after
-    Task { tcb: b"cf.rtos.value.bgworker.tcb", wait: b"cf.rtos.value.bgworker.cell", indirect: true, off: 0x18, made: 0 },
+    Task {
+        tcb: b"cf.rtos.value.bgworker.tcb",
+        wait: b"cf.rtos.value.bgworker.cell",
+        indirect: true,
+        off: 0x18,
+        made: 0,
+    },
     // the console task: the queue it pops, whose semaphore (queue + 8) has its waiter at queue + 0xc. The firmware creates the task (and builds the queue: the buffer pointer at
     // queue + 0x14) only on a unit with its serial-console flag, so on other units the queue stays zero and no task exists
-    Task { tcb: b"cf.rtos.value.console.tcb", wait: b"cf.rtos.value.console.queue", indirect: false, off: 0xc, made: 0x14 },
+    Task {
+        tcb: b"cf.rtos.value.console.tcb",
+        wait: b"cf.rtos.value.console.queue",
+        indirect: false,
+        off: 0xc,
+        made: 0x14,
+    },
 ];
 
 /// The names of the port file that the facts read (for the fixtures of the tests).
 #[cfg(test)]
-pub(super) const TASK_NAMES: [&[u8]; 4] = [TASKS[0].tcb, TASKS[0].wait, TASKS[1].tcb, TASKS[1].wait];
+pub(super) const TASK_NAMES: [&[u8]; 4] =
+    [TASKS[0].tcb, TASKS[0].wait, TASKS[1].tcb, TASKS[1].wait];
 
 /// The facts of the loaded port file, ready for a [`Gate`].
 pub(super) struct TaskParks {
@@ -42,7 +55,17 @@ impl TaskParks {
     /// Read the facts from the port file `keys` (`None`: no port file). A name the firmware lacks (`FLAG_ABSENT`: a device without that task) leaves the task out; a name the
     /// port file does not list makes the facts unknown.
     pub(super) fn read(keys: Option<&Keys>) -> TaskParks {
-        let mut out = TaskParks { items: [Park { tcb: 0, wait: 0, indirect: false, off: 0, made: 0 }; PARKS_MAX], n: 0, known: false };
+        let mut out = TaskParks {
+            items: [Park {
+                tcb: 0,
+                wait: 0,
+                indirect: false,
+                off: 0,
+                made: 0,
+            }; PARKS_MAX],
+            n: 0,
+            known: false,
+        };
         let Some(keys) = keys else {
             return out;
         };
@@ -50,13 +73,22 @@ impl TaskParks {
         while i < TASKS.len() {
             let t = &TASKS[i];
             i += 1;
-            let (Some(tcb), Some(wait)) = (keys.find_name(NAME_FW, name_hash_bytes(t.tcb), 0), keys.find_name(NAME_FW, name_hash_bytes(t.wait), 0)) else {
+            let (Some(tcb), Some(wait)) = (
+                keys.find_name(NAME_FW, name_hash_bytes(t.tcb), 0),
+                keys.find_name(NAME_FW, name_hash_bytes(t.wait), 0),
+            ) else {
                 return out;
             };
             if tcb.flags & FLAG_ABSENT != 0 || wait.flags & FLAG_ABSENT != 0 {
                 continue;
             }
-            out.items[out.n] = Park { tcb: tcb.addr, wait: wait.addr, indirect: t.indirect, off: t.off, made: t.made };
+            out.items[out.n] = Park {
+                tcb: tcb.addr,
+                wait: wait.addr,
+                indirect: t.indirect,
+                off: t.off,
+                made: t.made,
+            };
             out.n += 1;
         }
         out.known = true;
@@ -65,7 +97,15 @@ impl TaskParks {
 
     /// The gate for an install or restore: `live` is false at the boot, when no task has run yet.
     pub(super) fn gate(&self, live: bool) -> Gate<'_> {
-        Gate { live, parks: if self.known { Some(&self.items[..self.n]) } else { None }, op: Some(0) }
+        Gate {
+            live,
+            parks: if self.known {
+                Some(&self.items[..self.n])
+            } else {
+                None
+            },
+            op: Some(0),
+        }
     }
 }
 

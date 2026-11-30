@@ -2,5 +2,8 @@
   "name": "web-wasm",
   "dir": "apps/web",
   "include": "tests/*.wasm.test.ts",
-  "testTimeout": 120000
+  "testTimeout": 120000,
+  "alias": {
+    "@digi/module-ui": "packages/module-ui/src/index.ts"
+  }
 }

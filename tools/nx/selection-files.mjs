@@ -9,6 +9,7 @@ export const SELECTION_FILES = [
   'tools/nx/test-subset.mjs',
   'tools/nx/device-owners.mjs',
   'tools/nx/gate-context.mjs',
+  'tools/nx/object-feeds.mjs',
   'tools/nx/port-entries.mjs',
   'tools/nx/selection-files.mjs',
 ];

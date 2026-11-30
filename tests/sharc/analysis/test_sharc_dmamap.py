@@ -80,6 +80,7 @@ class MmrWriteTest(unittest.TestCase):
         self.assertNotIn("(", text)  # no name suffix when name is None
 
 
+@pytest.mark.integration
 @pytest.mark.slow
 @unittest.skipUnless(DT2_116_BLOB.exists(), "DT2 1.16 firmware bytes are not available")
 class TraceMmrWritesTest(unittest.TestCase):

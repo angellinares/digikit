@@ -96,6 +96,7 @@ def test_memory_restore_changes_occupied_stack_entry():
 LIB = os.environ.get("SHARC_NATIVE_LIB", nr.DEFAULT_LIB)
 
 
+@pytest.mark.integration
 @pytest.mark.skipif(not Path(LIB).exists(), reason="no native library built")
 def test_native_push_memory_restore_and_return_match_reference():
     state = fresh()

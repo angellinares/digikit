@@ -6,10 +6,10 @@
 //! by one: on overflow, on a bad argument or outside `init` it returns an error and the first error is kept. The commit (`loader::commit`) reports it, compares the declarations
 //! with the header table (`decl_matches`) and appends the generic records to the block the services write. The record block stays in the arena while the module is loaded
 //! (`BLOCKS`); the `MODULE_COMMIT` event carries its address and size.
-use dkrt_abi::MAX_MODULES;
 use core::ptr::{addr_of, addr_of_mut, read_volatile, write_volatile};
 use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::service::{DeclItem, Declare, RecordSink};
+use dkrt_abi::MAX_MODULES;
 use dkrt_sdk::*;
 
 /// The most records of a module and the bytes of the generic records' bodies one `init` may emit.
@@ -44,7 +44,18 @@ const _: () = assert!(core::mem::size_of::<Collect>() == dkneeds::COLLECT_BYTES 
 
 impl Collect {
     pub const fn new() -> Collect {
-        Collect { err: 0, grecs: [GRec { kind: 0, at: 0, len: 0 }; MAX_G], ng: 0, decl: Declare::new(), gbytes: [0; G_BYTES], gat: 0 }
+        Collect {
+            err: 0,
+            grecs: [GRec {
+                kind: 0,
+                at: 0,
+                len: 0,
+            }; MAX_G],
+            ng: 0,
+            decl: Declare::new(),
+            gbytes: [0; G_BYTES],
+            gat: 0,
+        }
     }
 
     /// `dk_record_add`: keep one record of a generic kind (`[records.kinds]` `generic = true`; the typed kinds have their builders). The body is
@@ -71,7 +82,11 @@ impl Collect {
             self.gbytes[self.gat + i] = unsafe { *bytes.add(i) };
             i += 1;
         }
-        self.grecs[self.ng] = GRec { kind, at: self.gat as u16, len: len as u16 };
+        self.grecs[self.ng] = GRec {
+            kind,
+            at: self.gat as u16,
+            len: len as u16,
+        };
         self.ng += 1;
         self.gat += len as usize;
         OK
@@ -119,7 +134,6 @@ unsafe fn active() -> Option<&'static mut Collect> {
     }
 }
 
-
 pub unsafe extern "C" fn dk_record_add(ctx: *mut u8, kind: u32, bytes: *const u8, len: u32) -> i32 {
     match active() {
         Some(c) if crate::package::entry::is_ctx(ctx) => c.add_record(kind, bytes, len),
@@ -142,7 +156,11 @@ unsafe fn declare(ctx: *mut u8, tag: u16, a: u32, b: u32, c: u32) -> i32 {
 }
 /// `dk_provider_declare_row` (a service file's `init`, `SVC_IMPORTS` only): the `ProviderRow` the file provides and the instance `Provider::start_in` made. One row per file; the commit hands it to the registry (`Registry::add`), which resolves it against the part versions this core knows.
 #[cfg_attr(test, no_mangle)]
-pub unsafe extern "C" fn dk_provider_declare_row(ctx: *mut u8, row: *const dkrt_abi::provider::ProviderRow, instance: *mut u8) -> i32 {
+pub unsafe extern "C" fn dk_provider_declare_row(
+    ctx: *mut u8,
+    row: *const dkrt_abi::provider::ProviderRow,
+    instance: *mut u8,
+) -> i32 {
     match active() {
         Some(col) if crate::package::entry::is_ctx(ctx) => {
             if row.is_null() || col.decl.provider_row_ptr().is_some() {
@@ -160,24 +178,57 @@ pub unsafe extern "C" fn dk_provider_declare_row(ctx: *mut u8, row: *const dkrt_
     }
 }
 #[cfg_attr(test, no_mangle)]
-pub unsafe extern "C" fn dk_service_declare_kind(ctx: *mut u8, kind: u32, len: u32, handler: *const u8) -> i32 {
+pub unsafe extern "C" fn dk_service_declare_kind(
+    ctx: *mut u8,
+    kind: u32,
+    len: u32,
+    handler: *const u8,
+) -> i32 {
     // a handler is an image address: the header table carries its offset in the image
-    declare(ctx, Declare::KIND, kind, len, DevAddr::of_abi_ptr(handler).get())
+    declare(
+        ctx,
+        Declare::KIND,
+        kind,
+        len,
+        DevAddr::of_abi_ptr(handler).get(),
+    )
 }
 #[cfg_attr(test, no_mangle)]
-pub unsafe extern "C" fn dk_service_declare_slot(ctx: *mut u8, slot: u32, flags: u32, entry: *const u8) -> i32 {
+pub unsafe extern "C" fn dk_service_declare_slot(
+    ctx: *mut u8,
+    slot: u32,
+    flags: u32,
+    entry: *const u8,
+) -> i32 {
     // the entry is an image address: the header table carries its offset in the image
-    declare(ctx, Declare::SLOT, slot, flags, DevAddr::of_abi_ptr(entry).get())
+    declare(
+        ctx,
+        Declare::SLOT,
+        slot,
+        flags,
+        DevAddr::of_abi_ptr(entry).get(),
+    )
 }
 #[cfg_attr(test, no_mangle)]
 pub unsafe extern "C" fn dk_service_declare_hook(ctx: *mut u8, site: u32, entry: *const u8) -> i32 {
-    declare(ctx, Declare::HOOK, site, DevAddr::of_abi_ptr(entry).get(), 0)
+    declare(
+        ctx,
+        Declare::HOOK,
+        site,
+        DevAddr::of_abi_ptr(entry).get(),
+        0,
+    )
 }
 /// `dk_service_declare_patch` (a service file's `init`, `SVC_IMPORTS` only): a patch the service takes: `len` (1, 2 or 4) bytes of `value` at the patch site `site` (the name hash).
 /// A length the port cannot have or a value that does not fit it is `E_FORMAT`, kept like every first error of `init`. The commit compares the item with the `HOOKS` item of the
 /// header table that has the patch entry, and keeps the value for the install (`Loader::keep_patches`).
 #[cfg_attr(test, no_mangle)]
-pub unsafe extern "C" fn dk_service_declare_patch(ctx: *mut u8, site: u32, value: u32, len: u32) -> i32 {
+pub unsafe extern "C" fn dk_service_declare_patch(
+    ctx: *mut u8,
+    site: u32,
+    value: u32,
+    len: u32,
+) -> i32 {
     match active() {
         Some(col) if crate::package::entry::is_ctx(ctx) => {
             let fits = (len == 1 && value <= 0xff) || (len == 2 && value <= 0xffff) || len == 4;
@@ -191,11 +242,25 @@ pub unsafe extern "C" fn dk_service_declare_patch(ctx: *mut u8, site: u32, value
     }
 }
 #[cfg_attr(test, no_mangle)]
-pub unsafe extern "C" fn dk_service_declare_export(ctx: *mut u8, name_hash: u32, entry: *const u8) -> i32 {
-    declare(ctx, Declare::EXPORT, name_hash, DevAddr::of_abi_ptr(entry).get(), 0)
+pub unsafe extern "C" fn dk_service_declare_export(
+    ctx: *mut u8,
+    name_hash: u32,
+    entry: *const u8,
+) -> i32 {
+    declare(
+        ctx,
+        Declare::EXPORT,
+        name_hash,
+        DevAddr::of_abi_ptr(entry).get(),
+        0,
+    )
 }
 #[cfg_attr(test, no_mangle)]
-pub unsafe extern "C" fn dk_service_declare_resource(ctx: *mut u8, resource: u32, limit: u32) -> i32 {
+pub unsafe extern "C" fn dk_service_declare_resource(
+    ctx: *mut u8,
+    resource: u32,
+    limit: u32,
+) -> i32 {
     declare(ctx, Declare::RESOURCE, resource, limit, 0)
 }
 
@@ -224,13 +289,23 @@ fn declared_offsets(c: &Collect, keys: &KeysCopy, base: u32) -> Declare {
     // with the patch entry. A declaration the table also lists for this device stays.
     while i < d.n {
         let it = d.items[i];
-        let entry = if it.tag == Declare::PATCH { dkneeds::keys::HOOK_ENTRY_PATCH } else { it.b.wrapping_sub(base) };
-        if (it.tag == Declare::HOOK || it.tag == Declare::PATCH) && keys.lists_for_other_device(it.a, entry) && !table_has_hook(keys, it.a, entry) {
+        let entry = if it.tag == Declare::PATCH {
+            dkneeds::keys::HOOK_ENTRY_PATCH
+        } else {
+            it.b.wrapping_sub(base)
+        };
+        if (it.tag == Declare::HOOK || it.tag == Declare::PATCH)
+            && keys.lists_for_other_device(it.a, entry)
+            && !table_has_hook(keys, it.a, entry)
+        {
             i += 1;
             continue;
         }
         // a fill is declared plain too: a slot that the table lists for another device only is not this device's
-        if it.tag == Declare::SLOT && keys.lists_slot_for_other_device(it.a) && !table_has_slot(keys, it.a) {
+        if it.tag == Declare::SLOT
+            && keys.lists_slot_for_other_device(it.a)
+            && !table_has_slot(keys, it.a)
+        {
             i += 1;
             continue;
         }
@@ -244,14 +319,34 @@ fn declared_offsets(c: &Collect, keys: &KeysCopy, base: u32) -> Declare {
         let DeclItem { tag, a, b, c: e } = d.items[i];
         // the entries that are addresses become image offsets, as the table has them
         d.items[i] = if tag == Declare::KIND {
-            DeclItem { tag, a, b, c: e.wrapping_sub(base) }
+            DeclItem {
+                tag,
+                a,
+                b,
+                c: e.wrapping_sub(base),
+            }
         } else if tag == Declare::SLOT {
-            DeclItem { tag, a, b, c: e.wrapping_sub(base) }
+            DeclItem {
+                tag,
+                a,
+                b,
+                c: e.wrapping_sub(base),
+            }
         } else if tag == Declare::HOOK || tag == Declare::EXPORT {
-            DeclItem { tag, a, b: b.wrapping_sub(base), c: e }
+            DeclItem {
+                tag,
+                a,
+                b: b.wrapping_sub(base),
+                c: e,
+            }
         } else if tag == Declare::PATCH {
             // the header table has a HOOKS item with the patch entry; the value is a run-time fact
-            DeclItem { tag: Declare::HOOK, a, b: dkneeds::keys::HOOK_ENTRY_PATCH, c: 0 }
+            DeclItem {
+                tag: Declare::HOOK,
+                a,
+                b: dkneeds::keys::HOOK_ENTRY_PATCH,
+                c: 0,
+            }
         } else {
             DeclItem { tag, a, b, c: e }
         };
@@ -262,7 +357,8 @@ fn declared_offsets(c: &Collect, keys: &KeysCopy, base: u32) -> Declare {
 
 /// Whether the table's items for this device hold the slot `hash`.
 fn table_has_slot(keys: &KeysCopy, hash: u32) -> bool {
-    (0..keys.decl.n).any(|k| keys.decl.items[k].tag == Declare::SLOT && keys.decl.items[k].a == hash)
+    (0..keys.decl.n)
+        .any(|k| keys.decl.items[k].tag == Declare::SLOT && keys.decl.items[k].a == hash)
 }
 
 /// Whether the table's items for this device hold the hook (`hash`, `entry`).
@@ -298,7 +394,10 @@ fn first_unmatched(a: &Declare, b: &Declare) -> Option<(DeclItem, bool)> {
     };
     let mut i = 0;
     while i < a.n {
-        if a.items[i].tag != Declare::PROVIDER_ROW && a.items[i].tag != Declare::PROVIDER_INSTANCE && !has(b, a.items[i]) {
+        if a.items[i].tag != Declare::PROVIDER_ROW
+            && a.items[i].tag != Declare::PROVIDER_INSTANCE
+            && !has(b, a.items[i])
+        {
             return Some((a.items[i], true));
         }
         i += 1;
@@ -328,7 +427,12 @@ pub fn decl_diff(c: &Collect, keys: &KeysCopy, base: u32) -> Option<(u32, u32)> 
 
 /// A module binds its DSP section to the machines and effects of its keys table: each voice record names a machine key of the
 /// table (`voice_key(i)`), and the section has one effect record for each effect id of the table, in the table's order (`fx_ordinal`).
-pub fn check_dsp_keys(keys: &KeysCopy, nvoice: usize, voice_key: impl Fn(usize) -> u32, nfx: usize) -> i32 {
+pub fn check_dsp_keys(
+    keys: &KeysCopy,
+    nvoice: usize,
+    voice_key: impl Fn(usize) -> u32,
+    nfx: usize,
+) -> i32 {
     let mut i = 0;
     while i < nvoice {
         if !contains(&keys.mk[..keys.nm], voice_key(i)) {

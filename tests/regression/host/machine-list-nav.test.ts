@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import type { MachineListFacts } from '@digi/test-support';
-import { installedPeerSlot, openMachineList, viewChanged, type ViewWatch } from '../runtime/machine-list.ts';
+import { openMachineList, viewChanged, type ViewWatch } from '../runtime/machine-list.ts';
 import type { Until } from '../runtime/ui.ts';
 
 // The helper steps against a fake firmware: a list view of rows with stock types, key handling like the real handler (cursor keys step, confirm and cancel close the view)
@@ -27,11 +27,10 @@ const GENERATION = 7;
 
 const ITEMS = 0x8000;
 const ITEM_OBJECTS = 0x9000;
-const RUNTIME_ID = 0x2d;
 
-function fake(opts: { startRow?: number; track?: number; runtimeRow?: boolean; shellReads?: number } = {}) {
+function fake(opts: { startRow?: number; track?: number; shellReads?: number } = {}) {
   let shellReads = opts.shellReads ?? 0;
-  const rows = ROWS.length + (opts.runtimeRow ? 1 : 0);
+  const rows = ROWS.length;
   let top = MAIN;
   let row = opts.startRow ?? 1;
   let openType = ROWS[row]!;
@@ -57,7 +56,7 @@ function fake(opts: { startRow?: number; track?: number; runtimeRow?: boolean; s
           if (addr >= ITEMS && addr < ITEMS + 8 * rows) return ITEM_OBJECTS + 0x60 * ((addr - ITEMS) / 8);
           if (addr >= ITEM_OBJECTS && (addr - ITEM_OBJECTS) % 0x60 === 4) {
             const i = (addr - ITEM_OBJECTS - 4) / 0x60;
-            return i === ROWS.length ? RUNTIME_ID : ROWS[i]!;
+            return ROWS[i]!;
           }
           return 0;
         },
@@ -116,22 +115,6 @@ describe('machine list navigation', () => {
     await expect(list.moveToType(99)).rejects.toThrow(/not in the list/);
   });
 
-  test('moveToRuntimeRow walks the cursor down to the appended row and the confirm waits on the view change', async () => {
-    const f = fake({ runtimeRow: true });
-    const list = await openMachineList(f.rt, f.watch, 2, facts);
-    await list.moveToRuntimeRow();
-    expect((await list.state()).selected).toBe(ROWS.length);
-    expect(f.taps.filter((k) => k === 'DOWN')).toHaveLength(ROWS.length - 1);
-    await list.confirm();
-    expect((await f.watch.current()).object).toBe(MAIN);
-  });
-
-  test('moveToRuntimeRow refuses a list without the digikit row', async () => {
-    const f = fake();
-    const list = await openMachineList(f.rt, f.watch, 2, facts);
-    await expect(list.moveToRuntimeRow()).rejects.toThrow(/offers no digikit row/);
-  });
-
   test('moveBy names the end of the list when a press does not move the cursor', async () => {
     const f = fake({ startRow: 0 });
     const list = await openMachineList(f.rt, f.watch, 2, facts);
@@ -163,17 +146,5 @@ describe('machine list navigation', () => {
     expect(until.match({ args: [1, 9, 0, 0, 3] } as never)).toBe(true);
     expect(until.match({ args: [1, 9, 0, 0, 4] } as never)).toBe(false);
     expect(until.match({ args: [1, 8, 0, 0, 3] } as never)).toBe(false);
-  });
-});
-
-describe('installedPeerSlot', () => {
-  test('the slot is the bit that appeared in voiceTypes, 1 based', () => {
-    expect(installedPeerSlot(0, 0b1)).toBe(1);
-    expect(installedPeerSlot(0b1, 0b101)).toBe(3);
-    expect(installedPeerSlot(0, 0x8000_0000)).toBe(32);
-  });
-  test('no new bit or several new bits throw', () => {
-    expect(() => installedPeerSlot(0b1, 0b1)).toThrow(/exactly one/);
-    expect(() => installedPeerSlot(0, 0b110)).toThrow(/exactly one/);
   });
 });

@@ -81,6 +81,7 @@ KINDS: dict[int, tuple[str, tuple[str, str, str, str, str]]] = {
     65: ("VALUE_CHANGED", ("scope", "key", "old", "new", "generation")),
     66: ("LIFECYCLE", ("op", "name_hash", "info", "status", "detail")),
     67: ("STATE_CARRIED", ("op", "name_hash", "outcome", "version", "len")),
+    68: ("HEAP_CHANGED", ("flags", "free", "largest", "-", "-")),
 }
 GUARD_KINDS: dict[int, str] = {1: "nonfinite", 2: "overlevel"}
 F_ERROR = 1

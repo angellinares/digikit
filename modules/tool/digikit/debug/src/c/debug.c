@@ -13,6 +13,9 @@
  *                op 2 get the card log, op 3 set it (adds u8 on); reply: u8 on, u8 file (0 a, 1 b), u8 state (0 off, 1 on, 2 full, 3 error), u8 0, u32 writes,
  *                i32 last status, u32 ms since the last write (0xffffffff: none yet). The card log writes the ring to a file of the store (see the card log below).
  *
+ *                op 10 get the heap monitor, op 11 set it (adds u8 on); reply: u8 on. While on, the tick logs HEAP_CHANGED (flags, free bytes, largest free block) when a value
+ *                changes and once when it is switched on (heap-monitor.h); the setting "heapmon" keeps it across boots.
+ *
  *   0x1e PROFILE_STATE  body: u8 op (0 get, 1 start, 2 stop, 3 reset, 4 start trace)   reply: u8 state (0 stopped, 1 running), u32 clock Hz, u16 rows, u64 elapsed ticks of the span clock while running since the last reset,
  *                       then the 4 poll slots, each u8 owner (0 empty, 1 + module record, 0xff firmware image) and u32 function address, then u8 trace version (0 unsupported); op 4 also returns u32 generation
  *   0x1f PROFILE_READ   body: u16 first row   reply: u16 first, u8 n, then n rows of u32 calls, u64 sum, u32 max (ticks of the span clock; big endian)
@@ -39,6 +42,8 @@
 #include <dk/platform/io.h>
 #include <dk/platform/settings.h>
 #include <dk/platform/ui.h>
+#include <dk/gen/log_kinds.h>
+#include "heap-monitor.h"
 #include "view-observer.h"
 #include "parameter-observer.h"
 
@@ -559,6 +564,79 @@ static int32_t cl_reply(u8 *out)
     return 16;
 }
 
+/* ---- the heap monitor (heap-monitor.h) ------------------------------------------------------------------------------------------- */
+
+#define HM_KEY "heapmon"
+#define HM_VERSION 1u
+
+static int32_t hm_read(u32 *out)
+{
+    return dk_debug_heap(out);
+}
+
+static void hm_emit(const u32 *args)
+{
+    dk_log_event(DK_LOG_HEAP_CHANGED, DK_LOG_INFO << LEVEL_SHIFT, args);
+}
+
+/* Give the monitor its ports (init), then read the setting: u8 version 1, u8 on. Off when the setting is absent. */
+static void hm_start(void)
+{
+    HeapMonitorPorts ports;
+    u8 v[2];
+    ports.read = hm_read;
+    ports.emit = hm_emit;
+    ports.now = now;
+    heap_monitor_init(&ports);
+    if (settings && dk_settings_get(settings, HM_KEY, v, 2u) == 2 && v[0] == HM_VERSION && v[1])
+        heap_monitor_enable();
+    heap_monitor_take_changed(); /* the saved value is already the setting */
+}
+
+static void hm_save(void)
+{
+    u8 v[2];
+    v[0] = HM_VERSION;
+    v[1] = (u8)heap_monitor_is_on();
+    if (settings)
+        dk_settings_put(settings, HM_KEY, v, 2u);
+}
+
+static int32_t hm_set(int32_t on)
+{
+    if (on)
+        heap_monitor_enable();
+    else
+        heap_monitor_disable();
+    return 0;
+}
+
+/* The menu row writes its value here before it calls `hm_toggled`: a copy of the monitor's state, refreshed each time the menu is built. */
+static int32_t hm_menu_on;
+
+static void hm_toggled(void *arg, int32_t value)
+{
+    (void)arg;
+    hm_set(value);
+    hm_save(); /* only the menu keeps the switch across boots; LOGCFG op 11 is transient */
+}
+
+/* LOGCFG op 10 (get) and 11 (set, adds u8 on): the heap monitor; reply u8 on. Another op of 10 and up is refused. */
+static int32_t hm_config(const u8 *body, u32 len, u8 *out)
+{
+    if (body[0] > 11u)
+        return E_PROTO;
+    if (len != (body[0] == 10u ? 1u : 2u))
+        return E_MSG;
+    if (body[0] == 11u) {
+        if (body[1] > 1u)
+            return E_PROTO;
+        hm_set(body[1]);
+    }
+    out[0] = (u8)heap_monitor_is_on();
+    return 1;
+}
+
 /* The menu: DIGIKIT > DEBUG > SETTINGS... */
 static void cl_toggled(void *arg, int32_t value)
 {
@@ -597,15 +675,18 @@ static void menu(dk_module_ctx *ctx, dk_ui_menu *m)
     if (cl.avail)
         dk_ui_menu_add_toggle(m, "CARD LOG", &cl.on, cl_toggled, 0);
     dk_ui_menu_add_text(m, t);
+    hm_menu_on = heap_monitor_is_on();
+    dk_ui_menu_add_toggle(m, "HEAP MONITOR", &hm_menu_on, hm_toggled, 0);
 }
 
 static void span_elapse(void);
 
-/* The module tick (once per UI pass): the elapsed window of the profile, then the card log decisions. */
+/* The module tick (once per UI pass): the elapsed window of the profile, the heap monitor, then the card log decisions. */
 static void mod_tick(dk_module_ctx *ctx)
 {
     (void)ctx;
     span_elapse();
+    heap_monitor_tick();
     cl_tick(now());
 }
 
@@ -618,6 +699,9 @@ static int32_t cmd_logcfg(const u8 *body, u32 len, u8 *out)
         return debug_view_observer_config(body, len, out);
     if (body[0] >= 6u && body[0] <= 9u)
         return debug_parameter_observer_config(body, len, out);
+    /* A range test: a chain of equality tests of 0 to 11 compiles to a jump table in .text, which the ISA check of patchkit refuses. */
+    if (body[0] >= 10u)
+        return hm_config(body, len, out);
     if (body[0] == 2u || body[0] == 3u) {
         if (!cl.avail)
             return E_PROTO;
@@ -1220,6 +1304,7 @@ static int32_t init(dk_module_ctx *ctx)
             : 0;
     dsp_gen = dk_time_blocks();
     cl_init(ctx);
+    hm_start();
     /* Give a reloaded module a fresh starting generation for any outstanding host page requests. */
     if (trace_version)
         trace.generation = (cl.boot_seq * 2654435761u) ^ span_clock() ^ dsp_gen;

@@ -4,7 +4,14 @@
 import type { DkInfoFull, DkSession } from '@digi/dk-session';
 import type { KeyValue } from '../storage.ts';
 import type { WorkbenchRegistry as Registry } from '../data/workbench-devices';
-import { projectLabel, projectPanelFor, slotOf, SavedElsewhereError, type ProjectPanel } from './project-panel.ts';
+import {
+  endEvent,
+  projectLabel,
+  projectPanelFor,
+  slotOf,
+  SavedElsewhereError,
+  type ProjectPanel,
+} from './project-panel.ts';
 import { parseSlotTable, type SlotEntry } from './project-state.ts';
 
 const SLOTS = 128;
@@ -174,7 +181,7 @@ export async function restoreOriginal(
       const save = () => panel.saveCurrent();
       savedTest = await (step ? step('project-save-test-again', save) : save());
     }
-    return { slot: slotOf(await panel.load(original, { discardCreated })), savedTest };
+    return { slot: slotOf(endEvent(await panel.load(original, { discardCreated }))), savedTest };
   } catch (error) {
     if (!onNotice || panel.aborted) throw error;
     refusal = message(error);
@@ -288,7 +295,7 @@ export class TestProject {
     });
     await this.record('planned');
     this.mutated = true;
-    await this.run('project-create-new', async () => ({ slot: slotOf(await panel.createNew()) }));
+    await this.run('project-create-new', async () => ({ slot: slotOf(endEvent(await panel.createNew())) }));
     this.created = true;
     await this.record('created');
     if (configure) await configure();

@@ -60,7 +60,12 @@ export class DefaultModuleError extends Error {
 
 /** What the run needs of a device (a protocol session with the library of built modules, or a fake). */
 export interface DefaultOps {
-  /** The store path of the module's built `.dkm` for this device, or undefined when there is none. */
+  /**
+   * Make sure each module has its `.dkm` for this device: the cached build or a compile (the same step as Transfer's Install). Returns the reason for each
+   * module that does not build; `pathOf` answers after it.
+   */
+  build(ids: string[], progress: (text: string) => void): Promise<Record<string, string>>;
+  /** The store path of the module's `.dkm` for this device, or undefined when the library has none (valid after `build`). */
   pathOf(id: string): string | undefined;
   /** Resolves once the runtime answers INFO; throws when it does not in time. */
   waitForRuntime(): Promise<void>;
@@ -104,9 +109,12 @@ export async function installDefaults(
       throw e instanceof DefaultModuleError ? e : new DefaultModuleError(id, reason(e));
     }
   };
-  for (const id of ids)
-    if (!ops.pathOf(id))
-      throw new DefaultModuleError(id, 'no built .dkm for this device (its build failed: see the Log)');
+  progress({ text: 'Preparing the modules', done: 0, total });
+  const failures = await ops.build(ids, (text) => progress({ text, done: 0, total }));
+  for (const id of ids) {
+    if (failures[id] !== undefined) throw new DefaultModuleError(id, `it did not build: ${failures[id]}`);
+    if (!ops.pathOf(id)) throw new DefaultModuleError(id, 'the library has no module of this id for this device');
+  }
   progress({ text: 'Waiting for the runtime to answer', done: 0, total });
   await wrap(ids[0]!, ops.waitForRuntime());
   for (const [i, id] of ids.entries()) {

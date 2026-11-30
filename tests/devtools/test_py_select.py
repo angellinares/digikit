@@ -31,3 +31,25 @@ def test_a_helper_edit_selects_only_its_own_module():
     assert [
         p for p, why in got.items() if why == "module-source" and not p.startswith(own)
     ] == []
+
+
+def test_a_level_keeps_the_files_that_belong_to_it(tmp_path, monkeypatch):
+    (tmp_path / "t").mkdir()
+    (tmp_path / "t/test_all.py").write_text(
+        "import pytest\npytestmark = [\n    pytest.mark.skipif(False, reason='x'),\n"
+        "    pytest.mark.integration,\n]\n"
+    )
+    (tmp_path / "t/test_some.py").write_text(
+        "import pytest\n\n\n@pytest.mark.integration\ndef test_a():\n    pass\n"
+    )
+    (tmp_path / "t/test_none.py").write_text("def test_a():\n    pass\n")
+    monkeypatch.setattr(py_select, "ROOT", tmp_path)
+    files = ["t/test_all.py", "t/test_some.py", "t/test_none.py", "t"]
+    assert py_select.level_tests(files, "test") == [
+        "t/test_some.py",
+        "t/test_none.py",
+    ]
+    assert py_select.level_tests(files, "integration") == [
+        "t/test_all.py",
+        "t/test_some.py",
+    ]

@@ -49,7 +49,7 @@ fn import_lists_then_remove_moves_to_the_trash_through_the_ipc_layer() {
             super::imported_read,
             super::imported_keep,
             super::imported_remove,
-            crate::library::lib_module_ids,
+            crate::library::lib_manifests,
             crate::toolchain::toolchain_file,
         ])
         .build(mock_context(noop_assets()))
@@ -68,8 +68,8 @@ fn import_lists_then_remove_moves_to_the_trash_through_the_ipc_layer() {
         cfg!(feature = "repo-modules")
     );
     if cfg!(feature = "repo-modules") {
-        let ids = json(call("lib_module_ids", named(serde_json::json!({})), None));
-        assert!(!ids.as_array().unwrap().is_empty(), "no module ids: {ids}");
+        let list = json(call("lib_manifests", named(serde_json::json!({})), None));
+        assert!(!list.as_array().unwrap().is_empty(), "no manifests: {list}");
     }
     // a name that is no toolchain file is refused, not served
     assert!(

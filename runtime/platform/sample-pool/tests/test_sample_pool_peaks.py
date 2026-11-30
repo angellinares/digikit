@@ -6,6 +6,8 @@ import subprocess
 import pytest
 from support.paths import REPO_ROOT
 
+pytestmark = pytest.mark.port
+
 
 @pytest.mark.skipif(shutil.which("cc") is None, reason="no host C compiler")
 def test_peak_bins_stereo_chunk_boundaries_and_capacity(tmp_path):

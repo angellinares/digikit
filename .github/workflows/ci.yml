@@ -1,0 +1,103 @@
+name: CI
+
+# The level `test` (docs/TESTING.md "Test levels"): what a clean runner can run, with no firmware, out/ data, dist/ artifacts,
+# toolchains, emulator daemons or generated SHARC core. Affected against the base of the push or the pull request.
+on:
+  # every pull request, also one stacked on another branch
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      # no shared cache server and no other build on a runner: the gate neither asks the cache server nor takes the bench lock
+      DIGI_NX_REMOTE: '0'
+      BENCHLOCK: '0'
+    steps:
+      # fetch-depth 0: `nx affected` diffs against the base commit
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      # libasound2-dev: the audio crates; clang: the C that dkui-host compiles in its build script
+      - run: sudo apt-get update && sudo apt-get install -y libasound2-dev pkg-config clang
+      - uses: jdx/mise-action@v5.2.7
+        with:
+          install: false
+      - run: mise install rust node pnpm "github:nextest-rs/nextest" "pipx:clang-format"
+      # The pinned toolchain also needs rustfmt (rust-fmt, a test-level static check) and the wasm32 target
+      # (desktop test-host depends on the dkprof wasm build).
+      - run: |
+          toolchain="$(rustc --version | cut -d' ' -f2)"
+          rustup component add rustfmt --toolchain "$toolchain"
+          rustup target add wasm32-unknown-unknown --toolchain "$toolchain"
+      - uses: astral-sh/setup-uv@v10.3.3
+      # Rust build dirs (Nx targets build into dist/cargo and dist/cargo-tests, rust-env.mjs into out/native/target) and the Nx cache,
+      # restored from the newest run on this ref or on main, saved after every run (also a failed one: the builds stay valid)
+      - name: Restore Rust builds
+        id: rust-cache
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            dist/cargo
+            dist/cargo-tests
+            out/native/target
+          key: rust-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'mise.toml') }}-${{ github.sha }}
+          restore-keys: |
+            rust-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'mise.toml') }}-
+            rust-${{ runner.os }}-
+      - name: Restore Nx cache
+        id: nx-cache
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: .nx/cache
+          key: nx-${{ runner.os }}-${{ github.sha }}
+          restore-keys: nx-${{ runner.os }}-
+      - name: Fetch Rust crates
+        run: cargo fetch --locked
+      - run: pnpm install --frozen-lockfile
+      - name: Level test
+        env:
+          DIGI_GATE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: mise run test
+      - name: Save Rust builds
+        if: always() && steps.rust-cache.outputs.cache-matched-key != steps.rust-cache.outputs.cache-primary-key
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            dist/cargo
+            dist/cargo-tests
+            out/native/target
+          key: ${{ steps.rust-cache.outputs.cache-primary-key }}
+      - name: Save Nx cache
+        if: always()
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: .nx/cache
+          key: ${{ steps.nx-cache.outputs.cache-primary-key }}
+      # the gate's run log and task timings (nx-profile.json, trace.json) of this run
+      - name: Upload gate timings
+        if: always()
+        uses: actions/upload-artifact@v4.6.2
+        with:
+          name: gate-timings
+          path: |
+            out/runs/nx/*.log
+            out/runs/gate/
+          if-no-files-found: ignore
+          retention-days: 14

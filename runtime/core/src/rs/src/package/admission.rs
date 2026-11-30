@@ -56,21 +56,33 @@ fn needs_of_uses(t: &Keys) -> fit::Needs {
         page_rows: t.page_rows(),
         dsp_cost_voice: t.dsp_cost_voice(),
         dsp_cost_fx: t.dsp_cost_fx(),
-        arena: if rb != 0 { dkneeds::arena_block(rb).unwrap_or(u32::MAX) } else { 0 },
+        arena: if rb != 0 {
+            dkneeds::arena_block(rb).unwrap_or(u32::MAX)
+        } else {
+            0
+        },
         ..fit::Needs::default()
     }
 }
 
 /// Fit `t`'s uses against `caps` and take them. A provider takes no module record: the module and selection entries are left as they were.
 fn take_fit(t: &Keys, caps: &mut [DkrtCap], record: bool) -> Option<u8> {
-    let mut saved = [DkrtCap { kind: 0, limit: 0, used: 0, largest: 0 }; 2];
+    let mut saved = [DkrtCap {
+        kind: 0,
+        limit: 0,
+        used: 0,
+        largest: 0,
+    }; 2];
     let mut at = [usize::MAX; 2];
     if !record {
         let mut s = 0;
         let mut c = 0;
         while c < caps.len() {
             let k = caps[c].kind;
-            if (k == dkrt_sdk::proto::CAPK_MODULES as u32 || k == dkrt_sdk::proto::CAPK_SELECTION as u32) && s < 2 {
+            if (k == dkrt_sdk::proto::CAPK_MODULES as u32
+                || k == dkrt_sdk::proto::CAPK_SELECTION as u32)
+                && s < 2
+            {
                 saved[s] = caps[c];
                 at[s] = c;
                 s += 1;
@@ -142,7 +154,8 @@ fn owner_clash(
     while i < mods.len() {
         if i != skip_m && done[i] {
             if let Some(ti) = &mods[i] {
-                if let Some(site) = shared(t, ti, tag::SLOTS).or_else(|| shared(t, ti, tag::HOOKS)) {
+                if let Some(site) = shared(t, ti, tag::SLOTS).or_else(|| shared(t, ti, tag::HOOKS))
+                {
                     return Some(site);
                 }
             }
@@ -153,7 +166,8 @@ fn owner_clash(
     while i < provs.len() {
         if i != skip_p && pdone[i] {
             if let Some(ti) = &provs[i] {
-                if let Some(site) = shared(t, ti, tag::SLOTS).or_else(|| shared(t, ti, tag::HOOKS)) {
+                if let Some(site) = shared(t, ti, tag::SLOTS).or_else(|| shared(t, ti, tag::HOOKS))
+                {
                     return Some(site);
                 }
             }
@@ -253,7 +267,12 @@ impl Admission {
     /// An admission against `caps` (`dkrt_capacity`, as the caller adjusted it), with nothing admitted.
     pub fn new(caps: &[DkrtCap]) -> Admission {
         let mut a = Admission {
-            caps: [DkrtCap { kind: 0, limit: 0, used: 0, largest: 0 }; CAP_MAX],
+            caps: [DkrtCap {
+                kind: 0,
+                limit: 0,
+                used: 0,
+                largest: 0,
+            }; CAP_MAX],
             ncaps: caps.len().min(CAP_MAX),
             done: [false; SEL_MAX],
             pdone: [false; PROVIDER_MAX],
@@ -282,13 +301,23 @@ impl Admission {
     }
 
     /// The verdict of provider `j` against the providers admitted before it. An admitted provider takes its share of the capacity.
-    pub fn judge_provider(&mut self, services: &ServiceTable, provs: &[Option<Keys>], j: usize) -> Verdict {
+    pub fn judge_provider(
+        &mut self,
+        services: &ServiceTable,
+        provs: &[Option<Keys>],
+        j: usize,
+    ) -> Verdict {
         let v = self.provider_verdict(services, provs, j);
         self.pdone[j] = v.is_accepted();
         v
     }
 
-    fn provider_verdict(&mut self, services: &ServiceTable, provs: &[Option<Keys>], j: usize) -> Verdict {
+    fn provider_verdict(
+        &mut self,
+        services: &ServiceTable,
+        provs: &[Option<Keys>],
+        j: usize,
+    ) -> Verdict {
         let t = match &provs[j] {
             Some(t) => t,
             None => return Verdict::Accepted,
@@ -301,10 +330,28 @@ impl Admission {
                 return Verdict::Refused(Reason::DuplicateOwner(x.0));
             }
         }
-        if let Some(site) = owner_clash(services, t, &[], &[false; SEL_MAX], usize::MAX, provs, &self.pdone, j) {
+        if let Some(site) = owner_clash(
+            services,
+            t,
+            &[],
+            &[false; SEL_MAX],
+            usize::MAX,
+            provs,
+            &self.pdone,
+            j,
+        ) {
             return Verdict::Refused(Reason::DuplicateOwner(site));
         }
-        if let Some(r) = keys_clash(services, t, &[], &[false; SEL_MAX], usize::MAX, provs, &self.pdone, j) {
+        if let Some(r) = keys_clash(
+            services,
+            t,
+            &[],
+            &[false; SEL_MAX],
+            usize::MAX,
+            provs,
+            &self.pdone,
+            j,
+        ) {
             return Verdict::Refused(r);
         }
         match take_fit(t, &mut self.caps[..self.ncaps], false) {
@@ -314,23 +361,53 @@ impl Admission {
     }
 
     /// The verdict of module `j` against the providers and the modules admitted before it. An admitted module takes its share of the capacity.
-    pub fn judge_module(&mut self, services: &ServiceTable, mods: &[Option<Keys>], provs: &[Option<Keys>], j: usize) -> Verdict {
+    pub fn judge_module(
+        &mut self,
+        services: &ServiceTable,
+        mods: &[Option<Keys>],
+        provs: &[Option<Keys>],
+        j: usize,
+    ) -> Verdict {
         let v = self.module_verdict(services, mods, provs, j);
         self.done[j] = v.is_accepted();
         v
     }
 
-    fn module_verdict(&mut self, services: &ServiceTable, mods: &[Option<Keys>], provs: &[Option<Keys>], j: usize) -> Verdict {
+    fn module_verdict(
+        &mut self,
+        services: &ServiceTable,
+        mods: &[Option<Keys>],
+        provs: &[Option<Keys>],
+        j: usize,
+    ) -> Verdict {
         let t = match &mods[j] {
             Some(t) => t,
             None => return Verdict::Accepted,
         };
         // the kinds the module owns, the slots and hook sites it takes: one owner each
-        if let Some(site) = owner_clash(services, t, mods, &self.done, j, provs, &self.pdone, usize::MAX) {
+        if let Some(site) = owner_clash(
+            services,
+            t,
+            mods,
+            &self.done,
+            j,
+            provs,
+            &self.pdone,
+            usize::MAX,
+        ) {
             return Verdict::Refused(Reason::DuplicateOwner(site));
         }
         // the keys: an owner for the kind, and no key twice for a generic kind
-        if let Some(r) = keys_clash(services, t, mods, &self.done, j, provs, &self.pdone, usize::MAX) {
+        if let Some(r) = keys_clash(
+            services,
+            t,
+            mods,
+            &self.done,
+            j,
+            provs,
+            &self.pdone,
+            usize::MAX,
+        ) {
             return Verdict::Refused(r);
         }
         match take_fit(t, &mut self.caps[..self.ncaps], true) {
@@ -343,9 +420,11 @@ impl Admission {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dkneeds::keys::{name_hash, write_table, KeyGroup, KindDecl, Pair, Slot, Table, Use};
-    use dkneeds::{KIND_EFFECT, KIND_MACHINE, RES_DSP_COST_FX, RES_DSP_COST_VOICE, RES_MACHINE_ROWS};
     use crate::package::fixture_provider::{table, Nothing};
+    use dkneeds::keys::{name_hash, write_table, KeyGroup, KindDecl, Pair, Slot, Table, Use};
+    use dkneeds::{
+        KIND_EFFECT, KIND_MACHINE, RES_DSP_COST_FX, RES_DSP_COST_VOICE, RES_MACHINE_ROWS,
+    };
     use dkrt_sdk::proto::*;
     use dkrt_sdk::{E_PLAN_FIT, E_PLAN_KIND, E_PLAN_OWNER};
     use std::vec;
@@ -353,7 +432,11 @@ mod tests {
 
     /// The services of the runtime's tables: the machines service, which owns the machine and effect kinds.
     fn services() -> ServiceTable {
-        table(std::vec![Nothing::owning("machines", &[(KIND_MACHINE, 0x6c), (KIND_EFFECT, 0x1a4)]).handle()])
+        table(std::vec![Nothing::owning(
+            "machines",
+            &[(KIND_MACHINE, 0x6c), (KIND_EFFECT, 0x1a4)]
+        )
+        .handle()])
     }
 
     fn bytes(t: &Table) -> Vec<u8> {
@@ -363,15 +446,38 @@ mod tests {
     }
 
     fn caps() -> Vec<DkrtCap> {
-        let c = |kind: u8, limit: u32| DkrtCap { kind: kind as u32, limit, used: 0, largest: limit };
-        vec![c(CAPK_MODULES, 8), c(CAPK_SELECTION, 8), c(CAPK_MACHINE_ROWS, 4), c(CAPK_PARAM_ROWS, 16), c(CAPK_PAGE_ROWS, 8), c(CAPK_STAGE, 65536), c(CAPK_ARENA, 1 << 20)]
+        let c = |kind: u8, limit: u32| DkrtCap {
+            kind: kind as u32,
+            limit,
+            used: 0,
+            largest: limit,
+        };
+        vec![
+            c(CAPK_MODULES, 8),
+            c(CAPK_SELECTION, 8),
+            c(CAPK_MACHINE_ROWS, 4),
+            c(CAPK_PARAM_ROWS, 16),
+            c(CAPK_PAGE_ROWS, 8),
+            c(CAPK_STAGE, 65536),
+            c(CAPK_ARENA, 1 << 20),
+        ]
     }
 
     /// The capacity of a device with 4 voices and a DSP headroom of 1000 instructions per block.
     fn dsp_caps() -> Vec<DkrtCap> {
         let mut c = caps();
-        c.push(DkrtCap { kind: CAPK_DSP_COST as u32, limit: 1000, used: 0, largest: 0 });
-        c.push(DkrtCap { kind: CAPK_DSP_VOICES as u32, limit: 4, used: 0, largest: 0 });
+        c.push(DkrtCap {
+            kind: CAPK_DSP_COST as u32,
+            limit: 1000,
+            used: 0,
+            largest: 0,
+        });
+        c.push(DkrtCap {
+            kind: CAPK_DSP_VOICES as u32,
+            limit: 4,
+            used: 0,
+            largest: 0,
+        });
         c
     }
 
@@ -386,11 +492,17 @@ mod tests {
     fn admit(mods: &[Option<Vec<u8>>], provs: &[Option<Vec<u8>>], c: Vec<DkrtCap>) -> Plan {
         let services = services();
         fn parse(t: &[Option<Vec<u8>>]) -> Vec<Option<Keys<'_>>> {
-            t.iter().map(|t| t.as_ref().map(|b| Keys::parse(b).unwrap())).collect()
+            t.iter()
+                .map(|t| t.as_ref().map(|b| Keys::parse(b).unwrap()))
+                .collect()
         }
         let (mods, provs) = (parse(mods), parse(provs));
         let mut a = Admission::new(&c);
-        let mut p = Plan { verdicts: [Verdict::Accepted; SEL_MAX], provider_verdicts: [Verdict::Accepted; PROVIDER_MAX], dsp_load: (0, 0) };
+        let mut p = Plan {
+            verdicts: [Verdict::Accepted; SEL_MAX],
+            provider_verdicts: [Verdict::Accepted; PROVIDER_MAX],
+            dsp_load: (0, 0),
+        };
         for j in 0..provs.len() {
             p.provider_verdicts[j] = a.judge_provider(&services, &provs, j);
         }
@@ -413,8 +525,24 @@ mod tests {
         admit(mods, provs, caps())
     }
 
-    const KEEP: Table<'static> =
-        Table { needs: &[], uses: &[], keys: &[], kinds: &[], slots: &[], hooks: &[], exports: &[], resources: &[], provides: &[], bind: &[], fw: &[], names: &[], sites: &[], callback_order: None, service_imports: &[], payloads: &[] };
+    const KEEP: Table<'static> = Table {
+        needs: &[],
+        uses: &[],
+        keys: &[],
+        kinds: &[],
+        slots: &[],
+        hooks: &[],
+        exports: &[],
+        resources: &[],
+        provides: &[],
+        bind: &[],
+        fw: &[],
+        names: &[],
+        sites: &[],
+        callback_order: None,
+        service_imports: &[],
+        payloads: &[],
+    };
 
     #[test]
     fn a_module_with_no_table_is_accepted_and_takes_nothing() {
@@ -425,75 +553,206 @@ mod tests {
 
     #[test]
     fn no_service_of_the_runtime_is_a_providers_to_take() {
-        let rt = Table { provides: &[Pair { a: name_hash("runtime"), b: 0 }], ..KEEP };
+        let rt = Table {
+            provides: &[Pair {
+                a: name_hash("runtime"),
+                b: 0,
+            }],
+            ..KEEP
+        };
         let p = run_p(&[], &[Some(bytes(&rt))]);
-        assert_eq!(p.provider_verdicts[0], Verdict::Refused(Reason::DuplicateOwner(name_hash("runtime"))));
+        assert_eq!(
+            p.provider_verdicts[0],
+            Verdict::Refused(Reason::DuplicateOwner(name_hash("runtime")))
+        );
         assert_eq!(p.provider_verdicts[0].result(), E_PLAN_OWNER);
         // a service that is a service file's (it has handle types in the SDK, but the core does not provide it) is
-        let fx = Table { provides: &[Pair { a: name_hash("fx"), b: 0 }], ..KEEP };
-        assert_eq!(run_p(&[], &[Some(bytes(&fx))]).provider_verdicts[0], Verdict::Accepted);
+        let fx = Table {
+            provides: &[Pair {
+                a: name_hash("fx"),
+                b: 0,
+            }],
+            ..KEEP
+        };
+        assert_eq!(
+            run_p(&[], &[Some(bytes(&fx))]).provider_verdicts[0],
+            Verdict::Accepted
+        );
     }
 
     #[test]
     fn a_provider_that_is_there_is_not_judged_again_and_takes_no_capacity() {
         // a provider whose kind the service table owns already (its own row, loaded): a boot's judgment refuses it as a second owner, a live admission keeps it
-        let provider = bytes(&Table { provides: &[Pair { a: 6, b: 0 }], kinds: &[KindDecl { kind: KIND_MACHINE, len: 0x6c, entry: 0 }], uses: &[Use { resource: RES_MACHINE_ROWS, count: 3 }], ..KEEP });
-        let two = bytes(&Table { uses: &[Use { resource: RES_MACHINE_ROWS, count: 2 }], ..KEEP });
+        let provider = bytes(&Table {
+            provides: &[Pair { a: 6, b: 0 }],
+            kinds: &[KindDecl {
+                kind: KIND_MACHINE,
+                len: 0x6c,
+                entry: 0,
+            }],
+            uses: &[Use {
+                resource: RES_MACHINE_ROWS,
+                count: 3,
+            }],
+            ..KEEP
+        });
+        let two = bytes(&Table {
+            uses: &[Use {
+                resource: RES_MACHINE_ROWS,
+                count: 2,
+            }],
+            ..KEEP
+        });
         let services = services();
-        let (p, m) = ([Some(Keys::parse(&provider).unwrap())], [Some(Keys::parse(&two).unwrap())]);
+        let (p, m) = (
+            [Some(Keys::parse(&provider).unwrap())],
+            [Some(Keys::parse(&two).unwrap())],
+        );
         let c = caps();
         let mut boot = Admission::new(&c);
-        assert_eq!(boot.judge_provider(&services, &p, 0), Verdict::Refused(Reason::DuplicateOwner(KIND_MACHINE)));
+        assert_eq!(
+            boot.judge_provider(&services, &p, 0),
+            Verdict::Refused(Reason::DuplicateOwner(KIND_MACHINE))
+        );
         let mut live = Admission::new(&c);
         live.provider_is_there(0);
-        assert_eq!(live.judge_module(&services, &m, &p, 0), Verdict::Accepted, "the provider's 3 of the 4 rows are in the capacity already, not taken again");
+        assert_eq!(
+            live.judge_module(&services, &m, &p, 0),
+            Verdict::Accepted,
+            "the provider's 3 of the 4 rows are in the capacity already, not taken again"
+        );
     }
 
     #[test]
     fn keys_for_a_kind_nobody_owns_are_refused_and_a_provider_makes_the_kind_owned() {
         let ks = [5u32];
-        let unowned = Table { keys: &[KeyGroup { kind: 90, keys: &ks }], ..KEEP };
+        let unowned = Table {
+            keys: &[KeyGroup {
+                kind: 90,
+                keys: &ks,
+            }],
+            ..KEEP
+        };
         let p = run(&[Some(bytes(&unowned))]);
         assert_eq!(p.verdicts[0], Verdict::Refused(Reason::UnownedKind(90)));
         assert_eq!(p.verdicts[0].result(), E_PLAN_KIND);
         // a service of the table owns the machine kind
         let ms = [0x100u32];
-        let owned = Table { keys: &[KeyGroup { kind: KIND_MACHINE, keys: &ms }], ..KEEP };
+        let owned = Table {
+            keys: &[KeyGroup {
+                kind: KIND_MACHINE,
+                keys: &ms,
+            }],
+            ..KEEP
+        };
         assert_eq!(run(&[Some(bytes(&owned))]).verdicts[0], Verdict::Accepted);
         // a module that declares the kind owns it for the modules after it: the order of the manager (services first, then the modules by index) decides, and a module that
         // declares a kind sits before the module with keys for it
-        let provider = Table { kinds: &[KindDecl { kind: 90, len: 16, entry: 8 }], ..KEEP };
+        let provider = Table {
+            kinds: &[KindDecl {
+                kind: 90,
+                len: 16,
+                entry: 8,
+            }],
+            ..KEEP
+        };
         let p = run(&[Some(bytes(&provider)), Some(bytes(&unowned))]);
         assert_eq!(p.verdicts[..2], [Verdict::Accepted; 2]);
         let p = run(&[Some(bytes(&unowned)), Some(bytes(&provider))]);
-        assert_eq!(p.verdicts[..2], [Verdict::Refused(Reason::UnownedKind(90)), Verdict::Accepted]);
+        assert_eq!(
+            p.verdicts[..2],
+            [Verdict::Refused(Reason::UnownedKind(90)), Verdict::Accepted]
+        );
     }
 
     #[test]
     fn modules_that_own_a_kind_the_other_has_keys_for_are_both_refused() {
         let ks = [5u32];
         // A owns kind 90 and has keys for 91; B owns 91 and has keys for 90: neither is admitted before the other
-        let a = Table { kinds: &[KindDecl { kind: 90, len: 16, entry: 8 }], keys: &[KeyGroup { kind: 91, keys: &ks }], ..KEEP };
-        let b = Table { kinds: &[KindDecl { kind: 91, len: 16, entry: 8 }], keys: &[KeyGroup { kind: 90, keys: &ks }], ..KEEP };
+        let a = Table {
+            kinds: &[KindDecl {
+                kind: 90,
+                len: 16,
+                entry: 8,
+            }],
+            keys: &[KeyGroup {
+                kind: 91,
+                keys: &ks,
+            }],
+            ..KEEP
+        };
+        let b = Table {
+            kinds: &[KindDecl {
+                kind: 91,
+                len: 16,
+                entry: 8,
+            }],
+            keys: &[KeyGroup {
+                kind: 90,
+                keys: &ks,
+            }],
+            ..KEEP
+        };
         let p = run(&[Some(bytes(&a)), Some(bytes(&b))]);
-        assert_eq!(p.verdicts[..2], [Verdict::Refused(Reason::UnownedKind(91)), Verdict::Refused(Reason::UnownedKind(90))]);
+        assert_eq!(
+            p.verdicts[..2],
+            [
+                Verdict::Refused(Reason::UnownedKind(91)),
+                Verdict::Refused(Reason::UnownedKind(90))
+            ]
+        );
     }
 
     #[test]
     fn the_uses_of_a_provider_count_against_fit_without_a_module_record() {
-        let three = Table { uses: &[Use { resource: RES_MACHINE_ROWS, count: 3 }], ..KEEP };
-        let two = Table { uses: &[Use { resource: RES_MACHINE_ROWS, count: 2 }], ..KEEP };
-        let three_p = Table { provides: &[Pair { a: 6, b: 0 }], ..three };
+        let three = Table {
+            uses: &[Use {
+                resource: RES_MACHINE_ROWS,
+                count: 3,
+            }],
+            ..KEEP
+        };
+        let two = Table {
+            uses: &[Use {
+                resource: RES_MACHINE_ROWS,
+                count: 2,
+            }],
+            ..KEEP
+        };
+        let three_p = Table {
+            provides: &[Pair { a: 6, b: 0 }],
+            ..three
+        };
         // 4 machine rows: the provider takes 3, so the module of 2 does not fit
         let p = run_p(&[Some(bytes(&two))], &[Some(bytes(&three_p))]);
         assert_eq!(p.provider_verdicts[0], Verdict::Accepted);
-        assert_eq!(p.verdicts[0], Verdict::Refused(Reason::Fit(CAPK_MACHINE_ROWS)));
+        assert_eq!(
+            p.verdicts[0],
+            Verdict::Refused(Reason::Fit(CAPK_MACHINE_ROWS))
+        );
         // a provider over the capacity is refused
-        let five = Table { uses: &[Use { resource: RES_MACHINE_ROWS, count: 5 }], provides: &[Pair { a: 7, b: 0 }], ..KEEP };
+        let five = Table {
+            uses: &[Use {
+                resource: RES_MACHINE_ROWS,
+                count: 5,
+            }],
+            provides: &[Pair { a: 7, b: 0 }],
+            ..KEEP
+        };
         let p = run_p(&[], &[Some(bytes(&five))]);
-        assert_eq!(p.provider_verdicts[0], Verdict::Refused(Reason::Fit(CAPK_MACHINE_ROWS)));
+        assert_eq!(
+            p.provider_verdicts[0],
+            Verdict::Refused(Reason::Fit(CAPK_MACHINE_ROWS))
+        );
         // the providers take no module record: six providers and eight modules fit the eight records
-        let provs: Vec<Option<Vec<u8>>> = (0..6u32).map(|k| Some(bytes(&Table { provides: &[Pair { a: 100 + k, b: 0 }], ..KEEP }))).collect();
+        let provs: Vec<Option<Vec<u8>>> = (0..6u32)
+            .map(|k| {
+                Some(bytes(&Table {
+                    provides: &[Pair { a: 100 + k, b: 0 }],
+                    ..KEEP
+                }))
+            })
+            .collect();
         let mods: Vec<Option<Vec<u8>>> = (0..8).map(|_| Some(bytes(&KEEP))).collect();
         let p = run_p(&mods, &provs);
         assert_eq!(p.provider_verdicts[..6], [Verdict::Accepted; 6]);
@@ -504,20 +763,57 @@ mod tests {
     fn the_keys_of_a_provider_are_judged_like_the_keys_of_a_module() {
         let g = dkrt_sdk::records::GENERIC_KINDS[0];
         let ks = [5u32];
-        let svc = |n: &str| [Pair { a: name_hash(n), b: 0 }];
+        let svc = |n: &str| {
+            [Pair {
+                a: name_hash(n),
+                b: 0,
+            }]
+        };
         let (pa, pb) = (svc("a"), svc("b"));
         // a provider with keys for a kind nobody owns
-        let unowned = Table { provides: &pa, keys: &[KeyGroup { kind: 90, keys: &ks }], ..KEEP };
+        let unowned = Table {
+            provides: &pa,
+            keys: &[KeyGroup {
+                kind: 90,
+                keys: &ks,
+            }],
+            ..KEEP
+        };
         let p = run_p(&[], &[Some(bytes(&unowned))]);
-        assert_eq!(p.provider_verdicts[0], Verdict::Refused(Reason::UnownedKind(90)));
+        assert_eq!(
+            p.provider_verdicts[0],
+            Verdict::Refused(Reason::UnownedKind(90))
+        );
         assert_eq!(p.provider_verdicts[0].result(), E_PLAN_KIND);
         // a generic key twice: the later provider is refused
-        let first = Table { provides: &pa, kinds: &[KindDecl { kind: g, len: 16, entry: 8 }], keys: &[KeyGroup { kind: g, keys: &ks }], ..KEEP };
-        let second = Table { provides: &pb, keys: &[KeyGroup { kind: g, keys: &ks }], ..KEEP };
+        let first = Table {
+            provides: &pa,
+            kinds: &[KindDecl {
+                kind: g,
+                len: 16,
+                entry: 8,
+            }],
+            keys: &[KeyGroup { kind: g, keys: &ks }],
+            ..KEEP
+        };
+        let second = Table {
+            provides: &pb,
+            keys: &[KeyGroup { kind: g, keys: &ks }],
+            ..KEEP
+        };
         let p = run_p(&[], &[Some(bytes(&first)), Some(bytes(&second))]);
-        assert_eq!(p.provider_verdicts[..2], [Verdict::Accepted, Verdict::Refused(Reason::DuplicateKey(g, 5))]);
+        assert_eq!(
+            p.provider_verdicts[..2],
+            [
+                Verdict::Accepted,
+                Verdict::Refused(Reason::DuplicateKey(g, 5))
+            ]
+        );
         // a module with a key of a provider is refused (the providers are judged first)
-        let user = Table { keys: &[KeyGroup { kind: g, keys: &ks }], ..KEEP };
+        let user = Table {
+            keys: &[KeyGroup { kind: g, keys: &ks }],
+            ..KEEP
+        };
         let p = run_p(&[Some(bytes(&user))], &[Some(bytes(&first))]);
         assert_eq!(p.provider_verdicts[0], Verdict::Accepted);
         assert_eq!(p.verdicts[0], Verdict::Refused(Reason::DuplicateKey(g, 5)));
@@ -525,53 +821,178 @@ mod tests {
 
     #[test]
     fn a_kind_a_slot_or_a_hook_site_has_one_owner() {
-        let dup_kind = Table { kinds: &[KindDecl { kind: KIND_MACHINE, len: 8, entry: 0 }], ..KEEP };
+        let dup_kind = Table {
+            kinds: &[KindDecl {
+                kind: KIND_MACHINE,
+                len: 8,
+                entry: 0,
+            }],
+            ..KEEP
+        };
         let p = run(&[Some(bytes(&dup_kind))]);
-        assert_eq!(p.verdicts[0], Verdict::Refused(Reason::DuplicateOwner(KIND_MACHINE)));
+        assert_eq!(
+            p.verdicts[0],
+            Verdict::Refused(Reason::DuplicateOwner(KIND_MACHINE))
+        );
         assert_eq!(p.verdicts[0].result(), E_PLAN_OWNER);
-        let k = Table { kinds: &[KindDecl { kind: 90, len: 16, entry: 8 }], ..KEEP };
+        let k = Table {
+            kinds: &[KindDecl {
+                kind: 90,
+                len: 16,
+                entry: 8,
+            }],
+            ..KEEP
+        };
         let p = run(&[Some(bytes(&k)), Some(bytes(&k))]);
-        assert_eq!(p.verdicts[..2], [Verdict::Accepted, Verdict::Refused(Reason::DuplicateOwner(90))]);
-        let slot = Table { slots: &[Slot { id: 7, flags: 0, entry: 0 }], ..KEEP };
-        let hook = Table { hooks: &[Pair { a: 9, b: 4 }], ..KEEP };
-        let p = run(&[Some(bytes(&slot)), Some(bytes(&slot)), Some(bytes(&hook)), Some(bytes(&hook))]);
+        assert_eq!(
+            p.verdicts[..2],
+            [
+                Verdict::Accepted,
+                Verdict::Refused(Reason::DuplicateOwner(90))
+            ]
+        );
+        let slot = Table {
+            slots: &[Slot {
+                id: 7,
+                flags: 0,
+                entry: 0,
+            }],
+            ..KEEP
+        };
+        let hook = Table {
+            hooks: &[Pair { a: 9, b: 4 }],
+            ..KEEP
+        };
+        let p = run(&[
+            Some(bytes(&slot)),
+            Some(bytes(&slot)),
+            Some(bytes(&hook)),
+            Some(bytes(&hook)),
+        ]);
         assert_eq!(
             p.verdicts[..4],
-            [Verdict::Accepted, Verdict::Refused(Reason::DuplicateOwner(7)), Verdict::Accepted, Verdict::Refused(Reason::DuplicateOwner(9))]
+            [
+                Verdict::Accepted,
+                Verdict::Refused(Reason::DuplicateOwner(7)),
+                Verdict::Accepted,
+                Verdict::Refused(Reason::DuplicateOwner(9))
+            ]
         );
     }
 
     #[test]
     fn a_providers_kinds_slots_and_hooks_have_one_owner_with_the_modules_and_the_other_providers() {
-        let svc = |n: &str| Pair { a: name_hash(n), b: 0 };
+        let svc = |n: &str| Pair {
+            a: name_hash(n),
+            b: 0,
+        };
         let (pa, pb) = ([svc("a")], [svc("b")]);
-        let k = [KindDecl { kind: 90, len: 16, entry: 8 }];
-        let slot = [Slot { id: 7, flags: 0, entry: 0 }];
+        let k = [KindDecl {
+            kind: 90,
+            len: 16,
+            entry: 8,
+        }];
+        let slot = [Slot {
+            id: 7,
+            flags: 0,
+            entry: 0,
+        }];
         let hook = [Pair { a: 9, b: 4 }];
         let owner = |n| Verdict::Refused(Reason::DuplicateOwner(n));
         // the runtime's kind
-        let dup = Table { provides: &pa, kinds: &[KindDecl { kind: KIND_MACHINE, len: 8, entry: 0 }], ..KEEP };
-        assert_eq!(run_p(&[], &[Some(bytes(&dup))]).provider_verdicts[0], owner(KIND_MACHINE));
+        let dup = Table {
+            provides: &pa,
+            kinds: &[KindDecl {
+                kind: KIND_MACHINE,
+                len: 8,
+                entry: 0,
+            }],
+            ..KEEP
+        };
+        assert_eq!(
+            run_p(&[], &[Some(bytes(&dup))]).provider_verdicts[0],
+            owner(KIND_MACHINE)
+        );
         // another provider's kind, slot and hook site
         for (what, first, second, site) in [
-            ("kind", Table { provides: &pa, kinds: &k, ..KEEP }, Table { provides: &pb, kinds: &k, ..KEEP }, 90),
-            ("slot", Table { provides: &pa, slots: &slot, ..KEEP }, Table { provides: &pb, slots: &slot, ..KEEP }, 7),
-            ("hook", Table { provides: &pa, hooks: &hook, ..KEEP }, Table { provides: &pb, hooks: &hook, ..KEEP }, 9),
+            (
+                "kind",
+                Table {
+                    provides: &pa,
+                    kinds: &k,
+                    ..KEEP
+                },
+                Table {
+                    provides: &pb,
+                    kinds: &k,
+                    ..KEEP
+                },
+                90,
+            ),
+            (
+                "slot",
+                Table {
+                    provides: &pa,
+                    slots: &slot,
+                    ..KEEP
+                },
+                Table {
+                    provides: &pb,
+                    slots: &slot,
+                    ..KEEP
+                },
+                7,
+            ),
+            (
+                "hook",
+                Table {
+                    provides: &pa,
+                    hooks: &hook,
+                    ..KEEP
+                },
+                Table {
+                    provides: &pb,
+                    hooks: &hook,
+                    ..KEEP
+                },
+                9,
+            ),
         ] {
             let p = run_p(&[], &[Some(bytes(&first)), Some(bytes(&second))]);
-            assert_eq!(p.provider_verdicts[..2], [Verdict::Accepted, owner(site)], "{what}");
+            assert_eq!(
+                p.provider_verdicts[..2],
+                [Verdict::Accepted, owner(site)],
+                "{what}"
+            );
             assert_eq!(p.provider_verdicts[1].result(), E_PLAN_OWNER);
         }
         // a module that takes what an accepted provider owns is refused (the providers are judged first)
-        let prov = Table { provides: &pa, kinds: &k, slots: &slot, ..KEEP };
+        let prov = Table {
+            provides: &pa,
+            kinds: &k,
+            slots: &slot,
+            ..KEEP
+        };
         let by_kind = Table { kinds: &k, ..KEEP };
-        let by_slot = Table { slots: &slot, ..KEEP };
-        let p = run_p(&[Some(bytes(&by_kind)), Some(bytes(&by_slot))], &[Some(bytes(&prov))]);
+        let by_slot = Table {
+            slots: &slot,
+            ..KEEP
+        };
+        let p = run_p(
+            &[Some(bytes(&by_kind)), Some(bytes(&by_slot))],
+            &[Some(bytes(&prov))],
+        );
         assert_eq!(p.provider_verdicts[0], Verdict::Accepted);
         assert_eq!(p.verdicts[..2], [owner(90), owner(7)]);
         // a module with keys for a kind a provider owns has an owner for it
         let keys = [0x100u32];
-        let user = Table { keys: &[KeyGroup { kind: 90, keys: &keys }], ..KEEP };
+        let user = Table {
+            keys: &[KeyGroup {
+                kind: 90,
+                keys: &keys,
+            }],
+            ..KEEP
+        };
         let p = run_p(&[Some(bytes(&user))], &[Some(bytes(&prov))]);
         assert_eq!(p.verdicts[0], Verdict::Accepted);
     }
@@ -580,10 +1001,27 @@ mod tests {
     fn a_machine_key_or_an_effect_id_in_two_modules_refuses_the_later_one() {
         use dkneeds::KIND_EFFECT;
         let (ms, fs) = ([0x100u32, 0x200], [7u32]);
-        let m = Table { keys: &[KeyGroup { kind: KIND_MACHINE, keys: &ms }], ..KEEP };
-        let f = Table { keys: &[KeyGroup { kind: KIND_EFFECT, keys: &fs }], ..KEEP };
+        let m = Table {
+            keys: &[KeyGroup {
+                kind: KIND_MACHINE,
+                keys: &ms,
+            }],
+            ..KEEP
+        };
+        let f = Table {
+            keys: &[KeyGroup {
+                kind: KIND_EFFECT,
+                keys: &fs,
+            }],
+            ..KEEP
+        };
         // the same module twice, and another module with an effect id the first has
-        let p = run(&[Some(bytes(&m)), Some(bytes(&m)), Some(bytes(&f)), Some(bytes(&f))]);
+        let p = run(&[
+            Some(bytes(&m)),
+            Some(bytes(&m)),
+            Some(bytes(&f)),
+            Some(bytes(&f)),
+        ]);
         assert_eq!(
             p.verdicts[..4],
             [
@@ -596,11 +1034,26 @@ mod tests {
         assert_eq!(p.verdicts[1].result(), dkrt_sdk::E_PLAN_KEY);
         // one machine in common is enough, and the refused module keeps nothing for the next
         let share = [0x200u32, 0x300];
-        let m2 = Table { keys: &[KeyGroup { kind: KIND_MACHINE, keys: &share }], ..KEEP };
+        let m2 = Table {
+            keys: &[KeyGroup {
+                kind: KIND_MACHINE,
+                keys: &share,
+            }],
+            ..KEEP
+        };
         let p = run(&[Some(bytes(&m)), Some(bytes(&m2))]);
-        assert_eq!(p.verdicts[1], Verdict::Refused(Reason::DuplicateKey(KIND_MACHINE, 0x200)));
+        assert_eq!(
+            p.verdicts[1],
+            Verdict::Refused(Reason::DuplicateKey(KIND_MACHINE, 0x200))
+        );
         // the same number for two kinds is no clash, and neither is the same local id in two modules (the keys derive from `<module>:<id>`)
-        let same_number = Table { keys: &[KeyGroup { kind: KIND_EFFECT, keys: &ms }], ..KEEP };
+        let same_number = Table {
+            keys: &[KeyGroup {
+                kind: KIND_EFFECT,
+                keys: &ms,
+            }],
+            ..KEEP
+        };
         let p = run(&[Some(bytes(&m)), Some(bytes(&same_number))]);
         assert_eq!(p.verdicts[..2], [Verdict::Accepted; 2]);
     }
@@ -608,37 +1061,113 @@ mod tests {
     #[test]
     fn a_key_twice_inside_one_module_is_refused() {
         let twice = [0x100u32, 0x100];
-        let m = Table { keys: &[KeyGroup { kind: KIND_MACHINE, keys: &twice }], ..KEEP };
+        let m = Table {
+            keys: &[KeyGroup {
+                kind: KIND_MACHINE,
+                keys: &twice,
+            }],
+            ..KEEP
+        };
         let p = run(&[Some(bytes(&m))]);
-        assert_eq!(p.verdicts[0], Verdict::Refused(Reason::DuplicateKey(KIND_MACHINE, 0x100)));
+        assert_eq!(
+            p.verdicts[0],
+            Verdict::Refused(Reason::DuplicateKey(KIND_MACHINE, 0x100))
+        );
         // two groups of one kind count as one table
         let one = [0x100u32];
-        let split = Table { keys: &[KeyGroup { kind: KIND_MACHINE, keys: &one }, KeyGroup { kind: KIND_MACHINE, keys: &one }], ..KEEP };
-        assert_eq!(run(&[Some(bytes(&split))]).verdicts[0], Verdict::Refused(Reason::DuplicateKey(KIND_MACHINE, 0x100)));
+        let split = Table {
+            keys: &[
+                KeyGroup {
+                    kind: KIND_MACHINE,
+                    keys: &one,
+                },
+                KeyGroup {
+                    kind: KIND_MACHINE,
+                    keys: &one,
+                },
+            ],
+            ..KEEP
+        };
+        assert_eq!(
+            run(&[Some(bytes(&split))]).verdicts[0],
+            Verdict::Refused(Reason::DuplicateKey(KIND_MACHINE, 0x100))
+        );
     }
 
     #[test]
     fn key_refusal_checks_a_candidate_against_a_live_set() {
         use dkneeds::KIND_EFFECT;
         let (a, b) = ([1u32, 2], [3u32]);
-        let ta = bytes(&Table { keys: &[KeyGroup { kind: KIND_MACHINE, keys: &a }], ..KEEP });
-        let tb = bytes(&Table { keys: &[KeyGroup { kind: KIND_EFFECT, keys: &b }], ..KEEP });
-        let cand = bytes(&Table { keys: &[KeyGroup { kind: KIND_MACHINE, keys: &[2] }], ..KEEP });
-        let (ka, kb, kc) = (Keys::parse(&ta).unwrap(), Keys::parse(&tb).unwrap(), Keys::parse(&cand).unwrap());
+        let ta = bytes(&Table {
+            keys: &[KeyGroup {
+                kind: KIND_MACHINE,
+                keys: &a,
+            }],
+            ..KEEP
+        });
+        let tb = bytes(&Table {
+            keys: &[KeyGroup {
+                kind: KIND_EFFECT,
+                keys: &b,
+            }],
+            ..KEEP
+        });
+        let cand = bytes(&Table {
+            keys: &[KeyGroup {
+                kind: KIND_MACHINE,
+                keys: &[2],
+            }],
+            ..KEEP
+        });
+        let (ka, kb, kc) = (
+            Keys::parse(&ta).unwrap(),
+            Keys::parse(&tb).unwrap(),
+            Keys::parse(&cand).unwrap(),
+        );
         assert_eq!(key_refusal(&kc, &[Some(&kb), None]), None);
-        assert_eq!(key_refusal(&kc, &[Some(&kb), Some(&ka)]), Some(Reason::DuplicateKey(KIND_MACHINE, 2)));
+        assert_eq!(
+            key_refusal(&kc, &[Some(&kb), Some(&ka)]),
+            Some(Reason::DuplicateKey(KIND_MACHINE, 2))
+        );
     }
 
     #[test]
     fn an_effect_id_a_live_module_has_is_refused_like_any_key() {
         use dkneeds::KIND_EFFECT;
-        let effect = |keys: &[u32]| bytes(&Table { keys: &[KeyGroup { kind: KIND_EFFECT, keys }], ..KEEP });
-        let (live, same, other, twice) = (effect(&[0x1001]), effect(&[0x1001]), effect(&[0x1002]), effect(&[0x1003, 0x1003]));
-        let (kl, ks, ko, kt) = (Keys::parse(&live).unwrap(), Keys::parse(&same).unwrap(), Keys::parse(&other).unwrap(), Keys::parse(&twice).unwrap());
-        assert_eq!(key_refusal(&ks, &[Some(&kl)]), Some(Reason::DuplicateKey(KIND_EFFECT, 0x1001)));
-        assert_eq!(Verdict::Refused(Reason::DuplicateKey(KIND_EFFECT, 0x1001)).result(), dkrt_sdk::E_PLAN_KEY);
+        let effect = |keys: &[u32]| {
+            bytes(&Table {
+                keys: &[KeyGroup {
+                    kind: KIND_EFFECT,
+                    keys,
+                }],
+                ..KEEP
+            })
+        };
+        let (live, same, other, twice) = (
+            effect(&[0x1001]),
+            effect(&[0x1001]),
+            effect(&[0x1002]),
+            effect(&[0x1003, 0x1003]),
+        );
+        let (kl, ks, ko, kt) = (
+            Keys::parse(&live).unwrap(),
+            Keys::parse(&same).unwrap(),
+            Keys::parse(&other).unwrap(),
+            Keys::parse(&twice).unwrap(),
+        );
+        assert_eq!(
+            key_refusal(&ks, &[Some(&kl)]),
+            Some(Reason::DuplicateKey(KIND_EFFECT, 0x1001))
+        );
+        assert_eq!(
+            Verdict::Refused(Reason::DuplicateKey(KIND_EFFECT, 0x1001)).result(),
+            dkrt_sdk::E_PLAN_KEY
+        );
         assert_eq!(key_refusal(&ko, &[Some(&kl)]), None);
-        assert_eq!(key_refusal(&kt, &[]), Some(Reason::DuplicateKey(KIND_EFFECT, 0x1003)));
+        assert_eq!(
+            key_refusal(&kt, &[]),
+            Some(Reason::DuplicateKey(KIND_EFFECT, 0x1003))
+        );
     }
 
     #[test]
@@ -651,44 +1180,110 @@ mod tests {
 
     #[test]
     fn the_dsp_load_is_the_largest_machine_for_every_voice_plus_the_effects() {
-        let voice = |n| bytes(&Table { uses: &[Use { resource: RES_DSP_COST_VOICE, count: n }], ..KEEP });
-        let fx = |n| bytes(&Table { uses: &[Use { resource: RES_DSP_COST_FX, count: n }], ..KEEP });
+        let voice = |n| {
+            bytes(&Table {
+                uses: &[Use {
+                    resource: RES_DSP_COST_VOICE,
+                    count: n,
+                }],
+                ..KEEP
+            })
+        };
+        let fx = |n| {
+            bytes(&Table {
+                uses: &[Use {
+                    resource: RES_DSP_COST_FX,
+                    count: n,
+                }],
+                ..KEEP
+            })
+        };
         // 4 voices, headroom 1000: machines of 100 and 250 share the voices (250 * 4 = 1000), a third of 60 adds nothing
         let (m1, m2, m3) = (voice(100), voice(250), voice(60));
-        let p = run_with(&[Some(m1.clone()), Some(m2.clone()), Some(m3.clone())], dsp_caps());
+        let p = run_with(
+            &[Some(m1.clone()), Some(m2.clone()), Some(m3.clone())],
+            dsp_caps(),
+        );
         assert_eq!(p.verdicts[..3], [Verdict::Accepted; 3]);
         assert_eq!(p.dsp_load, (1000, 250));
         // a machine of 251 takes 1004: refused with the DSP load as the reason, and it takes nothing
         let big = voice(251);
         let p = run_with(&[Some(m1.clone()), Some(big.clone())], dsp_caps());
-        assert_eq!(p.verdicts[..2], [Verdict::Accepted, Verdict::Refused(Reason::Fit(CAPK_DSP_COST))]);
+        assert_eq!(
+            p.verdicts[..2],
+            [
+                Verdict::Accepted,
+                Verdict::Refused(Reason::Fit(CAPK_DSP_COST))
+            ]
+        );
         assert_eq!(p.verdicts[1].result(), E_PLAN_FIT);
         assert_eq!(p.dsp_load, (400, 100));
         // effects add up on top of the voices: 800 for the voices, then 100 and 100 fit and one more instruction does not
         let (e1, e2, e3) = (fx(100), fx(100), fx(1));
         let m = voice(200);
-        let p = run_with(&[Some(m.clone()), Some(e1.clone()), Some(e2.clone()), Some(e3.clone())], dsp_caps());
+        let p = run_with(
+            &[
+                Some(m.clone()),
+                Some(e1.clone()),
+                Some(e2.clone()),
+                Some(e3.clone()),
+            ],
+            dsp_caps(),
+        );
         assert_eq!(
             p.verdicts[..4],
-            [Verdict::Accepted, Verdict::Accepted, Verdict::Accepted, Verdict::Refused(Reason::Fit(CAPK_DSP_COST))]
+            [
+                Verdict::Accepted,
+                Verdict::Accepted,
+                Verdict::Accepted,
+                Verdict::Refused(Reason::Fit(CAPK_DSP_COST))
+            ]
         );
         // a selection of effects only
         let p = run_with(&[Some(fx(1000)), Some(fx(1))], dsp_caps());
-        assert_eq!(p.verdicts[..2], [Verdict::Accepted, Verdict::Refused(Reason::Fit(CAPK_DSP_COST))]);
+        assert_eq!(
+            p.verdicts[..2],
+            [
+                Verdict::Accepted,
+                Verdict::Refused(Reason::Fit(CAPK_DSP_COST))
+            ]
+        );
         // a capacity without the DSP entries (an older runtime) is not judged
         assert_eq!(run(&[Some(voice(u32::MAX))]).verdicts[0], Verdict::Accepted);
     }
 
     #[test]
     fn the_uses_are_summed_against_the_capacity_the_earlier_modules_left() {
-        let three = Table { uses: &[Use { resource: RES_MACHINE_ROWS, count: 3 }], ..KEEP };
-        let two = Table { uses: &[Use { resource: RES_MACHINE_ROWS, count: 2 }], ..KEEP };
-        let one = Table { uses: &[Use { resource: RES_MACHINE_ROWS, count: 1 }], ..KEEP };
+        let three = Table {
+            uses: &[Use {
+                resource: RES_MACHINE_ROWS,
+                count: 3,
+            }],
+            ..KEEP
+        };
+        let two = Table {
+            uses: &[Use {
+                resource: RES_MACHINE_ROWS,
+                count: 2,
+            }],
+            ..KEEP
+        };
+        let one = Table {
+            uses: &[Use {
+                resource: RES_MACHINE_ROWS,
+                count: 1,
+            }],
+            ..KEEP
+        };
         // 4 machine rows: 3 fit, 2 more do not, 1 more does; a refused module takes nothing
         let p = run(&[Some(bytes(&three)), Some(bytes(&two)), Some(bytes(&one))]);
         assert_eq!(
             p.verdicts[..3],
-            [Verdict::Accepted, Verdict::Refused(Reason::Fit(CAPK_MACHINE_ROWS)), Verdict::Accepted]
+            [
+                Verdict::Accepted,
+                Verdict::Refused(Reason::Fit(CAPK_MACHINE_ROWS)),
+                Verdict::Accepted
+            ]
         );
         assert_eq!(p.verdicts[1].result(), E_PLAN_FIT);
     }
@@ -697,11 +1292,32 @@ mod tests {
     fn a_generic_key_in_two_modules_refuses_the_later_one() {
         let g = dkrt_sdk::records::GENERIC_KINDS[0];
         let (k5, k6) = ([5u32], [6u32]);
-        let first = Table { kinds: &[KindDecl { kind: g, len: 16, entry: 8 }], keys: &[KeyGroup { kind: g, keys: &k5 }], ..KEEP };
-        let same = Table { keys: &[KeyGroup { kind: g, keys: &k5 }], ..KEEP };
-        let other = Table { keys: &[KeyGroup { kind: g, keys: &k6 }], ..KEEP };
+        let first = Table {
+            kinds: &[KindDecl {
+                kind: g,
+                len: 16,
+                entry: 8,
+            }],
+            keys: &[KeyGroup { kind: g, keys: &k5 }],
+            ..KEEP
+        };
+        let same = Table {
+            keys: &[KeyGroup { kind: g, keys: &k5 }],
+            ..KEEP
+        };
+        let other = Table {
+            keys: &[KeyGroup { kind: g, keys: &k6 }],
+            ..KEEP
+        };
         let p = run(&[Some(bytes(&first)), Some(bytes(&same)), Some(bytes(&other))]);
-        assert_eq!(p.verdicts[..3], [Verdict::Accepted, Verdict::Refused(Reason::DuplicateKey(g, 5)), Verdict::Accepted]);
+        assert_eq!(
+            p.verdicts[..3],
+            [
+                Verdict::Accepted,
+                Verdict::Refused(Reason::DuplicateKey(g, 5)),
+                Verdict::Accepted
+            ]
+        );
         match p.verdicts[1] {
             Verdict::Refused(why) => assert_eq!(why.detail(), [g, 5]),
             Verdict::Accepted => unreachable!(),

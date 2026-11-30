@@ -10,8 +10,8 @@
 //! checked in this order, and the first failure skips the file (the planner then reports the need as missing): the file's header and role word, the header
 //! table range, the table walk and its parse.
 use super::role::role_ok;
-use super::{Images, Staged};
 use super::TABLE_MAX;
+use super::{Images, Staged};
 use dkneeds::keys::{name_hash, name_hash_bytes, tag, Keys};
 use dkrt_sdk::{DkrtStoreEntry, PROVIDER_MAX};
 
@@ -151,7 +151,10 @@ fn table_of(file: &[u8], k: usize, out: &mut Found, role: u32, fw: Option<[u8; 8
     if file.len() < dkneeds::H_REG_SIZE as usize + 4 || be(dkneeds::H_ROLE as usize) != role {
         return false;
     }
-    let (off, len) = (be(dkneeds::H_REG_OFF as usize) as usize, be(dkneeds::H_REG_SIZE as usize) as usize);
+    let (off, len) = (
+        be(dkneeds::H_REG_OFF as usize) as usize,
+        be(dkneeds::H_REG_SIZE as usize) as usize,
+    );
     if len < 8 || off > file.len() || len > file.len() - off {
         return false;
     }
@@ -179,7 +182,8 @@ fn table_of(file: &[u8], k: usize, out: &mut Found, role: u32, fw: Option<[u8; 8
             if u16::from_be_bytes([src[pos], src[pos + 1]]) >= tag::FW {
                 break;
             }
-            pos += 8 + u32::from_be_bytes([src[pos + 4], src[pos + 5], src[pos + 6], src[pos + 7]]) as usize;
+            pos += 8 + u32::from_be_bytes([src[pos + 4], src[pos + 5], src[pos + 6], src[pos + 7]])
+                as usize;
             e += 1;
         }
         end = pos;
@@ -196,7 +200,13 @@ fn table_of(file: &[u8], k: usize, out: &mut Found, role: u32, fw: Option<[u8; 8
 }
 
 /// Read provider candidate `c` into slot `out.n` of `out`; false when the file is not a usable provider.
-unsafe fn read_provider<C: Cards>(cards: &mut C, c: usize, out: &mut Found, role: u32, fw: Option<[u8; 8]>) -> bool {
+unsafe fn read_provider<C: Cards>(
+    cards: &mut C,
+    c: usize,
+    out: &mut Found,
+    role: u32,
+    fw: Option<[u8; 8]>,
+) -> bool {
     let k = out.n;
     let at = path_of(&out.cands[c]).len();
     out.paths[k][..at].copy_from_slice(path_of(&out.cands[c]));
@@ -230,7 +240,10 @@ fn stale(file: &[u8]) -> Option<(i32, u32)> {
     if file.len() < dkneeds::HEADER as usize || be(dkneeds::H_ROLE as usize) != 1 {
         return None;
     }
-    let (off, len) = (be(dkneeds::H_REG_OFF as usize) as usize, be(dkneeds::H_REG_SIZE as usize) as usize);
+    let (off, len) = (
+        be(dkneeds::H_REG_OFF as usize) as usize,
+        be(dkneeds::H_REG_SIZE as usize) as usize,
+    );
     if len < 8 || off > file.len() || len > file.len() - off {
         return None;
     }
@@ -238,13 +251,20 @@ fn stale(file: &[u8]) -> Option<(i32, u32)> {
     if keys.count(tag::BIND) == 0 && keys.count(tag::FW) == 0 {
         return None;
     }
-    let code = if be(dkneeds::H_SVC_ABI as usize) != 0 { dkrt_sdk::E_SVC_ABI } else { dkrt_sdk::E_FORMAT };
+    let code = if be(dkneeds::H_SVC_ABI as usize) != 0 {
+        dkrt_sdk::E_SVC_ABI
+    } else {
+        dkrt_sdk::E_FORMAT
+    };
     Some((code, keys.words(tag::PROVIDES, 0).map_or(0, |w| w.0)))
 }
 
 /// Is `path` a file `ports/<name>.dkport`: the stem within `STEM_MAX`, no subfolder.
 fn is_port_path(path: &[u8]) -> bool {
-    if path.len() <= PORT_DIR.len() + PORT_EXT.len() || !path.starts_with(PORT_DIR) || !path.ends_with(PORT_EXT) {
+    if path.len() <= PORT_DIR.len() + PORT_EXT.len()
+        || !path.starts_with(PORT_DIR)
+        || !path.ends_with(PORT_EXT)
+    {
         return false;
     }
     let stem = &path[PORT_DIR.len()..path.len() - PORT_EXT.len()];
@@ -270,7 +290,11 @@ unsafe fn find_port<C: Cards>(cards: &mut C, fw: Option<[u8; 8]>, out: &mut Foun
         }
         j += 1;
     }
-    let found = cards.list(b"ports/\0".as_ptr(), out.cands.as_mut_ptr(), (CAND_MAX + 1) as u32);
+    let found = cards.list(
+        b"ports/\0".as_ptr(),
+        out.cands.as_mut_ptr(),
+        (CAND_MAX + 1) as u32,
+    );
     if found <= 0 {
         out.busy |= found == dkrt_sdk::E_BUSY;
         return;
@@ -302,7 +326,12 @@ pub unsafe fn find<C: Cards>(cards: &mut C, want: &[u32], fw: Option<[u8; 8]>, o
 /// Find the providers for `want` and add them after the ones `out` holds (a live load whose service the boot did not look for): the providers already in `out` keep their
 /// slots (their records may be up) and their files are not read again. `OK`, or `E_BUSY` when the store was busy (a provider may be on the card that was not read: the caller
 /// asks again later, and does not take the result for "no such service"); any other listing error finds nothing, as in `find`.
-pub unsafe fn find_more<C: Cards>(cards: &mut C, want: &[u32], fw: Option<[u8; 8]>, out: &mut Found) -> i32 {
+pub unsafe fn find_more<C: Cards>(
+    cards: &mut C,
+    want: &[u32],
+    fw: Option<[u8; 8]>,
+    out: &mut Found,
+) -> i32 {
     search(cards, want, fw, out);
     if out.busy {
         dkrt_sdk::E_BUSY
@@ -318,7 +347,11 @@ unsafe fn search<C: Cards>(cards: &mut C, want: &[u32], fw: Option<[u8; 8]>, out
     }
     // the folder is listed once: the `.dks` files are remembered
     out.c_used = [false; CAND_MAX];
-    let found = cards.list(b"services/\0".as_ptr(), out.cands.as_mut_ptr(), (CAND_MAX + 1) as u32);
+    let found = cards.list(
+        b"services/\0".as_ptr(),
+        out.cands.as_mut_ptr(),
+        (CAND_MAX + 1) as u32,
+    );
     out.busy |= found == dkrt_sdk::E_BUSY;
     let nc = if found <= 0 {
         0
@@ -360,7 +393,8 @@ unsafe fn search<C: Cards>(cards: &mut C, want: &[u32], fw: Option<[u8; 8]>, out
         w += 1;
         let mut c = 0;
         while c < nc {
-            let hit = !out.c_used[c] && matches!(stem_of(path_of(&out.cands[c])), Some(stem) if name_hash_bytes(stem) == h);
+            let hit = !out.c_used[c]
+                && matches!(stem_of(path_of(&out.cands[c])), Some(stem) if name_hash_bytes(stem) == h);
             if hit {
                 out.c_used[c] = true;
                 if read_provider(cards, c, out, 1, None) {
@@ -369,7 +403,10 @@ unsafe fn search<C: Cards>(cards: &mut C, want: &[u32], fw: Option<[u8; 8]>, out
                         let mut ni = 0;
                         while let Some(n) = t.words(tag::NEEDS, ni) {
                             ni += 1;
-                            if n.2 & 1 != 0 && !is_runtime_service(n.0) && !has(&out.search, ns, n.0) {
+                            if n.2 & 1 != 0
+                                && !is_runtime_service(n.0)
+                                && !has(&out.search, ns, n.0)
+                            {
                                 if ns < WANT_MAX {
                                     out.search[ns] = n.0;
                                     ns += 1;
@@ -433,7 +470,10 @@ pub(crate) mod fake {
             match self.files.iter().find(|(name, _)| name == key) {
                 Some((_, bytes)) => {
                     self.staged = bytes.clone();
-                    Ok(Staged { ptr: self.staged.as_ptr(), size: self.staged.len() as u32 })
+                    Ok(Staged {
+                        ptr: self.staged.as_ptr(),
+                        size: self.staged.len() as u32,
+                    })
                 }
                 None => Err(dkrt_sdk::E_NOT_FOUND),
             }
@@ -441,7 +481,14 @@ pub(crate) mod fake {
     }
 
     pub fn cards(files: Vec<(std::string::String, Vec<u8>)>) -> FakeCards {
-        FakeCards { files: files.into_iter().map(|(n, b)| (n.into_bytes(), b)).collect(), busy: false, staged: Vec::new() }
+        FakeCards {
+            files: files
+                .into_iter()
+                .map(|(n, b)| (n.into_bytes(), b))
+                .collect(),
+            busy: false,
+            staged: Vec::new(),
+        }
     }
 }
 
@@ -453,8 +500,24 @@ mod tests {
     use std::vec;
     use std::vec::Vec;
 
-    const KEEP: Table<'static> =
-        Table { needs: &[], uses: &[], keys: &[], kinds: &[], slots: &[], hooks: &[], exports: &[], resources: &[], provides: &[], bind: &[], fw: &[], names: &[], sites: &[], callback_order: None, service_imports: &[], payloads: &[] };
+    const KEEP: Table<'static> = Table {
+        needs: &[],
+        uses: &[],
+        keys: &[],
+        kinds: &[],
+        slots: &[],
+        hooks: &[],
+        exports: &[],
+        resources: &[],
+        provides: &[],
+        bind: &[],
+        fw: &[],
+        names: &[],
+        sites: &[],
+        callback_order: None,
+        service_imports: &[],
+        payloads: &[],
+    };
 
     /// A role `role` file with `table` as it is.
     fn raw_file(role: u32, table: &[u8]) -> Vec<u8> {
@@ -475,12 +538,39 @@ mod tests {
 
     /// A provider file: a header of `role`, then the table of a service `name` that needs `needs`.
     fn file(role: u32, name: &str, needs: &[&str]) -> Vec<u8> {
-        let ns: Vec<Need> = needs.iter().map(|n| Need { service: name_hash(n), min_version: 0, hard: true }).collect();
-        raw_file(role, &table_of_t(&Table { needs: &ns, provides: &[Pair { a: name_hash(name), b: 0x010000 }], ..KEEP }))
+        let ns: Vec<Need> = needs
+            .iter()
+            .map(|n| Need {
+                service: name_hash(n),
+                min_version: 0,
+                hard: true,
+            })
+            .collect();
+        raw_file(
+            role,
+            &table_of_t(&Table {
+                needs: &ns,
+                provides: &[Pair {
+                    a: name_hash(name),
+                    b: 0x010000,
+                }],
+                ..KEEP
+            }),
+        )
     }
 
     fn store_with(files: &[(&str, u32, &[&str])]) -> FakeCards {
-        cards(files.iter().map(|(name, role, needs)| (std::format!("services/{name}.dks"), file(*role, name, needs))).collect())
+        cards(
+            files
+                .iter()
+                .map(|(name, role, needs)| {
+                    (
+                        std::format!("services/{name}.dks"),
+                        file(*role, name, needs),
+                    )
+                })
+                .collect(),
+        )
     }
 
     fn run(c: &mut FakeCards, want: &[&str]) -> Found {
@@ -493,9 +583,31 @@ mod tests {
     /// A port file (role 2) for the firmware `fw`: the table of the port file with one name and one site.
     fn port_file(fw: [u8; 8]) -> Vec<u8> {
         use dkneeds::keys::{NameRec, SiteRec};
-        let names = [NameRec { hash: 1, addr: 0x100, n: 0, kind: 0, flags: 0 }];
-        let sites = [SiteRec { hash: 2, addr: 0x200, len: 6, kind: 0, flags: 0, check: [0; 8] }];
-        let t = Table { provides: &[Pair { a: name_hash("port"), b: 0x000100 }], fw: &[fw], names: &names, sites: &sites, ..KEEP };
+        let names = [NameRec {
+            hash: 1,
+            addr: 0x100,
+            n: 0,
+            kind: 0,
+            flags: 0,
+        }];
+        let sites = [SiteRec {
+            hash: 2,
+            addr: 0x200,
+            len: 6,
+            kind: 0,
+            flags: 0,
+            check: [0; 8],
+        }];
+        let t = Table {
+            provides: &[Pair {
+                a: name_hash("port"),
+                b: 0x000100,
+            }],
+            fw: &[fw],
+            names: &names,
+            sites: &sites,
+            ..KEEP
+        };
         raw_file(2, &table_of_t(&t))
     }
 
@@ -510,7 +622,8 @@ mod tests {
     }
 
     #[test]
-    fn the_port_file_whose_fw_is_the_images_is_found_whatever_its_name_and_the_others_are_ignored() {
+    fn the_port_file_whose_fw_is_the_images_is_found_whatever_its_name_and_the_others_are_ignored()
+    {
         let mut fs = cards(vec![
             ("ports/p-1.16.dkport".into(), port_file(FW_B)),
             ("ports/z-any-name.dkport".into(), port_file(FW_A)),
@@ -522,37 +635,61 @@ mod tests {
         // the planner's copy keeps the PROVIDES item and not the firmware entries
         let keys = Keys::parse(out.table(0)).unwrap();
         assert_eq!(keys.words(tag::PROVIDES, 0).unwrap().0, name_hash("port"));
-        assert_eq!((keys.fw_count(), keys.site_count(), keys.name_count()), (0, 0, 0));
+        assert_eq!(
+            (keys.fw_count(), keys.site_count(), keys.name_count()),
+            (0, 0, 0)
+        );
     }
 
     #[test]
     fn no_port_file_for_the_firmware_finds_no_provider_and_a_service_is_still_found() {
-        let mut fs = cards(vec![("ports/p-1.16.dkport".into(), port_file(FW_B)), ("services/lfo.dks".into(), file(1, "lfo", &["port"]))]);
+        let mut fs = cards(vec![
+            ("ports/p-1.16.dkport".into(), port_file(FW_B)),
+            ("services/lfo.dks".into(), file(1, "lfo", &["port"])),
+        ]);
         // another firmware, and an image with no fw_id
         for fw in [Some(FW_A), None] {
             let out = run_fw(&mut fs, &["lfo"], fw);
-            assert_eq!((out.n, out.path(0)), (1, &b"services/lfo.dks"[..]), "{fw:?}");
+            assert_eq!(
+                (out.n, out.path(0)),
+                (1, &b"services/lfo.dks"[..]),
+                "{fw:?}"
+            );
         }
         // with the matching port file the service and the port file are both providers
-        fs.files.push((b"ports/p-1.17.dkport".to_vec(), port_file(FW_A)));
+        fs.files
+            .push((b"ports/p-1.17.dkport".to_vec(), port_file(FW_A)));
         let out = run_fw(&mut fs, &["lfo"], Some(FW_A));
-        assert_eq!((out.n, out.path(0), out.path(1)), (2, &b"services/lfo.dks"[..], &b"ports/p-1.17.dkport"[..]));
+        assert_eq!(
+            (out.n, out.path(0), out.path(1)),
+            (2, &b"services/lfo.dks"[..], &b"ports/p-1.17.dkport"[..])
+        );
     }
 
     #[test]
     fn a_service_file_in_ports_and_a_port_file_in_services_are_no_providers() {
         // a role 1 file in ports/ and a role 2 file in services/ (the stem `port`)
-        let mut fs = cards(vec![("ports/a.dkport".into(), file(1, "port", &[])), ("services/port.dks".into(), port_file(FW_A))]);
+        let mut fs = cards(vec![
+            ("ports/a.dkport".into(), file(1, "port", &[])),
+            ("services/port.dks".into(), port_file(FW_A)),
+        ]);
         assert_eq!(run_fw(&mut fs, &["port"], Some(FW_A)).n, 0);
     }
 
     #[test]
     fn a_full_provider_table_sets_truncated_for_a_service_and_for_the_port_file() {
-        let names: Vec<std::string::String> = (0..PROVIDER_MAX + 1).map(|i| std::format!("s{i}")).collect();
-        let files: Vec<(&str, u32, &[&str])> = names.iter().map(|n| (n.as_str(), 1, &[][..])).collect();
+        let names: Vec<std::string::String> = (0..PROVIDER_MAX + 1)
+            .map(|i| std::format!("s{i}"))
+            .collect();
+        let files: Vec<(&str, u32, &[&str])> =
+            names.iter().map(|n| (n.as_str(), 1, &[][..])).collect();
         let want: Vec<&str> = names.iter().map(|n| n.as_str()).collect();
         let out = run(&mut store_with(&files), &want);
-        assert_eq!((out.n, out.truncated), (PROVIDER_MAX, TRUNC_TABLE), "one need too many");
+        assert_eq!(
+            (out.n, out.truncated),
+            (PROVIDER_MAX, TRUNC_TABLE),
+            "one need too many"
+        );
         // exactly PROVIDER_MAX needs: nothing is left unsearched
         let out = run(&mut store_with(&files), &want[..PROVIDER_MAX]);
         assert_eq!((out.n, out.truncated), (PROVIDER_MAX, 0));
@@ -569,17 +706,46 @@ mod tests {
     fn a_service_file_of_the_old_format_is_named_with_the_code_that_refuses_it() {
         let table = |abi: u32| {
             let stock = [0u8; 6];
-            let binds = [dkneeds::keys::Bind { site: 1, addr: 0x1000, tramp: 0x20, stock: &stock }];
-            let mut f = raw_file(1, &table_of_t(&Table { provides: &[Pair { a: name_hash("lfo"), b: 0x010000 }], bind: &binds, fw: &[[7; 8]], ..KEEP }));
+            let binds = [dkneeds::keys::Bind {
+                site: 1,
+                addr: 0x1000,
+                tramp: 0x20,
+                stock: &stock,
+            }];
+            let mut f = raw_file(
+                1,
+                &table_of_t(&Table {
+                    provides: &[Pair {
+                        a: name_hash("lfo"),
+                        b: 0x010000,
+                    }],
+                    bind: &binds,
+                    fw: &[[7; 8]],
+                    ..KEEP
+                }),
+            );
             f.resize(0xa0 + f.len().max(0), 0);
             f[dkneeds::H_SVC_ABI as usize..][..4].copy_from_slice(&abi.to_be_bytes());
             f
         };
         // a Rust service carries the ABI word that the port file change moved, a C service has 0
-        assert_eq!(stale(&table(0x1234_5678)), Some((dkrt_sdk::E_SVC_ABI, name_hash("lfo"))));
-        assert_eq!(stale(&table(0)), Some((dkrt_sdk::E_FORMAT, name_hash("lfo"))));
+        assert_eq!(
+            stale(&table(0x1234_5678)),
+            Some((dkrt_sdk::E_SVC_ABI, name_hash("lfo")))
+        );
+        assert_eq!(
+            stale(&table(0)),
+            Some((dkrt_sdk::E_FORMAT, name_hash("lfo")))
+        );
         // the search does not take it, and a file of the new format is no stale file
-        assert_eq!(run(&mut cards(vec![("services/lfo.dks".into(), table(1))]), &["lfo"]).n, 0);
+        assert_eq!(
+            run(
+                &mut cards(vec![("services/lfo.dks".into(), table(1))]),
+                &["lfo"]
+            )
+            .n,
+            0
+        );
         assert_eq!(stale(&file(1, "lfo", &[])), None);
     }
 
@@ -611,32 +777,77 @@ mod tests {
 
     /// The port file with `n` names: its table is over `TABLE_MAX` (12 bytes a name).
     fn big_port_file(n: usize) -> Vec<u8> {
-        let names: Vec<dkneeds::keys::NameRec> =
-            (0..n).map(|i| dkneeds::keys::NameRec { hash: i as u32 + 1, addr: 0x1000 + i as u32, n: 0, kind: 0, flags: 0 }).collect();
-        raw_file(2, &table_of_t(&Table { provides: &[Pair { a: name_hash("port"), b: 0x000100 }], fw: &[FW_A], names: &names, ..KEEP }))
+        let names: Vec<dkneeds::keys::NameRec> = (0..n)
+            .map(|i| dkneeds::keys::NameRec {
+                hash: i as u32 + 1,
+                addr: 0x1000 + i as u32,
+                n: 0,
+                kind: 0,
+                flags: 0,
+            })
+            .collect();
+        raw_file(
+            2,
+            &table_of_t(&Table {
+                provides: &[Pair {
+                    a: name_hash("port"),
+                    b: 0x000100,
+                }],
+                fw: &[FW_A],
+                names: &names,
+                ..KEEP
+            }),
+        )
     }
 
     #[test]
     fn a_port_file_whose_full_table_is_over_the_table_limit_is_found_and_its_need_is_met() {
         let f = big_port_file(80);
-        let full = u32::from_be_bytes(f[dkneeds::H_REG_SIZE as usize..][..4].try_into().unwrap()) as usize;
+        let full =
+            u32::from_be_bytes(f[dkneeds::H_REG_SIZE as usize..][..4].try_into().unwrap()) as usize;
         assert!(full > TABLE_MAX, "{full}");
         let mut fs = cards(vec![("ports/big.dkport".into(), f)]);
         let out = run_fw(&mut fs, &["port"], Some(FW_A));
         assert_eq!(out.n, 1);
         // the planner's copy is the table without FW, FWNAMES and SITES (their tags are the highest), with its one PROVIDES
         let keys = Keys::parse(out.table(0)).unwrap();
-        assert_eq!((keys.count(tag::FW), keys.name_count(), keys.site_count()), (0, 0, 0));
+        assert_eq!(
+            (keys.count(tag::FW), keys.name_count(), keys.site_count()),
+            (0, 0, 0)
+        );
         assert_eq!(keys.count(tag::PROVIDES), 1);
         assert!(out.table(0).len() <= TABLE_MAX);
-        let user = table_of_t(&Table { needs: &[Need { service: name_hash("port"), min_version: 0x000100, hard: true }], ..KEEP });
+        let user = table_of_t(&Table {
+            needs: &[Need {
+                service: name_hash("port"),
+                min_version: 0x000100,
+                hard: true,
+            }],
+            ..KEEP
+        });
         // the graph of the user and the port file as the search kept it: the need is met
-        let tables = [(dkrt_abi::package::PackageId(0), user.as_slice()), (dkrt_abi::package::PackageId(dkrt_abi::MAX_MODULES as u8), out.table(0))];
+        let tables = [
+            (dkrt_abi::package::PackageId(0), user.as_slice()),
+            (
+                dkrt_abi::package::PackageId(dkrt_abi::MAX_MODULES as u8),
+                out.table(0),
+            ),
+        ];
         let g = dkrt_lifecycle::PackageGraph::from_tables(&tables, &[]).unwrap();
-        let order = g.bring_up_order(&[dkrt_abi::package::PackageId(0)], &dkrt_lifecycle::LiveSet::new()).unwrap();
-        assert_eq!(order.as_slice(), [dkrt_abi::package::PackageId(dkrt_abi::MAX_MODULES as u8), dkrt_abi::package::PackageId(0)]);
+        let order = g
+            .bring_up_order(
+                &[dkrt_abi::package::PackageId(0)],
+                &dkrt_lifecycle::LiveSet::new(),
+            )
+            .unwrap();
+        assert_eq!(
+            order.as_slice(),
+            [
+                dkrt_abi::package::PackageId(dkrt_abi::MAX_MODULES as u8),
+                dkrt_abi::package::PackageId(0)
+            ]
+        );
     }
-
 
     #[test]
     fn a_stem_over_50_bytes_is_skipped_so_its_path_fits_a_selection_path() {
@@ -671,19 +882,38 @@ mod tests {
     }
 
     fn found_in(table: &[u8]) -> usize {
-        run(&mut cards(vec![("services/bad.dks".into(), raw_file(1, table))]), &["bad"]).n
+        run(
+            &mut cards(vec![("services/bad.dks".into(), raw_file(1, table))]),
+            &["bad"],
+        )
+        .n
     }
 
     #[test]
     fn a_provider_with_a_malformed_or_wrong_table_is_skipped() {
-        let one = [Pair { a: name_hash("bad"), b: 0x010000 }];
+        let one = [Pair {
+            a: name_hash("bad"),
+            b: 0x010000,
+        }];
         assert_eq!(found_in(&table_bytes(&one)), 1);
         // a version 1 table
         let mut v1 = table_bytes(&one);
         v1[4..6].copy_from_slice(&1u16.to_be_bytes());
         assert_eq!(found_in(&v1), 0);
         // two PROVIDES items
-        assert_eq!(found_in(&table_bytes(&[Pair { a: name_hash("bad"), b: 0x010000 }, Pair { a: name_hash("other"), b: 0 }])), 0);
+        assert_eq!(
+            found_in(&table_bytes(&[
+                Pair {
+                    a: name_hash("bad"),
+                    b: 0x010000
+                },
+                Pair {
+                    a: name_hash("other"),
+                    b: 0
+                }
+            ])),
+            0
+        );
         // a header that claims more entries than the table holds
         let mut more = table_bytes(&one);
         let n = u16::from_be_bytes([more[6], more[7]]);
@@ -697,8 +927,10 @@ mod tests {
 
     #[test]
     fn a_folder_with_more_files_than_the_search_remembers_sets_truncated() {
-        let names: Vec<std::string::String> = (0..CAND_MAX + 1).map(|k| std::format!("c{k}")).collect();
-        let files: Vec<(&str, u32, &[&str])> = names.iter().map(|n| (n.as_str(), 1u32, &[][..])).collect();
+        let names: Vec<std::string::String> =
+            (0..CAND_MAX + 1).map(|k| std::format!("c{k}")).collect();
+        let files: Vec<(&str, u32, &[&str])> =
+            names.iter().map(|n| (n.as_str(), 1u32, &[][..])).collect();
         assert_eq!(run(&mut store_with(&files), &["c0"]).truncated, TRUNC_FILES);
         let mut fs = store_with(&files[..CAND_MAX]);
         assert_eq!(run(&mut fs, &["c0"]).truncated, 0);
@@ -711,8 +943,11 @@ mod tests {
 
     #[test]
     fn the_search_stops_at_the_provider_cap() {
-        let names: Vec<std::string::String> = (0..PROVIDER_MAX + 2).map(|k| std::format!("s{k}")).collect();
-        let files: Vec<(&str, u32, &[&str])> = names.iter().map(|n| (n.as_str(), 1u32, &[][..])).collect();
+        let names: Vec<std::string::String> = (0..PROVIDER_MAX + 2)
+            .map(|k| std::format!("s{k}"))
+            .collect();
+        let files: Vec<(&str, u32, &[&str])> =
+            names.iter().map(|n| (n.as_str(), 1u32, &[][..])).collect();
         let want: Vec<&str> = names.iter().map(|n| n.as_str()).collect();
         assert_eq!(run(&mut store_with(&files), &want).n, PROVIDER_MAX);
     }
@@ -738,7 +973,14 @@ mod tests {
     }
 
     fn counting(files: &[(&str, u32, &[&str])], unreadable: &[&str]) -> Counting {
-        Counting { inner: store_with(files), lists: 0, unreadable: unreadable.iter().map(|n| std::format!("services/{n}.dks").into_bytes()).collect() }
+        Counting {
+            inner: store_with(files),
+            lists: 0,
+            unreadable: unreadable
+                .iter()
+                .map(|n| std::format!("services/{n}.dks").into_bytes())
+                .collect(),
+        }
     }
 
     fn run_counting(c: &mut Counting, want: &[&str]) -> Found {
@@ -776,7 +1018,10 @@ mod tests {
 
     #[test]
     fn a_provider_whose_table_lies_outside_the_file_or_is_over_the_planner_limit_is_skipped() {
-        let one = [Pair { a: name_hash("bad"), b: 0x010000 }];
+        let one = [Pair {
+            a: name_hash("bad"),
+            b: 0x010000,
+        }];
         let good = raw_file(1, &table_bytes(&one));
         let store = |f: Vec<u8>| cards(vec![("services/bad.dks".into(), f)]);
         assert_eq!(run(&mut store(good.clone()), &["bad"]).n, 1);
@@ -786,17 +1031,38 @@ mod tests {
         past[dkneeds::H_REG_OFF as usize..][..4].copy_from_slice(&(end + 4).to_be_bytes());
         assert_eq!(run(&mut store(past), &["bad"]).n, 0);
         let mut runs_over = good.clone();
-        let len = u32::from_be_bytes(runs_over[dkneeds::H_REG_SIZE as usize..][..4].try_into().unwrap());
+        let len = u32::from_be_bytes(
+            runs_over[dkneeds::H_REG_SIZE as usize..][..4]
+                .try_into()
+                .unwrap(),
+        );
         runs_over[dkneeds::H_REG_SIZE as usize..][..4].copy_from_slice(&(len + 4).to_be_bytes());
         assert_eq!(run(&mut store(runs_over), &["bad"]).n, 0);
         // a table of less than a head, and a file shorter than the header words
         let mut tiny = good.clone();
         tiny[dkneeds::H_REG_SIZE as usize..][..4].copy_from_slice(&4u32.to_be_bytes());
         assert_eq!(run(&mut store(tiny), &["bad"]).n, 0);
-        assert_eq!(run(&mut store(good[..dkneeds::H_REG_SIZE as usize].to_vec()), &["bad"]).n, 0);
+        assert_eq!(
+            run(
+                &mut store(good[..dkneeds::H_REG_SIZE as usize].to_vec()),
+                &["bad"]
+            )
+            .n,
+            0
+        );
         // a table over the planner's limit without an entry to cut
-        let needs: Vec<Need> = (0..TABLE_MAX as u32 / 8).map(|k| Need { service: 1000 + k, min_version: 0, hard: false }).collect();
-        let big = table_of_t(&Table { needs: &needs, provides: &one, ..KEEP });
+        let needs: Vec<Need> = (0..TABLE_MAX as u32 / 8)
+            .map(|k| Need {
+                service: 1000 + k,
+                min_version: 0,
+                hard: false,
+            })
+            .collect();
+        let big = table_of_t(&Table {
+            needs: &needs,
+            provides: &one,
+            ..KEEP
+        });
         assert!(big.len() > TABLE_MAX);
         assert_eq!(run(&mut store(raw_file(1, &big)), &["bad"]).n, 0);
     }
@@ -807,7 +1073,10 @@ mod tests {
         let out = run_counting(&mut c, &["a", "b"]);
         assert_eq!(out.n, 1);
         assert_eq!(out.path(0), b"services/b.dks");
-        assert!(out.table_len[0] > 0, "the slot of the failed read holds the next provider");
+        assert!(
+            out.table_len[0] > 0,
+            "the slot of the failed read holds the next provider"
+        );
     }
 
     #[test]
@@ -816,10 +1085,16 @@ mod tests {
         let want = [name_hash("lfo")];
         let mut out = Found::new();
         fs.busy = true;
-        assert_eq!(unsafe { find_more(&mut fs, &want, None, &mut out) }, dkrt_sdk::E_BUSY);
+        assert_eq!(
+            unsafe { find_more(&mut fs, &want, None, &mut out) },
+            dkrt_sdk::E_BUSY
+        );
         assert_eq!(out.n, 0);
         fs.busy = false;
-        assert_eq!(unsafe { find_more(&mut fs, &want, None, &mut out) }, dkrt_sdk::OK);
+        assert_eq!(
+            unsafe { find_more(&mut fs, &want, None, &mut out) },
+            dkrt_sdk::OK
+        );
         assert_eq!((out.n, out.path(0)), (1, &b"services/lfo.dks"[..]));
         // `find` keeps its rule: a busy store finds nothing without an error
         fs.busy = true;
@@ -828,15 +1103,24 @@ mod tests {
 
     #[test]
     fn a_second_search_does_not_add_the_port_provider_twice() {
-        let mut fs = cards(vec![("ports/p.dkport".into(), port_file(FW_A)), ("services/lfo.dks".into(), file(1, "lfo", &["port"]))]);
+        let mut fs = cards(vec![
+            ("ports/p.dkport".into(), port_file(FW_A)),
+            ("services/lfo.dks".into(), file(1, "lfo", &["port"])),
+        ]);
         let mut out = Found::new();
         unsafe {
             find(&mut fs, &[name_hash("port")], Some(FW_A), &mut out);
             assert_eq!((out.n, out.path(0)), (1, &b"ports/p.dkport"[..]));
             // a service that needs the port is searched for afterwards: the port hash is in the search again
-            assert_eq!(find_more(&mut fs, &[name_hash("lfo")], Some(FW_A), &mut out), dkrt_sdk::OK);
+            assert_eq!(
+                find_more(&mut fs, &[name_hash("lfo")], Some(FW_A), &mut out),
+                dkrt_sdk::OK
+            );
         }
         assert_eq!(out.n, 2);
-        assert_eq!((out.path(0), out.path(1)), (&b"ports/p.dkport"[..], &b"services/lfo.dks"[..]));
+        assert_eq!(
+            (out.path(0), out.path(1)),
+            (&b"ports/p.dkport"[..], &b"services/lfo.dks"[..])
+        );
     }
 }

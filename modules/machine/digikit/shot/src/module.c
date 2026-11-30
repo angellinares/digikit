@@ -43,7 +43,7 @@ static int32_t init(dk_module_ctx *ctx)
     int32_t r;
 
     dk_machine *m = dk_module_ctx_add_machine(ctx, DK_MACHINE_ID_SHOT, "SHOT", "SHT");
-    /* SMP: the pool entry that plays, 0 .. 15 (turn: steps through the pool; p-lockable; an empty entry is silent).
+    /* SMP: the pool entry that plays, 0 .. 15 (turn: steps through the pool; p-lockable; a modulated word above 15 selects 15; an empty entry plays the nearest published one below it, else above).
        START and END: 0 .. 127 spread over the whole sample (127 is its last frame boundary). PLAY: 0 REV, 1 REV.L, 2 FWD.L, 3 FWD (default); .L loops
        START .. END (the glyph is the stock PLAY knob on the Digitakt II).
        PITCH: 64 is the played note unchanged, each unit is 0.375 semitones, so 0 .. 127 is -24 .. +23.6 semitones.

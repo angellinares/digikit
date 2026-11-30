@@ -9,7 +9,9 @@ pub(super) struct Golden {
 
 impl Golden {
     pub(super) fn new() -> Golden {
-        Golden { text: String::new() }
+        Golden {
+            text: String::new(),
+        }
     }
 
     /// A heading line that starts a section.
@@ -28,12 +30,15 @@ impl Golden {
 
     /// Compare with `package/loader/tests/snapshots/<file>`, or write it when `UPDATE_GOLDENS` is set.
     pub(super) fn check(&self, file: &str) {
-        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/package/loader/tests/snapshots").join(file);
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("src/package/loader/tests/snapshots")
+            .join(file);
         if std::env::var_os("UPDATE_GOLDENS").is_some() {
             std::fs::write(&path, &self.text).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
             return;
         }
-        let want = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}; run with UPDATE_GOLDENS=1", path.display()));
+        let want = std::fs::read_to_string(&path)
+            .unwrap_or_else(|e| panic!("{}: {e}; run with UPDATE_GOLDENS=1", path.display()));
         if want == self.text {
             return;
         }
@@ -43,10 +48,17 @@ impl Golden {
         for i in 0..a.len().max(b.len()) {
             let (x, y) = (a.get(i).copied(), b.get(i).copied());
             if x != y && shown < 12 {
-                diff.push_str(&std::format!("line {}:\n  want {}\n  got  {}\n", i + 1, x.unwrap_or("<end>"), y.unwrap_or("<end>")));
+                diff.push_str(&std::format!(
+                    "line {}:\n  want {}\n  got  {}\n",
+                    i + 1,
+                    x.unwrap_or("<end>"),
+                    y.unwrap_or("<end>")
+                ));
                 shown += 1;
             }
         }
-        panic!("{file} differs from the committed snapshot (UPDATE_GOLDENS=1 rewrites it):\n{diff}");
+        panic!(
+            "{file} differs from the committed snapshot (UPDATE_GOLDENS=1 rewrites it):\n{diff}"
+        );
     }
 }

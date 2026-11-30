@@ -27,7 +27,9 @@ import type { LoadFailure } from './runtime-log.ts';
 import { LogCursor } from './runtime-events.ts';
 import { BOOT_WAIT_MS, DEFAULT_HANG_MS, WALL_POLL_MS, poll, stuckGuard, wallClock, type Clock } from './waits.ts';
 import { PROBE_EMULATED_MS } from './emu-clock.ts';
+import { parseHeapMonitorState } from './heap-monitor.ts';
 import { parseViewObserverState, type ViewObserverState } from './view-observer.ts';
+import { trace, traceEnabled, traceRequest } from './trace-recorder.ts';
 import {
   parameterAddress,
   parseParameterObserver,
@@ -1217,6 +1219,7 @@ export class DkSession {
     }
     try {
       const r = await this.exchangeLoop(cmd, body, retries, retryBusy, timeoutMs, both);
+      if (traceEnabled) await traceRequest(cmd, body, r);
       this.onLink?.(true);
       return r;
     } catch (e) {
@@ -1893,7 +1896,9 @@ export class DkSession {
   /** LOGCFG op 4: read capability and snapshot. Null means this debug module predates the observer. */
   async viewObserver(quick: Quick = false): Promise<ViewObserverState | null> {
     try {
-      return parseViewObserverState(await this.ok(SERVICE_CMD.LOGCFG, 'view observer', Uint8Array.of(4), quick));
+      const state = parseViewObserverState(await this.ok(SERVICE_CMD.LOGCFG, 'view observer', Uint8Array.of(4), quick));
+      if (traceEnabled) await trace('view', { ...state });
+      return state;
     } catch (error) {
       if (error instanceof DkError && error.status === 'E_PROTO') return null;
       throw error;
@@ -1903,6 +1908,21 @@ export class DkSession {
   async setViewObserver(on: boolean, quick: Quick = false): Promise<ViewObserverState> {
     return parseViewObserverState(
       await this.ok(SERVICE_CMD.LOGCFG, 'view observer', Uint8Array.of(5, on ? 1 : 0), quick),
+    );
+  }
+  /** LOGCFG op 10: the heap monitor switch. Null means this debug module predates the monitor. */
+  async heapMonitor(quick: Quick = false): Promise<boolean | null> {
+    try {
+      return parseHeapMonitorState(await this.ok(SERVICE_CMD.LOGCFG, 'heap monitor', Uint8Array.of(10), quick));
+    } catch (error) {
+      if (error instanceof DkError && error.status === 'E_PROTO') return null;
+      throw error;
+    }
+  }
+  /** LOGCFG op 11: switch the heap monitor; the debug module keeps the setting across boots. */
+  async setHeapMonitor(on: boolean, quick: Quick = false): Promise<boolean> {
+    return parseHeapMonitorState(
+      await this.ok(SERVICE_CMD.LOGCFG, 'heap monitor', Uint8Array.of(11, on ? 1 : 0), quick),
     );
   }
   /** LOGCFG op 6: check the exact key without arming an observer. Null means older debug. */

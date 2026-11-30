@@ -1,9 +1,22 @@
 use super::AddressMap;
-use std::panic::{catch_unwind, AssertUnwindSafe};
 use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::mem::{call_at, read32, write32};
+use std::panic::{catch_unwind, AssertUnwindSafe};
 
-extern "C" fn twice(a: usize, _b: usize, _c: usize, _d: usize, _e: usize, _f: usize, _g: usize, _h: usize, _i: usize, _j: usize, _k: usize, _l: usize) -> usize {
+extern "C" fn twice(
+    a: usize,
+    _b: usize,
+    _c: usize,
+    _d: usize,
+    _e: usize,
+    _f: usize,
+    _g: usize,
+    _h: usize,
+    _i: usize,
+    _j: usize,
+    _k: usize,
+    _l: usize,
+) -> usize {
     a * 2
 }
 

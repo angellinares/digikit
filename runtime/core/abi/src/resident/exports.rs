@@ -31,4 +31,6 @@ pub struct ExportFns {
     /// `core/ui`'s `dk_ui_stock_row(stock_menu, text, fn, arg)`: a row among the rows of a stock menu; nothing when `core/ui` is not in the image.
     pub ui_stock_row:
         unsafe extern "C" fn(stock_menu: *mut u8, text: *const u8, run: *const (), arg: *mut u8),
+    /// `dkrt_heap_refresh`: a display's heap walk, at most twice a second.
+    pub heap_refresh: sig::dkrt_heap_refresh,
 }

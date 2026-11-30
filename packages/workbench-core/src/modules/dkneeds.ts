@@ -12,6 +12,9 @@ interface Exports {
   pk_needs(p: number, n: number): number;
   pk_fit(p: number, n: number): number;
   pk_dkmod_read(p: number, n: number): number;
+  pk_dkmod_page(p: number, n: number): number;
+  pk_out_ptr(): number;
+  pk_out_len(): number;
   pk_keys_check(p: number, n: number, q: number, m: number): number;
   pk_plan_ptr(): number;
   pk_plan_len(): number;
@@ -90,6 +93,19 @@ export class DkNeeds {
       if (this.x.pk_dkmod_read(p, bytes.length) !== 0)
         throw new Error(this.text(this.x.pk_err_ptr(), this.x.pk_err_len()));
       return JSON.parse(this.text(this.x.pk_plan_ptr(), this.x.pk_plan_len())) as DkmodInfo;
+    } finally {
+      this.x.pk_free(p, bytes.length);
+    }
+  }
+
+  /** The page bundle of a `.dkmod` (`pk_dkmod_page`, after the package's own checks); throws with the reason, also for a package without a page. */
+  dkmodPage(bytes: Uint8Array): Uint8Array {
+    const p = this.x.pk_alloc(bytes.length);
+    try {
+      new Uint8Array(this.x.memory.buffer, p, bytes.length).set(bytes);
+      if (this.x.pk_dkmod_page(p, bytes.length) !== 0)
+        throw new Error(this.text(this.x.pk_err_ptr(), this.x.pk_err_len()));
+      return new Uint8Array(this.x.memory.buffer, this.x.pk_out_ptr(), this.x.pk_out_len()).slice();
     } finally {
       this.x.pk_free(p, bytes.length);
     }

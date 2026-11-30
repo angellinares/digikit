@@ -6,6 +6,7 @@ import { parse } from 'smol-toml';
 import { deviceProfile } from './device-data.ts';
 import { patchkit } from './patchkit.ts';
 import { servicesSidecar } from './service-files.ts';
+import { systemPackagePlacedBytes } from './system-package.ts';
 import { planSymbol, type RuntimePlan } from './runtime-plan.ts';
 
 /**
@@ -95,11 +96,9 @@ export const MAX_VOICES = 8; // voices of one DSP section
 /** The synthetic module's code: `moveq #0,d0; rts`. */
 export const CODE = 4;
 
-/** What a set of synthetic modules is computed from: the device's limits, its run-time machine type range and the arena and DSP area addresses. */
+/** What a set of synthetic modules is computed from: the device's limits, its run-time machine type range and the DSP area address. */
 export interface Geometry {
   device: Device;
-  arenaLo: number;
-  arenaHi: number;
   dspArea: number;
   dspBase: number;
   stageBytes: number;
@@ -113,8 +112,6 @@ export interface Geometry {
   dspFirst: number;
   /** Bytes of the arena's one free block at the start (header included). */
   arenaFree: number;
-  /** `PACKAGE_BYTES` of runtime/core/abi.toml: the system package block, which is not in the arena. */
-  packageBytes: number;
 }
 
 /** A `[[const]]` of runtime/core/abi.toml. */
@@ -136,21 +133,19 @@ export function dynamicRange(device: Device): [number, number] {
   return [types[device]!.dynamic_first, types[device]!.last];
 }
 
-/** The plan must carry the symbols `DKRT_ARENA` (core/runtime) and `_dl_area` (core/dsp-link). */
+/**
+ * The plan must carry the symbol `_dl_area` (core/dsp-link). The arena's bytes follow from the device's limit (its base is 16-aligned); where it lies is read after a boot
+ * from the cell the runtime published (`liveArena`), never from a link-time symbol: a device whose buffers come from the heap has none.
+ */
 export function geometryOf(device: Device, plan: RuntimePlan): Geometry {
   const profile = deviceProfile(device);
   const lim = profile.limits;
   const [first, last] = dynamicRange(device);
   if (last - first + 1 !== lim.machine_rows!)
     throw new Error(`${device}: machine_rows ${lim.machine_rows} is not the run-time type range ${first}..${last}`);
-  const arenaBase = planSymbol(plan, 'DKRT_ARENA');
   const dspBase = planSymbol(plan, '_dl_area');
-  const arenaLo = (arenaBase + 15) & ~15;
-  const arenaHi = (arenaBase + lim.arena_bytes!) & ~15;
   return {
     device,
-    arenaLo,
-    arenaHi,
     dspArea: profile.digikit.dsp_area_bytes - DSP_SLOT_BYTES,
     dspBase,
     stageBytes: lim.stage_bytes!,
@@ -161,9 +156,15 @@ export function geometryOf(device: Device, plan: RuntimePlan): Geometry {
     pageRows: lim.page_rows!,
     typeFirst: first,
     dspFirst: -dspBase & 7,
-    arenaFree: arenaHi - arenaLo,
-    packageBytes: abiConst('PACKAGE_BYTES'),
+    arenaFree: lim.arena_bytes! & ~15,
   };
+}
+
+/** The PACKAGE block length the runtime claims (the package's need rounded on heap devices, the reserve on static ones); reads the built system package. */
+export function packageBlockBytes(device: Device): number {
+  return deviceProfile(device).memory?.runtime_buffers === 'heap'
+    ? (systemPackagePlacedBytes() + 15) & ~15
+    : abiConst('PACKAGE_BYTES');
 }
 
 /** The arena bytes a module of image + bss = N takes: its payload rounded to 16 and the header. */

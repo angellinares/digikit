@@ -102,3 +102,5 @@ For each of the 8 digital voices, from the peer copy at `0x80008000` (peer windo
 - **[O]** The per-machine pitch offset (`voice[+0x40]`) for machines other than BD MODERN.
 - **[O]** Whether `FUN_400024e0` is reachable (velocity gain); role of `0x184`; the per-track keytrack byte at state `+0x7cd + 0x7c*t`; bytes `0x1a9..0x1af`.
 - **[O]** Rows and claims not marked **[V]** need a second-agent check against image bytes. Not checked: the boot-built machine table at `0x41b9fc0c` (knob order confirmed by names only).
+
+**[C]** Finding 178: the frame words are the working copy of a knob (slewed, plus mod matrix and LFOs, every tick), not the stored knob value; the stored value is in the sound object.

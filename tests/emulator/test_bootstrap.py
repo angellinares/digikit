@@ -13,9 +13,12 @@ from tools.firmware import config
 
 ROOT = REPO_ROOT
 SYX = config.stock("Digitakt_II_OS1.17.syx")
-pytestmark = pytest.mark.skipif(
-    not SYX.exists(), reason="needs Digitakt_II_OS1.17.syx in firmware/"
-)
+pytestmark = [
+    pytest.mark.skipif(
+        not SYX.exists(), reason="needs Digitakt_II_OS1.17.syx in firmware/"
+    ),
+    pytest.mark.integration,
+]
 
 
 from tools.emulator import bootstrap_run as br  # noqa: E402

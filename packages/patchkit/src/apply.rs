@@ -1538,7 +1538,7 @@ pub fn apply_with(
     }
     struct Placed<'a> {
         owner: String,
-        dko: &'a Dko,
+        dko: std::borrow::Cow<'a, Dko>,
         externs: &'a BTreeMap<String, String>,
         optional: &'a [String],
         /// the anchors and hooks the module's port lacks and the module can do without (`disabled_anchors`)
@@ -1568,7 +1568,7 @@ pub fn apply_with(
                 })?;
                 placed.push(Placed {
                     owner: m.tag(),
-                    dko,
+                    dko: std::borrow::Cow::Borrowed(dko),
                     externs: &no_externs,
                     optional: &no_optional,
                     off: vec![],
@@ -1582,7 +1582,8 @@ pub fn apply_with(
             if !on(&o.devices, &dev) {
                 continue;
             }
-            let (size, align) = link::footprint(dko);
+            let dko = o.for_device(dko, &dev);
+            let (size, align) = link::footprint(&dko);
             let cpu = if dko.arch == "sharc" { SHARC } else { CF };
             let region = port.region(&o.place).unwrap();
             if region.cpu != cpu {
@@ -1694,7 +1695,7 @@ pub fn apply_with(
     };
     let mut globals: BTreeMap<String, u64> = BTreeMap::new();
     for p in &placed {
-        let l = link::define(p.dko, p.base)?;
+        let l = link::define(&p.dko, p.base)?;
         for g in &l.globals {
             if globals.insert(g.clone(), l.symbols[g]).is_some() {
                 return Err(err!("symbol {g} is exported twice"));
@@ -1801,12 +1802,12 @@ pub fn apply_with(
                 ext.insert(sy.name.clone(), 0);
             }
         }
-        let l = link::link(p.dko, p.base, &ext)?;
+        let l = link::link(&p.dko, p.base, &ext)?;
         for (k, v) in &l.symbols {
             all_symbols.insert(format!("{}:{k}", p.owner), *v);
         }
         if p.cpu == CF {
-            addr_entries.extend(crate::addrmap::text_entries(p.dko, &l, None));
+            addr_entries.extend(crate::addrmap::text_entries(&p.dko, &l, None));
         }
         chunks.push(Chunk {
             owner: p.owner.clone(),

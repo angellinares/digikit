@@ -32,7 +32,15 @@ const LEGEND = [
 ] as const;
 
 // The rows of a reading (memory-core.ts), shown greyed and empty while the emulator has no runtime.
-const SKELETON_ROWS = ['DSP memory', 'CPU memory', 'Machines', 'Voices', 'Parameters', 'Pages', 'Loaded modules'];
+const SKELETON_ROWS = [
+  'DSP memory',
+  'Runtime memory',
+  'Machines',
+  'Voices',
+  'Parameter rows',
+  'Pages',
+  'Loaded modules',
+];
 
 export default function MemoryPanel(props: {
   visible: boolean;
@@ -131,11 +139,18 @@ export default function MemoryPanel(props: {
         <Show when={reading()}>
           {(r) => (
             <>
+              <Show when={r().warning}>
+                {(warning) => (
+                  <p class="mem-warning" role="alert">
+                    {warning()}
+                  </p>
+                )}
+              </Show>
               <For each={r().bars}>
                 {(bar) => (
                   <div class="mem-bar">
                     <div class="mem-head">
-                      <span>{bar.label}</span>
+                      <span title={bar.hint || undefined}>{bar.label}</span>
                       <span class="used">{usedText(bar)}</span>
                     </div>
                     <Show

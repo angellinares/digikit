@@ -44,6 +44,11 @@ seal = "none"
 sample_pool = "none"
 card = "slots"
 
+# Where the runtime's own buffers (the module arena and the system package block) come from: "static" is the runtime's bss in cf.expansion, "heap" one block of the
+# firmware's heap claimed once at boot (docs/findings/162-memory-layout-options.md). The runtime reads the capability, never a device id; `patchkit gen` refuses another word.
+[memory]
+runtime_buffers = "heap"
+
 # Container section roles. Section 1 holds the FPGA bitstream, 6 and 7 the peer CPU: none of them is ever written.
 # repack: section 7 is stored raw (383,760 bytes) and the image is 32 KB over the container limit without a change. A module that unpacks it in MAIN
 # before the peer thread streams it (core/peer-image, `[[repack]]` of its module.toml) may store it packed (264,194 bytes). Its decoded bytes stay stock.
@@ -105,6 +110,20 @@ prev_key = "UP"
 next_key = "DOWN"
 confirm_key = "YES"
 cancel_key = "NO"
+
+# The SOUND menu (SoundMenuView::rebuild 0x40064990; FUNC + SOUND opens it, manual 8.6) and its INIT TRACK SOUND row (manual 8.6.8, label 0x40063940): the rows are built in the
+# order SETUP, SOUND BROWSER, SOUND MANAGER, LOAD SOUND, SAVE SOUND, RENAME TRACK SOUND, INIT TRACK SOUND, so INIT is the seventh row (6 DOWN presses from the first); YES opens
+# the confirm window 'CLEAR TRACK SOUND?' (0x400652f6) and YES confirms **[D]**. The init sets the PARAMETER pages to their defaults: the parameter table's LFO rows (mirror indices 1..16,
+# 0x4022d83c) default to speed 0x7000, destination 0, depth 0x4000 (no modulation); the read-back is the destination of LFO1 and LFO2 (indices 4 and 12) and their depth (8 and 16) in the sound object.
+[ui.sound_menu]
+open_key = "SOUND"
+open_held = "FUNC"
+next_key = "DOWN"
+confirm_key = "YES"
+cancel_key = "NO"
+init_row = 6
+reset_indices = [4, 12, 8, 16]
+reset_values = [0, 0, 0x4000, 0x4000]
 
 # What patchkit needs of this device (the DT2 and DN2 files explain each key; tools/patchkit/port_resolve.py copies the limits into
 # ports/st-1.42.toml). There are no dsp_* keys: the device has no SHARC (`[capabilities] dsp = "peer"`).
@@ -180,6 +199,8 @@ esdhc_base = 0xFC0CC000
 [digikit]
 id = 3
 name = "st"
+# The tracks of the device: 12 (finding 175: the commit wrapper clamps a track to 0..11). The debug SETUP command takes a track below this.
+tracks = 12
 # The key held at power-on for safe mode. The runtime asks the firmware's `key_down(k)` with a FIRMWARE key index, not a panel code. On the
 # Syntakt the two differ (finding 138 "Safe key"): trig 16 (panel code 16) is key index 39 (trigs 1..16 are 24..39). Unproven at power-on **[O]**.
 safe_key = 39
@@ -212,11 +233,11 @@ param_rows = 0
 page_rows = 0
 
 # OS 1.42's descriptor table has 13 words. The opt-in rows image reserves
-# one machine and its SYN knobs. Stock effects and sends keep their own tables.
+# eight run-time machine types (64..71; core/rows types.toml) and 16 parameter rows, as on the DT2 and DN2 (their SYN knobs). Stock effects and sends keep their own tables.
 [rows]
 recipe = [0x00, 0x109, 0x100, 0x101, 0x102, 0x14, 0x18, 0x1c, 0x20, 0x24, 0x103, 0x2c, 0x104]
 caps = ["machine_rows", "param_rows", "page_rows", "send_slots"]
-reservation = { machine_rows = 1, param_rows = 8 }
+reservation = { machine_rows = 8, param_rows = 16 }
 [[rows.block]]
 owner = 1
 limit = "param_rows"
@@ -312,12 +333,6 @@ digital_tracks = 8
 knob_invert_word = 5
 knob_invert_top = 0x7f00
 knob_invert_skip = [0x25, 0x2c]
-# Where MAIN reloads the stored parameters of a track from (kit load, a trig that changes the sound): FUN_400a321a copies 0x8e bytes from sound + 0x14 of the sound
-# at kit + 0x2a + 0x123 * track, `kit` being the word at 0x800030b8 (st 1.42 FUN_400a34a4, [D]). A machine's defaults are written there too so a reload keeps them.
-kit_sounds = 0x800030b8
-kit_sound_first = 0x2a
-kit_sound_stride = 0x123
-kit_sound_params = 0x14
 
 # core/card-guard is in both sets that hold the runtime: [card.guard] turns the guard on for this device (patchkit refuses a set with the runtime and without it).
 # Module sets patched in by name (the Digitone II file explains them; docs/PATCHING.md "Flashing a Syntakt").
@@ -325,7 +340,7 @@ kit_sound_params = 0x14
 #     CPU's section 7 packed and unpacks it in MAIN (without it the image is 32 KB over the container limit). The workbench Firmware page flashes this set.
 #   `device-peer`: core/peer-image alone (core/expansion comes with it), no runtime: an optional first flash that proves the packed section 7 on its
 #     own, with `patchkit flash STOCK.syx --port NAME --set device-peer`.
-#   `emulator`: the same base runtime plus the ColdFire peer transport and native picker rows. No content module is built into the image.
+#   `emulator`: the same base runtime plus the ColdFire peer transport and the native machine rows. No content module is built into the image.
 # There is no `device-introblank`: the boot screen module has no Syntakt port.
 [patch_sets]
 device = ["core/runtime", "core/card-guard", "core/ui", "core/health", "core/input", "core/peer-image"]

@@ -144,9 +144,11 @@ function nodeLibrary(root: string, libraryDir?: string): LibraryHost {
     }
   };
   return {
-    build: unsupported('library.build'),
     readMaps: unsupported('library.readMaps'),
-    moduleIds: unsupported('library.moduleIds'),
+    storeMap: unsupported('library.storeMap'),
+    manifests: unsupported('library.manifests'),
+    package: unsupported('library.package'),
+    services: unsupported('library.services'),
     async scan(device) {
       const dir = deviceDir(device);
       const out: { path: string; size: number }[] = [];

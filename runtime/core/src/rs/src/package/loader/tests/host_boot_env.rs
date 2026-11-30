@@ -16,7 +16,10 @@ pub(super) struct HostBootEnv {
 
 impl HostBootEnv {
     /// The boot over loader `l` and the lifecycle `rt` made over it; both outlive the env.
-    pub(super) fn new(l: &mut Boot, rt: &mut Rt<FakePlatform, Card, DeviceRegistry>) -> HostBootEnv {
+    pub(super) fn new(
+        l: &mut Boot,
+        rt: &mut Rt<FakePlatform, Card, DeviceRegistry>,
+    ) -> HostBootEnv {
         HostBootEnv { l, rt }
     }
 }
@@ -27,6 +30,10 @@ impl BootEnv for HostBootEnv {
     /// A fresh shared borrow of the loader's platform per call, through the raw pointer: `boot::run` holds none across `set_safe`, `read_tables`, `find_providers`, which make `&mut Boot`.
     fn platform(&self) -> &FakePlatform {
         unsafe { &(*self.l).p }
+    }
+    /// The host's arena is the test's own (the loader built it): nothing to claim.
+    unsafe fn claim_memory(&self) -> Result<(), crate::memory::MemoryRefusal> {
+        Ok(())
     }
     /// The package of the host's boot is the one linked into the test: stage 1 is not part of this environment.
     unsafe fn load_package(&self) -> crate::level::PackageStatus {
@@ -57,7 +64,11 @@ impl BootEnv for HostBootEnv {
         l.reset_plan();
         for k in 0..rec.count as usize {
             let n = dkrt_abi::mem::cstr_len(rec.paths[k].as_ptr(), 64);
-            let file = l.m.files.iter().find(|(name, _)| name[..] == rec.paths[k][..n]).map(|(_, bytes)| bytes.clone());
+            let file =
+                l.m.files
+                    .iter()
+                    .find(|(name, _)| name[..] == rec.paths[k][..n])
+                    .map(|(_, bytes)| bytes.clone());
             if let Some(file) = file {
                 l.capture(k, &file);
             }

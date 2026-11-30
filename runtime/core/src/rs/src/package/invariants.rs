@@ -11,13 +11,13 @@
 //!    follow one rule: every owned row belongs to a used record whose row mask has the row's bit, and every bit of a used record's mask is a row it owns; an unused
 //!    record has no rows).
 //! 4. no two used records have the same name.
+use crate::package::dsp;
 use crate::package::resident::state::st;
 use crate::package::resident::{arena, dlog};
-use crate::package::{dsp};
-use dkrt_abi::MAX_MODULES;
-use dkrt_abi::mem::cstr_eq;
-use dkrt_sdk::ARENA_BYTES;
 use core::ptr::{addr_of, addr_of_mut};
+use dkrt_abi::mem::cstr_eq;
+use dkrt_abi::MAX_MODULES;
+use dkrt_sdk::ARENA_BYTES;
 use dkrt_sdk::*;
 
 /// 1 once a check has failed: the loader then refuses every load. Named so a host can peek it (`DKRT_TABLE_BAD` in plan.json symbols).
@@ -30,7 +30,11 @@ pub fn bad() -> bool {
 
 unsafe fn fail(inv: u32, module: usize, a: u32, b: u32) -> u32 {
     *addr_of_mut!(DKRT_TABLE_BAD) = 1;
-    dlog::ev(logk::TABLE_BAD, logk::F_ERROR, [inv, module as u32, a, b, 0]);
+    dlog::ev(
+        logk::TABLE_BAD,
+        logk::F_ERROR,
+        [inv, module as u32, a, b, 0],
+    );
     inv
 }
 
@@ -45,7 +49,10 @@ pub unsafe fn check() -> u32 {
     while i < MAX_MODULES {
         let m = &s.modules[i];
         if m.used != 0 {
-            if m.base < arena_lo || m.base - arena_lo > ARENA_BYTES as u32 || m.size > ARENA_BYTES as u32 - (m.base - arena_lo) {
+            if m.base < arena_lo
+                || m.base - arena_lo > ARENA_BYTES as u32
+                || m.size > ARENA_BYTES as u32 - (m.base - arena_lo)
+            {
                 return fail(1, i, m.base, m.size);
             }
             if d.mod_len[i] != 0 && (d.mod_off[i] > area || d.mod_len[i] > area - d.mod_off[i]) {
@@ -105,7 +112,9 @@ pub unsafe fn check() -> u32 {
         if s.modules[i].used != 0 {
             let mut j = i + 1;
             while j < MAX_MODULES {
-                if s.modules[j].used != 0 && cstr_eq(s.modules[i].name.as_ptr(), s.modules[j].name.as_ptr()) {
+                if s.modules[j].used != 0
+                    && cstr_eq(s.modules[i].name.as_ptr(), s.modules[j].name.as_ptr())
+                {
                     return fail(4, i, j as u32, 0);
                 }
                 j += 1;
@@ -141,7 +150,8 @@ mod tests {
     /// A voice row that no module record owns because it is a MISSING placeholder (`PLACEHOLDER_OWNER`) is part of the consistent tables of the machines service; any
     /// other owner of a record that is not used is invariant 3, with the numbers the machines service reports (the row and its owner).
     #[test]
-    fn a_placeholder_voice_row_has_no_record_and_is_consistent_and_another_owner_of_a_free_record_is_not() {
+    fn a_placeholder_voice_row_has_no_record_and_is_consistent_and_another_owner_of_a_free_record_is_not(
+    ) {
         let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
         unsafe {
             crate::package::provider_rows::test_machines();
@@ -175,7 +185,11 @@ mod tests {
         unsafe {
             reset();
             crate::package::handlers::fx_fixture::frows().fx_owner[1] = 3; // a record that is not used
-            assert_eq!(check(), 0, "without the fx service file nothing checks the effect rows");
+            assert_eq!(
+                check(),
+                0,
+                "without the fx service file nothing checks the effect rows"
+            );
             let _fx = crate::package::handlers::fx_fixture::LoadedFx::new();
             assert_eq!(check(), 3);
             assert!(bad());

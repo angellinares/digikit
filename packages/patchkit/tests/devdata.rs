@@ -261,6 +261,73 @@ fn a_fact_that_devices_disagree_on_becomes_data_of_the_device_object() {
     assert_eq!(keys, ["0x13", "0x14"]);
 }
 
+/// `[memory] runtime_buffers` is the capability the runtime reads: the word of each device object follows its file (the first committed file says "heap", the second "static"), and a word that is
+/// neither "static" nor "heap", or a runtime target without the table, is refused at gen time.
+#[test]
+fn runtime_buffers_is_a_known_word_and_reaches_the_device_object() {
+    let Some(mut lib) = Library::scan_repo_or_skip(&root()) else {
+        return;
+    };
+    lib.lower(&Models::from_dir(&root().join("devices")).unwrap())
+        .unwrap();
+    let (first, second) = device_texts();
+    // the words of every device object, sorted
+    let words = |a: &str, b: &str| -> Vec<String> {
+        let facts = Facts::from_texts([a, b]).unwrap();
+        let files = devgen::generate(&lib, &facts, "core/runtime").unwrap();
+        let mut out: Vec<String> = files
+            .iter()
+            .filter(|f| f.0.starts_with("build/gen/device-"))
+            .map(|f| {
+                let l = f.1.lines().find(|l| l.contains("RUNTIME_BUFFERS")).unwrap();
+                l.split_whitespace()
+                    .nth(2)
+                    .unwrap()
+                    .trim_end_matches(',')
+                    .to_string()
+            })
+            .collect();
+        out.sort();
+        out
+    };
+    assert_eq!(
+        words(&first, &second),
+        ["0x0", "0x1"],
+        "one committed device on the heap, the other on the runtime's bss"
+    );
+    let heap = second.replace("runtime_buffers = \"static\"", "runtime_buffers = \"heap\"");
+    assert_ne!(heap, second);
+    assert_eq!(
+        words(&first, &heap),
+        ["0x1", "0x1"],
+        "both devices on the heap"
+    );
+    let bss = first.replace("runtime_buffers = \"heap\"", "runtime_buffers = \"static\"");
+    assert_ne!(bss, first);
+    assert_eq!(
+        words(&bss, &second),
+        ["0x0", "0x0"],
+        "both devices on the runtime's bss"
+    );
+
+    for (what, bad) in [
+        (
+            "an unknown word",
+            second.replace("runtime_buffers = \"static\"", "runtime_buffers = \"ddr\""),
+        ),
+        (
+            "a runtime target without [memory]",
+            second.replace("[memory]\nruntime_buffers = \"static\"", ""),
+        ),
+    ] {
+        assert_ne!(bad, second, "{what}: the test text did not change");
+        let e = Facts::from_texts([first.as_str(), bad.as_str()])
+            .unwrap_err()
+            .0;
+        assert!(e.contains("runtime_buffers"), "{what}: {e}");
+    }
+}
+
 fn device_texts() -> (String, String) {
     (
         std::fs::read_to_string(root().join("devices/digitakt-ii.toml")).unwrap(),
@@ -328,6 +395,57 @@ fn machine_rows_are_the_run_time_machine_types_of_types_toml() {
     let bad = dt2.replace("machine_rows = 8", "machine_rows = 7");
     assert_ne!(bad, dt2);
     let facts = Facts::from_texts([bad.as_str(), dn2.as_str()]).unwrap();
+    let e = devgen::generate(&lib, &facts, "core/runtime")
+        .unwrap_err()
+        .0;
+    assert!(
+        e.contains("machine_rows") && e.contains("types.toml"),
+        "{e}"
+    );
+}
+
+#[test]
+fn a_device_without_a_dsp_takes_its_run_time_types_from_the_rows_reservation() {
+    let Some(mut lib) = Library::scan_repo_or_skip(&root()) else {
+        return;
+    };
+    lib.lower(&Models::from_dir(&root().join("devices")).unwrap())
+        .unwrap();
+    let (first, second) = device_texts();
+    // the device whose DSP backend is the peer CPU: its file, and its generated device object by its id
+    let peer = patchkit::devdata::all()
+        .iter()
+        .find(|d| d.identity.capabilities.dsp == "peer")
+        .unwrap();
+    let st = std::fs::read_to_string(
+        std::fs::read_dir(root().join("devices"))
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .find(|p| {
+                p.extension().is_some_and(|x| x == "toml")
+                    && std::fs::read_to_string(p).is_ok_and(|t| t.contains("dsp = \"peer\""))
+                    && !p.to_string_lossy().contains("leds")
+            })
+            .unwrap(),
+    )
+    .unwrap();
+    // the reserved eight rows are the run-time types 64 ..= 71 of types.toml
+    let facts = Facts::from_texts([first.as_str(), second.as_str(), st.as_str()]).unwrap();
+    let files = devgen::generate(&lib, &facts, "core/runtime").unwrap();
+    let inc = &files
+        .iter()
+        .find(|f| f.0 == format!("build/gen/dkdv-{}.inc", peer.short))
+        .unwrap()
+        .1;
+    assert!(inc.contains(".long 0x40    /* dyn_type_first"), "{inc}");
+    assert!(inc.contains(".long 0x8    /* dyn_types"), "{inc}");
+    // a different number of reserved rows disagrees with types.toml
+    let bad = st.replace(
+        "machine_rows = 8, param_rows = 16",
+        "machine_rows = 7, param_rows = 16",
+    );
+    assert_ne!(bad, st);
+    let facts = Facts::from_texts([first.as_str(), second.as_str(), bad.as_str()]).unwrap();
     let e = devgen::generate(&lib, &facts, "core/runtime")
         .unwrap_err()
         .0;
@@ -951,5 +1069,56 @@ fn the_resolved_selection_of_apply_is_checked_the_same_way() {
     assert!(
         e.contains("includes core/card-guard, but the device file does not turn"),
         "{e}"
+    );
+}
+
+/// The static reserve is linked on a device whose runtime buffers are static and emptied on one whose buffers come from the heap; every other section stays as it is.
+#[test]
+fn the_static_reserve_is_sized_zero_on_a_heap_device_only() {
+    use patchkit::dko::{Dko, DkoSection, DkoSymbol};
+    use patchkit::module::ObjectRef;
+    let section = |name: &str, size: u32| DkoSection {
+        name: name.into(),
+        kind: "bss".into(),
+        align: 16,
+        size,
+        hex: String::new(),
+    };
+    let symbol = |name: &str, section: &str| DkoSymbol {
+        name: name.into(),
+        section: Some(section.into()),
+        value: 0,
+        global: true,
+    };
+    let object = Dko {
+        arch: "cf".into(),
+        format: 1,
+        relocs: vec![],
+        sections: vec![section(".bss.RESERVE", 1024), section(".bss.OTHER", 64)],
+        source_sha256: String::new(),
+        symbols: vec![
+            symbol("RESERVE", ".bss.RESERVE"),
+            symbol("OTHER", ".bss.OTHER"),
+        ],
+        toolchain: Default::default(),
+    };
+    let reference: ObjectRef =
+        toml::from_str("path = \"x\"\nplace = \"cf.expansion\"\nstatic_bss = [\"RESERVE\"]\n")
+            .unwrap();
+    let sizes = |dev: &str| -> Vec<u32> {
+        reference
+            .for_device(&object, dev)
+            .sections
+            .iter()
+            .map(|s| s.size)
+            .collect()
+    };
+    let heap = devdata::all().iter().find(|d| d.runtime_heap).unwrap();
+    let fixed = devdata::all().iter().find(|d| !d.runtime_heap).unwrap();
+    assert_eq!(sizes(&heap.short), [0, 64], "heap device: no reserve");
+    assert_eq!(
+        sizes(&fixed.short),
+        [1024, 64],
+        "static device: the reserve"
     );
 }

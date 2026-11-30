@@ -749,7 +749,11 @@ int main(int argc, char **argv)
                sent_tags[0], cur_page[0], cur_page[1], cur_page[2], cur_page[3], cur_page[4095],
                bad_port, port_words_total);
         stuck_pages = 1;
-        printf("stuck send %d max polls %u reads\n", sp_raw_send(0xd0123457u, page), max_polls);
+        {
+            int stuck_rc =
+                sp_raw_send(0xd0123457u, page); /* sets max_polls: call before reading it */
+            printf("stuck send %d max polls %u reads\n", stuck_rc, max_polls);
+        }
     } else if (
         !strcmp(
             s,
@@ -793,7 +797,12 @@ int main(int argc, char **argv)
         printf("a %d sends %d free %u\n", done_res[0], sends, dkpool_free_frames());
     } else if (!strcmp(s, "badfile")) {
         make_file("bad", 20, 3000, 2, 1);
-        printf("missing %d bad %d\n", load(1, "nope", &H[0]), load(2, "bad", &H[0]));
+        {
+            int missing_rc =
+                load(1, "nope", &H[0]); /* in order: argument evaluation order is unspecified */
+            int bad_rc = load(2, "bad", &H[0]);
+            printf("missing %d bad %d\n", missing_rc, bad_rc);
+        }
         printf("free %u\n", dkpool_free_frames());
     } else if (!strcmp(s, "tokens")) {
         make_file("a", 21, 3000, 2, 0);

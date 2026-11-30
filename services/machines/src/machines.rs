@@ -35,7 +35,7 @@ pub struct Machines {
     /// The types in the machine list `start` built (`list`).
     listed: u32,
     #[cfg(feature = "peer-audio")]
-    peer_renderer: Option<crate::peer_renderer::Renderer>,
+    peer_voices: Option<crate::peer_voices::PeerVoices>,
 }
 
 impl Machines {
@@ -51,7 +51,7 @@ impl Machines {
             pages: PageTable::new(0),
             listed: 0,
             #[cfg(feature = "peer-audio")]
-            peer_renderer: None,
+            peer_voices: None,
         }
     }
 
@@ -227,14 +227,12 @@ impl<C: CoreApi> Provider<C> for Machines {
         #[cfg(not(feature = "peer-audio"))]
         let listed = unsafe { info::build_list(core) }.ok_or(E_NO_REGISTRY)? as u32;
         #[cfg(feature = "peer-audio")]
-        let (listed, renderer) = (
+        let (listed, voices) = (
             0,
             // SAFETY: as in `start_in`
-            unsafe {
-                crate::peer_renderer::voices(core.info(dkrt_sdk::dsp_host::NAME_HASH).cast())
-            }
-            .map(crate::peer_renderer::Renderer::new)
-            .ok_or(dkrt_sdk::E_NO_DSP)?,
+            unsafe { crate::peer_voices::voices(core.info(dkrt_sdk::dsp_host::NAME_HASH).cast()) }
+                .map(crate::peer_voices::PeerVoices::new)
+                .ok_or(dkrt_sdk::E_NO_DSP)?,
         );
         let at = slot.as_mut_ptr();
         // SAFETY: every field of `Machines` is valid as zero bytes (integers, `None`, closed flags) once `init` has written the words that are not zero
@@ -244,7 +242,7 @@ impl<C: CoreApi> Provider<C> for Machines {
             core::ptr::addr_of_mut!((*at).clicks).write(Slots::new());
             (*at).listed = listed;
             #[cfg(feature = "peer-audio")]
-            core::ptr::addr_of_mut!((*at).peer_renderer).write(Some(renderer));
+            core::ptr::addr_of_mut!((*at).peer_voices).write(Some(voices));
             (*at).pages.set_first(first_reserved(core));
             // no module has filled a row yet
             crate::pagerows::init(core, &mut (*at).reg);
@@ -347,9 +345,9 @@ impl<C: CoreApi> Provider<C> for Machines {
 impl<C: CoreApi> Ticker<C> for Machines {
     fn tick(&mut self, core: &C, phase: u32) {
         if phase == tick_phase::LAST {
+            // the peer's voices need no placeholder rows: the host plays silence for the machine type of a retired voice
             #[cfg(feature = "peer-audio")]
-            if let Some(renderer) = self.peer_renderer.as_mut() {
-                renderer.advance_lane();
+            if self.peer_voices.is_some() {
                 return;
             }
             // SAFETY: the UI task runs the tick (the queued click is taken by the file's tick, outside the owner)
@@ -397,79 +395,38 @@ impl<C: CoreApi> dkrt_abi::provider::ProcessorPart<C> for Machines {
     const KIND: u32 = dkneeds::peer_voice::MAGIC;
 
     fn check_processor(&self, _: &C, bytes: u32) -> Result<(), Status> {
-        self.peer_renderer
+        self.peer_voices
             .as_ref()
             .ok_or(dkrt_sdk::E_NO_DSP)?
             .check(bytes as usize)
     }
 
+    /// The voice is installed for the machine type the module's machine has in the tables (`key` is its machine key): the host plays it
+    /// on every track whose machine type is that number.
     fn stage_processor(
         &mut self,
-        _: &C,
+        core: &C,
         owner: ConsumerId,
         key: u32,
         bytes: &[u8],
     ) -> Result<(), Status> {
-        self.peer_renderer
+        let ty = crate::peer_voices::machine_type(core, key)?;
+        self.peer_voices
             .as_mut()
             .ok_or(dkrt_sdk::E_NO_DSP)?
-            .stage(owner, key, bytes)
+            .stage(owner, key, ty, bytes)
     }
 
     fn activate_processor(&mut self, _: &C, owner: ConsumerId) -> Result<bool, Status> {
-        self.peer_renderer
+        self.peer_voices
             .as_mut()
             .ok_or(dkrt_sdk::E_NO_DSP)?
             .activate(owner)
     }
 
     fn retire_processor(&mut self, _: &C, owner: ConsumerId) -> Result<bool, Status> {
-        self.peer_renderer
+        self.peer_voices
             .as_mut()
-            .map_or(Ok(true), |renderer| renderer.retire(owner))
-    }
-}
-
-#[cfg(feature = "peer-audio")]
-impl Machines {
-    /// The short-lived picker offer. The service slot copies the name into resident storage.
-    pub fn peer_offer<C: CoreApi>(&self, core: &C, track: u32) -> Option<([u8; 16], u32, bool)> {
-        let renderer = self.peer_renderer.as_ref()?;
-        let (owner, _, generation) = renderer.active()?;
-        if track == 0 {
-            return None;
-        }
-        // The native picker is outside the module's boot call. Look up the
-        // published owner, not the current boot index used by the builder.
-        let index =
-            (0..registry::MAX_MACH).find(|&row| registry::mach_owner(core, row) == owner.get())?;
-        let mut label = [0; 16];
-        label[..15].copy_from_slice(&self.reg.s.mach_name[index][..15]);
-        Some((label, generation, renderer.owns_track(track)))
-    }
-
-    pub fn choose_peer_track(&mut self, generation: u32, track: u32) -> Result<(), Status> {
-        self.peer_renderer
-            .as_mut()
-            .ok_or(dkrt_sdk::E_NO_DSP)?
-            .select(generation, track)
-    }
-
-    /// Confirming a stock type on the current lane gives it back to the stock renderer.
-    pub fn choose_stock_track(&mut self, track: u32) -> Result<(), Status> {
-        let Some(renderer) = self
-            .peer_renderer
-            .as_mut()
-            .filter(|r| r.affects_track(track))
-        else {
-            return Ok(());
-        };
-        let (_, _, generation) = renderer.active().ok_or(dkrt_sdk::E_NOT_FOUND)?;
-        renderer.select(generation, 0)
-    }
-
-    /// The renderer a lane can attach to, once the peer has acknowledged it.
-    pub fn active_peer_renderer(&self) -> Option<(ConsumerId, u32, u32)> {
-        self.peer_renderer.as_ref()?.active()
+            .map_or(Ok(true), |voices| voices.retire(owner))
     }
 }

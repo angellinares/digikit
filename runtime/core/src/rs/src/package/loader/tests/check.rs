@@ -36,7 +36,8 @@ fn an_import_name_without_a_nul_is_refused_before_anything_is_allocated() {
 }
 
 #[test]
-fn a_bad_relocation_a_register_section_outside_the_file_and_a_bad_keys_table_are_refused_before_anything_is_allocated() {
+fn a_bad_relocation_a_register_section_outside_the_file_and_a_bad_keys_table_are_refused_before_anything_is_allocated(
+) {
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     unsafe {
         // a relocation past the last word of the image, and one of an unknown kind
@@ -81,6 +82,9 @@ fn a_provider_record_in_use_and_a_second_module_of_the_same_name_are_refused_as_
         let allocs = l.m.allocs;
         assert_eq!(l.load(PATH.as_ptr()), E_LOADED);
         assert_eq!((l.m.allocs, l.m.live.len()), (allocs, 1));
-        assert_eq!((st().modules[0].used, st().modules[1].used, st().loads), (1, 0, 1));
+        assert_eq!(
+            (st().modules[0].used, st().modules[1].used, st().loads),
+            (1, 0, 1)
+        );
     }
 }

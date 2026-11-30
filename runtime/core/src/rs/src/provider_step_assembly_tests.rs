@@ -22,7 +22,11 @@ fn a_step_counts_one_entry_and_its_act_finds_the_owner_idle() {
     // the act phase called the export (42), which entered the owner again; the nested call inside the first step was refused
     assert_eq!(step_once(), Some(42));
     assert_eq!(words(), [1, 1], "steps equal re-entries");
-    assert_eq!(DK_SVC_OWNER.refused(), 1, "the nested call inside the first step was refused");
+    assert_eq!(
+        DK_SVC_OWNER.refused(),
+        1,
+        "the nested call inside the first step was refused"
+    );
     dk_local_step_run();
     assert_eq!(words(), [2, 2]);
     assert_eq!(DK_SVC_OWNER.refused(), 1, "later steps are not refused");

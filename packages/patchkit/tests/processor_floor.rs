@@ -47,5 +47,6 @@ fn a_file_with_the_processor_part_needs_the_patch_that_knows_it() {
     part.name = ".rodata._RNvCs0_9some_crate16DK_SVC_PROCESSOR".into();
     part.kind = "rodata".into();
     with.sections.push(part);
+    with.stamp_isa(); // the part is an edit of the built object: its ISA record is for the bytes it holds now
     assert_eq!(needed(&dkm::pack(&with, &opts()).unwrap()), floor);
 }

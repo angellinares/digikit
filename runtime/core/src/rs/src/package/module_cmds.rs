@@ -1,11 +1,11 @@
 //! The upload commands about modules: MODULES, LOADS and SELECT, and the commands that modules register (`dk_host_register`).
 
-use dkrt_abi::mem::wr32;
+use crate::package::resident::transport::{rbody, reply};
 use crate::package::resident::{boot, dlog};
 use core::ptr::{addr_of, addr_of_mut};
+use dkrt_abi::mem::wr32;
 use dkrt_sdk::proto::*;
 use dkrt_sdk::OK;
-use crate::package::resident::transport::{rbody, reply};
 
 /// Sections `put_sections` refused since the boot: a service that wrote more than `DESCRIBE_WORDS` words for one record, or a record with more sections than the count byte holds. The
 /// host sees the record without that section; this count (`describe_refused`) is how the refusal shows.
@@ -26,7 +26,11 @@ const _: () = assert!(dkrt_sdk::PROVIDER_MAX <= u8::MAX as usize);
 /// The sections of module record `owner` (a record index + 1) in a MODULES reply, into `out`: `u8 n_sections`, then per section `u32 service name hash, u8 n, n words` (big
 /// endian), in the table's order. A service that has no word for the record gives no section. The core reads no meaning into the words. The length written, or `None` when the
 /// sections do not fit `out` (the caller ends the page before the record).
-pub(crate) unsafe fn put_sections(table: &dkrt_abi::service::ServiceTable, owner: u8, out: &mut [u8]) -> Option<usize> {
+pub(crate) unsafe fn put_sections(
+    table: &dkrt_abi::service::ServiceTable,
+    owner: u8,
+    out: &mut [u8],
+) -> Option<usize> {
     let mut at = 1usize;
     let mut n = 0u8;
     let mut fits = !out.is_empty();
@@ -75,14 +79,26 @@ pub(crate) struct Fixed {
 
 /// One record of the MODULES reply into `out`: the fixed part (61 bytes) and the sections of module record `fixed.index` (`put_sections`). The length written, or `None` when it does
 /// not fit `out`.
-pub(crate) unsafe fn put_record(table: &dkrt_abi::service::ServiceTable, fixed: &Fixed, out: &mut [u8]) -> Option<usize> {
+pub(crate) unsafe fn put_record(
+    table: &dkrt_abi::service::ServiceTable,
+    fixed: &Fixed,
+    out: &mut [u8],
+) -> Option<usize> {
     if out.len() <= RECORD_FIXED {
         return None;
     }
     let sections = put_sections(table, fixed.index + 1, &mut out[RECORD_FIXED..])?;
     out[0] = fixed.index;
     out[1..33].copy_from_slice(&fixed.name);
-    let words = [fixed.version, fixed.needs, fixed.token, fixed.cf_base, fixed.cf_size, fixed.dsp_off, fixed.dsp_len];
+    let words = [
+        fixed.version,
+        fixed.needs,
+        fixed.token,
+        fixed.cf_base,
+        fixed.cf_size,
+        fixed.dsp_off,
+        fixed.dsp_len,
+    ];
     let mut k = 0;
     while k < words.len() {
         out[33 + 4 * k..37 + 4 * k].copy_from_slice(&words[k].to_be_bytes());
@@ -142,7 +158,11 @@ pub(crate) unsafe fn cmd_modules(seq: u32, body: *const u8, blen: usize) -> i32 
             dsp_len: d.mod_len[i],
         };
         // a record whose sections do not fit ends the page
-        let Some(len) = put_record(&table, &fixed, core::slice::from_raw_parts_mut(rb.add(at), room.saturating_sub(at))) else {
+        let Some(len) = put_record(
+            &table,
+            &fixed,
+            core::slice::from_raw_parts_mut(rb.add(at), room.saturating_sub(at)),
+        ) else {
             break;
         };
         at += len;
@@ -162,7 +182,10 @@ const RECORD_FIXED: usize = 61;
 /// NUL padded; else zeros) and `name[28]` (the file name of its path, NUL padded). The same data as the DIGIKIT menu's BOOT page, for a host that has no debug
 /// module to read the log from.
 pub(crate) unsafe fn cmd_loads(seq: u32) -> i32 {
-    let rb = core::slice::from_raw_parts_mut(rbody().add(1), dkrt_abi::state::loads_len(dkrt_sdk::SEL_MAX));
+    let rb = core::slice::from_raw_parts_mut(
+        rbody().add(1),
+        dkrt_abi::state::loads_len(dkrt_sdk::SEL_MAX),
+    );
     let at = dkrt_abi::state::loads_v2(&boot::loads_view(), rb);
     reply(CMD_LOADS, seq, OK, at)
 }
@@ -187,7 +210,12 @@ pub(crate) struct Svc {
     pub(crate) h: Option<dkrt_sdk::HostCmdFn>,
 }
 
-pub(crate) static mut SVC: [Svc; SVC_MAX] = [Svc { first: 0, last: 0, owner: 0, h: None }; SVC_MAX];
+pub(crate) static mut SVC: [Svc; SVC_MAX] = [Svc {
+    first: 0,
+    last: 0,
+    owner: 0,
+    h: None,
+}; SVC_MAX];
 
 pub(crate) fn svc() -> &'static mut [Svc; SVC_MAX] {
     unsafe { &mut *addr_of_mut!(SVC) }
@@ -282,7 +310,13 @@ pub(crate) fn service_of(cmd: u8) -> Option<&'static Svc> {
 /// `dk_host_register`: `E_CMD_RANGE` when the range is empty, outside every reserved range, over a registered one, or there is no free
 /// slot; else 0.
 pub unsafe fn host_register(first: u32, count: u32, handler: Option<dkrt_sdk::HostCmdFn>) -> i32 {
-    if handler.is_none() || count == 0 || first == 0 || first > 0xff || count > 0xff || first + count - 1 > 0xff {
+    if handler.is_none()
+        || count == 0
+        || first == 0
+        || first > 0xff
+        || count > 0xff
+        || first + count - 1 > 0xff
+    {
         return E_CMD_RANGE as i32;
     }
     let (lo, hi) = (first as u8, (first + count - 1) as u8);
@@ -313,7 +347,12 @@ pub unsafe fn host_register(first: u32, count: u32, handler: Option<dkrt_sdk::Ho
     }
     // a registration outside a module's init (owner 0) is kept under owner 255: nothing releases it
     let owner = dlog::current_source();
-    t[free] = Svc { first: lo, last: hi, owner: if owner == 0 { 255 } else { owner }, h: handler };
+    t[free] = Svc {
+        first: lo,
+        last: hi,
+        owner: if owner == 0 { 255 } else { owner },
+        h: handler,
+    };
     OK
 }
 
@@ -324,13 +363,16 @@ pub unsafe fn release_cmds(owner: u8) {
     let mut i = 0;
     while i < SVC_MAX {
         if t[i].owner == owner {
-            t[i] = Svc { first: 0, last: 0, owner: 0, h: None };
+            t[i] = Svc {
+                first: 0,
+                last: 0,
+                owner: 0,
+                h: None,
+            };
         }
         i += 1;
     }
 }
-
-
 
 #[cfg(test)]
 mod tests {
@@ -387,7 +429,11 @@ mod tests {
             let mut want = std::vec![1u8];
             want.extend(section("fake1", &at_limit));
             assert_eq!(put_big(), want);
-            assert_eq!(describe_refused(), before + 1, "the refused section is counted");
+            assert_eq!(
+                describe_refused(),
+                before + 1,
+                "the refused section is counted"
+            );
             // far past the limit it is refused the same way, never cut to the limit
             let way_over = std::vec![7u32; limit + 40];
             set_describe(Some(&[(1, 3, &way_over), (2, 3, &[5])]));
@@ -402,7 +448,11 @@ mod tests {
         fn sections_that_do_not_fit_are_refused_whole() {
             // consumer 3 needs 1 + (4 + 1 + 8) + (4 + 1 + 4) = 23 bytes
             assert_eq!(put(3, 23).map(|v| v.len()), Some(23));
-            assert_eq!(put(3, 22), None, "the second section is cut: none of the record is written");
+            assert_eq!(
+                put(3, 22),
+                None,
+                "the second section is cut: none of the record is written"
+            );
             assert_eq!(put(1, 14).map(|v| v.len()), Some(14));
             assert_eq!(put(1, 13), None);
             assert_eq!(put(1, 0), None, "no room for the count");
@@ -415,8 +465,16 @@ mod tests {
     #[test]
     fn the_machines_service_gives_a_section_to_a_module_with_a_voice_row_and_none_to_one_without() {
         use crate::package::fixture_provider::table;
-        let _g = crate::test_lock::LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
-        let t = unsafe { table(std::vec![crate::package::handlers::test_seams::machines_row().resolve().unwrap()]) };
+        let _g = crate::test_lock::LOCK
+            .lock_with_package()
+            .unwrap_or_else(|e| e.into_inner());
+        let t = unsafe {
+            table(std::vec![
+                crate::package::handlers::test_seams::machines_row()
+                    .resolve()
+                    .unwrap()
+            ])
+        };
         unsafe {
             crate::package::handlers::test_seams::set_voice_rows(0, Some(0b1));
             let sections = |owner: u8| {
@@ -425,10 +483,21 @@ mod tests {
                 buf[..n].to_vec()
             };
             let with = sections(1);
-            assert_eq!(with[0], 1, "one section for the module with a voice row: {with:x?}");
-            assert_eq!(with[1..5], dkrt_abi::provider::name_hash("machines").to_be_bytes(), "it is the machines section");
+            assert_eq!(
+                with[0], 1,
+                "one section for the module with a voice row: {with:x?}"
+            );
+            assert_eq!(
+                with[1..5],
+                dkrt_abi::provider::name_hash("machines").to_be_bytes(),
+                "it is the machines section"
+            );
             assert_eq!(with[5], 5, "five words");
-            assert_eq!(u32::from_be_bytes(with[6..10].try_into().unwrap()), 0b1, "the first is the voice rows of the module");
+            assert_eq!(
+                u32::from_be_bytes(with[6..10].try_into().unwrap()),
+                0b1,
+                "the first is the voice rows of the module"
+            );
             assert_eq!(sections(2), [0], "a module with nothing has no section");
             crate::package::handlers::test_seams::set_voice_rows(0, None);
         }
@@ -439,8 +508,8 @@ mod tests {
     /// `UPDATE_GOLDENS=1` writes it again.
     mod fixture {
         use super::*;
-        use crate::package::handlers::tests::{fake, set_describe, KINDS_1, KINDS_2, LOCK};
         use crate::package::fixture_provider::table;
+        use crate::package::handlers::tests::{fake, set_describe, KINDS_1, KINDS_2, LOCK};
         use dkrt_abi::provider::name_hash;
 
         const MACHINES: [u32; 5] = [0b101, 3, 2 | 1 << 8, 0x1e10, 0];
@@ -449,19 +518,35 @@ mod tests {
         fn record(index: u8, name: &str, base: u32) -> Fixed {
             let mut n = [0u8; 32];
             n[..name.len()].copy_from_slice(name.as_bytes());
-            Fixed { index, name: n, version: 0x0001_0203, needs: 0x000b_0400, token: if index == 0 { 0 } else { 7 }, cf_base: base, cf_size: 0x1000, dsp_off: 0x40 * index as u32, dsp_len: 0x200 }
+            Fixed {
+                index,
+                name: n,
+                version: 0x0001_0203,
+                needs: 0x000b_0400,
+                token: if index == 0 { 0 } else { 7 },
+                cf_base: base,
+                cf_size: 0x1000,
+                dsp_off: 0x40 * index as u32,
+                dsp_len: 0x200,
+            }
         }
 
         fn reply() -> std::vec::Vec<u8> {
             let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
             set_describe(Some(&[(1, 1, &MACHINES), (2, 2, &FX)]));
-            let t = table(std::vec![fake::<1>("machines", &KINDS_1), fake::<2>("fx", &KINDS_2)]);
+            let t = table(std::vec![
+                fake::<1>("machines", &KINDS_1),
+                fake::<2>("fx", &KINDS_2)
+            ]);
             let mut body = std::vec::Vec::new();
             for w in [1000u32, 500, 2000, 1500] {
                 body.extend_from_slice(&w.to_be_bytes());
             }
             body.extend_from_slice(&[2, 2]);
-            for r in [record(0, "sine", 0x4000_0000), record(1, "gain", 0x4000_2000)] {
+            for r in [
+                record(0, "sine", 0x4000_0000),
+                record(1, "gain", 0x4000_2000),
+            ] {
                 let mut buf = [0u8; 200];
                 let n = unsafe { put_record(&t, &r, &mut buf) }.unwrap();
                 body.extend_from_slice(&buf[..n]);
@@ -475,8 +560,16 @@ mod tests {
         }
 
         fn json(body: &[u8]) -> String {
-            let (m, f) = (std::format!("{:08x}", name_hash("machines")), std::format!("{:08x}", name_hash("fx")));
-            let words = |w: &[u32]| w.iter().map(|x| x.to_string()).collect::<std::vec::Vec<_>>().join(", ");
+            let (m, f) = (
+                std::format!("{:08x}", name_hash("machines")),
+                std::format!("{:08x}", name_hash("fx")),
+            );
+            let words = |w: &[u32]| {
+                w.iter()
+                    .map(|x| x.to_string())
+                    .collect::<std::vec::Vec<_>>()
+                    .join(", ")
+            };
             std::format!(
                 "{{\n  \"hex\": \"{}\",\n  \"total\": 2,\n  \"modules\": [\n    {{\"index\": 0, \"name\": \"sine\", \"version\": 66051, \"needs\": 721920, \"uiInstance\": null, \"cf_base\": 1073741824, \"cf_size\": 4096, \"dsp_off\": 0, \"dsp_len\": 512,\n     \"sections\": {{\"{m}\": [{}]}},\n     \"rows\": 5, \"types\": [16, 30], \"faults\": 3, \"guard_off\": true, \"effects\": []}},\n    {{\"index\": 1, \"name\": \"gain\", \"version\": 66051, \"needs\": 721920, \"uiInstance\": 7, \"cf_base\": 1073750016, \"cf_size\": 4096, \"dsp_off\": 64, \"dsp_len\": 512,\n     \"sections\": {{\"{f}\": [{}]}},\n     \"rows\": 0, \"types\": [], \"faults\": 0, \"guard_off\": false,\n     \"effects\": [{{\"row\": 0, \"running\": 2, \"saved\": 1, \"allowed\": 3, \"dflt\": 1}}, {{\"row\": 1, \"running\": 1, \"saved\": 1, \"allowed\": 1, \"dflt\": 1}}]}}\n  ]\n}}\n",
                 hex(body),
@@ -489,17 +582,26 @@ mod tests {
         fn the_reply_bytes_are_the_fixture_the_host_decoders_read() {
             let body = reply();
             // layout: 18 bytes of header, then each record: 61 fixed bytes, `u8 n_sections`, `u32 hash, u8 n, n words` per section
-            assert_eq!(body.len(), 18 + (61 + 1 + 4 + 1 + 20) + (61 + 1 + 4 + 1 + 8));
+            assert_eq!(
+                body.len(),
+                18 + (61 + 1 + 4 + 1 + 20) + (61 + 1 + 4 + 1 + 8)
+            );
             assert_eq!(&body[16..18], [2, 2], "total, n");
             assert_eq!(body[18 + 61], 1, "one section for the first record");
             assert_eq!(&body[18 + 62..18 + 66], name_hash("machines").to_be_bytes());
-            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../tests/fixtures/protocol/modules-reply.json");
+            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../../../tests/fixtures/protocol/modules-reply.json");
             let want = json(&body);
             if std::env::var_os("UPDATE_GOLDENS").is_some() {
                 std::fs::create_dir_all(path.parent().unwrap()).unwrap();
                 std::fs::write(&path, &want).unwrap();
             }
-            assert_eq!(std::fs::read_to_string(&path).expect("tests/fixtures/protocol/modules-reply.json (UPDATE_GOLDENS=1 writes it)"), want);
+            assert_eq!(
+                std::fs::read_to_string(&path).expect(
+                    "tests/fixtures/protocol/modules-reply.json (UPDATE_GOLDENS=1 writes it)"
+                ),
+                want
+            );
         }
     }
     use super::*;
@@ -507,7 +609,13 @@ mod tests {
     use crate::transport::{dkrt_midi_rx, pack, DKRT_UPLOAD_LAST, RBODY};
     use dkrt_sdk::E_BUSY;
 
-    unsafe extern "C" fn answers_ok(_cmd: u32, _seq: u32, _body: *const u8, _len: u32, _out: *mut u8) -> i32 {
+    unsafe extern "C" fn answers_ok(
+        _cmd: u32,
+        _seq: u32,
+        _body: *const u8,
+        _len: u32,
+        _out: *mut u8,
+    ) -> i32 {
         0
     }
 
@@ -530,7 +638,11 @@ mod tests {
             assert_eq!(ask(0x38), OK, "it runs when the module is not draining");
             assert_eq!(in_flight(1), 0, "and is not in flight once it returned");
             set_draining(1, true);
-            assert_eq!(ask(0x38), E_BUSY, "its module is draining: the host asks again");
+            assert_eq!(
+                ask(0x38),
+                E_BUSY,
+                "its module is draining: the host asks again"
+            );
             assert_eq!(in_flight(1), 0);
             set_draining(1, false);
             assert_eq!(ask(0x38), OK);
@@ -546,12 +658,32 @@ mod tests {
         let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
         unsafe {
             crate::package::resident::state::st().magic = dkrt_abi::runtime_state::STATE_MAGIC;
-            let used: Vec<u32> = (0..dkrt_abi::MAX_MODULES).map(|i| crate::package::resident::state::st().modules[i].used).collect();
+            let used: Vec<u32> = (0..dkrt_abi::MAX_MODULES)
+                .map(|i| crate::package::resident::state::st().modules[i].used)
+                .collect();
             for i in 0..dkrt_abi::MAX_MODULES {
                 crate::package::resident::state::st().modules[i].used = u32::from(i < 3);
             }
             let page = |start: u8| {
-                let mut msg = [0xf0, 0x7d, 0x64, 0x6b, VERSION, CMD_MODULES as u8, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+                let mut msg = [
+                    0xf0,
+                    0x7d,
+                    0x64,
+                    0x6b,
+                    VERSION,
+                    CMD_MODULES as u8,
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                ];
                 let n = pack([start].as_ptr(), 1, msg.as_mut_ptr().add(7));
                 msg[7 + n] = 0xf7;
                 assert_eq!(dkrt_midi_rx(msg.as_ptr(), 8 + n as u32, 0), 1);
@@ -560,14 +692,24 @@ mod tests {
             };
             assert_eq!(page(0), (3, 3, 0), "from the first record");
             assert_eq!(page(1), (3, 2, 1), "from record 1: the two after it");
-            assert_eq!((page(9).0, page(9).1), (3, 0), "past the end: no record, the total stays");
+            assert_eq!(
+                (page(9).0, page(9).1),
+                (3, 0),
+                "past the end: no record, the total stays"
+            );
             for (i, u) in used.into_iter().enumerate() {
                 crate::package::resident::state::st().modules[i].used = u;
             }
         }
     }
 
-    unsafe extern "C" fn answers_77(_cmd: u32, _seq: u32, _body: *const u8, _len: u32, _out: *mut u8) -> i32 {
+    unsafe extern "C" fn answers_77(
+        _cmd: u32,
+        _seq: u32,
+        _body: *const u8,
+        _len: u32,
+        _out: *mut u8,
+    ) -> i32 {
         -77
     }
 
@@ -582,12 +724,28 @@ mod tests {
             let range = E_CMD_RANGE as i32;
             assert_eq!(host_register(0x38, 0, Some(answers_ok)), range, "empty");
             assert_eq!(host_register(0x38, 1, None), range, "no handler");
-            assert_eq!(host_register(0x40, 1, Some(answers_ok)), range, "outside every reserved range");
-            assert_eq!(host_register(0x3d, 2, Some(answers_ok)), range, "across the end of a reserved range");
+            assert_eq!(
+                host_register(0x40, 1, Some(answers_ok)),
+                range,
+                "outside every reserved range"
+            );
+            assert_eq!(
+                host_register(0x3d, 2, Some(answers_ok)),
+                range,
+                "across the end of a reserved range"
+            );
             assert_eq!(host_register(0x38, 1, Some(answers_77)), OK);
-            assert_eq!(host_register(0x38, 1, Some(answers_ok)), range, "over a registered one");
+            assert_eq!(
+                host_register(0x38, 1, Some(answers_ok)),
+                range,
+                "over a registered one"
+            );
             assert_eq!(ask(0x38), -77, "the handler's own status");
-            assert_eq!(ask(0x39), E_PROTO, "inside the reserved range but not registered");
+            assert_eq!(
+                ask(0x39),
+                E_PROTO,
+                "inside the reserved range but not registered"
+            );
             dlog::leave_module(prev);
             release_cmds(1);
         }

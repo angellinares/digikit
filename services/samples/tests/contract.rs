@@ -127,7 +127,7 @@ fn fixture(device: u32) -> Fixture {
 
 #[test]
 fn the_samples_service_passes_the_contract_on_every_device_with_a_dsp() {
-    for p in ALL.iter().filter(|p| p.dyn_types > 0) {
+    for p in ALL.iter().filter(|p| p.has_dsp && p.dyn_types > 0) {
         provider_contract::<SamplesRecipe>(&fixture(p.id));
     }
 }

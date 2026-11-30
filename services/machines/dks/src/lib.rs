@@ -62,15 +62,12 @@ dkrt_svc_rt::service!(
 );
 
 #[cfg(feature = "peer-audio")]
-mod picker;
-
-#[cfg(feature = "peer-audio")]
 dkrt_svc_rt::service!(
     Machines,
     "machines",
     &KINDS_MACHINES,
     parts = [Records, Processor, Tick, Describe],
     hooks = [],
-    fills = [("peer_picker", picker::machines_peer_picker, dsp = "peer")],
+    fills = [],
     exports = gen_exports::exports()
 );

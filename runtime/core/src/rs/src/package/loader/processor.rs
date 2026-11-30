@@ -36,7 +36,11 @@ pub(super) struct Job {
 }
 
 impl Job {
-    pub(super) const FREE: Job = Job { kind: 0, provider: 0, state: State::Free };
+    pub(super) const FREE: Job = Job {
+        kind: 0,
+        provider: 0,
+        state: State::Free,
+    };
 }
 
 /// Backstop for a boot with a stalled peer or no firmware block clock.
@@ -100,7 +104,12 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         // routing by kind replaces it.
         let voice = Voice::parse(bytes, keys).map_err(|_| E_DSP_FORMAT)?;
         let h = voice.header();
-        let (kind, device, key, size) = (peer_voice::MAGIC, h.device(), h.machine_key(), voice.section().len() as u32);
+        let (kind, device, key, size) = (
+            peer_voice::MAGIC,
+            h.device(),
+            h.machine_key(),
+            voice.section().len() as u32,
+        );
         if device != self.p.device_id() {
             return Err(E_DSP_DEVICE);
         }
@@ -127,11 +136,16 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     }
 
     fn job(&self, rec: usize) -> Option<Job> {
-        self.processors.get(rec).copied().filter(|j| !matches!(j.state, State::Free))
+        self.processors
+            .get(rec)
+            .copied()
+            .filter(|j| !matches!(j.state, State::Free))
     }
 
     fn job_mut(&mut self, rec: usize) -> Option<&mut Job> {
-        self.processors.get_mut(rec).filter(|j| !matches!(j.state, State::Free))
+        self.processors
+            .get_mut(rec)
+            .filter(|j| !matches!(j.state, State::Free))
     }
 
     pub(super) unsafe fn stage_processor(&mut self, rec: usize, c: &Checked) -> i32 {
@@ -207,7 +221,10 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
                     ..job
                 };
             }
-            if self.job(rec).is_some_and(|j| matches!(j.state, State::Reclaiming)) {
+            if self
+                .job(rec)
+                .is_some_and(|j| matches!(j.state, State::Reclaiming))
+            {
                 // Leave the job in place until the package manager can reclaim the consumer.
                 retired.get_or_insert(ProcessorEvent::Retired(rec));
             }
@@ -271,7 +288,11 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
 
     #[cfg(test)]
     pub(crate) fn hold_processor_for_test(&mut self, rec: usize) {
-        self.processors[rec] = Job { kind: 0, provider: 0, state: State::Active };
+        self.processors[rec] = Job {
+            kind: 0,
+            provider: 0,
+            state: State::Active,
+        };
     }
 
     pub(crate) fn processor_reclaimed(&mut self, rec: usize) {

@@ -7,6 +7,8 @@ ROOT = REPO_ROOT
 
 from tools.coldfire import regions  # noqa: E402
 
+pytestmark = pytest.mark.integration
+
 
 def _need(image):
     if not (ROOT / "out" / "sections" / image / "section_3_MAIN_OS.bin").exists():

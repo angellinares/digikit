@@ -14,7 +14,13 @@ pub unsafe fn check(reg: *const u8, size: u32, image_size: u32, device: u32) -> 
 }
 
 /// The walker of `check`: the layout of the section against the lengths the services declare, then each service's own records.
-pub(crate) unsafe fn check_with(l: ServiceTable, reg: *const u8, size: u32, image_size: u32, device: u32) -> i32 {
+pub(crate) unsafe fn check_with(
+    l: ServiceTable,
+    reg: *const u8,
+    size: u32,
+    image_size: u32,
+    device: u32,
+) -> i32 {
     if size == 0 {
         return OK;
     }
@@ -42,7 +48,13 @@ pub unsafe fn apply(owner: u8, reg: *const u8, size: u32, base: u32) -> i32 {
 }
 
 /// The walker of `apply`: each service writes its records, in list order; the first failure stops the walk.
-pub(crate) unsafe fn apply_with(l: ServiceTable, owner: u8, reg: *const u8, size: u32, base: u32) -> i32 {
+pub(crate) unsafe fn apply_with(
+    l: ServiceTable,
+    owner: u8,
+    reg: *const u8,
+    size: u32,
+    base: u32,
+) -> i32 {
     if size == 0 {
         return OK;
     }

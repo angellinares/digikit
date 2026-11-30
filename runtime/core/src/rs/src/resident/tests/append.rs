@@ -109,6 +109,39 @@ fn a_table_with_several_grown_groups_is_read_at_the_package_layout() {
     assert_eq!(open(&t, RESIDENT_MINOR + 3).err().map(|r| r.reason), Some(Reason::Minor));
 }
 
+/// The heap row came with 2.6: a package built for it is refused by a 2.5 resident (no index past the older imports table), and a 2.5 package runs on a 2.6 one.
+#[test]
+fn a_package_needing_the_heap_row_is_refused_by_a_2_5_resident() {
+    assert!(RESIDENT_MINOR >= 6);
+    let mut resident_2_5 = copy();
+    resident_2_5.header.minor = 5;
+    assert_eq!(open(&resident_2_5, 6).err().map(|r| r.reason), Some(Reason::Minor));
+    assert!(open(&copy(), 5).is_ok());
+}
+
+/// The package block length came with 2.7 (`DkrtBootInfo.package_block_bytes`): a package built for it is refused by a 2.6 resident, and a 2.6 package runs on a 2.7 one.
+#[test]
+fn a_package_reading_the_package_block_length_is_refused_by_a_2_6_resident() {
+    assert!(RESIDENT_MINOR >= 7);
+    let mut resident_2_6 = copy();
+    resident_2_6.header.minor = 6;
+    assert_eq!(open(&resident_2_6, 7).err().map(|r| r.reason), Some(Reason::Minor));
+    assert!(open(&copy(), 6).is_ok());
+}
+
+/// The memory source flag and the heap sample words came with 2.7 too (`DkrtBootInfo.memory_on_heap`, `heap_total`, `heap_free`, `heap_largest`, the HEAP row's inputs): the
+/// boot group of the 2.7 resident is the layout that holds them, so a package reading them is refused by a 2.6 resident and a 2.6 package still runs on a 2.7 one.
+#[test]
+fn a_package_reading_the_heap_row_words_is_refused_by_a_2_6_resident() {
+    assert!(RESIDENT_MINOR >= 7);
+    assert_eq!(core::mem::offset_of!(dkrt_sdk::DkrtBootInfo, memory_on_heap), 264);
+    assert_eq!(core::mem::size_of::<dkrt_sdk::DkrtBootInfo>(), 264 + 4 * 4);
+    let mut resident_2_6 = copy();
+    resident_2_6.header.minor = 6;
+    assert_eq!(open(&resident_2_6, 7).err().map(|r| r.reason), Some(Reason::Minor));
+    assert!(open(&copy(), 6).is_ok());
+}
+
 /// A group one byte short of the package's layout is refused with its name and both sizes, for every group (the first and the last of the table included), and nothing
 /// is copied.
 #[test]
@@ -217,6 +250,7 @@ fn observer_imports_extend_the_resident_2_4_prefix() {
     assert_eq!(offset_of!(ImportRows, dk_debug_speed_flags), 36 * pointer);
     assert_eq!(offset_of!(ImportRows, dk_debug_top_view), 37 * pointer);
     assert_eq!(offset_of!(ImportRows, dk_debug_read_parameter), 38 * pointer);
+    assert_eq!(offset_of!(ImportRows, dk_debug_heap), 39 * pointer);
 
     assert!(open(&copy(), 5).is_ok());
     let mut old = copy();

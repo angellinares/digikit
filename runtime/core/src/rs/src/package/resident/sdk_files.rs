@@ -2,7 +2,13 @@
 use super::table;
 
 #[inline(always)]
-pub(crate) unsafe fn sdk_create(root: u32, path: *const u8, size: u32, hash4: *const u8, flags: u32) -> i32 {
+pub(crate) unsafe fn sdk_create(
+    root: u32,
+    path: *const u8,
+    size: u32,
+    hash4: *const u8,
+    flags: u32,
+) -> i32 {
     (table().sdk_files.create)(root, path, size, hash4, flags)
 }
 

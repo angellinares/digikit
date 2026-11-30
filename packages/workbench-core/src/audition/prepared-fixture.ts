@@ -7,7 +7,7 @@ import type { CaptureHost, CaptureSource, EffectTake } from './capture.ts';
 import { runEffectTargetTest, type EffectTargetTestResult } from './effect-target-test.ts';
 import { defaultSendScenario, defaultTargetChecks, type TargetScenario, type TargetTake } from './target-scenario.ts';
 import type { FixturePanel } from './fixture-panel.ts';
-import { projectPanelFor, slotOf } from './project-panel.ts';
+import { endEvent, projectPanelFor, slotOf } from './project-panel.ts';
 import { fileBackedSamples } from './sample-pool.ts';
 import { stimulusPlayer, type StimulusPlayer } from './stimulus.ts';
 import {
@@ -143,7 +143,7 @@ async function startProject(
   const { profile, module, signal, step, report } = context;
   const panel = await projectPanelFor(link.session, profile, signal);
   // The fresh boot project becomes the user's original: saved in slot 1, which makes it the device's current project.
-  await step('project-save-original', async () => ({ slot: slotOf(await panel.saveAs(0)) }));
+  await step('project-save-original', async () => ({ slot: slotOf(endEvent(await panel.saveAs(0))) }));
   const test = new TestProject(
     {
       session: link.session,

@@ -9,6 +9,8 @@ import subprocess
 import pytest
 from support.paths import REPO_ROOT
 
+pytestmark = pytest.mark.port
+
 MOD = REPO_ROOT / "modules/tool/digikit/probe"
 
 HARNESS = r"""

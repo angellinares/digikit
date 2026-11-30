@@ -3,6 +3,7 @@ import { existsSync, globSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, normalize } from 'node:path';
 import { pathDeps } from './cargo.mjs';
 import { read } from './module-manifests.mjs';
+import { BUILD_SOURCES, NOT_BUILD_INPUTS } from './not-build-inputs.mjs';
 
 // Headers that a build reads. A textual scan of `#include` and `.include` over the build's sources and the
 // headers they reach (conditional includes count: the scan is wider than the preprocessor). A name is looked up in the
@@ -44,7 +45,12 @@ export const sourceIncludeInputs = (workspaceRoot, sources, dirs) => {
 
 // The merge load selector follows the module's own and explicitly borrowed build inputs. Shared compiler
 // surfaces still feed pack and the real conformance run, and are exercised in the gate by the runtime fixtures.
-export const packSourceInputs = (workspaceRoot, byId, manifests, { privateOnly = false } = {}) => {
+// `own` (a module id) is a pack's target: `patchkit pack` builds only the objects of that module, and only a content module's (a core module's
+// objects are read as committed files: packages/patchkit/src/build/mod.rs `builds`, module.rs `read_paths`). The other modules of the
+// closure then contribute their committed objects and the other files their manifest names, not their sources: the pack of a content module
+// succeeds with every source of the required core modules unreadable and gives the same bytes. Without `own` (build-objects, which compiles
+// the closure's objects) every closure source is an input.
+export const packSourceInputs = (workspaceRoot, byId, manifests, { privateOnly = false, own } = {}) => {
   const bounded = (path) => {
     const normalized = normalize(path);
     if (isAbsolute(normalized) || normalized === '..' || normalized.startsWith('../'))
@@ -59,7 +65,10 @@ export const packSourceInputs = (workspaceRoot, byId, manifests, { privateOnly =
         throw new Error(`Ambiguous Cargo workspace member ${root}`);
       owners.push({ name: read(workspaceRoot, join(root, 'Cargo.toml')).package.name, root });
     }
-  const projects = new Set([...byId].filter(([, module]) => manifests.includes(module.file)).map(([id]) => id));
+  // A module whose sources the pack compiles: all of the closure, or with `own` that content module alone.
+  const compiled = (id, module) =>
+    manifests.includes(module.file) && (own === undefined || (id === own && module.manifest?.category !== 'core'));
+  const projects = new Set([...byId].filter(([id, module]) => compiled(id, module)).map(([id]) => id));
   const paths = new Set();
   const include = (path, directory = false) => {
     path = bounded(path);
@@ -114,9 +123,40 @@ export const packSourceInputs = (workspaceRoot, byId, manifests, { privateOnly =
   };
   const buildSources = new Set();
   const buildDirs = new Set();
-  for (const module of byId.values()) {
+  // The files of a module that is not compiled: its committed objects and the files its manifest names besides object sources.
+  const referenced = (module) => {
+    const dir = dirname(module.file);
+    const sources = new Set((module.objects ?? []).flatMap((o) => o.sources ?? []));
+    const found = new Set((module.objects ?? []).map((o) => o.path));
+    const walk = (value) => {
+      if (typeof value === 'string') found.add(value);
+      else if (Array.isArray(value)) value.forEach(walk);
+      else if (value && typeof value === 'object') Object.values(value).forEach(walk);
+    };
+    walk(module.doc);
+    return [...found].filter((rel) => {
+      if (!rel || isAbsolute(rel) || /[?*[]|^\.\.|\s/.test(rel) || sources.has(rel)) return false;
+      try {
+        return statSync(join(workspaceRoot, dir, rel)).isFile();
+      } catch {
+        return false;
+      }
+    });
+  };
+  for (const [id, module] of byId) {
     if (!manifests.includes(module.file)) continue;
+    if (!compiled(id, module)) {
+      for (const rel of referenced(module)) paths.add(`{workspaceRoot}/${bounded(join(dirname(module.file), rel))}`);
+      continue;
+    }
     buildDirs.add(dirname(module.file));
+    // A module with Workbench queries (`workbench/*.proto`): patchkit compiles them with sdk/proto/dk/options.proto
+    // (packages/patchkit/src/build/wire/queries.rs `Queries::read`) when it builds and packs the module.
+    const protos = globSync('workbench/*.proto', { cwd: join(workspaceRoot, dirname(module.file)) });
+    if (protos.length) {
+      paths.add(`{workspaceRoot}/${dirname(module.file)}/workbench/*.proto`);
+      if (!privateOnly) paths.add('{workspaceRoot}/sdk/proto/**/*');
+    }
     for (const object of module.objects)
       for (const source of object.sources ?? []) {
         if (isAbsolute(source) || /[?*[]/.test(source)) throw new Error(`Ambiguous pack source path: ${source}`);
@@ -135,8 +175,10 @@ export const packSourceInputs = (workspaceRoot, byId, manifests, { privateOnly =
       }
   }
   return [
-    { input: 'production', projects: [...projects].sort() },
+    { input: BUILD_SOURCES, projects: [...projects].sort() },
     ...[...paths].sort(),
     ...buildHeaders(workspaceRoot, buildSources, [...buildDirs].sort(), privateOnly),
+    // No build reads a test source, Markdown or project file (an edit of one re-keys no pack, object build or conformance task).
+    ...NOT_BUILD_INPUTS,
   ];
 };

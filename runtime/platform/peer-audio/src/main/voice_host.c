@@ -1,7 +1,6 @@
 #include "voice_host.h"
 #include "owner_map.h"
 #include "sample_store.h"
-#include "stored_defaults.h"
 #include <dk/core/status.h>
 #include <dk/gen/machine.h>
 #include <dk/sample/pool.h>
@@ -105,15 +104,20 @@ static void forget_type(VoiceHostState *h, uint32_t type)
     h->type_voices[type - 1] = 0;
     h->pool_entries[type - 1] = 0;
     h->pool_offset[type - 1] = 0;
-    for (uint32_t i = 0; i < PEER_VOICE_DEFAULTS; ++i)
-        h->default_word[type - 1][i] = PEER_VOICE_NO_DEFAULT;
     owner_map_drop(&owner_map, type);
-    for (uint32_t track = 0; track < PEER_AUDIO_TRACKS; ++track)
-        if (h->bound[track] == type)
-            h->bound[track] = 0;
+    h->kit[type - 1] = 0;
 }
 
-enum { PH_RETIRE_OLD = 0, PH_WRITE, PH_INSTALL, PH_REBIND };
+/* The slot that holds machine type `kit` (0: none). */
+static uint32_t slot_of(const VoiceHostState *h, uint32_t kit)
+{
+    for (uint32_t t = 1; t <= PEER_AUDIO_VOICE_TYPES; ++t)
+        if (h->kit[t - 1] == kit && h->type_state[t - 1] != VH_FREE)
+            return t;
+    return 0;
+}
+
+enum { PH_RETIRE_OLD = 0, PH_WRITE, PH_INSTALL };
 
 /* The install in progress, from the step it is at. */
 static int32_t install_steps(VoiceHostState *h)
@@ -123,8 +127,8 @@ static int32_t install_steps(VoiceHostState *h)
         int32_t status;
         switch (h->phase) {
         case PH_RETIRE_OLD:
-            /* A parked or silent type that gets code (or a voice that is parked) is retired first;
-             * the tracks bound to it are bound again when the new voice is in. */
+            /* A parked or silent type that gets code (or a voice that is parked) is retired first; the tracks of its machine type play
+             * silence until the new voice is in. */
             status = command(h, PEER_AUDIO_VOICE_RETIRE, type, 0, h->keep_pool, 0, 0, 0);
             if (status != DK_OK)
                 return status;
@@ -155,8 +159,10 @@ static int32_t install_steps(VoiceHostState *h)
             uint8_t ranges[4 * PEER_AUDIO_VOICE_RANGES];
             for (uint32_t i = 0; i < 2 * PEER_AUDIO_VOICE_RANGES; ++i)
                 put16(ranges + 2 * i, h->ranges[i]);
-            status = command(h, PEER_AUDIO_VOICE_INSTALL, type, h->generation, h->keep_pool,
-                             h->words, ranges, sizeof(ranges));
+            /* offset: bit 0 keeps the pool, bits 8 .. 15 the machine type that selects the voice */
+            status = command(h, PEER_AUDIO_VOICE_INSTALL, type, h->generation,
+                             h->keep_pool | (uint32_t)h->target_kit << 8, h->words, ranges,
+                             sizeof(ranges));
             if (status != DK_OK)
                 return status;
             if (!h->keep_pool)
@@ -166,31 +172,13 @@ static int32_t install_steps(VoiceHostState *h)
                 h->pool_entries[type - 1] = h->target_pool_entries;
                 h->pool_offset[type - 1] = h->target_pool_offset;
             }
-            for (uint32_t i = 0; i < PEER_VOICE_DEFAULTS; ++i)
-                h->default_word[type - 1][i] = h->target_default_word[i];
             h->type_state[type - 1] = h->target_state;
             h->type_voices[type - 1] = h->target_voices;
+            h->kit[type - 1] = h->target_kit;
             owner_map_commit(&owner_map);
-            h->rebind_next = 0;
-            h->phase = PH_REBIND;
-            break;
+            finish(h);
+            return DK_OK;
         }
-        default: /* PH_REBIND: the tracks that were bound to the type, one command each */
-            while (h->rebind_next < PEER_AUDIO_TRACKS && h->bound[h->rebind_next] != type)
-                ++h->rebind_next;
-            if (h->rebind_next == PEER_AUDIO_TRACKS) {
-                finish(h);
-                return DK_OK;
-            }
-            if (h->rebind_next >= h->target_voices) {
-                h->bound[h->rebind_next++] = 0; /* the new voice has no voice for this track */
-                break;
-            }
-            status = command(h, PEER_AUDIO_VOICE_BIND, type, 0, 0, h->rebind_next, 0, 0);
-            if (status != DK_OK)
-                return status;
-            ++h->rebind_next;
-            break;
         }
     }
 }
@@ -276,16 +264,17 @@ int32_t voice_host_install(void *ctx, const dk_voice_install *req, uint32_t *typ
          * busy, also a call that is identical to the one in progress: the host has one staging
          * buffer and only the type tells a continuation from another client's request. Only
          * `retire` of the type gives the install up and frees the buffer. */
-        if (h->op != VH_OP_INSTALL || req->payload || asked != h->type) {
+        if (h->op != VH_OP_INSTALL || req->payload || asked != h->target_kit) {
             *type_out = 0; /* not accepted: no type is held for this call */
             return DK_VH_LOADING;
         }
         int32_t status = install_run(h);
         if (status == DK_OK)
-            *type_out = h->type;
+            *type_out = h->target_kit;
         return status;
     }
-    if (asked > PEER_AUDIO_VOICE_TYPES)
+    /* The type is the machine type of the frame: the host cannot choose one. */
+    if (asked == 0 || asked > 255)
         return DK_E_TYPE_RANGE;
     const int silent = !req->payload && req->payload_bytes == 0;
     if (!silent) {
@@ -293,7 +282,7 @@ int32_t voice_host_install(void *ctx, const dk_voice_install *req, uint32_t *typ
         if (status != DK_OK)
             return status;
     }
-    uint32_t type = asked;
+    uint32_t type = slot_of(h, asked); /* the slot that holds the machine type, else a free one */
     if (type == 0) {
         for (uint32_t t = 1; t <= PEER_AUDIO_VOICE_TYPES && !type; ++t)
             if (h->type_state[t - 1] == VH_FREE)
@@ -314,9 +303,6 @@ int32_t voice_host_install(void *ctx, const dk_voice_install *req, uint32_t *typ
     h->keep_pool = held != VH_FREE && req->owner != 0 && owner_map.owner[type - 1] == req->owner;
     h->target_pool_entries = 0;
     h->target_pool_offset = 0;
-    for (uint32_t i = 0; i < PEER_VOICE_DEFAULTS; ++i)
-        h->target_default_word[i] =
-            silent ? PEER_VOICE_NO_DEFAULT : header_word(req->payload, PEER_VOICE_W_DEFAULT + i);
     if (!silent) {
         h->target_pool_entries = (uint8_t)header_word(req->payload, PEER_VOICE_W_POOL_ENTRIES);
         h->target_pool_offset = header_word(req->payload, PEER_VOICE_W_POOL_OFFSET);
@@ -325,6 +311,7 @@ int32_t voice_host_install(void *ctx, const dk_voice_install *req, uint32_t *typ
             h->keep_pool = 0;
     }
     h->type = (uint8_t)type;
+    h->target_kit = (uint8_t)asked;
     h->replace = held != VH_FREE;
     h->phase = h->replace ? PH_RETIRE_OLD : silent ? PH_INSTALL : PH_WRITE;
     h->generation = h->generation + 1 ? h->generation + 1 : 1;
@@ -351,33 +338,36 @@ int32_t voice_host_install(void *ctx, const dk_voice_install *req, uint32_t *typ
     h->op = VH_OP_INSTALL;
     int32_t status = install_run(h);
     if (status == DK_OK || status == DK_VH_LOADING)
-        *type_out = h->type;
+        *type_out = h->target_kit;
     return status;
 }
 
-int32_t voice_host_retire(void *ctx, uint32_t type)
+int32_t voice_host_retire(void *ctx, uint32_t kit)
 {
     VoiceHostState *h = ctx;
     if (!h)
         return DK_E_FORMAT;
-    if (type == 0 || type > PEER_AUDIO_VOICE_TYPES)
+    if (kit == 0 || kit > 255)
         return DK_E_TYPE_RANGE;
     int forced = 0;
-    if ((h->op == VH_OP_INSTALL && h->type == type) || h->op == VH_OP_BIND) {
+    uint32_t type = slot_of(h, kit);
+    if (h->op == VH_OP_INSTALL && h->target_kit == kit) {
         /* The install of the type is given up. A command of it in flight is abandoned (the mailbox
-         * is reused only after the peer answered it); the peer may hold staged words of it. A bind
-         * nobody repeats (its lane is retiring) is given up too: the retire undoes what the peer
-         * applied of it. */
+         * is reused only after the peer answered it); the peer may hold staged words of it. */
+        type = h->type;
         finish(h);
         forced = 1;
-    } else if (h->op != VH_OP_NONE && !(h->op == VH_OP_RETIRE && h->type == type)) {
+    } else if (h->op != VH_OP_NONE && !(h->op == VH_OP_RETIRE && h->target_kit == kit)) {
         return DK_VH_LOADING;
+    } else if (h->op == VH_OP_RETIRE) {
+        type = h->type;
     }
     if (h->op == VH_OP_NONE) {
-        if (h->type_state[type - 1] == VH_FREE && !forced)
+        if (type == 0 || (h->type_state[type - 1] == VH_FREE && !forced))
             return DK_E_NOT_FOUND;
         h->op = VH_OP_RETIRE;
         h->type = (uint8_t)type;
+        h->target_kit = (uint8_t)kit;
     }
     int32_t status = command(h, PEER_AUDIO_VOICE_RETIRE, type, 0, 0, 0, 0, 0);
     if (status == DK_OK) {
@@ -389,36 +379,25 @@ int32_t voice_host_retire(void *ctx, uint32_t type)
     return status;
 }
 
-int32_t voice_host_bind(void *ctx, uint32_t track, uint32_t type)
+/* The peer plays the voice of the machine type that a track's frame names, so no command goes to the peer. The call checks its arguments, answers OK for an installed type (the SHARC
+ * host checks it the same way) and for type 0, the stock machine. The parameter defaults of a chosen machine are the firmware's: its machine change reads them from the rows (the reverse maps of `core/rows`). */
+int32_t voice_host_bind(void *ctx, uint32_t track, uint32_t kit)
 {
     VoiceHostState *h = ctx;
     if (!h)
         return DK_E_FORMAT;
     if (track >= PEER_AUDIO_TRACKS)
         return DK_E_FORMAT;
-    if (type > PEER_AUDIO_VOICE_TYPES)
+    if (kit > 255)
         return DK_E_TYPE_RANGE;
-    if (h->op != VH_OP_NONE && !(h->op == VH_OP_BIND && h->type == type && h->arg == track))
-        return DK_VH_LOADING;
-    if (h->op == VH_OP_NONE) {
-        if (type && h->type_state[type - 1] == VH_FREE)
-            return DK_E_NOT_FOUND;
-        if (type && track >= h->type_voices[type - 1])
-            return DK_E_FORMAT;
-        h->op = VH_OP_BIND;
-        h->type = (uint8_t)type;
-        h->arg = track;
-    }
-    int32_t status = command(h, PEER_AUDIO_VOICE_BIND, type, 0, 0, track, 0, 0);
-    if (status == DK_OK) {
-        h->bound[track] = (uint8_t)type;
-        /* a machine that is chosen on a track starts from its defaults (a rebind after an install keeps the track's values) */
-        if (type)
-            stored_defaults_write(track, h->default_word[type - 1]);
-    }
-    if (status != DK_VH_LOADING)
-        finish(h);
-    return status;
+    if (kit == 0)
+        return DK_OK;
+    const uint32_t type = slot_of(h, kit);
+    if (type == 0)
+        return DK_E_NOT_FOUND;
+    if (track >= h->type_voices[type - 1])
+        return DK_E_FORMAT;
+    return DK_OK;
 }
 
 int32_t voice_host_count(void *ctx, uint32_t on, uint32_t overrun_ticks)
@@ -436,14 +415,15 @@ int32_t voice_host_count(void *ctx, uint32_t on, uint32_t overrun_ticks)
     return status;
 }
 
-int32_t voice_host_stats(void *ctx, uint32_t type, dk_voice_stats *out)
+int32_t voice_host_stats(void *ctx, uint32_t kit, dk_voice_stats *out)
 {
     VoiceHostState *h = ctx;
     if (!h || !out)
         return DK_E_FORMAT;
-    if (type == 0 || type > PEER_AUDIO_VOICE_TYPES)
+    if (kit == 0 || kit > 255)
         return DK_E_TYPE_RANGE;
-    if (h->type_state[type - 1] == VH_FREE)
+    const uint32_t type = slot_of(h, kit);
+    if (type == 0)
         return DK_E_NOT_FOUND;
     /* The peer writes the block while it runs: read the words of the type, once each. */
     volatile const PeerVoiceCounters *c = &peer_audio_stats->type[type - 1];

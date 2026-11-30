@@ -1,9 +1,15 @@
 use super::*;
 
-const SETTINGS_PAGE: Fixture = Fixture { leaf: "settings-page", nx: "test/settings-page" };
+const SETTINGS_PAGE: Fixture = Fixture {
+    leaf: "settings-page",
+    nx: "test/settings-page",
+};
 
 fn imports_of(file: &[u8]) -> Vec<String> {
-    let (off, n) = (be(file, dkneeds::H_IMPORT_OFF) as usize, be(file, dkneeds::H_IMPORT_N) as usize);
+    let (off, n) = (
+        be(file, dkneeds::H_IMPORT_OFF) as usize,
+        be(file, dkneeds::H_IMPORT_N) as usize,
+    );
     (0..n)
         .map(|i| {
             let at = off + i * dkneeds::CF_IMPORT_LEN as usize;
@@ -34,19 +40,40 @@ fn a_settings_page_module_links_the_component_over_existing_imports_and_needs_co
             "dk_ui_menu_refresh",
             "dk_ui_choice_at",
         ] {
-            assert!(imports.iter().any(|i| i == want), "{}: the packed page does not import {want}", dev.name);
+            assert!(
+                imports.iter().any(|i| i == want),
+                "{}: the packed page does not import {want}",
+                dev.name
+            );
         }
         for refused in ["dk_ui_menu_new", "dk_ui_settings_row"] {
-            assert!(!imports.iter().any(|i| i == refused), "{}: a page module that imports {refused} could not be reloaded", dev.name);
+            assert!(
+                !imports.iter().any(|i| i == refused),
+                "{}: a page module that imports {refused} could not be reloaded",
+                dev.name
+            );
         }
         assert_ne!(be(&file, dkneeds::H_MENU), 0, "{}: no menu entry", dev.name);
         unsafe {
             let (mut l, plan) = planned(*dev, &image, &[], &[&SETTINGS_PAGE], &SERVICES);
             let _run = boot_run(&mut l, &plan, &[&SETTINGS_PAGE], true);
-            assert!(imports_resolve(&mut l, &image, &file, "settings-page"), "{}: the image has core/ui", dev.name);
-            let bare = Image { entries: Vec::new(), modules: Vec::new() };
-            let refused = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| imports_resolve(&mut l, &bare, &file, "settings-page")));
-            assert!(refused.is_err(), "{}: an image without core/ui accepted the page's dk_ui_* imports", dev.name);
+            assert!(
+                imports_resolve(&mut l, &image, &file, "settings-page"),
+                "{}: the image has core/ui",
+                dev.name
+            );
+            let bare = Image {
+                entries: Vec::new(),
+                modules: Vec::new(),
+            };
+            let refused = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                imports_resolve(&mut l, &bare, &file, "settings-page")
+            }));
+            assert!(
+                refused.is_err(),
+                "{}: an image without core/ui accepted the page's dk_ui_* imports",
+                dev.name
+            );
         }
         let _ = clean_state();
     }

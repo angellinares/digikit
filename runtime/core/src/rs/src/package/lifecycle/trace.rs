@@ -6,12 +6,12 @@
 //! in the small ring, so a boot's own events stay in it. The producer pays one test while nothing listens.
 
 use super::session::Handle;
-use crate::package::resident::dlog;
+use super::{RtHost, RtInstallers, RtLinker, RtPlacer, Session};
 use crate::package::loader::{Images, Registry};
+use crate::package::resident::dlog;
 use dkrt_abi::package::PackageId;
 use dkrt_abi::package_platform::PackagePlatform;
 use dkrt_abi::MAX_MODULES;
-use super::{RtHost, RtInstallers, RtLinker, RtPlacer, Session};
 use dkrt_lifecycle::{Phase, Step, Trace, Traced};
 use dkrt_sdk::logk;
 
@@ -42,9 +42,22 @@ fn kind_of(package: PackageId) -> u32 {
 }
 
 /// Log one event of operation `op`. `detail` is the fifth word: what the step adds (the task a park wait waits for), else 0.
-pub(crate) unsafe fn emit(op: u32, phase: Phase, step: Step, package: PackageId, name_hash: u32, status: i32, detail: u32) {
-    let info = phase as u32 | (step as u32) << 8 | kind_of(package) << 16 | (package.0 as u32) << 24;
-    dlog::ev(logk::LIFECYCLE, dlog::INFO, [op, name_hash, info, status as u32, detail]);
+pub(crate) unsafe fn emit(
+    op: u32,
+    phase: Phase,
+    step: Step,
+    package: PackageId,
+    name_hash: u32,
+    status: i32,
+    detail: u32,
+) {
+    let info =
+        phase as u32 | (step as u32) << 8 | kind_of(package) << 16 | (package.0 as u32) << 24;
+    dlog::ev(
+        logk::LIFECYCLE,
+        dlog::INFO,
+        [op, name_hash, info, status as u32, detail],
+    );
 }
 
 /// Log what the state handoff did for the service named `name_hash` (`STATE_CARRIED`): nothing for a service that started fresh.
@@ -55,7 +68,11 @@ pub(crate) unsafe fn emit_state(op: u32, name_hash: u32, outcome: &super::carrie
         Outcome::Carried { version, len } => (0, version, len),
         Outcome::Dropped { why, version, len } => (why as u32, version, len),
     };
-    dlog::ev(logk::STATE_CARRIED, dlog::INFO, [op, name_hash, code, version as u32, len]);
+    dlog::ev(
+        logk::STATE_CARRIED,
+        dlog::INFO,
+        [op, name_hash, code, version as u32, len],
+    );
 }
 
 /// The trace of one manager's seams: it finds the file name of a package through the session the seams share.
@@ -93,7 +110,11 @@ impl<P: PackagePlatform, M: Images, R: Registry> Trace for RtTrace<P, M, R> {
         unsafe {
             // the end of a place says where the image went, so a spinning program counter of a device run maps to its package (the size is in the module list)
             let (s, l) = self.0.get();
-            let detail = if phase == Phase::End && step == Step::Place && status == 0 { s.flight.placed_span().0 } else { 0 };
+            let detail = if phase == Phase::End && step == Step::Place && status == 0 {
+                s.flight.placed_span().0
+            } else {
+                0
+            };
             emit(l.op(), phase, step, package, name, status, detail)
         }
     }
@@ -110,5 +131,10 @@ pub(crate) fn traced_seams<P: PackagePlatform, M: Images, R: Registry>(
 ) {
     let trace = RtTrace::new(Handle(session as *mut _));
     let (placer, linker, installers, host) = session.seams();
-    (Traced::new(placer, trace.clone()), Traced::new(linker, trace.clone()), Traced::new(installers, trace.clone()), Traced::new(host, trace))
+    (
+        Traced::new(placer, trace.clone()),
+        Traced::new(linker, trace.clone()),
+        Traced::new(installers, trace.clone()),
+        Traced::new(host, trace),
+    )
 }

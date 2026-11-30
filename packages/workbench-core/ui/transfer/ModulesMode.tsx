@@ -1,7 +1,6 @@
-// Transfer page, Modules mode. On your computer: the built modules of the library folder (out/modules/<device>/, filled by the workbench
-// app's `lib_build`) in their groups, and "Add .dkm" or a drop for a module from outside it. On device: what the card holds. The page speaks the
-// upload protocol itself, in TypeScript (packages/workbench-core/src/modules), over the selected target; no process is started and nothing is built. Install
-// uploads and verifies each ticked module on the card; that is all. The device's selection is the device's own: the user selects the module
+// Transfer page, Modules mode. On your computer: the modules of the library (the repository's, listed from their manifests, and the imported ones) in their groups, and "Add .dkm" or a drop for a module from outside it. On device: what the card holds. The page speaks the
+// upload protocol itself, in TypeScript (packages/workbench-core/src/modules), over the selected target; no process is started. Install compiles the ticked source
+// modules for the device (the bundled WebAssembly compiler), then uploads and verifies each ticked module on the card; that is all. The device's selection is the device's own: the user selects the module
 // in MODULES on the device, then applies and restarts there. Restart only restarts the device and reports what loaded. Delete removes the
 // ticked files from the card; a loaded module stays loaded until the restart.
 import WaitNotice from './WaitNotice';
@@ -180,7 +179,7 @@ export default function ModulesMode(props: {
           if ('error' in out) throw new Error(out.error);
           done = out.message;
           if (loadAtBoot()) {
-            const refused = new Set(res.refused.map((x) => x.module));
+            const refused = new Set([...res.refused.map((x) => x.module), ...res.failed]);
             const paths = v.modules
               .filter((r) => r.id && modules.includes(r.id) && !refused.has(r.id))
               .map((r) => r.path);
@@ -241,7 +240,9 @@ export default function ModulesMode(props: {
   const removablePaths = () => {
     const v = lastView();
     const can = env.library.removable?.bind(env.library);
-    return v && can ? v.modules.filter((r) => ticks().has(rowKey(r)) && can(r.path)).map((r) => r.path) : [];
+    return v && can
+      ? v.modules.filter((r) => ticks().has(rowKey(r)) && can(r.entry ?? r.path)).map((r) => r.entry ?? r.path)
+      : [];
   };
   const removeImported = () => {
     const paths = removablePaths();
@@ -286,11 +287,7 @@ export default function ModulesMode(props: {
   /** The rows that the select-all boxes tick: every visible library module, and every file of the device that can be deleted. */
   const localKeys = () => {
     const v = lastView();
-    return v
-      ? available(v, showTests()).flatMap((g) =>
-          g.rows.filter((r) => r.id && r.compile_failed === undefined).map(rowKey),
-        )
-      : [];
+    return v ? available(v, showTests()).flatMap((g) => g.rows.filter((r) => r.id).map(rowKey)) : [];
   };
   const refusals = createMemo(() => {
     const v = lastView();
@@ -591,7 +588,7 @@ export default function ModulesMode(props: {
                               tags={localTags(r)}
                               dependencies={dependencyBadge(r.services)}
                               version={r.version ?? ''}
-                              size={formatBytes(r.file_size)}
+                              size={r.file_size ? formatBytes(r.file_size) : '—'}
                               action={sourceAction(r)}
                             />
                           )}
@@ -758,7 +755,7 @@ export default function ModulesMode(props: {
                               result: liveResults()[r.path],
                             }}
                             version={r.version ?? ''}
-                            size={formatBytes(r.file_size)}
+                            size={formatBytes(r.card_size ?? r.file_size)}
                             status={status(r)}
                             phase={phase(r)}
                           />

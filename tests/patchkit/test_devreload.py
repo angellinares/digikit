@@ -9,6 +9,9 @@ from tools.firmware import config
 from tools.patchkit import pk_devreload as dev
 from tools.patchkit import pk_dkrt, pk_services
 
+DEV = "dn2"
+OTHER_DEV = "dt2"
+
 
 def test_cf_target_and_synthetic_store_use_zero():
     assert dev.dsp_mode(["test/ui-demo"], []) == "zero"
@@ -26,8 +29,8 @@ def test_dsp_dependency_keeps_sharc():
 
 
 def test_modes_have_separate_kept_daemons():
-    assert dev.run_dir_of("dn2", "test/ui-demo", dsp="zero") != dev.run_dir_of(
-        "dn2", "test/ui-demo", dsp="sharc"
+    assert dev.run_dir_of(DEV, "test/ui-demo", dsp="zero") != dev.run_dir_of(
+        DEV, "test/ui-demo", dsp="sharc"
     )
 
 
@@ -57,7 +60,7 @@ def test_zero_session_key_actions_skip_pcm():
     session.emu.pcm_report.assert_not_called()
 
 
-@pytest.mark.parametrize("device", ["dn2", "dt2"])
+@pytest.mark.parametrize("device", [DEV, OTHER_DEV])
 def test_patch_set_hint_does_not_cover_store_or_other_sets(device):
     assert dev.target_dsp_mode("emulator", device, []) == "zero"
     assert dev.target_dsp_mode("emulator", device, ["test/sine*"]) == "sharc"
@@ -82,37 +85,38 @@ def test_zero_safe_base_still_requires_sharc_for_content_dsp():
     )
 
 
-def test_stop_checks_both_modes_without_resolving_changed_modules(monkeypatch):
-    emulators = [Mock(), Mock()]
-    connect = Mock(side_effect=[*emulators, None])
-    monkeypatch.setattr(dev, "connect", connect)
-    dev.stop("dn2", "removed/module")
-    assert connect.call_count == 3
-    for emu in emulators:
-        emu.quit.assert_called_once()
-        emu.close.assert_called_once()
-
-
-def test_stop_reaches_exact_legacy_directory_for_same_device_target_store_and_trace(
-    monkeypatch,
+def test_stop_ends_every_kept_daemon_of_the_target_whatever_its_key(
+    tmp_path, monkeypatch
 ):
-    legacy = Mock()
-    visited = []
-    expected = dev.H.OUT / "run-devreload-dn2-test_ui-demo+store-test_sine+trace"
-
-    def connect(path):
-        visited.append(path)
-        return legacy if path == expected else None
-
-    monkeypatch.setattr(dev, "connect", connect)
-    dev.stop("dn2", "test/ui-demo", ["test/sine"], trace=True)
-    assert visited == [
-        expected.with_name(expected.name + "-zero"),
-        expected.with_name(expected.name + "-sharc"),
-        expected,
+    monkeypatch.setattr(dev.H, "OUT", tmp_path)
+    mine = [
+        f"run-devreload-{DEV}-test_ui-demo-sharc-b11111111",
+        f"run-devreload-{DEV}-test_ui-demo-sharc-b22222222",
+        f"run-devreload-{DEV}-test_ui-demo-zero-b33333333",
+        f"run-devreload-{DEV}-test_ui-demo-sharc",  # from before the key
+        f"run-devreload-{DEV}-test_ui-demo",  # from before the mode
     ]
-    legacy.quit.assert_called_once()
-    legacy.close.assert_called_once()
+    others = [
+        f"run-devreload-{DEV}-test_ui-demo_x-sharc-b11111111",  # another target
+        f"run-devreload-{OTHER_DEV}-test_ui-demo-sharc-b11111111",  # another device
+        f"run-devreload-{DEV}-test_ui-demo+trace-sharc-b11111111",  # another variant
+    ]
+    daemons = {tmp_path / n: Mock() for n in [*mine, *others]}
+    for path in daemons:
+        path.mkdir()
+    monkeypatch.setattr(dev, "connect", lambda path: daemons.get(path))
+    dev.stop(DEV, "test/ui-demo")
+    for name in mine:
+        daemons[tmp_path / name].quit.assert_called_once()
+    for name in others:
+        daemons[tmp_path / name].quit.assert_not_called()
+
+
+def test_stop_with_no_daemon_touches_nothing(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(dev.H, "OUT", tmp_path)
+    monkeypatch.setattr(dev, "connect", lambda path: None)
+    dev.stop(DEV, "removed/module")
+    assert "no daemon" in capsys.readouterr().out
 
 
 @pytest.fixture
@@ -155,7 +159,7 @@ def store_build(monkeypatch, tmp_path):
 def refresh(run_dir, emu=None, ids=None, **kwargs):
     return dev.refresh_store(
         emu,
-        kwargs.get("device", "dn2"),
+        kwargs.get("device", DEV),
         kwargs.get("target", "emulator"),
         ids if ids is not None else ["test/sine*"],
         run_dir,
@@ -180,7 +184,7 @@ def test_owned_cards_share_a_ready_identity_only_for_matching_inputs(
     def prepare(name):
         run_dir = tmp_path / name
         _, card = dev.refresh_store(
-            None, "dn2", "emulator", ["test/sine*"], run_dir, False, owned=True
+            None, DEV, "emulator", ["test/sine*"], run_dir, False, owned=True
         )
         assert card.parent == run_dir
         assert not list(run_dir.glob(".dk-store-*"))
@@ -210,7 +214,7 @@ def test_unchanged_store_reuses_live_card_and_initial_selection(store_build, tmp
     assert len(requests) == 2  # one candidate pack per invocation
     card_build.assert_called_once()
     selection.assert_called_once_with(
-        card_build.call_args.args[2], ["modules/sine.dkm"], "dn2"
+        card_build.call_args.args[2], ["modules/sine.dkm"], DEV
     )
     stop.assert_not_called()
 
@@ -272,7 +276,7 @@ def test_store_directory_changes_refresh_card(store_build, tmp_path, change):
         ("ids", ["test/sine"]),
         ("trace", True),
         ("target", "different/target"),
-        ("device", "dt2"),
+        ("device", OTHER_DEV),
     ],
 )
 def test_exact_request_and_initial_selection_refresh_even_with_identical_bytes(
@@ -390,7 +394,7 @@ def test_shutdown_refuses_mismatched_discovery_identity(tmp_path):
 
 
 def test_start_mounts_prepared_card_without_repacking(monkeypatch, tmp_path):
-    cell = dev.H.Cell("dn2", "1.12", ["test/ui-demo"])
+    cell = dev.H.Cell(DEV, "1.12", ["test/ui-demo"])
     card = tmp_path / "store-card.img"
     emu = Mock()
     session = Mock(emu=emu, card=str(card))
@@ -602,7 +606,7 @@ def test_module_preview_uploads_to_mounted_card_without_rebuilding_or_stopping(
     monkeypatch.setattr(dev, "upload_store", update)
     emu = Mock()
     result = dev.refresh_store(
-        emu, "dn2", "emulator", ["test/sine*"], run_dir, False, live_update=True
+        emu, DEV, "emulator", ["test/sine*"], run_dir, False, live_update=True
     )
     assert result == (emu, card)
     update.assert_called_once()
@@ -629,7 +633,7 @@ def test_failed_upload_does_not_commit_candidate_or_replace_card(
     with pytest.raises(dev.H.HarnessError, match="verify failed"):
         dev.refresh_store(
             Mock(),
-            "dn2",
+            DEV,
             "emulator",
             ["test/sine*"],
             run_dir,
@@ -742,7 +746,7 @@ def test_missing_card_rebuilds_before_stopping_live_preview(store_build, tmp_pat
     card.unlink()
     emu = Mock()
     assert dev.refresh_store(
-        emu, "dn2", "emulator", ["test/sine*"], run_dir, False, live_update=True
+        emu, DEV, "emulator", ["test/sine*"], run_dir, False, live_update=True
     ) == (None, card)
     assert card.is_file()
     assert card_build.call_count == 2
@@ -779,13 +783,13 @@ def test_runtime_cache_key_tracks_patch_inputs(monkeypatch, tmp_path, changed):
         dev.modroots, "object_path", lambda data, folder, obj: folder / obj["path"]
     )
     monkeypatch.setattr(dev.patchkit, "binary", lambda: inputs["packer"])
-    before = dev.runtime_fingerprint(["core/base"], "dn2", inputs["stock"])
+    before = dev.runtime_fingerprint(["core/base"], DEV, inputs["stock"])
     assert before
     with inputs[changed].open("ab") as content:
         content.write(b"\n# changed")
-    assert dev.runtime_fingerprint(["core/base"], "dn2", inputs["stock"]) != before
+    assert dev.runtime_fingerprint(["core/base"], DEV, inputs["stock"]) != before
     inputs["object"].unlink()
-    assert dev.runtime_fingerprint(["core/base"], "dn2", inputs["stock"]) is None
+    assert dev.runtime_fingerprint(["core/base"], DEV, inputs["stock"]) is None
 
 
 def test_lost_upload_overlay_rebuilds_card_instead_of_using_old_module(
@@ -798,7 +802,7 @@ def test_lost_upload_overlay_rebuilds_card_instead_of_using_old_module(
     monkeypatch.setattr(dev, "upload_store", Mock())
     dev.refresh_store(
         Mock(),
-        "dn2",
+        DEV,
         "emulator",
         ["test/sine*"],
         run_dir,
@@ -810,3 +814,33 @@ def test_lost_upload_overlay_rebuilds_card_instead_of_using_old_module(
     assert b"updated" in card.read_bytes()
     assert card_build.call_count == 2
     assert not (run_dir / "store-overlay-required").exists()
+
+
+def test_kept_daemon_is_reused_only_by_the_same_binary_and_core(tmp_path, monkeypatch):
+    old, new, core = tmp_path / "old-emud", tmp_path / "new-emud", tmp_path / "core"
+    old.write_bytes(b"old build")
+    new.write_bytes(b"a newer, larger build")
+    core.write_bytes(b"core one")
+    monkeypatch.setenv("DIGI_EMUD_DN2", str(old))
+    monkeypatch.setenv("DIGI_SHARC_CORE_LIB_DN2", str(core))
+
+    def run_dir():
+        return dev.run_dir_of(DEV, "test/ui-demo", dsp="sharc")
+
+    kept = run_dir()
+    assert run_dir() == kept
+    core.write_bytes(b"core two, rebuilt")
+    after_core = run_dir()
+    assert after_core != kept
+    monkeypatch.setenv("DIGI_EMUD_DN2", str(new))
+    assert run_dir() not in (kept, after_core)
+    assert dev.run_dir_of(DEV, "test/ui-demo", dsp=None) == dev.run_dir_of(
+        DEV, "test/ui-demo", dsp=None
+    )
+
+
+def test_a_missing_binary_has_no_identity_and_is_not_built_by_naming(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setenv("DIGI_EMUD_DN2", str(tmp_path / "absent"))
+    assert dev.H.daemon_identity(DEV) == ""

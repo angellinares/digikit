@@ -194,3 +194,47 @@ def test_test_key_ignores_test_sources_only(tmp_path: Path) -> None:
     (tmp_path / names[0]).write_text("2")
     assert key() != base
     assert not emud_key.is_test_source("a/src/contest.rs")
+
+
+@pytest.mark.parametrize(
+    "name, left_out",
+    [
+        ("packages/emulator/coldfire/tests/native_kernels.rs", True),
+        ("services/fx/src/fxpage/tests.rs", True),
+        ("runtime/core/src/rs/src/store_tests.rs", True),
+        ("packages/emulator/README.md", True),
+        ("runtime/core/project.json", True),
+        ("packages/emulator/coldfire/src/lib.rs", False),
+        # the top-level tests/ holds fixtures that builds read
+        ("tests/fixtures/ping-vectors.json", False),
+        ("runtime/core/vectors/fit-vectors.json", False),
+    ],
+)
+def test_the_daemon_key_leaves_out_what_no_build_reads(
+    name: str, left_out: bool
+) -> None:
+    assert emud_key.is_not_build_input(name) is left_out
+
+
+def test_audit_accepts_the_files_the_key_leaves_out(
+    tmp_path: Path, monkeypatch
+) -> None:
+    # rustc lists the file of a `#[cfg(test)] mod` in the depfile without compiling it; the key leaves test sources,
+    # Markdown and Nx project files out (is_not_build_input), so the audit must accept them and still flag a real stray.
+    inputs = make(tmp_path)
+    monkeypatch.setattr(emud_key, "ROOT", tmp_path)
+    crate = tmp_path / "packages" / "x"
+    (crate / "src" / "store").mkdir(parents=True)
+    left_out = [
+        crate / "src" / "store" / "tests.rs",
+        crate / "src" / "store_tests.rs",
+        crate / "README.md",
+        crate / "project.json",
+    ]
+    for f in left_out:
+        f.write_text("t")
+    real = crate / "src" / "real.rs"
+    real.write_text("r")
+    target = tmp_path / "target"
+    dep = f"{target}/digi-emud: " + " ".join(str(f) for f in [*left_out, real]) + "\n"
+    assert emud_key.audit(inputs, dep, target) == [str(real)]

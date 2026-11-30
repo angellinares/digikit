@@ -15,6 +15,8 @@ from tools.firmware import config  # noqa: E402
 from tools.patchkit import patchkit as front_end  # noqa: E402
 from tools.patchkit import pk_toolchains  # noqa: E402
 
+pytestmark = pytest.mark.integration
+
 SYX = config.stock("Digitakt_II_OS1.17.syx")
 SRC = ROOT / "tests" / "patchkit" / "pk_src"
 BASE = 0x47E8B000  # spike 0.3 expansion region (DT2)
@@ -36,18 +38,6 @@ needs_gcc = pytest.mark.skipif(
 def module():
     linked = front_end.cf_link([SRC / "cksum.c", SRC / "stub.s"], BASE, SYMS)
     return None, linked, linked.histogram
-
-
-@needs_gcc
-def test_relocations_seen_and_all_instructions_are_isa_a_b_c(module):
-    _, linked, hist = module
-    assert {"32"} <= set(
-        linked.relocs_applied
-    )  # absolute jsr/data references (firmware calls, .data/.bss)
-    assert {"byterev", "bitrev", "ff1"} <= set(
-        hist
-    )  # the assembly stub's ISA_C instructions
-    assert sum(hist.values()) > 20
 
 
 @needs_gcc

@@ -34,7 +34,13 @@ impl<P: PackagePlatform, M: Images, R: Registry> Installer for RtColdFire<P, M, 
         unsafe {
             let (_, l) = self.0.get();
             // no task facts for a gated restore is answered busy as before: the manager keeps asking
-            l.package_restore(owner).map_err(|r| InstallError::Busy { task: if let Refusal::Busy { task } = r { Some(task as u32) } else { None } })
+            l.package_restore(owner).map_err(|r| InstallError::Busy {
+                task: if let Refusal::Busy { task } = r {
+                    Some(task as u32)
+                } else {
+                    None
+                },
+            })
         }
     }
 }

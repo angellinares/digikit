@@ -114,6 +114,7 @@ def test_decoded_period_write_wins_over_expiring_clock(native, count):
     assert ref.state.uregs[122] == Const(0)
 
 
+@pytest.mark.integration
 def test_failed_timer_event_retains_completed_instruction_without_partial_tick():
     # Read an absent RAM word into IRPTL, making only the subsequent event unknown.
     load = word(

@@ -5,7 +5,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join, normalize } from 'node:path';
 import { DependencyType } from '@nx/devkit';
-import { testSourceGlobs } from './test-source.mjs';
+import { BUILD_SOURCES, NOT_BUILD_INPUTS, buildSourcesInput } from './not-build-inputs.mjs';
 import { RUST_PIN } from './toolchain-pins.mjs';
 import { read } from './toml.mjs';
 
@@ -16,10 +16,10 @@ const NEEDS_PACKS = JSON.parse(
 
 const KINDS = ['dependencies', 'dev-dependencies', 'build-dependencies'];
 
-// The Nx project files of the crates are no build input: a target edit changes the task's own hash, never a binary. Without this
-// exclusion a `project.json` edit of a linked crate (patchkit, an emulator crate) selects every suite that consumes a build.
-// emud_key.py leaves the same files out of the daemon key.
-export const NOT_COMPILED = '!{workspaceRoot}/packages/**/project.json';
+// Files no build reads: test sources, Markdown and the Nx project files (tools/nx/not-build-inputs.mjs). A `project.json` edit changes
+// the task's own hash, never a binary. Without this exclusion an edit of a test file or a README selects every suite that consumes a build.
+// emud_key.py (`is_not_build_input`) leaves the same files out of the daemon key.
+export const NOT_COMPILED = NOT_BUILD_INPUTS;
 
 // CLI builds into dist/ (gitignored). Copy then rename: a running process keeps the old file.
 const CLI = {
@@ -30,17 +30,19 @@ const CLI = {
     key: 'node tools/nx/patchkit-key.mjs', // dist/bytes/patchkit-test-<device>.key, the key of live device tests
     // The test-source rule is compiled into patchkit (include_str!) and read by the key script.
     inputs: [
-      'default',
-      '^default',
+      BUILD_SOURCES,
+      `^${BUILD_SOURCES}`,
       '{workspaceRoot}/config/test-source-patterns.json',
       '{workspaceRoot}/tools/nx/test-source.mjs',
-      NOT_COMPILED,
+      '{workspaceRoot}/sdk/proto/**/*', // wasm.rs: `include_str!` of dk/options.proto
+      ...NOT_COMPILED,
     ],
   },
   'plusdrive-format': {
     build: 'cargo build -p plusdrive-format --bin plusdrive --release --locked --offline --target-dir dist/cargo',
     bin: 'plusdrive',
     dir: 'plusdrive',
+    inputs: [BUILD_SOURCES, `^${BUILD_SOURCES}`, ...NOT_COMPILED],
   },
 };
 // The build of a CLI compiles the normal and build dependencies of its crates, never their dev-dependencies (test-support crates):
@@ -51,9 +53,9 @@ const NO_NPM = { externalDependencies: [] };
 const RUST_ENV_NPM = { externalDependencies: ['smol-toml'] };
 const BUILT_KINDS = ['dependencies', 'build-dependencies'];
 const builtInputs = (workspaceRoot, crateRoot, inputs) => [
-  ...(inputs ?? ['default', '^default']).map((i) =>
-    i === '^default'
-      ? { input: 'default', projects: pathDepNames(workspaceRoot, crateRoot, new Set(), BUILT_KINDS) }
+  ...(inputs ?? [BUILD_SOURCES, `^${BUILD_SOURCES}`, ...NOT_COMPILED]).map((i) =>
+    i === `^${BUILD_SOURCES}`
+      ? { input: BUILD_SOURCES, projects: pathDepNames(workspaceRoot, crateRoot, new Set(), BUILT_KINDS) }
       : i,
   ),
   NO_NPM,
@@ -192,17 +194,16 @@ const DAEMON_BUILD_SOURCES = [
   '{workspaceRoot}/packages/dksample/**/*',
   '{workspaceRoot}/packages/dkupload/**/*',
   '{workspaceRoot}/packages/patchkit/**/*',
-  NOT_COMPILED,
+  ...NOT_COMPILED,
   '{workspaceRoot}/runtime/core/abi/{Cargo.toml,src/**/*}',
   '{workspaceRoot}/runtime/core/fit/{Cargo.toml,build.rs,src/**/*}',
   '{workspaceRoot}/runtime/core/sdk/{Cargo.toml,build.rs,src/**/*}',
-  // Test sources (config/test-source-patterns.json): `#[cfg(test)]` modules that the release build does not compile.
-  ...testSourceGlobs('{workspaceRoot}/{packages,modules,runtime,services,ports/bindings}', '.rs'),
   '{workspaceRoot}/devices/**/*',
   '{workspaceRoot}/ports/*.toml',
   '{workspaceRoot}/ports/fw/**/*',
   '{workspaceRoot}/tests/scenarios/*.json', // read by include_str! in the emulator crates
   '{workspaceRoot}/sdk/sdk.toml',
+  '{workspaceRoot}/sdk/proto/**/*', // patchkit's wasm.rs `include_str!` of dk/options.proto
   '{workspaceRoot}/runtime/core/abi.toml',
   '{workspaceRoot}/tools/patchkit/toolchain/**/*',
   '{workspaceRoot}/tools/sharc_dev/sharc_core/seed_tables.py',
@@ -217,12 +218,12 @@ export const DAEMON_NODSP_EXTRA = [
   '{workspaceRoot}/rust-toolchain*',
   '{workspaceRoot}/.cargo/**/*',
   '{workspaceRoot}/tools/nx/toolchain-pins.mjs',
-  '{workspaceRoot}/tools/nx/cargo.mjs',
   '{workspaceRoot}/tools/nx/rust-env.mjs',
   '{workspaceRoot}/devices/**/*',
   '{workspaceRoot}/ports/*.toml',
   '{workspaceRoot}/ports/fw/**/*',
   '{workspaceRoot}/sdk/sdk.toml',
+  '{workspaceRoot}/sdk/proto/**/*', // patchkit's wasm.rs `include_str!` of dk/options.proto (digi-emud links patchkit)
   '{workspaceRoot}/runtime/core/abi.toml',
   '{workspaceRoot}/config/test-source-patterns.json',
   '{workspaceRoot}/tools/patchkit/toolchain/**/*',
@@ -269,7 +270,7 @@ const GATE = {
       parallelism: true,
       description:
         'Builds digi-emud without a SHARC core (the daemon of the devices with `[capabilities] dsp = "none"`, which boot cold) into dist/bin/digi-emud-nodsp: the binary the daemons target builds for them.',
-      inputs: ['default', '^default', RUST_ENV_NPM, ...DAEMON_NODSP_EXTRA, RUST_PIN],
+      inputs: [BUILD_SOURCES, `^${BUILD_SOURCES}`, RUST_ENV_NPM, ...DAEMON_NODSP_EXTRA, ...NOT_COMPILED, RUST_PIN],
       // the binary and its hash: the key of the device tests of the no-DSP halves (device-test-keys.mjs, instead of daemon-test-<device>.key)
       outputs: ['{workspaceRoot}/dist/bin/digi-emud-nodsp', '{workspaceRoot}/dist/bytes/daemon-nodsp.sha256'],
       options: {
@@ -288,7 +289,7 @@ const GATE = {
     build: {
       executor: 'nx:run-commands',
       cache: false,
-      inputs: ['default', '^default', NOT_COMPILED],
+      inputs: [BUILD_SOURCES, `^${BUILD_SOURCES}`, ...NOT_COMPILED],
       parallelism: true, // cargo jobs are capped by CARGO_BUILD_JOBS so it can build beside device tests
       // dist/coupled-dn2.json holds the sha256 of the built binary: the cache key of the targets that run it.
       outputs: ['{workspaceRoot}/dist/coupled-dn2.json'],
@@ -301,7 +302,7 @@ const GATE = {
     'build-dt2': {
       executor: 'nx:run-commands',
       cache: false,
-      inputs: ['default', '^default', NOT_COMPILED],
+      inputs: [BUILD_SOURCES, `^${BUILD_SOURCES}`, ...NOT_COMPILED],
       parallelism: true,
       outputs: ['{workspaceRoot}/dist/coupled-dt2.json'],
       options: {
@@ -318,7 +319,6 @@ const NO_TESTS = new Set([
   'sharc-stats',
   'sharc-gen',
   'dkfw',
-  'dkrt-test-support',
   'sharc-fast-cl',
   'bootstrap-emu',
   'digiemu-desktop',
@@ -326,6 +326,20 @@ const NO_TESTS = new Set([
   'dynlib',
   'sharc-core-lib',
 ]);
+
+// The shared fixtures (`tests/fixtures/modules`) whose `init` the contract suite of a service crate mirrors with a call list (`tests/contract.rs`): a change of a
+// fixture selects the crate's tests, so the call list is read against it.
+const fixture = (name) => [
+  `{workspaceRoot}/tests/fixtures/modules/${name}/module.toml`,
+  `{workspaceRoot}/tests/fixtures/modules/${name}/src/**/*`,
+  `{workspaceRoot}/tests/fixtures/modules/${name}/build/gen/module_ids.h`,
+];
+const FIXTURE_SOURCE = {
+  'dkrt-svc-lfo': fixture('lfo-shape'),
+  'dkrt-svc-fx': [...fixture('dyn-fx-gain'), ...fixture('dyn-fx-gain-b')],
+  'dkrt-svc-machines': fixture('sine'),
+  'dkrt-svc-shortcuts': fixture('shortcut-demo'),
+};
 
 // Crates whose tests read no firmware, generated core or out/ data; their rust-tests are cached.
 // Extra inputs are files compiled in (include_str!). Check with `node tools/nx/cargo-depfiles.mjs` after a run.
@@ -347,26 +361,57 @@ export const HERMETIC = {
   'sharc-rt': [],
   dkmidi: [],
   dkbulk: [],
+  // Read no firmware, generated core or out/ data (checked with firmware/, out/ and dist/ absent). The extra inputs are the files
+  // compiled in or read at run time outside the crate.
+  'dkrt-svc-project': ['{workspaceRoot}/runtime/core/vectors/dkp-vectors.json'],
+  'dkrt-svc-machines': [
+    ...FIXTURE_SOURCE['dkrt-svc-machines'],
+    '{workspaceRoot}/tests/fixtures/modules/native-page/src/frame-layout.h',
+    '{workspaceRoot}/tests/fixtures/records/lowered.golden',
+  ],
+  'dkrt-svc-fx': [...FIXTURE_SOURCE['dkrt-svc-fx'], '{workspaceRoot}/tests/fixtures/records/lowered.golden'],
+  'dkrt-svc-lfo': FIXTURE_SOURCE['dkrt-svc-lfo'],
+  'dkrt-svc-shortcuts': FIXTURE_SOURCE['dkrt-svc-shortcuts'],
+  'dkrt-svc-samples': [],
+  'dkrt-svc-rows': [],
+  'dkrt-svc-bitmap': [],
+  'dkrt-abi': [],
+  'dkrt-link': [],
+  'dkrt-svc-rt': [],
+  'dkrt-test-support': [],
+  // build.rs compiles tests/c/*.c against these headers and sources.
+  'dkui-host': [
+    '{workspaceRoot}/sdk/include/**/*',
+    '{workspaceRoot}/sdk/src/**/*',
+    '{workspaceRoot}/runtime/core/include/**/*',
+    '{workspaceRoot}/runtime/platform/ui/{include,src}/**/*',
+    '{workspaceRoot}/runtime/apps/digikit-menu/src/**/*',
+    '{workspaceRoot}/ports/bindings/include/**/*',
+  ],
+  'sharc-fast-wasm': [],
+  dkaudio: [],
+  // The HTML report embeds the theme, the style and the player.
+  'dsp-quality': [
+    '{workspaceRoot}/packages/workbench-core/ui/styles/themes/digikit.css',
+    '{workspaceRoot}/packages/sharc-rig-kit/src/quality-html.css',
+    '{workspaceRoot}/packages/sharc-rig-kit/src/quality-listen.js',
+  ],
 };
 
-// The shared fixtures (`tests/fixtures/modules`) whose `init` the contract suite of a service crate mirrors with a call list (`tests/contract.rs`): a change of a
-// fixture selects the crate's tests, so the call list is read against it.
-const fixture = (name) => [
-  `{workspaceRoot}/tests/fixtures/modules/${name}/module.toml`,
-  `{workspaceRoot}/tests/fixtures/modules/${name}/src/**/*`,
-  `{workspaceRoot}/tests/fixtures/modules/${name}/build/gen/module_ids.h`,
-];
-const FIXTURE_SOURCE = {
-  'dkrt-svc-lfo': fixture('lfo-shape'),
-  'dkrt-svc-fx': [...fixture('dyn-fx-gain'), ...fixture('dyn-fx-gain-b')],
-  'dkrt-svc-machines': fixture('sine'),
-  'dkrt-svc-shortcuts': fixture('shortcut-demo'),
+// Tests of a hermetic crate that read an artifact (firmware, out/ data): a nextest filter set per crate. `rust-tests` (cached, level
+// `test`) runs the crate without them; `rust-tests-integration` (uncached, level `integration`) runs only them, and they fail when
+// the artifact is missing.
+export const ARTIFACT_TESTS = {
+  coldfire: 'binary(native_kernels)', // out/sections
+  periph: 'binary(replay_smoke)', // out/mmio-trace
+  'dkrt-svc-machines': 'test(/::real_host::/)', // dist/modules/st/sine.dkm (test/sine:pack) and a host build of the peer-audio MAIN sources
 };
 
 // Files outside the crate embedded by patchkit's source, unit tests and build.rs.
 const COMPILE_SOURCE = {
   patchkit: [
     '{workspaceRoot}/sdk/sdk.toml',
+    '{workspaceRoot}/sdk/proto/**/*', // wasm.rs `include_str!` of dk/options.proto; the build of a module with Workbench queries and generated.rs tests read it
     '{workspaceRoot}/runtime/core/abi.toml',
     '{workspaceRoot}/runtime/core/vectors/fit-vectors.json',
     '{workspaceRoot}/runtime/core/vectors/settings-vectors.json',
@@ -489,7 +534,9 @@ export const createNodesV2 = [
         name in HERMETIC
           ? cachedTests(
               name,
-              `rustup run ${rust} cargo nextest run -p ${name} --release --locked --offline --target-dir dist/cargo-tests`,
+              `rustup run ${rust} cargo nextest run -p ${name} --release --locked --offline --target-dir dist/cargo-tests${
+                ARTIFACT_TESTS[name] ? ` -E 'not (${ARTIFACT_TESTS[name]})'` : ''
+              }`,
               HERMETIC[name],
             )
           : name in LIB_TESTS
@@ -533,16 +580,28 @@ export const createNodesV2 = [
           env: LIB_TESTS[name].env,
         },
       });
+      // The artifact tests of a hermetic crate (ARTIFACT_TESTS), uncached.
+      const artifactTests = (name) => ({
+        executor: 'nx:run-commands',
+        cache: false,
+        inputs: [...inputs, '{workspaceRoot}/tools/nx/rust-env.mjs', ...HERMETIC[name]],
+        options: {
+          command: `node tools/nx/rust-env.mjs -- cargo nextest run -p ${name} --release --locked --offline -E '${ARTIFACT_TESTS[name]}'`,
+          cwd: '.',
+        },
+      });
       const projects = {};
       for (const root of read(ctx.workspaceRoot, f).workspace?.members ?? []) {
         const { name } = read(ctx.workspaceRoot, join(root, 'Cargo.toml')).package;
         projects[root] = {
           name,
           root,
+          ...buildSourcesInput,
           tags: ['rust', ...(name in HERMETIC || name in LIB_TESTS ? ['rust-cached'] : [])],
           targets: {
             ...(!NO_TESTS.has(name) && { 'rust-tests': rustTests(name) }),
             ...(name in LIB_TESTS && { 'rust-tests-integration': rustTestsIntegration(name) }),
+            ...(name in ARTIFACT_TESTS && { 'rust-tests-integration': artifactTests(name) }),
             ...(CLI[name] && {
               cli: cliTarget({ ...CLI[name], inputs: builtInputs(ctx.workspaceRoot, root, CLI[name].inputs) }),
             }),

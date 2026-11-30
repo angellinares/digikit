@@ -17,7 +17,10 @@ RUNTIME_INC = REPO_ROOT / "runtime" / "core" / "include"
 HARNESS = REPO_ROOT / "tests" / "fixtures" / "sample-pool-dn2" / "harness.c"
 CC = shutil.which("cc") or shutil.which("gcc")
 
-pytestmark = pytest.mark.skipif(CC is None, reason="no host C compiler")
+pytestmark = [
+    pytest.mark.skipif(CC is None, reason="no host C compiler"),
+    pytest.mark.port,
+]
 
 
 def build(tmp_path, sources, name, defines=()):
@@ -168,7 +171,7 @@ int main(void)
     /* 64 blocks fill the table; the 65th needs an entry and finds no cached block */
     spa_init(&P, 0x80531000u, 128u * 4096u);
     for (i = 0; i < 64; i++) { rc = open_n(1, 1, 100 + (int)i, &a); if (rc != SPA_NEW) break; spa_ready(&P, a); }
-    printf("table %u next %d inv %d\n", i, open_n(1, 1, 99, &b), invariant());
+    { int nx = open_n(1, 1, 99, &b); int iv = invariant(); printf("table %u next %d inv %d\n", i, nx, iv); }
 
     /* a long run of random opens, releases and aborts keeps the books exact */
     spa_init(&P, 0x80531000u, 256u * 4096u);
@@ -272,7 +275,7 @@ int main(void)
 
     /* the acknowledgement: good, then every kind of wrong */
     halves(h, 1, 0x0305, 0x10002, 0x0402);
-    printf("ack %d %u %u %u %x %x\n", spw_ack_decode(h, &a), a.status, a.error, a.errcount, a.count, a.last);
+    { int d = spw_ack_decode(h, &a); printf("ack %d %u %u %u %x %x\n", d, a.status, a.error, a.errcount, a.count, a.last); }
     halves(h, 1, 0, 0, 0); h[0] = 0x5351; h[7] = (spw_ack_sum(h) ^ SPW_ACK_XOR) & 0xffff; printf("bad magic %d\n", spw_ack_decode(h, &a));
     halves(h, 1, 0, 0, 0); h[1] = 1; h[7] = (spw_ack_sum(h) ^ SPW_ACK_XOR) & 0xffff; printf("bad version %d\n", spw_ack_decode(h, &a));
     halves(h, 4, 0, 0, 0); printf("bad status %d\n", spw_ack_decode(h, &a));
@@ -284,7 +287,7 @@ int main(void)
     spw_snap_store(&s, 0, &a);
     printf("snap empty %d\n", spw_snap_read(&s, &a));
     halves(h, 1, 0, 5, 9); spw_ack_decode(h, &a); spw_snap_store(&s, 1, &a);
-    printf("snap %d %u\n", spw_snap_read(&s, &a), a.count);
+    { int sr = spw_snap_read(&s, &a); printf("snap %d %u\n", sr, a.count); }
     s.seq++;
     printf("snap odd %d\n", spw_snap_read(&s, &a));
     s.seq++;
@@ -294,17 +297,17 @@ int main(void)
         spw_ack arm = {1, 0, 0, 10, spw_tag_last(spw_tag(4, 99))}, ok = arm, err = arm, dead = arm;
         int32_t r;
         spw_begin(&x, 100);
-        printf("wait %d %d\n", spw_poll(&x, 100, 0), spw_poll(&x, 399, 0));
+        { int w1 = spw_poll(&x, 100, 0); int w2 = spw_poll(&x, 399, 0); printf("wait %d %d\n", w1, w2); }
         printf("armed timeout %d\n", spw_poll(&x, 400, 0));
         spw_begin(&x, 100);
         r = spw_poll(&x, 101, &arm);
         printf("ready %d next %x\n", r, spw_next_tag(&x, 6));
         spw_sent(&x, spw_next_tag(&x, 6), 101);
-        printf("pending %d %d\n", spw_poll(&x, 102, &arm), spw_poll(&x, 175, 0));       /* no news, then just before the deadline */
+        { int p1 = spw_poll(&x, 102, &arm); int p2 = spw_poll(&x, 175, 0); printf("pending %d %d\n", p1, p2); }       /* no news, then just before the deadline */
         printf("resend at 176 %d\n", spw_poll(&x, 176, 0));
         spw_resent(&x, 176);
         ok.count = 11; ok.last = spw_tag_last(spw_tag(5, 6));
-        printf("acked %d base %u next %x\n", spw_poll(&x, 177, &ok), x.base_count, spw_next_tag(&x, 7));
+        { int k1 = spw_poll(&x, 177, &ok); uint32_t bc = x.base_count; uint32_t nt = spw_next_tag(&x, 7); printf("acked %d base %u next %x\n", k1, bc, nt); }
         /* a stale error (same error count) is not ours; a new one ends the load; the code decides the kind */
         spw_begin(&x, 0); err.status = SPW_ST_ERROR; err.errcount = 3; err.error = SPW_ERR_SEQ;
         spw_poll(&x, 1, &err);
@@ -328,7 +331,7 @@ int main(void)
         printf(" dead %d\n", spw_poll(&x, 2000, &dead));
         /* the clock wraps */
         spw_begin(&x, 0xfffffff0u);
-        printf("wrap %d %d\n", spw_poll(&x, 0xfffffff0u + 299, 0), spw_poll(&x, 0xfffffff0u + 300, 0));
+        { int q1 = spw_poll(&x, 0xfffffff0u + 299, 0); int q2 = spw_poll(&x, 0xfffffff0u + 300, 0); printf("wrap %d %d\n", q1, q2); }
     }
 
     /* the file header */

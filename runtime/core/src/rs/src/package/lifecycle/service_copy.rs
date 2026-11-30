@@ -1,10 +1,10 @@
 //! A loaded copy of a service as the state handoff calls it (`Donor` of `CarriedState`): the row of its record and the runtime's core.
 use super::carried_state::{Blocks, Donor};
+use crate::package::loader::records::is_service_rec;
 use crate::package::loader::{Block, Images, Loader, Registry};
 use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::package_platform::PackagePlatform;
 use dkrt_abi::provider::ProviderHandle;
-use crate::package::loader::records::is_service_rec;
 
 /// The row of service record `rec` as it is loaded now.
 pub(crate) struct ServiceCopy(ProviderHandle);
@@ -15,7 +15,9 @@ impl ServiceCopy {
         if !is_service_rec(rec) {
             return None;
         }
-        crate::package::provider_rows::row_of(rec).and_then(|r| r.first()).map(|h| ServiceCopy(*h))
+        crate::package::provider_rows::row_of(rec)
+            .and_then(|r| r.first())
+            .map(|h| ServiceCopy(*h))
     }
 
     /// `Provider::can_stop` of this copy.

@@ -958,7 +958,7 @@ pub struct EntryDef {
     pub fields: BTreeMap<String, toml::Value>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ModuleKind {
     Machine,
@@ -1103,6 +1103,40 @@ pub struct ObjectRef {
     /// Undefined symbols that resolve to 0 when no selected module provides them (an optional link to another module).
     #[serde(default)]
     pub optional: Vec<String>,
+    /// Symbols of bss blocks that only a device whose `[memory] runtime_buffers` is `static` uses (the runtime's `DKRT_RESERVE`). On a `heap` device the block is linked with
+    /// size 0 (its symbol keeps an address and nothing reads it), so the bytes stay free. The one place that decides it is [`ObjectRef::for_device`].
+    #[serde(default)]
+    pub static_bss: Vec<String>,
+}
+
+impl ObjectRef {
+    /// The object as the device `dev` links it: `object` itself, or with the `static_bss` blocks emptied on a device whose runtime buffers come from the heap.
+    pub fn for_device<'a>(
+        &self,
+        object: &'a crate::dko::Dko,
+        dev: &str,
+    ) -> std::borrow::Cow<'a, crate::dko::Dko> {
+        let heap = crate::devdata::by_short(dev).is_some_and(|d| d.runtime_heap);
+        if !heap || self.static_bss.is_empty() {
+            return std::borrow::Cow::Borrowed(object);
+        }
+        let mut out = object.clone();
+        for symbol in &self.static_bss {
+            let section = object
+                .symbols
+                .iter()
+                .find(|s| &s.name == symbol)
+                .and_then(|s| s.section.clone());
+            for s in out
+                .sections
+                .iter_mut()
+                .filter(|s| s.kind == "bss" && Some(&s.name) == section.as_ref())
+            {
+                s.size = 0;
+            }
+        }
+        std::borrow::Cow::Owned(out)
+    }
 }
 
 #[derive(Clone, Debug, Deserialize)]

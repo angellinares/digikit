@@ -24,7 +24,7 @@ static int32_t check_version(volatile PeerAudioWire *wire)
 {
     uint32_t version = wire->version;
     /* No frames yet is not an incompatible peer. Leave the request queued. */
-    return version == PEER_AUDIO_V6 ? 0 : version == 0 ? DK_E_BUSY : DK_E_CONTRACT;
+    return version == PEER_AUDIO_V7 ? 0 : version == 0 ? DK_E_BUSY : DK_E_CONTRACT;
 }
 
 /* The status a poll gives for the result word the peer answered. */
@@ -45,7 +45,7 @@ static int32_t status_of(int32_t result)
 /* The outstanding command was answered but its owner has not polled: keep the answer for it and free the mailbox. */
 static void settle(volatile PeerAudioWire *wire)
 {
-    if (!outstanding || wire->version != PEER_AUDIO_V6 || wire->response != outstanding)
+    if (!outstanding || wire->version != PEER_AUDIO_V7 || wire->response != outstanding)
         return;
     Done *slot = &done[done_next++ % DONE_SLOTS];
     slot->ticket = outstanding;
@@ -117,7 +117,7 @@ static int32_t poll(uint32_t ticket)
     }
     if (!outstanding || outstanding != ticket)
         return DK_E_NOT_FOUND;
-    if (wire->version != PEER_AUDIO_V6) {
+    if (wire->version != PEER_AUDIO_V7) {
         outstanding = 0;
         return DK_E_LOST;
     }

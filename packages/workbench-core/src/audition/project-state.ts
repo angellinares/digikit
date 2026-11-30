@@ -9,6 +9,7 @@ import {
   type FirmwareView,
 } from '@digi/dk-session';
 import type { ProjectFlowFacts } from '../data/workbench-devices';
+import { readCowString, u32 } from './cow-string.ts';
 
 export interface SlotEntry {
   /** 0-based firmware slot. */
@@ -25,10 +26,15 @@ export interface ProjectState {
   occupied(): Promise<SlotEntry[]>;
   /** The class word of the top view. */
   topView(): Promise<number>;
-  /** The kind of the project list that is on top: LOAD (occupied slots) or SAVE AS (all slots); a byte that is neither is reported as `other`. */
-  listKind(): Promise<'load' | 'saveAs' | 'other'>;
+  /**
+   * The kind of the project list that is on top: LOAD (occupied slots), SAVE AS (all slots) or MANAGE PROJECTS (the SAVE AS kind byte, but no callback word);
+   * a byte that is none of them is reported as `other`.
+   */
+  listKind(): Promise<'load' | 'saveAs' | 'manage' | 'other'>;
   /** The text of the confirm dialog on top: its two lines, read by PEEK (an empty line is ''). */
   confirmText(): Promise<string>;
+  /** The text of the PopupWindow on top: its lines joined by a space. */
+  popupText(): Promise<string>;
   /** Releases the view observer when this state armed it. */
   close(): Promise<void>;
 }
@@ -37,10 +43,8 @@ type StateSession = Pick<DkSession, 'peek' | 'clock' | 'viewObserver' | 'setView
   info(): Promise<Pick<DkInfoFull, 'port' | 'log_sink'>>;
 };
 
-/** The longest confirm line the firmware keeps. */
-const CONFIRM_LINE_MAX = 0x50;
-
-const u32 = (bytes: Uint8Array): number => new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(0);
+const POPUP_MAX_LINES = 8;
+const hexWord = (value: number) => '0x' + (value >>> 0).toString(16);
 
 /** The slot table entries that are flagged occupied; the name is the entry's latin1 text up to its first NUL. */
 export function parseSlotTable(bytes: Uint8Array, table: ProjectFlowFacts['slotTable']): SlotEntry[] {
@@ -73,14 +77,9 @@ export async function projectStateFor(session: StateSession, facts: ProjectFlowF
     return snapshot;
   };
   const topView = async (): Promise<number> => (await topSnapshot()).classId;
-  /** A std::string member of the old copy-on-write layout: a pointer to the characters, the length at pointer - 0xc, at most 0x50 characters read. */
-  const text = async (object: number, offset: number): Promise<string> => {
-    const pointer = u32(await session.peek(object + offset, 4));
-    if (!pointer) return '';
-    const length = Math.min(u32(await session.peek(pointer - 0xc, 4)), CONFIRM_LINE_MAX);
-    if (!length) return '';
-    return String.fromCharCode(...(await session.peek(pointer, length)));
-  };
+  /** A std::string member of the object: a pointer at `offset`, read as a copy-on-write string. */
+  const text = async (object: number, offset: number): Promise<string> =>
+    readCowString(session, u32(await session.peek(object + offset, 4)));
   try {
     await poll(
       session.clock,
@@ -110,12 +109,29 @@ export async function projectStateFor(session: StateSession, facts: ProjectFlowF
     },
     topView,
     async listKind() {
-      const kind = (await session.peek((await topSnapshot()).object + facts.listKind.offset, 1))[0];
-      return kind === facts.listKind.load ? 'load' : kind === facts.listKind.saveAs ? 'saveAs' : 'other';
+      const { object } = await topSnapshot();
+      const kind = (await session.peek(object + facts.listKind.offset, 1))[0];
+      if (kind !== facts.listKind.load && kind !== facts.listKind.saveAs) return 'other';
+      // MANAGE PROJECTS is built without a load or save callback: its callback word is 0
+      if (u32(await session.peek(object + facts.listKind.callbackOffset, 4)) === 0) return 'manage';
+      return kind === facts.listKind.load ? 'load' : 'saveAs';
     },
     async confirmText() {
       const { object } = await topSnapshot();
       const lines = [await text(object, facts.confirmText.line1), await text(object, facts.confirmText.line2)];
+      return lines.filter(Boolean).join(' ');
+    },
+    async popupText() {
+      const { object } = await topSnapshot();
+      const begin = u32(await session.peek(object + facts.popupText.linesBegin, 4));
+      const end = u32(await session.peek(object + facts.popupText.linesEnd, 4));
+      const count = (end - begin) / 4;
+      if (!begin || !Number.isInteger(count) || count < 0 || count > POPUP_MAX_LINES)
+        throw new Error(`the popup line vector ${hexWord(begin)}..${hexWord(end)} is not readable`);
+      const pointers = count ? await session.peek(begin, count * 4) : new Uint8Array();
+      const lines: string[] = [];
+      for (let i = 0; i < count; i++)
+        lines.push(await readCowString(session, u32(pointers.subarray(i * 4, i * 4 + 4))));
       return lines.filter(Boolean).join(' ');
     },
     async close() {

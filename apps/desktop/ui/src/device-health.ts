@@ -5,6 +5,8 @@ import { CAP, LOG_KIND } from '@digi/dk-session/gen_proto';
 export interface DeviceHealth {
   seq: number;
   blocks: number;
+  /** `DkrtHealth.flags` of the sample (`HEALTH_FLAG`). */
+  flags: number;
   cpu: number | null;
   dsp: number | null;
   peak: number | null;
@@ -31,6 +33,7 @@ export async function latestDeviceHealth(
       return {
         seq: event.seq,
         blocks: event.time,
+        flags: typeof fields.health_flags === 'number' ? fields.health_flags : 0,
         cpu: typeof fields.cpu_pct === 'number' ? fields.cpu_pct : null,
         dsp: typeof fields.dsp_avg_pct === 'number' ? fields.dsp_avg_pct : null,
         peak: typeof fields.dsp_max_pct === 'number' ? fields.dsp_max_pct : null,

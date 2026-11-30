@@ -67,6 +67,7 @@ SOURCE_GLOBS = (
     "ports/fw/**",
     "tests/scenarios/*.json",
     "sdk/sdk.toml",
+    "sdk/proto/**",
     "runtime/core/abi.toml",
     "tools/patchkit/toolchain/**",
     "tools/sharc_dev/sharc_core/seed_tables.py",
@@ -154,6 +155,20 @@ def is_test_source(name: str) -> bool:
     return any(d in _PATTERNS["dirs"] for d in parts[:-1]) or (
         name.endswith(".rs")
         and any(fnmatch.fnmatchcase(parts[-1], p) for p in _PATTERNS["rust_files"])
+    )
+
+
+# Where a test directory is a unit-test source: the top-level `tests/` holds fixtures that builds read (tools/nx/not-build-inputs.mjs TEST_ROOTS).
+_TEST_ROOTS = ("packages/", "modules/", "runtime/", "services/", "ports/bindings/")
+
+
+def is_not_build_input(name: str) -> bool:
+    """Whether no build reads the repository file NAME: a unit-test source below a project root, Markdown or an Nx project file.
+    The same files tools/nx/not-build-inputs.mjs leaves out of the Nx build inputs, so the Nx task and the store key agree."""
+    return (
+        name.endswith(".md")
+        or name.rsplit("/", 1)[-1] == "project.json"
+        or (name.startswith(_TEST_ROOTS) and is_test_source(name))
     )
 
 
@@ -378,17 +393,28 @@ def audit(inputs: EmudInputs, depfile_text: str, target_dir: Path) -> list[str]:
     """The depfile entries that the key does not cover and that are no build output (empty: complete)."""
     covered = covered_paths(inputs)
     out_root = str(target_dir.resolve())
+    root = str(ROOT.resolve())
+
+    def left_out(path: str) -> bool:
+        # rustc lists the file of a `#[cfg(test)] mod` in the depfile without compiling it: a test source, Markdown or Nx
+        # project file is no build input (is_not_build_input), so the key leaves it out and the audit accepts it.
+        return path.startswith(root + os.sep) and is_not_build_input(
+            path[len(root) + 1 :]
+        )
+
     missing: list[str] = []
     for dep in parse_depfile(depfile_text):
         path = str(Path(dep).resolve())
-        if path == out_root or path.startswith(out_root + os.sep):
+        if path == out_root or path.startswith(out_root + os.sep) or left_out(path):
             continue
         if Path(path).is_dir():
             # A build script's rerun-if-changed on a directory: every file below it is an input.
             missing.extend(
                 str(f)
                 for f in sorted(Path(path).rglob("*"))
-                if f.is_file() and str(f.resolve()) not in covered
+                if f.is_file()
+                and str(f.resolve()) not in covered
+                and not left_out(str(f.resolve()))
             )
         elif path not in covered:
             missing.append(dep)
@@ -400,14 +426,15 @@ def repo_files(
 ) -> dict[str, Path]:
     """Files of the repository (tracked, or untracked and not ignored) that match GLOBS (default: SOURCE_GLOBS and RECIPE_FILES)."""
     specs = [f":(glob){g}" for g in (globs or (*SOURCE_GLOBS, *RECIPE_FILES))]
-    # The Nx project files of the crates are no build input (tools/nx/cargo.mjs NOT_COMPILED).
-    specs.append(":(exclude,glob)packages/**/project.json")
     done = subprocess.run(
         ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *specs],
         cwd=root, check=True, capture_output=True,
     )  # fmt: skip
     names = sorted(set(done.stdout.decode().split("\0")) - {""})
-    return {n: root / n for n in names if (root / n).is_file()}
+    # No build reads a test source, Markdown or Nx project file (tools/nx/not-build-inputs.mjs NOT_BUILD_INPUTS).
+    return {
+        n: root / n for n in names if not is_not_build_input(n) and (root / n).is_file()
+    }
 
 
 def rustc_version() -> str:

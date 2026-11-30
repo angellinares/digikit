@@ -17,9 +17,22 @@ export interface DeviceProfile {
     string,
     string | boolean | undefined
   >;
-  adapter?: { peer_audio?: { state_base: number; main_mailbox: number; main_frame: number; stock_frame: number; tune_center: number } };
-  modules?: { frame?: { base: number; stride: number; group: number; gap: number; mirror_base: number }; knobs?: { param_slots?: number[] } };
+  adapter?: {
+    peer_audio?: {
+      state_base: number;
+      main_mailbox: number;
+      main_frame: number;
+      stock_frame: number;
+      tune_center: number;
+    };
+  };
+  modules?: {
+    frame?: { base: number; stride: number; group: number; gap: number; mirror_base: number };
+    knobs?: { param_slots?: number[] };
+  };
   storage?: { samples?: string };
+  /** `[memory] runtime_buffers`: where the runtime's arena and package block come from, `static` (its bss) or `heap` (one block of the firmware's heap). */
+  memory?: { runtime_buffers: 'static' | 'heap' };
   card: {
     regions?: { role: string; sector: number }[];
     store: {

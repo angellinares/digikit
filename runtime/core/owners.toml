@@ -40,6 +40,7 @@ shared = [
   "dkrt::package::svc_imports", # the `dkc_*` shims of a service file: one function per CoreApi method
   "dkrt::native",
   "dkrt::arena",
+  "dkrt::memory",      # RuntimeMemory: the arena and the package block, claimed once at boot
   "dkrt::hash32",
   "dkrt::sha256",
   "dkrt::worker",

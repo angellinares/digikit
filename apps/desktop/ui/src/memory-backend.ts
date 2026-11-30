@@ -2,7 +2,8 @@
 // of the library folder, with their needs from patchkit.wasm). The page speaks the protocol itself over the session of target.ts; no process is
 // started. The preview replaces this module (preview/memory-backend.mock.ts).
 import { DkError, hasCap, type DkSession } from '@digi/dk-session';
-import { buildBars, type Bar, type KnownModule } from './memory-core';
+import { buildBars, memoryWarning, type Bar, type KnownModule } from './memory-core';
+import { latestDeviceHealth } from './device-health';
 import type { LibraryModule } from '@digi/workbench-core/modules/dktransfer.ts';
 
 export interface MemoryReading {
@@ -11,6 +12,8 @@ export interface MemoryReading {
   bars: Bar[];
   /** How many modules the runtime has loaded. */
   loaded: number;
+  /** What is wrong with the device's memory according to its newest HEALTH log entry (`memoryWarning`), or null. */
+  warning: string | null;
 }
 
 /** Read the device: CAPACITY, MODULES, and the library for what each loaded module takes. A library that cannot be read leaves every module "other". */
@@ -38,5 +41,12 @@ export async function readMemory(
     } catch {
       // no library folder or no needs reader: the figures stay, the modules are not told apart
     }
-  return { port: info.port, bars: buildBars(caps, loaded, known), loaded: loaded.length };
+  // the health flags are the runtime's own verdict on its memory: the newest HEALTH entry of the log (a runtime without the log has none)
+  const health = hasCap(info, 'LOG') ? await latestDeviceHealth(s).catch(() => undefined) : undefined;
+  return {
+    port: info.port,
+    bars: buildBars(caps, loaded, known),
+    loaded: loaded.length,
+    warning: memoryWarning(health?.flags ?? null),
+  };
 }

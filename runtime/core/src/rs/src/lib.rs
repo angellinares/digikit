@@ -24,6 +24,7 @@ use dkrt_sdk::*;
 mod api;
 mod arena;
 mod dev;
+mod memory;
 pub mod storage;
 pub(crate) use storage::storage_adapter;
 pub use storage::card::{block_write, block_write_with};
@@ -112,7 +113,7 @@ pub(crate) unsafe extern "C" fn debug_selected_params(out: *mut i16, n: u32) -> 
 }
 
 // The system package (docs/plans/resident-core-and-system-package.md) is its own artifact: the second object of this crate, built with `--features package-image` and packed
-// by `patchkit syspkg build` into digikit/system.dksp. Its entry is `package/image.rs`. The resident object holds no package code; stage 1 places the card file in the package block (`DKRT_PKG`).
+// by `patchkit syspkg build` into digikit/system.dksp. Its entry is `package/image.rs`. The resident object holds no package code; stage 1 places the card file in the package block (`RuntimeMemory::package`).
 // Host tests compile the package into their binary.
 #[cfg(any(test, feature = "package-image"))]
 mod package;
@@ -122,30 +123,28 @@ mod package;
 use package::loader;
 
 #[cfg(test)]
-mod test_lock;
-#[cfg(test)]
-mod fake_platform;
+mod contract_tests;
 #[cfg(test)]
 mod fake_boot_env;
 #[cfg(test)]
-mod spans_tests;
-#[cfg(test)]
-mod contract_tests;
-#[cfg(test)]
-mod provider_ping_tests;
-#[cfg(test)]
-mod provider_step_assembly_tests;
-#[cfg(test)]
-mod svc_contract_tests;
+mod fake_platform;
 #[cfg(test)]
 mod fake_storage;
 #[cfg(test)]
 mod host_io;
 #[cfg(test)]
-mod store_tests;
-#[cfg(test)]
 mod package_counter_tests;
 #[cfg(test)]
+mod provider_ping_tests;
+#[cfg(test)]
+mod provider_step_assembly_tests;
+#[cfg(test)]
 mod settings_tests;
-
-
+#[cfg(test)]
+mod spans_tests;
+#[cfg(test)]
+mod store_tests;
+#[cfg(test)]
+mod svc_contract_tests;
+#[cfg(test)]
+mod test_lock;

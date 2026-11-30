@@ -58,20 +58,6 @@ fn st() -> &'static mut State {
 
 /// The run-time machine types of the device (its profile's); a device without a profile has none (an empty range).
 pub fn range<C: CoreApi>(core: &C) -> Range {
-    #[cfg(feature = "peer-audio")]
-    unsafe {
-        use dkrt_svc_rows::rows_info::w;
-        let inf = dkrt_svc_rows::rows_info(core);
-        if !inf.is_null() {
-            let lo = dkrt_abi::mem::iw(inf, w::M_DYN0);
-            let n = dkrt_abi::mem::iw(inf, w::M_DYN_N);
-            return if n == 0 {
-                Range { lo: 1, hi: 0 }
-            } else {
-                Range { lo, hi: lo + n - 1 }
-            };
-        }
-    }
     match crate::profile(core) {
         Some(p) if p.dyn_types > 0 => Range {
             lo: p.dyn_type_first,

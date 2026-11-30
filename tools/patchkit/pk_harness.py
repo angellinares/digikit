@@ -350,6 +350,53 @@ def daemon_binary(device: str, syx: Path, pgo: bool | None = None) -> Path:
     return _BINARIES[(device, False)]
 
 
+def daemon_identity(device: str) -> str:
+    """A short key of the `digi-emud` file and the SHARC core library a run for DEVICE would use ('' when the binary does not
+    exist yet): a kept daemon is reused only under the same key, so a daemon of another binary or another core (another
+    session's, or one from before an edit) is never reloaded. It reads file metadata only and never builds."""
+    override = os.environ.get(f"DIGI_EMUD_{device.upper()}") or os.environ.get(
+        "DIGI_EMUD"
+    )
+    exe = (
+        Path(override)
+        if override
+        else _BINARIES.get((device, True))
+        or _BINARIES.get((device, False))
+        or _pgo_binary_path(device)
+    )
+    parts = [_file_identity(exe)]
+    if not parts[0]:
+        return ""
+    parts.append(_file_identity(_core_library(device)))
+    return hashlib.sha256("|".join(parts).encode()).hexdigest()[:8]
+
+
+def _pgo_binary_path(device: str) -> Path:
+    from tools.patchkit import pk_emud_pgo
+
+    return pk_emud_pgo.binary_path(device)
+
+
+def _core_library(device: str) -> Path | None:
+    """The core library the run loads: `DIGI_SHARC_CORE_LIB_<DEV>`, else the stored library of the current inputs."""
+    named = os.environ.get(f"DIGI_SHARC_CORE_LIB_{device.upper()}")
+    if named:
+        return Path(named)
+    from tools.devtools import core_store
+
+    return core_store.restored_library(device)
+
+
+def _file_identity(path: Path | None) -> str:
+    try:
+        st = path.stat() if path is not None else None
+    except OSError:
+        st = None
+    if st is None or path is None:
+        return ""
+    return f"{path.resolve()}:{st.st_size}:{st.st_mtime_ns}"
+
+
 def patched_image(cell: Cell, syx: Path, dest: Path | None = None) -> Path:
     """The stock .syx, or the patch of the cell's modules (out/patch/pk-*.syx; DEST is a private directory for
     processes that run side by side, so none reads an image another is writing)."""

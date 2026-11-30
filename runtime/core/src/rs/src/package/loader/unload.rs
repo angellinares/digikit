@@ -11,12 +11,20 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             return Err(Refusal::Busy { task: 0 });
         }
         let parks = self.task_parks();
-        self.installer.restore_gated(&self.p, rec as u8, &parks.gate(self.live()).in_op(self.logging_op()))
+        self.installer.restore_gated(
+            &self.p,
+            rec as u8,
+            &parks.gate(self.live()).in_op(self.logging_op()),
+        )
     }
 
     /// The DSP part of `uninstall`: the DSP slots zero. False when the DSP does not take the clear.
     pub(super) unsafe fn uninstall_dsp(&mut self, rec: usize) -> bool {
-        let area = if dsp::have_link() { dsp::area_base() } else { 0 };
+        let area = if dsp::have_link() {
+            dsp::area_base()
+        } else {
+            0
+        };
         if let Some(seq) = self.dsp_install.clear_sequence(rec as u8, area) {
             if !crate::package::link::lk().run(Owner::Loader, &seq) {
                 return false;
@@ -46,7 +54,9 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     pub(super) unsafe fn unload_body(&mut self, rec: usize) -> i32 {
         let module = rec < MAX_MODULES;
         // the listing client and the I/O jobs of a module or a service file go before its code does; a queued job's `done` must not point into freed code
-        if !retire_jobs(rec) { return E_BUSY; }
+        if !retire_jobs(rec) {
+            return E_BUSY;
+        }
         if module {
             // an intro of this module that has not run `done` yet: `done` must not point into freed code
             crate::package::resident::intro::discard(rec);
@@ -59,9 +69,13 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             self.stop_tick_once(rec);
         }
         // DSP rows must be invalidated before fini can mutate/release module state.
-        if !dsp::quiesce(rec) { return E_BUSY; }
+        if !dsp::quiesce(rec) {
+            return E_BUSY;
+        }
         let processor = self.retire_processor(rec);
-        if processor != OK { return processor; }
+        if processor != OK {
+            return processor;
+        }
         crate::package::module_ui::withdraw(rec);
         // 2. fini, 3. free
         if m.fini != 0 && self.torn[rec] & TORN_FINI == 0 {
@@ -142,5 +156,3 @@ pub(crate) unsafe fn retire_sdk(rec: usize) -> bool {
     crate::package::resident::store_writer::retire(rec as u8 + 1);
     true
 }
-
-

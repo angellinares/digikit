@@ -118,6 +118,59 @@ mark = "D"
 rule = "fw/input:cf_func"
 
 [[anchor]]
+name = "cf.link.site.block_isr.counter_lit"
+cpu = "cf"
+kind = "code"
+addr = 0x400a54da
+len = 4
+sha256 = "90f8a652ed6f1611cfbe2316ffde0a2d0e96394a48486575b9a83357c0e45fea"
+mark = "D"
+rule = "fw/link:cf_func"
+
+[[anchor]]
+name = "cf.machine.data.name.table"
+cpu = "cf"
+kind = "data"
+addr = 0x4022b228
+src = 0x400a6712
+len = 360
+sha256 = "9b2da0760c6ede303dcf6924dd2292ecde1025e7ce4361850e98c86d9e4d2b9c"
+mark = "D"
+rule = "fw/machine:cf_ptr"
+
+[[anchor]]
+name = "cf.machine.data.pagemap.table"
+cpu = "cf"
+kind = "data"
+addr = 0x4022b390
+src = 0x400a65ba
+len = 5940
+sha256 = "13d6a0fe8f26df0e30e08b62358eb0df8f95ab4c2e912505c0ded3d0565cbdba"
+mark = "V"
+rule = "fw/machine:cf_ptr"
+
+[[anchor]]
+name = "cf.machine.data.permit.table"
+cpu = "cf"
+kind = "data"
+addr = 0x4022cbd8
+len = 24
+sha256 = "bc502476ea190591bccc139746486af4414c590c6fd0d5cf7f58b89be6ce9c5e"
+mark = "D"
+rule = "fw/machine:cf_words"
+
+[[anchor]]
+name = "cf.machine.data.pertype.table"
+cpu = "cf"
+kind = "data"
+addr = 0x4024d8dd
+src = 0x4002eec0
+len = 45
+sha256 = "600098e0b8cd0dcb13a39f3edb84cdbd6016764ffb2580dc1162c9fa48049789"
+mark = "D"
+rule = "fw/machine:cf_ptr"
+
+[[anchor]]
 name = "cf.machine.fn.dispatch"
 cpu = "cf"
 kind = "code"
@@ -128,52 +181,352 @@ mark = "D"
 rule = "fw/machine:cf_func"
 
 [[anchor]]
-name = "cf.machine.fn.peer_picker.menu_select"
+name = "cf.machine.fn.set_kit"
 cpu = "cf"
 kind = "code"
-addr = 0x400f9e68
+addr = 0x4000f7be
 len = 4
-sha256 = "7694646addf9bf72b639ece8ba990d8e101955de2d4cecd4d9e1bd66b670ef41"
+sha256 = "6240ed2cbe7b6b6b8b2f0e7fd4de1ee3c458134434d8e29ef7acf254b42fcf12"
 mark = "D"
 rule = "fw/machine:cf_func"
 
 [[anchor]]
-name = "cf.machine.fn.peer_picker.stock_select"
+name = "cf.machine.site.bound_count.0"
 cpu = "cf"
 kind = "code"
-addr = 0x4002f2ae
+addr = 0x40026556
+len = 2
+sha256 = "64518f9ba578f86b5d0297815a8f63bc3c1ea33e07982ffb6f2532a84843fea5"
+mark = "V"
+rule = "fw/machine:cf_func"
+
+[[anchor]]
+name = "cf.machine.site.bound_count.1"
+cpu = "cf"
+kind = "code"
+addr = 0x4002fbb2
+len = 2
+sha256 = "a2d37520eb94441a33d52a6c7d029f5f803d4b8ee982347e43934ae3c1b698cf"
+mark = "V"
+rule = "fw/machine:cf_func"
+
+[[anchor]]
+name = "cf.machine.site.bound_count.2"
+cpu = "cf"
+kind = "code"
+addr = 0x4002f2b2
+len = 2
+sha256 = "284ff5803bba9ed2df9d2334c1df9bce86e0042a79cb0f22fb3c475477d86575"
+mark = "V"
+rule = "fw/machine:cf_func"
+
+[[anchor]]
+name = "cf.machine.site.bound_last.0"
+cpu = "cf"
+kind = "code"
+addr = 0x400a64f4
+len = 2
+sha256 = "b5c513f12395beff46023b12540526a4ce4eccde74211910f26607f220189778"
+mark = "V"
+rule = "fw/machine:cf_func"
+
+[[anchor]]
+name = "cf.machine.site.bound_last.1"
+cpu = "cf"
+kind = "code"
+addr = 0x400a6704
+len = 2
+sha256 = "bf91c899184eb0ca745d11008ce80aaf94de6b201cfa4ac7c66fc3911421d53e"
+mark = "V"
+rule = "fw/machine:cf_func"
+
+[[anchor]]
+name = "cf.machine.site.bound_last.2"
+cpu = "cf"
+kind = "code"
+addr = 0x400a6724
+len = 2
+sha256 = "bf91c899184eb0ca745d11008ce80aaf94de6b201cfa4ac7c66fc3911421d53e"
+mark = "V"
+rule = "fw/machine:cf_words"
+
+[[anchor]]
+name = "cf.machine.site.bound_last.3"
+cpu = "cf"
+kind = "code"
+addr = 0x4002eeb4
+len = 2
+sha256 = "bf91c899184eb0ca745d11008ce80aaf94de6b201cfa4ac7c66fc3911421d53e"
+mark = "V"
+rule = "fw/machine:cf_func"
+
+[[anchor]]
+name = "cf.machine.site.bound_last.4"
+cpu = "cf"
+kind = "code"
+addr = 0x400a6422
+len = 2
+sha256 = "bf91c899184eb0ca745d11008ce80aaf94de6b201cfa4ac7c66fc3911421d53e"
+mark = "V"
+rule = "fw/machine:cf_words"
+
+[[anchor]]
+name = "cf.machine.site.bound_last.5"
+cpu = "cf"
+kind = "code"
+addr = 0x400a649a
+len = 2
+sha256 = "40076d360206a908edd1a23334176097f0d559927489790e6653245b42e963b1"
+mark = "V"
+rule = "fw/machine:cf_func"
+
+[[anchor]]
+name = "cf.machine.site.bound_last.6"
+cpu = "cf"
+kind = "code"
+addr = 0x400a67d2
+len = 2
+sha256 = "b5c513f12395beff46023b12540526a4ce4eccde74211910f26607f220189778"
+mark = "V"
+rule = "fw/machine:cf_func"
+
+[[anchor]]
+name = "cf.machine.site.bound_last.7"
+cpu = "cf"
+kind = "code"
+addr = 0x400a6840
+len = 2
+sha256 = "bf91c899184eb0ca745d11008ce80aaf94de6b201cfa4ac7c66fc3911421d53e"
+mark = "V"
+rule = "fw/machine:cf_func"
+
+[[anchor]]
+name = "cf.machine.site.bound_last.8"
+cpu = "cf"
+kind = "code"
+addr = 0x400a659a
+len = 2
+sha256 = "40076d360206a908edd1a23334176097f0d559927489790e6653245b42e963b1"
+mark = "V"
+rule = "fw/machine:cf_func"
+
+[[anchor]]
+name = "cf.machine.site.bound_over.0"
+cpu = "cf"
+kind = "code"
+addr = 0x400a7090
+len = 2
+sha256 = "b29edf0cce954f7ebc080c723f9df03c230bf302d797f8db445a17d2d131e083"
+mark = "V"
+rule = "fw/machine:cf_func"
+
+[[anchor]]
+name = "cf.machine.site.bound_pagemap"
+cpu = "cf"
+kind = "code"
+addr = 0x400a65e8
 len = 4
-sha256 = "7b530b25939fbe347fbdca9bc607e4240a2f48c532375707069ec848ec2b38ca"
-mark = "D"
+sha256 = "bcda1f62e5ab14bf78e7905a2d6f19fc6cea4a7051b687461164081fa54f5e14"
+mark = "V"
 rule = "fw/machine:cf_func"
 
 [[anchor]]
-name = "cf.machine.site.peer_picker.confirm"
+name = "cf.machine.site.gain_index"
 cpu = "cf"
 kind = "code"
-addr = 0x4002f346
-len = 8
-sha256 = "79c3e0188dac76991f52e409d6bcb734c15a384e8f8c21b652d1ee0c5c27d2e3"
-mark = "D"
-rule = "fw/machine:cf_func"
-
-[[anchor]]
-name = "cf.machine.site.peer_picker.install"
-cpu = "cf"
-kind = "code"
-addr = 0x40031052
+addr = 0x40097b0c
 len = 6
-sha256 = "89107bcffb4e1a8823a57829522adb50d08e4fe96dbb713db71c172c2d5cf247"
+sha256 = "42912061c0f00e7a0ee6a769875cadaf0a30415000160afa18ade5fbc0e33471"
 mark = "D"
 rule = "fw/machine:cf_func"
 
 [[anchor]]
-name = "cf.machine.site.peer_picker.move"
+name = "cf.machine.site.list_alloc.0"
 cpu = "cf"
 kind = "code"
-addr = 0x40031242
-len = 8
-sha256 = "9b78b6778f56449ca9429e734d2140df96316ae0e9eea0b9d6eea089f82ddbd0"
+addr = 0x400264cc
+len = 2
+sha256 = "dacb71d692a7da361ef755444c7573d5e3451d7e77f2997dd659687118766a0c"
+mark = "V"
+rule = "fw/machine:cf_func"
+
+[[anchor]]
+name = "cf.machine.site.list_alloc.1"
+cpu = "cf"
+kind = "code"
+addr = 0x4002650a
+len = 4
+sha256 = "78b018984bfbb644a3314219fbb37c22aa3cfc6e1775da54f9c05853bd610dd8"
+mark = "V"
+rule = "fw/machine:cf_func"
+
+[[anchor]]
+name = "cf.machine.site.ram_clear_size"
+cpu = "cf"
+kind = "code"
+addr = 0x400a5f1c
+len = 2
+sha256 = "bd7c250566c6e99f47c174b589b7551f8b0e930ed056511d1e8f653bc71d3c4a"
+mark = "V"
+rule = "fw/machine:cf_func"
+
+[[anchor]]
+name = "cf.machine.site.ref_names.0"
+cpu = "cf"
+kind = "code"
+addr = 0x400a6712
+len = 4
+sha256 = "1a3dfd39fcd25a1ddff28345cf6d2a22a2267a516c1dad84254983e80971e9ca"
+mark = "V"
+rule = "fw/machine:cf_func"
+
+[[anchor]]
+name = "cf.machine.site.ref_names.1"
+cpu = "cf"
+kind = "code"
+addr = 0x400a6732
+len = 4
+sha256 = "dff04448ce26c19c2fcee1dafae9f1a7b6901fe5bb44c573c9094638036f0f65"
+mark = "V"
+rule = "fw/machine:cf_words"
+
+[[anchor]]
+name = "cf.machine.site.ref_pagemap.0"
+cpu = "cf"
+kind = "code"
+addr = 0x400a65ba
+len = 4
+sha256 = "cf7b3c6a1b6d05270e7c0b45f2f633012b07f92aad5e77fb0be6e0c5f70fa0f6"
+mark = "V"
+rule = "fw/machine:cf_func"
+
+[[anchor]]
+name = "cf.machine.site.ref_pagemap.1"
+cpu = "cf"
+kind = "code"
+addr = 0x400a6606
+len = 4
+sha256 = "cf7b3c6a1b6d05270e7c0b45f2f633012b07f92aad5e77fb0be6e0c5f70fa0f6"
+mark = "V"
+rule = "fw/machine:cf_func"
+
+[[anchor]]
+name = "cf.machine.site.ref_permit.0"
+cpu = "cf"
+kind = "code"
+addr = 0x400a642e
+len = 4
+sha256 = "1284f70fa0d1600f9225845ce9e7db55dc8b03589e9c37df32765aea241abeeb"
+mark = "V"
+rule = "fw/machine:cf_words"
+
+[[anchor]]
+name = "cf.machine.site.ref_permit.1"
+cpu = "cf"
+kind = "code"
+addr = 0x400a6448
+len = 4
+sha256 = "f6b44bd09b48d5c2458781b2dd982230acb311dba110f1c02bd69bbf3c6e4ab0"
+mark = "V"
+rule = "fw/machine:cf_func"
+
+[[anchor]]
+name = "cf.machine.site.ref_permit.2"
+cpu = "cf"
+kind = "code"
+addr = 0x400a650c
+len = 4
+sha256 = "f6b44bd09b48d5c2458781b2dd982230acb311dba110f1c02bd69bbf3c6e4ab0"
+mark = "V"
+rule = "fw/machine:cf_func"
+
+[[anchor]]
+name = "cf.machine.site.ref_pertype.0"
+cpu = "cf"
+kind = "code"
+addr = 0x4002eec0
+len = 4
+sha256 = "55d4bb8dd8b83ccb1b368e0ef9fd75d13ff7249c37c98a70293398a906402516"
+mark = "V"
+rule = "fw/machine:cf_func"
+
+[[anchor]]
+name = "cf.machine.site.ref_ram_a.0"
+cpu = "cf"
+kind = "code"
+addr = 0x400a5f20
+len = 4
+sha256 = "afd6d72a99625872a7ae91abaeb187725116e1af8e9752c11e49842a278595d6"
+mark = "V"
+rule = "fw/machine:cf_func"
+
+[[anchor]]
+name = "cf.machine.site.ref_ram_a.1"
+cpu = "cf"
+kind = "code"
+addr = 0x400a5f68
+len = 4
+sha256 = "afd6d72a99625872a7ae91abaeb187725116e1af8e9752c11e49842a278595d6"
+mark = "V"
+rule = "fw/machine:cf_func"
+
+[[anchor]]
+name = "cf.machine.site.ref_ram_a.2"
+cpu = "cf"
+kind = "code"
+addr = 0x400a64c2
+len = 4
+sha256 = "afd6d72a99625872a7ae91abaeb187725116e1af8e9752c11e49842a278595d6"
+mark = "V"
+rule = "fw/machine:cf_func"
+
+[[anchor]]
+name = "cf.machine.site.ref_ram_b.0"
+cpu = "cf"
+kind = "code"
+addr = 0x400a5f82
+len = 4
+sha256 = "7fd1e1c20367919853590335e486e44705b958a57bbe1098873dbabc333b2920"
+mark = "V"
+rule = "fw/machine:cf_func"
+
+[[anchor]]
+name = "cf.machine.site.ref_ram_b.1"
+cpu = "cf"
+kind = "code"
+addr = 0x400a67f8
+len = 4
+sha256 = "7fd1e1c20367919853590335e486e44705b958a57bbe1098873dbabc333b2920"
+mark = "V"
+rule = "fw/machine:cf_func"
+
+[[anchor]]
+name = "cf.machine.site.ref_ram_c.0"
+cpu = "cf"
+kind = "code"
+addr = 0x400a5fa4
+len = 4
+sha256 = "599f6b6b1204bdb98cf0f1602f53b155f9f344622e6c7b97c71127d0b05242e9"
+mark = "V"
+rule = "fw/machine:cf_func"
+
+[[anchor]]
+name = "cf.machine.site.ref_ram_c.1"
+cpu = "cf"
+kind = "code"
+addr = 0x400a6866
+len = 4
+sha256 = "599f6b6b1204bdb98cf0f1602f53b155f9f344622e6c7b97c71127d0b05242e9"
+mark = "V"
+rule = "fw/machine:cf_func"
+
+[[anchor]]
+name = "cf.machine.site.track_type_store"
+cpu = "cf"
+kind = "code"
+addr = 0x400a3164
+len = 6
+sha256 = "650299aa1ed2688fafeb495329c9ef3bd8546032bb12735ac047a77d113265ae"
 mark = "D"
 rule = "fw/machine:cf_func"
 
@@ -612,16 +965,6 @@ mark = "D"
 rule = "fw/param:cf_func"
 
 [[anchor]]
-name = "cf.param.fn.set_stored"
-cpu = "cf"
-kind = "code"
-addr = 0x400a30ca
-len = 4
-sha256 = "c1e0653589046aa543d9a7dfcb5cb5eef60e12404cd3d87266ae6241b1cac1ca"
-mark = "V"
-rule = "fw/param:cf_func"
-
-[[anchor]]
 name = "cf.param.fn.set_value"
 cpu = "cf"
 kind = "code"
@@ -636,6 +979,16 @@ name = "cf.param.fn.value_class"
 cpu = "cf"
 kind = "code"
 addr = 0x4007ba2a
+len = 10
+sha256 = "351367197a29719f74ccb079e8047439c19411edbdbfbab90130a618883a00b5"
+mark = "D"
+rule = "fw/param:cf_func"
+
+[[anchor]]
+name = "cf.param.fn.value_class_b"
+cpu = "cf"
+kind = "code"
+addr = 0x4007bbe2
 len = 10
 sha256 = "351367197a29719f74ccb079e8047439c19411edbdbfbab90130a618883a00b5"
 mark = "D"
@@ -730,6 +1083,986 @@ len = 14
 sha256 = "e8240e9057baaf1941e4b7affe3f7ea0599b164af543701c65ded23abc2a64b6"
 mark = "D"
 rule = "fw/param:cf_func"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.bound.0"
+cpu = "cf"
+kind = "code"
+addr = 0x40011a40
+len = 7
+sha256 = "5626f212e94811a29c50c85e52aaa23f6cbbe8b4e6068cb9006caa3e7b755a1f"
+mark = "D"
+rule = "fw/param:cf_params_bounds"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.bound.1"
+cpu = "cf"
+kind = "code"
+addr = 0x40011ac0
+len = 7
+sha256 = "814136507840315a4b8eb5bb5f8665ed9b8f06da4604247db31efc532579e0d4"
+mark = "D"
+rule = "fw/param:cf_params_bounds"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.bound.10"
+cpu = "cf"
+kind = "code"
+addr = 0x40013e36
+len = 7
+sha256 = "2103f7459141f707535693605d0e8da5a387111bdce0d2386346b8814c90af26"
+mark = "D"
+rule = "fw/param:cf_params_bounds"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.bound.11"
+cpu = "cf"
+kind = "code"
+addr = 0x40013ecc
+len = 7
+sha256 = "2103f7459141f707535693605d0e8da5a387111bdce0d2386346b8814c90af26"
+mark = "D"
+rule = "fw/param:cf_params_bounds"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.bound.12"
+cpu = "cf"
+kind = "code"
+addr = 0x40013f68
+len = 7
+sha256 = "2103f7459141f707535693605d0e8da5a387111bdce0d2386346b8814c90af26"
+mark = "D"
+rule = "fw/param:cf_params_bounds"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.bound.13"
+cpu = "cf"
+kind = "code"
+addr = 0x40014026
+len = 7
+sha256 = "2103f7459141f707535693605d0e8da5a387111bdce0d2386346b8814c90af26"
+mark = "D"
+rule = "fw/param:cf_params_bounds"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.bound.14"
+cpu = "cf"
+kind = "code"
+addr = 0x400149b0
+len = 7
+sha256 = "47e1fea5434777210a7c82c3f7354d2f30b838a2d638e403b53e772c8790c3c0"
+mark = "D"
+rule = "fw/param:cf_params_bounds"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.bound.15"
+cpu = "cf"
+kind = "code"
+addr = 0x4001abfe
+len = 7
+sha256 = "0249173ddd8984a51d21d3228c5298c444e3f337b2f625ff377a81112e88b3e7"
+mark = "D"
+rule = "fw/param:cf_params_bounds"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.bound.16"
+cpu = "cf"
+kind = "code"
+addr = 0x4001e574
+len = 7
+sha256 = "16dd434993e64a55072f48f2cdf3065f4444995d1a727ca16986858902323581"
+mark = "D"
+rule = "fw/param:cf_params_bounds"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.bound.17"
+cpu = "cf"
+kind = "code"
+addr = 0x4003b6be
+len = 7
+sha256 = "47e1fea5434777210a7c82c3f7354d2f30b838a2d638e403b53e772c8790c3c0"
+mark = "D"
+rule = "fw/param:cf_params_bounds"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.bound.18"
+cpu = "cf"
+kind = "code"
+addr = 0x4003b8d4
+len = 7
+sha256 = "4716791e02cf09198368d0f58135c24e9d814e3f2b0c5ca86cc13ef25618cecf"
+mark = "D"
+rule = "fw/param:cf_params_bounds"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.bound.19"
+cpu = "cf"
+kind = "code"
+addr = 0x4003baae
+len = 7
+sha256 = "47e1fea5434777210a7c82c3f7354d2f30b838a2d638e403b53e772c8790c3c0"
+mark = "D"
+rule = "fw/param:cf_params_bounds"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.bound.2"
+cpu = "cf"
+kind = "code"
+addr = 0x4001232e
+len = 7
+sha256 = "2a2a22592b7f8b7d770a3cc7302ab30ac64347739227cc8265fbca128eb0010f"
+mark = "D"
+rule = "fw/param:cf_params_bounds"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.bound.20"
+cpu = "cf"
+kind = "code"
+addr = 0x4003bdb6
+len = 7
+sha256 = "0249173ddd8984a51d21d3228c5298c444e3f337b2f625ff377a81112e88b3e7"
+mark = "D"
+rule = "fw/param:cf_params_bounds"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.bound.21"
+cpu = "cf"
+kind = "code"
+addr = 0x4003c634
+len = 7
+sha256 = "4716791e02cf09198368d0f58135c24e9d814e3f2b0c5ca86cc13ef25618cecf"
+mark = "D"
+rule = "fw/param:cf_params_bounds"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.bound.22"
+cpu = "cf"
+kind = "code"
+addr = 0x4003c6c0
+len = 7
+sha256 = "814136507840315a4b8eb5bb5f8665ed9b8f06da4604247db31efc532579e0d4"
+mark = "D"
+rule = "fw/param:cf_params_bounds"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.bound.23"
+cpu = "cf"
+kind = "code"
+addr = 0x400411ea
+len = 7
+sha256 = "770498cb696ff3bf28f09e93d1640dc4c78551b8d43ba5c2ab7ae89d16e862a7"
+mark = "D"
+rule = "fw/param:cf_params_bounds"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.bound.24"
+cpu = "cf"
+kind = "code"
+addr = 0x4004232e
+len = 7
+sha256 = "814136507840315a4b8eb5bb5f8665ed9b8f06da4604247db31efc532579e0d4"
+mark = "D"
+rule = "fw/param:cf_params_bounds"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.bound.25"
+cpu = "cf"
+kind = "code"
+addr = 0x400425de
+len = 7
+sha256 = "9e46a29a81ae395a9e8b5b2e0cd9e8f574f0372e06c5230a93ff787e0296ae9d"
+mark = "D"
+rule = "fw/param:cf_params_bounds"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.bound.26"
+cpu = "cf"
+kind = "code"
+addr = 0x40042db2
+len = 7
+sha256 = "770498cb696ff3bf28f09e93d1640dc4c78551b8d43ba5c2ab7ae89d16e862a7"
+mark = "D"
+rule = "fw/param:cf_params_bounds"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.bound.27"
+cpu = "cf"
+kind = "code"
+addr = 0x4004e0aa
+len = 7
+sha256 = "2a2a22592b7f8b7d770a3cc7302ab30ac64347739227cc8265fbca128eb0010f"
+mark = "D"
+rule = "fw/param:cf_params_bounds"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.bound.28"
+cpu = "cf"
+kind = "code"
+addr = 0x4004e136
+len = 7
+sha256 = "84eb5121ef736f10b931d0d8dd5f54f3ece9dda4aa2c0912f2684867185ba7a9"
+mark = "D"
+rule = "fw/param:cf_params_bounds"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.bound.29"
+cpu = "cf"
+kind = "code"
+addr = 0x400721b2
+len = 7
+sha256 = "2103f7459141f707535693605d0e8da5a387111bdce0d2386346b8814c90af26"
+mark = "D"
+rule = "fw/param:cf_params_bounds"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.bound.3"
+cpu = "cf"
+kind = "code"
+addr = 0x400123f6
+len = 7
+sha256 = "8d96a856173301d080a0640c2287444a686a495b1080f0b657a3d9aba1d088fc"
+mark = "D"
+rule = "fw/param:cf_params_bounds"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.bound.30"
+cpu = "cf"
+kind = "code"
+addr = 0x4007c2ea
+len = 7
+sha256 = "814136507840315a4b8eb5bb5f8665ed9b8f06da4604247db31efc532579e0d4"
+mark = "D"
+rule = "fw/param:cf_params_bounds"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.bound.31"
+cpu = "cf"
+kind = "code"
+addr = 0x4007c438
+len = 7
+sha256 = "814136507840315a4b8eb5bb5f8665ed9b8f06da4604247db31efc532579e0d4"
+mark = "D"
+rule = "fw/param:cf_params_bounds"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.bound.32"
+cpu = "cf"
+kind = "code"
+addr = 0x40088dca
+len = 7
+sha256 = "814136507840315a4b8eb5bb5f8665ed9b8f06da4604247db31efc532579e0d4"
+mark = "D"
+rule = "fw/param:cf_params_bounds"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.bound.33"
+cpu = "cf"
+kind = "code"
+addr = 0x400a5d0c
+len = 7
+sha256 = "da6d518e8f1c2c804b4fb73eb6bde251ddbce1187c8f74da8fe6810523b2425e"
+mark = "D"
+rule = "fw/param:cf_params_bounds"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.bound.34"
+cpu = "cf"
+kind = "code"
+addr = 0x400a5d82
+len = 7
+sha256 = "da6d518e8f1c2c804b4fb73eb6bde251ddbce1187c8f74da8fe6810523b2425e"
+mark = "D"
+rule = "fw/param:cf_params_bounds"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.bound.35"
+cpu = "cf"
+kind = "code"
+addr = 0x400a5dea
+len = 7
+sha256 = "da6d518e8f1c2c804b4fb73eb6bde251ddbce1187c8f74da8fe6810523b2425e"
+mark = "D"
+rule = "fw/param:cf_params_bounds"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.bound.36"
+cpu = "cf"
+kind = "code"
+addr = 0x400a5e54
+len = 7
+sha256 = "da6d518e8f1c2c804b4fb73eb6bde251ddbce1187c8f74da8fe6810523b2425e"
+mark = "D"
+rule = "fw/param:cf_params_bounds"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.bound.37"
+cpu = "cf"
+kind = "code"
+addr = 0x400a61c8
+len = 7
+sha256 = "5626f212e94811a29c50c85e52aaa23f6cbbe8b4e6068cb9006caa3e7b755a1f"
+mark = "D"
+rule = "fw/param:cf_params_bounds"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.bound.38"
+cpu = "cf"
+kind = "code"
+addr = 0x400a6310
+len = 7
+sha256 = "5626f212e94811a29c50c85e52aaa23f6cbbe8b4e6068cb9006caa3e7b755a1f"
+mark = "D"
+rule = "fw/param:cf_params_bounds"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.bound.39"
+cpu = "cf"
+kind = "code"
+addr = 0x400a63e6
+len = 7
+sha256 = "da6d518e8f1c2c804b4fb73eb6bde251ddbce1187c8f74da8fe6810523b2425e"
+mark = "D"
+rule = "fw/param:cf_params_bounds"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.bound.4"
+cpu = "cf"
+kind = "code"
+addr = 0x40012d6c
+len = 7
+sha256 = "2103f7459141f707535693605d0e8da5a387111bdce0d2386346b8814c90af26"
+mark = "D"
+rule = "fw/param:cf_params_bounds"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.bound.40"
+cpu = "cf"
+kind = "code"
+addr = 0x400a655a
+len = 7
+sha256 = "da6d518e8f1c2c804b4fb73eb6bde251ddbce1187c8f74da8fe6810523b2425e"
+mark = "D"
+rule = "fw/param:cf_params_bounds"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.bound.41"
+cpu = "cf"
+kind = "code"
+addr = 0x400a6612
+len = 7
+sha256 = "5626f212e94811a29c50c85e52aaa23f6cbbe8b4e6068cb9006caa3e7b755a1f"
+mark = "D"
+rule = "fw/param:cf_params_bounds"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.bound.42"
+cpu = "cf"
+kind = "code"
+addr = 0x400a6658
+len = 7
+sha256 = "5626f212e94811a29c50c85e52aaa23f6cbbe8b4e6068cb9006caa3e7b755a1f"
+mark = "D"
+rule = "fw/param:cf_params_bounds"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.bound.43"
+cpu = "cf"
+kind = "code"
+addr = 0x400a6680
+len = 7
+sha256 = "5626f212e94811a29c50c85e52aaa23f6cbbe8b4e6068cb9006caa3e7b755a1f"
+mark = "D"
+rule = "fw/param:cf_params_bounds"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.bound.44"
+cpu = "cf"
+kind = "code"
+addr = 0x400a66a2
+len = 7
+sha256 = "5626f212e94811a29c50c85e52aaa23f6cbbe8b4e6068cb9006caa3e7b755a1f"
+mark = "D"
+rule = "fw/param:cf_params_bounds"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.bound.45"
+cpu = "cf"
+kind = "code"
+addr = 0x400a66c4
+len = 7
+sha256 = "5626f212e94811a29c50c85e52aaa23f6cbbe8b4e6068cb9006caa3e7b755a1f"
+mark = "D"
+rule = "fw/param:cf_params_bounds"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.bound.46"
+cpu = "cf"
+kind = "code"
+addr = 0x400a66e6
+len = 7
+sha256 = "5626f212e94811a29c50c85e52aaa23f6cbbe8b4e6068cb9006caa3e7b755a1f"
+mark = "D"
+rule = "fw/param:cf_params_bounds"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.bound.47"
+cpu = "cf"
+kind = "code"
+addr = 0x400de7a4
+len = 7
+sha256 = "84eb5121ef736f10b931d0d8dd5f54f3ece9dda4aa2c0912f2684867185ba7a9"
+mark = "D"
+rule = "fw/param:cf_params_bounds"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.bound.48"
+cpu = "cf"
+kind = "code"
+addr = 0x400e019e
+len = 7
+sha256 = "4ade66c639783e7f40fd3d2dd41ad1ca6df75c22fa10da98182402c3ef45cc4b"
+mark = "D"
+rule = "fw/param:cf_params_bounds"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.bound.5"
+cpu = "cf"
+kind = "code"
+addr = 0x40012e02
+len = 7
+sha256 = "2103f7459141f707535693605d0e8da5a387111bdce0d2386346b8814c90af26"
+mark = "D"
+rule = "fw/param:cf_params_bounds"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.bound.6"
+cpu = "cf"
+kind = "code"
+addr = 0x40012ea6
+len = 7
+sha256 = "2103f7459141f707535693605d0e8da5a387111bdce0d2386346b8814c90af26"
+mark = "D"
+rule = "fw/param:cf_params_bounds"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.bound.7"
+cpu = "cf"
+kind = "code"
+addr = 0x40012f2c
+len = 7
+sha256 = "2103f7459141f707535693605d0e8da5a387111bdce0d2386346b8814c90af26"
+mark = "D"
+rule = "fw/param:cf_params_bounds"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.bound.8"
+cpu = "cf"
+kind = "code"
+addr = 0x4001317c
+len = 7
+sha256 = "47e1fea5434777210a7c82c3f7354d2f30b838a2d638e403b53e772c8790c3c0"
+mark = "D"
+rule = "fw/param:cf_params_bounds"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.bound.9"
+cpu = "cf"
+kind = "code"
+addr = 0x400137c0
+len = 7
+sha256 = "814136507840315a4b8eb5bb5f8665ed9b8f06da4604247db31efc532579e0d4"
+mark = "D"
+rule = "fw/param:cf_params_bounds"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.ref.0"
+cpu = "cf"
+kind = "data"
+addr = 0x40011a4a
+len = 4
+sha256 = "3b6cffa97acd0214875e89edaa1ee2b8b9f26c94a6073a5c4cb48d10dd4adb71"
+mark = "D"
+rule = "fw/param:cf_params_refs"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.ref.1"
+cpu = "cf"
+kind = "data"
+addr = 0x40011aca
+len = 4
+sha256 = "3b6cffa97acd0214875e89edaa1ee2b8b9f26c94a6073a5c4cb48d10dd4adb71"
+mark = "D"
+rule = "fw/param:cf_params_refs"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.ref.10"
+cpu = "cf"
+kind = "data"
+addr = 0x40014022
+len = 4
+sha256 = "3b6cffa97acd0214875e89edaa1ee2b8b9f26c94a6073a5c4cb48d10dd4adb71"
+mark = "D"
+rule = "fw/param:cf_params_refs"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.ref.11"
+cpu = "cf"
+kind = "data"
+addr = 0x400149c8
+len = 4
+sha256 = "3b6cffa97acd0214875e89edaa1ee2b8b9f26c94a6073a5c4cb48d10dd4adb71"
+mark = "D"
+rule = "fw/param:cf_params_refs"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.ref.12"
+cpu = "cf"
+kind = "data"
+addr = 0x40014c72
+len = 4
+sha256 = "3b6cffa97acd0214875e89edaa1ee2b8b9f26c94a6073a5c4cb48d10dd4adb71"
+mark = "D"
+rule = "fw/param:cf_params_refs"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.ref.13"
+cpu = "cf"
+kind = "data"
+addr = 0x40014e5c
+len = 4
+sha256 = "3b6cffa97acd0214875e89edaa1ee2b8b9f26c94a6073a5c4cb48d10dd4adb71"
+mark = "D"
+rule = "fw/param:cf_params_refs"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.ref.14"
+cpu = "cf"
+kind = "data"
+addr = 0x4001ac14
+len = 4
+sha256 = "3b6cffa97acd0214875e89edaa1ee2b8b9f26c94a6073a5c4cb48d10dd4adb71"
+mark = "D"
+rule = "fw/param:cf_params_refs"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.ref.15"
+cpu = "cf"
+kind = "data"
+addr = 0x4001e58a
+len = 4
+sha256 = "3b6cffa97acd0214875e89edaa1ee2b8b9f26c94a6073a5c4cb48d10dd4adb71"
+mark = "D"
+rule = "fw/param:cf_params_refs"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.ref.16"
+cpu = "cf"
+kind = "data"
+addr = 0x400242a4
+len = 4
+sha256 = "3b6cffa97acd0214875e89edaa1ee2b8b9f26c94a6073a5c4cb48d10dd4adb71"
+mark = "D"
+rule = "fw/param:cf_params_refs"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.ref.17"
+cpu = "cf"
+kind = "data"
+addr = 0x4003b6d4
+len = 4
+sha256 = "3b6cffa97acd0214875e89edaa1ee2b8b9f26c94a6073a5c4cb48d10dd4adb71"
+mark = "D"
+rule = "fw/param:cf_params_refs"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.ref.18"
+cpu = "cf"
+kind = "data"
+addr = 0x4003b8e6
+len = 4
+sha256 = "3b6cffa97acd0214875e89edaa1ee2b8b9f26c94a6073a5c4cb48d10dd4adb71"
+mark = "D"
+rule = "fw/param:cf_params_refs"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.ref.19"
+cpu = "cf"
+kind = "data"
+addr = 0x4003bdca
+len = 4
+sha256 = "3b6cffa97acd0214875e89edaa1ee2b8b9f26c94a6073a5c4cb48d10dd4adb71"
+mark = "D"
+rule = "fw/param:cf_params_refs"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.ref.2"
+cpu = "cf"
+kind = "data"
+addr = 0x40012d68
+len = 4
+sha256 = "3b6cffa97acd0214875e89edaa1ee2b8b9f26c94a6073a5c4cb48d10dd4adb71"
+mark = "D"
+rule = "fw/param:cf_params_refs"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.ref.20"
+cpu = "cf"
+kind = "data"
+addr = 0x4003c5fa
+len = 4
+sha256 = "3b6cffa97acd0214875e89edaa1ee2b8b9f26c94a6073a5c4cb48d10dd4adb71"
+mark = "D"
+rule = "fw/param:cf_params_refs"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.ref.21"
+cpu = "cf"
+kind = "data"
+addr = 0x4003c6d4
+len = 4
+sha256 = "3b6cffa97acd0214875e89edaa1ee2b8b9f26c94a6073a5c4cb48d10dd4adb71"
+mark = "D"
+rule = "fw/param:cf_params_refs"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.ref.22"
+cpu = "cf"
+kind = "data"
+addr = 0x400411f4
+len = 4
+sha256 = "3b6cffa97acd0214875e89edaa1ee2b8b9f26c94a6073a5c4cb48d10dd4adb71"
+mark = "D"
+rule = "fw/param:cf_params_refs"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.ref.23"
+cpu = "cf"
+kind = "data"
+addr = 0x40042338
+len = 4
+sha256 = "3b6cffa97acd0214875e89edaa1ee2b8b9f26c94a6073a5c4cb48d10dd4adb71"
+mark = "D"
+rule = "fw/param:cf_params_refs"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.ref.24"
+cpu = "cf"
+kind = "data"
+addr = 0x400425ea
+len = 4
+sha256 = "3b6cffa97acd0214875e89edaa1ee2b8b9f26c94a6073a5c4cb48d10dd4adb71"
+mark = "D"
+rule = "fw/param:cf_params_refs"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.ref.25"
+cpu = "cf"
+kind = "data"
+addr = 0x40042dbc
+len = 4
+sha256 = "3b6cffa97acd0214875e89edaa1ee2b8b9f26c94a6073a5c4cb48d10dd4adb71"
+mark = "D"
+rule = "fw/param:cf_params_refs"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.ref.26"
+cpu = "cf"
+kind = "data"
+addr = 0x4004e0c0
+len = 4
+sha256 = "3b6cffa97acd0214875e89edaa1ee2b8b9f26c94a6073a5c4cb48d10dd4adb71"
+mark = "D"
+rule = "fw/param:cf_params_refs"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.ref.27"
+cpu = "cf"
+kind = "data"
+addr = 0x400721ae
+len = 4
+sha256 = "3b6cffa97acd0214875e89edaa1ee2b8b9f26c94a6073a5c4cb48d10dd4adb71"
+mark = "D"
+rule = "fw/param:cf_params_refs"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.ref.28"
+cpu = "cf"
+kind = "data"
+addr = 0x4007c2f4
+len = 4
+sha256 = "3b6cffa97acd0214875e89edaa1ee2b8b9f26c94a6073a5c4cb48d10dd4adb71"
+mark = "D"
+rule = "fw/param:cf_params_refs"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.ref.29"
+cpu = "cf"
+kind = "data"
+addr = 0x4007c442
+len = 4
+sha256 = "3b6cffa97acd0214875e89edaa1ee2b8b9f26c94a6073a5c4cb48d10dd4adb71"
+mark = "D"
+rule = "fw/param:cf_params_refs"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.ref.3"
+cpu = "cf"
+kind = "data"
+addr = 0x40012dfe
+len = 4
+sha256 = "3b6cffa97acd0214875e89edaa1ee2b8b9f26c94a6073a5c4cb48d10dd4adb71"
+mark = "D"
+rule = "fw/param:cf_params_refs"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.ref.30"
+cpu = "cf"
+kind = "data"
+addr = 0x40088dd4
+len = 4
+sha256 = "3b6cffa97acd0214875e89edaa1ee2b8b9f26c94a6073a5c4cb48d10dd4adb71"
+mark = "D"
+rule = "fw/param:cf_params_refs"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.ref.31"
+cpu = "cf"
+kind = "data"
+addr = 0x400a5d22
+len = 4
+sha256 = "3b6cffa97acd0214875e89edaa1ee2b8b9f26c94a6073a5c4cb48d10dd4adb71"
+mark = "D"
+rule = "fw/param:cf_params_refs"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.ref.32"
+cpu = "cf"
+kind = "data"
+addr = 0x400a5d98
+len = 4
+sha256 = "3b6cffa97acd0214875e89edaa1ee2b8b9f26c94a6073a5c4cb48d10dd4adb71"
+mark = "D"
+rule = "fw/param:cf_params_refs"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.ref.33"
+cpu = "cf"
+kind = "data"
+addr = 0x400a5e00
+len = 4
+sha256 = "3b6cffa97acd0214875e89edaa1ee2b8b9f26c94a6073a5c4cb48d10dd4adb71"
+mark = "D"
+rule = "fw/param:cf_params_refs"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.ref.34"
+cpu = "cf"
+kind = "data"
+addr = 0x400a5e6a
+len = 4
+sha256 = "3b6cffa97acd0214875e89edaa1ee2b8b9f26c94a6073a5c4cb48d10dd4adb71"
+mark = "D"
+rule = "fw/param:cf_params_refs"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.ref.35"
+cpu = "cf"
+kind = "data"
+addr = 0x400a5ee0
+len = 4
+sha256 = "3b6cffa97acd0214875e89edaa1ee2b8b9f26c94a6073a5c4cb48d10dd4adb71"
+mark = "D"
+rule = "fw/param:cf_params_refs"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.ref.36"
+cpu = "cf"
+kind = "data"
+addr = 0x400a61d2
+len = 4
+sha256 = "3b6cffa97acd0214875e89edaa1ee2b8b9f26c94a6073a5c4cb48d10dd4adb71"
+mark = "D"
+rule = "fw/param:cf_params_refs"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.ref.37"
+cpu = "cf"
+kind = "data"
+addr = 0x400a631a
+len = 4
+sha256 = "3b6cffa97acd0214875e89edaa1ee2b8b9f26c94a6073a5c4cb48d10dd4adb71"
+mark = "D"
+rule = "fw/param:cf_params_refs"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.ref.38"
+cpu = "cf"
+kind = "data"
+addr = 0x400a63f6
+len = 4
+sha256 = "243680ad55a048b23bf91ed3532078a084b142e59965ad6085b826776285889a"
+mark = "D"
+rule = "fw/param:cf_params_refs"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.ref.39"
+cpu = "cf"
+kind = "data"
+addr = 0x400a6402
+len = 4
+sha256 = "243680ad55a048b23bf91ed3532078a084b142e59965ad6085b826776285889a"
+mark = "D"
+rule = "fw/param:cf_params_refs"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.ref.4"
+cpu = "cf"
+kind = "data"
+addr = 0x40012ea2
+len = 4
+sha256 = "3b6cffa97acd0214875e89edaa1ee2b8b9f26c94a6073a5c4cb48d10dd4adb71"
+mark = "D"
+rule = "fw/param:cf_params_refs"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.ref.40"
+cpu = "cf"
+kind = "data"
+addr = 0x400a656e
+len = 4
+sha256 = "3b6cffa97acd0214875e89edaa1ee2b8b9f26c94a6073a5c4cb48d10dd4adb71"
+mark = "D"
+rule = "fw/param:cf_params_refs"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.ref.41"
+cpu = "cf"
+kind = "data"
+addr = 0x400a661c
+len = 4
+sha256 = "3b6cffa97acd0214875e89edaa1ee2b8b9f26c94a6073a5c4cb48d10dd4adb71"
+mark = "D"
+rule = "fw/param:cf_params_refs"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.ref.42"
+cpu = "cf"
+kind = "data"
+addr = 0x400a6662
+len = 4
+sha256 = "3b6cffa97acd0214875e89edaa1ee2b8b9f26c94a6073a5c4cb48d10dd4adb71"
+mark = "D"
+rule = "fw/param:cf_params_refs"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.ref.43"
+cpu = "cf"
+kind = "data"
+addr = 0x400a668a
+len = 4
+sha256 = "3b6cffa97acd0214875e89edaa1ee2b8b9f26c94a6073a5c4cb48d10dd4adb71"
+mark = "D"
+rule = "fw/param:cf_params_refs"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.ref.44"
+cpu = "cf"
+kind = "data"
+addr = 0x400a66ac
+len = 4
+sha256 = "3b6cffa97acd0214875e89edaa1ee2b8b9f26c94a6073a5c4cb48d10dd4adb71"
+mark = "D"
+rule = "fw/param:cf_params_refs"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.ref.45"
+cpu = "cf"
+kind = "data"
+addr = 0x400a66ce
+len = 4
+sha256 = "3b6cffa97acd0214875e89edaa1ee2b8b9f26c94a6073a5c4cb48d10dd4adb71"
+mark = "D"
+rule = "fw/param:cf_params_refs"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.ref.46"
+cpu = "cf"
+kind = "data"
+addr = 0x400a66f0
+len = 4
+sha256 = "3b6cffa97acd0214875e89edaa1ee2b8b9f26c94a6073a5c4cb48d10dd4adb71"
+mark = "D"
+rule = "fw/param:cf_params_refs"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.ref.47"
+cpu = "cf"
+kind = "data"
+addr = 0x400de7ae
+len = 4
+sha256 = "3b6cffa97acd0214875e89edaa1ee2b8b9f26c94a6073a5c4cb48d10dd4adb71"
+mark = "D"
+rule = "fw/param:cf_params_refs"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.ref.48"
+cpu = "cf"
+kind = "data"
+addr = 0x400e01b4
+len = 4
+sha256 = "3b6cffa97acd0214875e89edaa1ee2b8b9f26c94a6073a5c4cb48d10dd4adb71"
+mark = "D"
+rule = "fw/param:cf_params_refs"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.ref.5"
+cpu = "cf"
+kind = "data"
+addr = 0x40012f28
+len = 4
+sha256 = "3b6cffa97acd0214875e89edaa1ee2b8b9f26c94a6073a5c4cb48d10dd4adb71"
+mark = "D"
+rule = "fw/param:cf_params_refs"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.ref.6"
+cpu = "cf"
+kind = "data"
+addr = 0x400137ca
+len = 4
+sha256 = "3b6cffa97acd0214875e89edaa1ee2b8b9f26c94a6073a5c4cb48d10dd4adb71"
+mark = "D"
+rule = "fw/param:cf_params_refs"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.ref.7"
+cpu = "cf"
+kind = "data"
+addr = 0x40013e32
+len = 4
+sha256 = "3b6cffa97acd0214875e89edaa1ee2b8b9f26c94a6073a5c4cb48d10dd4adb71"
+mark = "D"
+rule = "fw/param:cf_params_refs"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.ref.8"
+cpu = "cf"
+kind = "data"
+addr = 0x40013ec8
+len = 4
+sha256 = "3b6cffa97acd0214875e89edaa1ee2b8b9f26c94a6073a5c4cb48d10dd4adb71"
+mark = "D"
+rule = "fw/param:cf_params_refs"
+
+[[anchor]]
+name = "cf.param.sites.descriptor_table.ref.9"
+cpu = "cf"
+kind = "data"
+addr = 0x40013f64
+len = 4
+sha256 = "3b6cffa97acd0214875e89edaa1ee2b8b9f26c94a6073a5c4cb48d10dd4adb71"
+mark = "D"
+rule = "fw/param:cf_params_refs"
 
 [[anchor]]
 name = "cf.peer.fn.depack"
@@ -1556,22 +2889,16 @@ mode = "before"
 clobbers = ["d0", "ccr"]
 
 [[hook]]
-name = "cf.machine.hook.peer_picker.confirm"
-site = "cf.machine.site.peer_picker.confirm"
+name = "cf.machine.hook.gain_index"
+site = "cf.machine.site.gain_index"
 mode = "before"
-clobbers = ["d0-d1", "a0-a1", "ccr"]
+clobbers = ["d0"]
 
 [[hook]]
-name = "cf.machine.hook.peer_picker.install"
-site = "cf.machine.site.peer_picker.install"
-mode = "retarget"
-clobbers = ["d0-d1", "a0-a1", "ccr"]
-
-[[hook]]
-name = "cf.machine.hook.peer_picker.move"
-site = "cf.machine.site.peer_picker.move"
-mode = "before"
-clobbers = ["d0-d1", "a0-a1", "ccr"]
+name = "cf.machine.hook.track_type_store"
+site = "cf.machine.site.track_type_store"
+mode = "replace"
+clobbers = ["d0", "ccr"]
 
 [[hook]]
 name = "cf.menu.hook.settings_dtor"
@@ -1594,6 +2921,13 @@ clobbers = ["ccr"]
 [[hook]]
 name = "cf.param.hook.value_class"
 site = "cf.param.fn.value_class"
+offset = 4
+mode = "before"
+clobbers = ["d1"]
+
+[[hook]]
+name = "cf.param.hook.value_class_b"
+site = "cf.param.fn.value_class_b"
 offset = 4
 mode = "before"
 clobbers = ["d1"]

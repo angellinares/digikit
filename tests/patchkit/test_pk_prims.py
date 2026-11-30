@@ -22,10 +22,13 @@ from tools.patchkit import (  # noqa: E402
 DT2_117 = config.stock("Digitakt_II_OS1.17.syx")
 SETTER = 0x40035260  # Kit::vfunc_12(obj, v): if (v) obj->field20 = v
 
-pytestmark = pytest.mark.skipif(
-    pk_toolchains.m68k_bin("gcc") is None or not DT2_117.exists(),
-    reason="m68k toolchain or firmware image missing",
-)
+pytestmark = [
+    pytest.mark.skipif(
+        pk_toolchains.m68k_bin("gcc") is None or not DT2_117.exists(),
+        reason="m68k toolchain or firmware image missing",
+    ),
+    pytest.mark.integration,
+]
 
 
 def patchkit(*args):

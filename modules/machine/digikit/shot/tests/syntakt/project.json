@@ -4,39 +4,35 @@
   "tags": [
     "test-only"
   ],
-  "implicitDependencies": ["digikit/shot", "core/services/machines", "core/services/samples", "core/peer-audio", "dkrt-svc-machines", "dkrt-svc-samples"],
+  "implicitDependencies": [
+    "digikit/shot",
+    "core/services/machines",
+    "core/services/samples",
+    "core/peer-audio",
+    "dkrt-svc-machines",
+    "dkrt-svc-samples"
+  ],
   "metadata": {
     "runtimeAcceptance": [
       {
-        "files": ["peer-picker.device.test.ts"],
-        "devices": ["st"],
-        "dsp": "sharc",
-        "firmwareOnly": "the native picker routes a real panel trig to the peer voice and stock converter output resumes on unload",
-        "modules": ["test/sine", "digikit/shot", "core/services/machines", "core/services/samples", "digikit/debug"],
-        "patchModules": ["core/peer-audio", "core/health", "core/input", "core/card-guard", "core/rows"],
-        "plusdrive": true,
-        "dksampleWasm": true,
-        "incidental": [
-          {
-            "module": "test/sine",
-            "reason": "the canonical peer voice proves the same image can run a different client than SHOT"
-          },
-          {
-            "module": "core/services/samples",
-            "reason": "publishes the fixture PCM; sample lease behavior is covered by samples tests"
-          },
-          {
-            "module": "digikit/debug",
-            "reason": "reports module load status"
-          }
-        ]
-      },
-      {
-        "files": ["peer-store-sample.device.test.ts"],
-        "devices": ["st"],
-        "firmwareOnly": "SHOT's peer voice plays a store sample on the real peer CPU image, and the stock TUNE knob folds into its pitch",
-        "modules": ["digikit/shot", "core/services/machines", "core/services/samples", "digikit/debug"],
-        "patchModules": ["core/peer-audio", "core/health", "core/input", "core/card-guard", "core/rows"],
+        "files": [
+          "peer-store-sample.device.test.ts"
+        ],
+        "devices": { "where": "capabilities.dsp", "is": "peer" },
+        "firmwareOnly": "SHOT's peer voice plays a store sample on the real peer CPU image, chosen through the firmware's own machine commit on two tracks, and the stock TUNE knob folds into its pitch",
+        "modules": [
+          "digikit/shot",
+          "core/services/machines",
+          "core/services/samples",
+          "digikit/debug"
+        ],
+        "patchModules": [
+          "core/peer-audio",
+          "core/health",
+          "core/input",
+          "core/card-guard",
+          "core/rows"
+        ],
         "plusdrive": true,
         "dksampleWasm": true,
         "incidental": [

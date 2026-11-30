@@ -1,0 +1,19 @@
+# The layout of the runtime's own memory (`RuntimeMemory`, runtime/core/src/rs/src/memory/): the facts that host tools read, in one place. The Rust constants and the struct are
+# checked against this file by a unit test of the memory module; `tools/patchkit/pk_dkrt.py` and `tests/regression/runtime/synth.ts` read it. (It is not part of `abi.toml`: a
+# runtime-private fact reaches no C header, no service and no `dkrt-sdk` constant.)
+
+# The bytes of a guard before and after the arena and before and after the package block: one 16-byte cache line, so both blocks stay 16-byte aligned. Each block is claimed on its
+# own (the arena at boot, the package block when stage 1 knows the package's need) and lies between its own two guards; the two spans need not be adjacent.
+guard_bytes = 16
+
+# `DKRT_MEM`, the cell `RuntimeMemory` publishes (words, device addresses and byte counts): the offset of each word. A block's base and length are 0 until it is claimed (the
+# package block's length is what its claim gave: `PACKAGE_BYTES` on a static device, the package's need rounded to 16 on a heap device).
+[cell]
+arena_base = 0
+arena_len = 4
+package_base = 8
+package_len = 12
+# the code of the first broken guard the audit found (0: none)
+broken = 16
+# the end of the last word: the source's private state follows and is not read
+bytes = 20

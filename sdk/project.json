@@ -47,6 +47,8 @@
       "inputs": [
         "jsToolchain",
         "{projectRoot}/**/*",
+        "!{projectRoot}/**/*.md",
+        "!{projectRoot}/project.json",
         "dspTestTooling",
         "{workspaceRoot}/packages/sharc-rig-kit/package.json",
         "{workspaceRoot}/vitest.host.config.ts",

@@ -16,11 +16,13 @@ import { fileURLToPath } from 'node:url';
 import { budget, startAtOnce, workCores } from './resources.mjs';
 import { closureFiles, testImportInputs } from './ts-imports.mjs';
 import { gateContext, selectableChanges } from './gate-context.mjs';
+import { feedsOf, objectGated } from './object-feeds.mjs';
 import { areaSelection, portAreaSelection } from './runtime-areas.mjs';
 import { applyConfinement, confinedToSelection, isDocumentationFile } from './selection-files.mjs';
-import { DEVICES, leavesOf, ownedConformance, ownershipSelection } from './device-owners.mjs';
+import { narrowToPrimary, primaryDevice } from './primary-device.mjs';
+import { DEVICES, FAN_OUT_LIMIT, leavesOf, ownedConformance, ownershipSelection } from './device-owners.mjs';
 
-export { DEVICES };
+export { DEVICES, FAN_OUT_LIMIT };
 
 // Gate projects whose suites join a subset when `affected` selects them: the patchkit smoke matrix and the PCM pins.
 export const FIXED = [
@@ -31,9 +33,8 @@ export const FIXED = [
 // The fixed cross-service smoke set of the gate (tools/gate/device-smoke, docs/TESTING.md "Device smoke set").
 export const DEVICE_SMOKE = { project: 'gate-device-smoke', target: 'device' };
 
-// The most device test files one gate run selects before it asks for `--wide`. A shared input (a toolchain pin, a build recipe) can select
-// every device test; a run that wide is a decision, not an accident.
-export const FAN_OUT_LIMIT = 25;
+// FAN_OUT_LIMIT (device-owners.mjs): the most device test files one gate run selects before it asks for `--wide`. A shared input (a
+// toolchain pin, a build recipe) can select every device test; a run that wide is a decision, not an accident.
 
 // The fan-out decision: `{ count, limit, top }` when the selected device test files exceed `limit`, else undefined. `top` lists the
 // changed files that selected the most files, `[{ file, selects }]`, largest first (at most `shown`).
@@ -128,7 +129,7 @@ const affectedCache = new Map();
 export const affectedTasks = (base) => {
   if (affectedCache.has(base)) return affectedCache.get(base);
   const root = resolve(fileURLToPath(import.meta.url), '../../..');
-  const dir = resolve(root, 'out/runs/test-subset');
+  const dir = resolve(root, process.env.DIGI_SUBSET_DIR || 'out/runs/test-subset');
   mkdirSync(dir, { recursive: true });
   const file = resolve(dir, 'affected.json');
   rmSync(file, { force: true });
@@ -138,6 +139,7 @@ export const affectedTasks = (base) => {
       'tools/nx/nx.mjs',
       'affected',
       `--base=${base}`,
+      ...(process.env.DIGI_GATE_HEAD ? [`--head=${process.env.DIGI_GATE_HEAD}`] : []),
       '-t',
       'test-device,test-conformance,smoke,pins',
       `--graph=${file}`,
@@ -194,9 +196,11 @@ export const halvesOfDevices = (halves, devices) =>
 // Files changed since `base`, as `nx affected --base` sees them: the tracked diff of the working tree against the merge base of `base` and
 // HEAD (commits upstream of the merge base, such as a stale local main, do not count), plus the untracked files unless `untracked` is
 // false (the gate and `test:plan`: an untracked build dir or scratch file must not select device tests). `git`: runs git in `root`.
-export const changedFiles = (root, base, { untracked = true, git = defaultGit } = {}) => {
-  const [mergeBase] = git(root, 'merge-base', base, 'HEAD');
-  const tracked = git(root, 'diff', '--name-only', mergeBase ?? base);
+// With `head` (DIGI_GATE_HEAD: a commit of a plan replay) the diff is `merge-base(base, head)..head` and nothing of the working tree counts.
+export const changedFiles = (root, base, { untracked = true, git = defaultGit, head } = {}) => {
+  const [mergeBase] = git(root, 'merge-base', base, head ?? 'HEAD');
+  const tracked = git(root, 'diff', '--name-only', mergeBase ?? base, ...(head ? [head] : []));
+  if (head) return { files: [...new Set(tracked)], ignoredUntracked: 0 };
   const loose = git(root, 'ls-files', '--others', '--exclude-standard');
   return {
     files: [...new Set(untracked ? [...tracked, ...loose] : tracked)],
@@ -223,7 +227,7 @@ const gitShow = (root, ref, file) => {
 const readIfExists = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : null);
 
 export const loadProjects = (root) => {
-  const dir = resolve(root, 'out/runs/test-subset');
+  const dir = resolve(root, process.env.DIGI_SUBSET_DIR || 'out/runs/test-subset');
   mkdirSync(dir, { recursive: true });
   const file = resolve(dir, 'graph.json');
   const done = spawnSync('node', ['tools/nx/nx.mjs', 'graph', `--file=${file}`], { cwd: root, encoding: 'utf8' });
@@ -247,30 +251,41 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   const at = args.indexOf('--base');
   const base = at >= 0 ? args[at + 1] : gate ? (process.env.DIGI_GATE_BASE ?? 'main') : undefined;
   const wide = args.includes('--wide');
+  const allDevices = args.includes('--all-devices');
   const guardOnly = args.includes('--guard');
-  const flags = ['--run', '--why', '--gate', '--wide', '--guard', '--', '--base'];
+  const flags = ['--run', '--why', '--gate', '--wide', '--all-devices', '--guard', '--', '--base'];
   const names = args.filter((a, i) => !flags.includes(a) && !(at >= 0 && i === at + 1));
   if ((!names.length && !base) || (at >= 0 && !base) || names.some((t) => t.startsWith('-'))) {
     console.error(
-      'usage: mise run test:subset -- [<project...>] [--base REF] [--why] [--run] [--gate] [--wide] [--guard]',
+      'usage: mise run test:subset -- [<project...>] [--base REF] [--why] [--run] [--gate] [--wide] [--all-devices] [--guard]',
     );
     process.exit(2);
   }
   const root = resolve(fileURLToPath(import.meta.url), '../../..');
   const projects = loadProjects(root);
   let selection;
+  let primary;
   if (base) {
     // Ownership gate (device-owners.mjs): what owns a changed file selects the tests; the named projects join as a union.
-    const { files: changedAll, ignoredUntracked } = changedFiles(root, base, { untracked: !gate });
+    const head = process.env.DIGI_GATE_HEAD || undefined;
+    const { files: changedAll, ignoredUntracked } = changedFiles(root, base, { untracked: !gate, head });
     if (ignoredUntracked)
       console.log(
         `test:subset: ${ignoredUntracked} untracked file(s) ignored by the gate; a change to untracked inputs needs named targets`,
       );
     const importInputs = testImportInputs(root);
-    const ctx = gateContext(root, base);
+    const ctx = gateContext(root, base, head ? { head } : {});
     // A built object whose diff is only provenance selects nothing (gate-context.mjs `provenanceOnly`).
-    const { files: changed, provenanceOnly } = selectableChanges(changedAll, ctx);
+    const { files: selectable, provenanceOnly } = selectableChanges(changedAll, ctx);
     for (const file of provenanceOnly) console.log(`${file}: provenance only, selects none`);
+    // A source file that feeds only committed objects, none of which differs from the base, selects none (object-feeds.mjs; sound because
+    // `objects-check` runs before this selection and the gate fails when an object changes during the run).
+    const candidates = selectable.filter((f) => !f.endsWith('.dko.json') && !isDocumentationFile(f));
+    const gated = objectGated(candidates, feedsOf(root, candidates), new Set(selectable));
+    for (const { file, objects } of gated.unchanged)
+      console.log(`${file}: feeds only committed objects, unchanged (${objects.length}): selects none`);
+    const dropped = new Set(gated.unchanged.map((u) => u.file));
+    const changed = selectable.filter((f) => !dropped.has(f));
     // Runtime source files are decided by their area (runtime-areas.json); the rest by ownership.
     const area = areaSelection(projects, changed);
     if (area.unclassified.length) {
@@ -285,16 +300,24 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       portUsers: ctx.portUsers,
       portEntries: ctx.portEntries,
       deviceOf: ctx.deviceOf,
-      projectJsonOf: (file) => ({ before: gitShow(root, base, file), after: readIfExists(resolve(root, file)) }),
+      projectJsonOf: (file) => ({
+        before: gitShow(root, base, file),
+        after: head ? gitShow(root, head, file) : readIfExists(resolve(root, file)),
+      }),
     });
     // A changed port binding also selects the area of the platform module that declares it.
     const declaring = portAreaSelection(projects, owned.mapped);
     const named = namedSelection(names, projects);
+    // The primary-device policy (primary-device.mjs): the ownership and area tests keep the halves of the primary device, plus those of a
+    // device whose port entries changed; named projects keep every half.
+    const policy = { primary: primaryDevice(root), extra: owned.halfDevices, allDevices };
+    primary = policy;
+    const narrow = (list) => narrowToPrimary(list, policy);
     // A change confined to the gate's own selection files selects no area or ownership test; named projects still join.
     selection = applyConfinement(
       {
         ...owned,
-        tests: [...area.tests, ...declaring.tests, ...owned.tests],
+        tests: narrow([...area.tests, ...declaring.tests, ...owned.tests]),
         unknown: named.unknown,
         areaNotes: [...area.notes, ...declaring.notes],
         deviceFiles: owned.devices,
@@ -332,7 +355,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     console.error(
       `test:subset: ${wideRun.count} device test files selected (limit ${wideRun.limit}). Changed files that select the most:\n` +
         wideRun.top.map((t) => `  ${t.file}: ${t.selects} files`).join('\n') +
-        '\ntest:subset: narrow the change or its inputs, or pass --wide (mise run test -- --wide) to run them all.',
+        '\ntest:subset: narrow the change or its inputs, or pass --wide (mise run test:all -- --wide) to run them all.',
     );
     if (run || guardOnly) process.exit(2);
   }
@@ -341,7 +364,9 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   const affected = base ? affectedTasks(base) : new Set();
   const fixed = gate ? [] : affectedFixed(base ?? process.env.DIGI_GATE_BASE ?? 'main');
   // The device smoke set runs whenever `affected` selects a device half.
-  const smoke = base && smokeSelected(selection.changed, affected) ? [DEVICE_SMOKE] : [];
+  // A hub file (imported by more than FAN_OUT_LIMIT device test files) selects the smoke set whatever `affected` says.
+  const hubSmoke = (selection.hubs ?? []).length > 0 && !confinedToSelection(selection.changed);
+  const smoke = base && (hubSmoke || smokeSelected(selection.changed, affected)) ? [DEVICE_SMOKE] : [];
   // A changed device file runs every device half `affected` selects of that device; the conformance tasks are those of
   // ownedConformance.
   const deviceHalvesOf = deviceFiles.length ? halvesOfDevices(deviceHalves(affected), deviceFiles) : [];
@@ -366,8 +391,13 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     console.log(`  ${docs[0]}${docs.length > 1 ? ` and ${docs.length - 1} more` : ''}: documentation selects none`);
   for (const { file, project } of (selection.metadataOnly ?? []).slice(0, 20))
     console.log(`  metadata only ${project}: ${file} selects none (tags, subjects or reasons changed)`);
+  for (const note of selection.hubNotes ?? []) console.log(`  hub ${note}`);
   for (const { file, project } of (selection.quiet ?? []).slice(0, 20))
     console.log(`  no test names ${project}: ${file} selects none (smoke and the full tier cover it)`);
+  if (primary && !primary.allDevices)
+    console.log(
+      `  primary device ${primary.primary}: other halves run for tests of other devices, everyDevice records${primary.extra.length ? `, and ${primary.extra.join(' ')} (port entries changed)` : ''}; --all-devices runs every half`,
+    );
   if (deviceFiles.length) console.log(`  device files: every affected half of ${deviceFiles.join(' ')}`);
   if (base)
     console.log(
@@ -390,7 +420,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     const skipped = skippedHalves(affected, pairs, smokeHalves(projects));
     console.log(
       skipped.length
-        ? `test:subset: skipped, selected by affected and left to the full tier (mise run test -- --all-affected or test:full): ${skipText(skipped)}`
+        ? `test:subset: skipped, selected by affected and left to the full tier (mise run test:all -- --all-affected or test:full): ${skipText(skipped)}`
         : 'test:subset: skipped: no affected device half left out',
     );
   }

@@ -12,7 +12,11 @@ struct Arena {
 
 impl Arena {
     fn new(room: usize) -> Arena {
-        Arena { room, next: 0x1000, out: Vec::new() }
+        Arena {
+            room,
+            next: 0x1000,
+            out: Vec::new(),
+        }
     }
 }
 
@@ -24,10 +28,17 @@ impl Blocks for Arena {
         self.next += 0x1000;
         self.out.push((self.next, vec![0u8; n as usize]));
         let b = self.out.last_mut().unwrap();
-        Some(Block { ptr: b.1.as_mut_ptr(), addr: DevAddr::new(b.0) })
+        Some(Block {
+            ptr: b.1.as_mut_ptr(),
+            addr: DevAddr::new(b.0),
+        })
     }
     unsafe fn free(&mut self, addr: DevAddr) {
-        let at = self.out.iter().position(|b| b.0 == addr.get()).expect("a block that is out");
+        let at = self
+            .out
+            .iter()
+            .position(|b| b.0 == addr.get())
+            .expect("a block that is out");
         self.out.remove(at);
     }
 }
@@ -44,7 +55,14 @@ struct Copy {
 
 impl Copy {
     fn new(name: u32, part: Option<(u16, u16)>, bytes: &[u8]) -> Copy {
-        Copy { name, part, max: bytes.len(), bytes: bytes.to_vec(), got: RefCell::new(Vec::new()), answer: OK }
+        Copy {
+            name,
+            part,
+            max: bytes.len(),
+            bytes: bytes.to_vec(),
+            got: RefCell::new(Vec::new()),
+            answer: OK,
+        }
     }
     fn imports(&self) -> Vec<Option<(u16, Vec<u8>)>> {
         self.got.borrow().clone()
@@ -66,7 +84,9 @@ impl Donor for &Copy {
         self.bytes.len()
     }
     unsafe fn import(&self, from: Option<(u16, &[u8])>) -> i32 {
-        self.got.borrow_mut().push(from.map(|(v, b)| (v, b.to_vec())));
+        self.got
+            .borrow_mut()
+            .push(from.map(|(v, b)| (v, b.to_vec())));
         self.answer
     }
 }
@@ -85,9 +105,15 @@ unsafe fn round(c: &mut CarriedState, arena: &mut Arena, old: &Copy, new: &Copy)
 fn the_bytes_of_the_old_copy_reach_the_new_one() {
     unsafe {
         let (mut c, mut a) = (CarriedState::NEW, Arena::new(4));
-        let (old, new) = (Copy::new(NAME, Some((2, 1)), b"state"), Copy::new(NAME, Some((2, 1)), b""));
+        let (old, new) = (
+            Copy::new(NAME, Some((2, 1)), b"state"),
+            Copy::new(NAME, Some((2, 1)), b""),
+        );
         let (status, outcome) = round(&mut c, &mut a, &old, &new);
-        assert_eq!((status, outcome), (OK, Outcome::Carried { version: 2, len: 5 }));
+        assert_eq!(
+            (status, outcome),
+            (OK, Outcome::Carried { version: 2, len: 5 })
+        );
         assert_eq!(new.imports(), vec![Some((2, b"state".to_vec()))]);
     }
 }
@@ -96,9 +122,22 @@ fn the_bytes_of_the_old_copy_reach_the_new_one() {
 fn another_name_drops_the_bytes_and_the_new_copy_starts_fresh() {
     unsafe {
         let (mut c, mut a) = (CarriedState::NEW, Arena::new(4));
-        let (old, new) = (Copy::new(NAME, Some((1, 1)), b"x"), Copy::new(NAME + 1, Some((1, 1)), b""));
+        let (old, new) = (
+            Copy::new(NAME, Some((1, 1)), b"x"),
+            Copy::new(NAME + 1, Some((1, 1)), b""),
+        );
         let (status, outcome) = round(&mut c, &mut a, &old, &new);
-        assert_eq!((status, outcome), (OK, Outcome::Dropped { why: Dropped::Name, version: 1, len: 1 }));
+        assert_eq!(
+            (status, outcome),
+            (
+                OK,
+                Outcome::Dropped {
+                    why: Dropped::Name,
+                    version: 1,
+                    len: 1
+                }
+            )
+        );
         assert_eq!(new.imports(), vec![None]);
     }
 }
@@ -108,10 +147,24 @@ fn a_layout_outside_the_range_is_import_none() {
     unsafe {
         for (old_version, newest, from) in [(1, 3, 2), (4, 3, 1)] {
             let (mut c, mut a) = (CarriedState::NEW, Arena::new(4));
-            let (old, new) = (Copy::new(NAME, Some((old_version, 1)), b"x"), Copy::new(NAME, Some((newest, from)), b""));
+            let (old, new) = (
+                Copy::new(NAME, Some((old_version, 1)), b"x"),
+                Copy::new(NAME, Some((newest, from)), b""),
+            );
             let (_, outcome) = round(&mut c, &mut a, &old, &new);
-            assert_eq!(outcome, Outcome::Dropped { why: Dropped::Version, version: old_version, len: 1 });
-            assert_eq!(new.imports(), vec![None], "old {old_version}, new {from}..={newest}");
+            assert_eq!(
+                outcome,
+                Outcome::Dropped {
+                    why: Dropped::Version,
+                    version: old_version,
+                    len: 1
+                }
+            );
+            assert_eq!(
+                new.imports(),
+                vec![None],
+                "old {old_version}, new {from}..={newest}"
+            );
         }
     }
 }
@@ -120,9 +173,22 @@ fn a_layout_outside_the_range_is_import_none() {
 fn a_new_copy_without_the_part_drops_the_bytes_and_is_not_called() {
     unsafe {
         let (mut c, mut a) = (CarriedState::NEW, Arena::new(4));
-        let (old, new) = (Copy::new(NAME, Some((1, 1)), b"x"), Copy::new(NAME, None, b""));
+        let (old, new) = (
+            Copy::new(NAME, Some((1, 1)), b"x"),
+            Copy::new(NAME, None, b""),
+        );
         let (status, outcome) = round(&mut c, &mut a, &old, &new);
-        assert_eq!((status, outcome), (OK, Outcome::Dropped { why: Dropped::NoPart, version: 1, len: 1 }));
+        assert_eq!(
+            (status, outcome),
+            (
+                OK,
+                Outcome::Dropped {
+                    why: Dropped::NoPart,
+                    version: 1,
+                    len: 1
+                }
+            )
+        );
         assert!(new.imports().is_empty());
     }
 }
@@ -160,11 +226,20 @@ fn a_request_over_the_cap_is_a_refusal_with_nothing_taken() {
         let mut big = Copy::new(NAME + 1, Some((1, 1)), b"");
         big.max = CAP + 1;
         let which = [&small, &big];
-        assert_eq!(c.reserve(&[SVC, SVC + 1], |r| Some(which[r - SVC]), &mut a), dkrt_sdk::E_NOMEM);
-        assert!(a.out.is_empty() && !c.is_held() && c.held_bytes() == 0, "the first service's block went back");
+        assert_eq!(
+            c.reserve(&[SVC, SVC + 1], |r| Some(which[r - SVC]), &mut a),
+            dkrt_sdk::E_NOMEM
+        );
+        assert!(
+            a.out.is_empty() && !c.is_held() && c.held_bytes() == 0,
+            "the first service's block went back"
+        );
         big.max = CAP;
         let which = [&small, &big];
-        assert_eq!(c.reserve(&[SVC, SVC + 1], |r| Some(which[r - SVC]), &mut a), OK);
+        assert_eq!(
+            c.reserve(&[SVC, SVC + 1], |r| Some(which[r - SVC]), &mut a),
+            OK
+        );
         assert_eq!(a.out.len(), 2);
     }
 }
@@ -173,9 +248,15 @@ fn a_request_over_the_cap_is_a_refusal_with_nothing_taken() {
 fn a_full_arena_is_a_refusal_and_frees_the_blocks_it_took() {
     unsafe {
         let (mut c, mut a) = (CarriedState::NEW, Arena::new(1));
-        let (one, two) = (Copy::new(NAME, Some((1, 1)), b"a"), Copy::new(NAME + 1, Some((1, 1)), b"b"));
+        let (one, two) = (
+            Copy::new(NAME, Some((1, 1)), b"a"),
+            Copy::new(NAME + 1, Some((1, 1)), b"b"),
+        );
         let which = [&one, &two];
-        assert_eq!(c.reserve(&[SVC, SVC + 1], |r| Some(which[r - SVC]), &mut a), dkrt_sdk::E_NOMEM);
+        assert_eq!(
+            c.reserve(&[SVC, SVC + 1], |r| Some(which[r - SVC]), &mut a),
+            dkrt_sdk::E_NOMEM
+        );
         assert!(a.out.is_empty() && !c.is_held());
     }
 }
@@ -186,7 +267,10 @@ fn every_end_frees_every_block() {
         // an end after the reservation (a refusal before the take-down), after the export and after the import
         for stage in 0..3 {
             let (mut c, mut a) = (CarriedState::NEW, Arena::new(4));
-            let (old, new) = (Copy::new(NAME, Some((1, 1)), b"abc"), Copy::new(NAME, Some((1, 1)), b""));
+            let (old, new) = (
+                Copy::new(NAME, Some((1, 1)), b"abc"),
+                Copy::new(NAME, Some((1, 1)), b""),
+            );
             assert_eq!(c.reserve(&[SVC], |_| Some(&old), &mut a), OK);
             assert_eq!(a.out.len(), 1);
             assert!(c.held_bytes() >= 3);
@@ -197,7 +281,10 @@ fn every_end_frees_every_block() {
                 c.import(SVC, &&new);
             }
             c.release_all(&mut a);
-            assert!(a.out.is_empty() && !c.is_held() && c.held_bytes() == 0, "stage {stage}");
+            assert!(
+                a.out.is_empty() && !c.is_held() && c.held_bytes() == 0,
+                "stage {stage}"
+            );
             c.release_all(&mut a);
         }
     }

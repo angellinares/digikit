@@ -27,7 +27,10 @@ fn plain_values_and_pointers_come_back_as_through_the_real_core() {
         assert_eq!(ic.module_name(1), REAL_CORE.module_name(1));
     }
     // a reference to the core's state is the same object, a slice is the same bytes (length and address)
-    assert!(core::ptr::eq(ic.dsp() as *const _, REAL_CORE.dsp() as *const _));
+    assert!(core::ptr::eq(
+        ic.dsp() as *const _,
+        REAL_CORE.dsp() as *const _
+    ));
 }
 
 #[test]
@@ -52,7 +55,10 @@ fn slices_and_status_results_are_converted_both_ways() {
         assert_eq!(ic.settings_get(b"nokey", &mut x), want);
         assert_eq!(x, y);
         let value = [1u8, 2, 3];
-        assert_eq!(ic.settings_put(b"nokey", &value), REAL_CORE.settings_put(b"nokey", &value));
+        assert_eq!(
+            ic.settings_put(b"nokey", &value),
+            REAL_CORE.settings_put(b"nokey", &value)
+        );
         // the log takes five words
         ic.log(dkrt_sdk::logk::MODULE_COMMIT, LOG_INFO, [1, 2, 3, 4, 5]);
     }
@@ -69,7 +75,11 @@ fn the_link_and_the_job_queue_answer_over_the_c_shape() {
         ic.link_set(slot, 9);
         assert_eq!(ic.link_confirmed(slot), REAL_CORE.link_confirmed(slot));
         assert_eq!(ic.link_errors(), REAL_CORE.link_errors());
-        let odd = Stream::Bulk { dst: 1, src: core::ptr::null(), len: 0 };
+        let odd = Stream::Bulk {
+            dst: 1,
+            src: core::ptr::null(),
+            len: 0,
+        };
         assert!(ic.link_submit(Owner::Tracks, &odd).is_none());
         assert!(REAL_CORE.link_submit(Owner::Tracks, &odd).is_none());
         // the queue: a step is posted through the table, and the id cancels it again
@@ -81,7 +91,10 @@ fn the_link_and_the_job_queue_answer_over_the_c_shape() {
         assert!(id > 0, "{id}");
         assert_eq!(ic.job_cancel(1, id as u32), 0);
         // no step is the core's refusal
-        assert_eq!(ic.job_post(1, None, None, core::ptr::null_mut()), REAL_CORE.job_post(1, None, None, core::ptr::null_mut()));
+        assert_eq!(
+            ic.job_post(1, None, None, core::ptr::null_mut()),
+            REAL_CORE.job_post(1, None, None, core::ptr::null_mut())
+        );
         crate::package::core_api::testing::test_reset();
     }
 }
@@ -98,7 +111,12 @@ impl<C: CoreApi> Records<C> for Nothing {}
 
 mod glue {
     // `dk_module`, `dk_svc_abi` and the row, as a service file's crate gets them
-    dkrt_svc_rt::service!(super::Nothing, "nothing", &[(90, 24), (91, 32)], parts = [Records]);
+    dkrt_svc_rt::service!(
+        super::Nothing,
+        "nothing",
+        &[(90, 24), (91, 32)],
+        parts = [Records]
+    );
 
     pub fn row() -> &'static dkrt_abi::provider::ProviderRow {
         dk_svc_row()
@@ -133,8 +151,14 @@ fn the_service_macro_gives_the_fingerprint_and_an_init_that_declares_kinds_and_r
         // two kinds with the handler the macro passes (the address of init, a function of the file), then the row and the instance `start` made
         let d = &col.decl;
         assert_eq!(d.n, 4);
-        assert_eq!((d.items[0].tag, d.items[0].a, d.items[0].b), (Declare::KIND, 90, 24));
-        assert_eq!((d.items[1].tag, d.items[1].a, d.items[1].b), (Declare::KIND, 91, 32));
+        assert_eq!(
+            (d.items[0].tag, d.items[0].a, d.items[0].b),
+            (Declare::KIND, 90, 24)
+        );
+        assert_eq!(
+            (d.items[1].tag, d.items[1].a, d.items[1].b),
+            (Declare::KIND, 91, 32)
+        );
         assert_ne!(d.items[0].c, 0);
         assert_eq!(d.items[0].c, d.items[1].c);
         let (row, instance) = d.provider_row_ptr().unwrap();
@@ -142,6 +166,9 @@ fn the_service_macro_gives_the_fingerprint_and_an_init_that_declares_kinds_and_r
         assert!(!instance.is_null());
         // `fini` stops the owner; outside init the declaration is refused
         (m.fini.unwrap())(core::ptr::null_mut());
-        assert_eq!((m.init.unwrap())(core::ptr::null_mut()), dkrt_sdk::E_CONTEXT);
+        assert_eq!(
+            (m.init.unwrap())(core::ptr::null_mut()),
+            dkrt_sdk::E_CONTEXT
+        );
     }
 }

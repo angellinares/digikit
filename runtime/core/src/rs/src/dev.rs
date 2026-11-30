@@ -11,10 +11,17 @@ use dkrt_sdk::{DkrtDevice, DEV_HAS_DSP, DEV_HAS_SAFE_KEY, DEV_HAS_SDHC, DEV_HAS_
 
 extern "C" {
     static dkrt_dev: DkrtDevice;
+    /// `[memory] runtime_buffers` (`device.s`): a word beside the device object, read only by the memory seam (a runtime-private fact: no `DeviceProfile` field, no service sees it).
+    static dkrt_runtime_buffers: u32;
 }
 
 fn d() -> &'static DkrtDevice {
     unsafe { &*addr_of!(dkrt_dev) }
+}
+
+/// The word of `[memory] runtime_buffers`: 0 the runtime's bss, 1 the firmware's heap (`memory::RuntimeBuffers::from_word`).
+pub fn runtime_buffers() -> u32 {
+    unsafe { core::ptr::read_volatile(addr_of!(dkrt_runtime_buffers)) }
 }
 
 /// The capability bits of the object.
@@ -129,7 +136,8 @@ pub fn is_dyn_type(t: u32) -> bool {
 static CHECKED: AtomicU8 = AtomicU8::new(0);
 
 /// Is the object one this runtime reads? Its magic, its version, a size that has every field the runtime knows, and a number of machine types
-/// that is the runtime's table size (`MACHINE_ROWS`) or 0 (a device without a DSP has none and no machine rows are used). Checked once, on the
+/// that is the runtime's table size (`MACHINE_ROWS`) or 0 (a device without run-time machines uses no machine rows). The DSP capability is no part of the rule: the peer-CPU device
+/// has run-time machine types and no `DEV_HAS_DSP` (an invalid object makes every capability read false, the store included). Checked once, on the
 /// first call (`init_once` makes it); the answer is kept.
 pub fn valid() -> bool {
     match CHECKED.load(Ordering::Relaxed) {
@@ -149,7 +157,6 @@ fn check(o: &DkrtDevice) -> bool {
         && o.version == DEV_VERSION
         && o.size as usize >= core::mem::size_of::<DkrtDevice>()
         && (o.dyn_types as usize == MACHINE_ROWS || o.dyn_types == 0)
-        && (o.caps & DEV_HAS_DSP != 0 || o.dyn_types == 0)
 }
 
 #[cfg(test)]
@@ -189,10 +196,20 @@ mod tests {
             o.dyn_types = 0;
             o.caps &= !DEV_HAS_DSP;
         }));
-        // machine types without a DSP are a contradiction
-        assert!(!bad(&|o| {
+        // the peer-CPU device: run-time machine types and no DSP capability bit is a valid object (its store and every other capability depend on it)
+        assert!(bad(&|o| {
             o.caps &= !DEV_HAS_DSP;
         }));
+    }
+
+    #[test]
+    fn the_object_of_every_device_profile_is_valid() {
+        for p in dkrt_abi::profiles::ALL {
+            let mut o = unsafe { core::ptr::read(addr_of!(dkrt_dev)) };
+            o.dyn_types = p.dyn_types;
+            o.caps = [(p.has_dsp, DEV_HAS_DSP), (p.has_store, DEV_HAS_STORE), (p.has_sdhc, DEV_HAS_SDHC)].iter().fold(0, |c, (on, bit)| if *on { c | bit } else { c });
+            assert!(check(&o), "the object of a profile with {} run-time types, dsp {}, store {}", p.dyn_types, p.has_dsp, p.has_store);
+        }
     }
 
     /// The first device file's profile with some facts changed: a device that lacks a capability.

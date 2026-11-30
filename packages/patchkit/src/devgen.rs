@@ -37,6 +37,7 @@ struct Doc {
     board: Option<Board>,
     digikit: Option<Digikit>,
     capabilities: Option<Capabilities>,
+    memory: Option<MemoryDoc>,
     card: Option<Card>,
     limits: Option<Limits>,
     adapter: Option<AdapterDoc>,
@@ -215,12 +216,6 @@ struct AdapterPeerAudio {
     /// Knob position of the stock TUNE: its frame word is folded into the pitch and is no parameter. `tune_center` is that word at rest.
     tune_slot: u32,
     tune_center: u32,
-    /// Where MAIN reloads the stored parameters of a track from (finding 173): the word at `kit_sounds` is the kit, whose sound of track `t` sits at
-    /// `kit_sound_first + kit_sound_stride * t` and holds its parameter words from `kit_sound_params`.
-    kit_sounds: u32,
-    kit_sound_first: u32,
-    kit_sound_stride: u32,
-    kit_sound_params: u32,
     #[serde(skip)]
     frame: Option<FrameDoc>,
     /// `[modules.knobs] param_slots`: the knob position of each digikit parameter (consecutive positions).
@@ -232,7 +227,7 @@ struct AdapterPeerAudio {
 const PEER_VOICE_HEADER_BYTES: u64 = 56;
 
 impl AdapterPeerAudio {
-    fn constants(&self, device: &str, device_id: u64) -> Result<Vec<C>> {
+    fn constants(&self, device: &str, device_id: u64, dyn_types: (i64, i64)) -> Result<Vec<C>> {
         let addresses = [
             self.renderer_base,
             self.receiver_base,
@@ -338,11 +333,6 @@ impl AdapterPeerAudio {
             ("PA_KNOB_STRIDE", frame.stride),
             ("PA_KNOB_GROUP", frame.group.unwrap_or(0)),
             ("PA_KNOB_GAP", frame.gap.unwrap_or(0)),
-            ("PA_MIRROR_BASE", frame.mirror_base),
-            ("PA_KIT_SOUNDS", self.kit_sounds.into()),
-            ("PA_KIT_SOUND_FIRST", self.kit_sound_first.into()),
-            ("PA_KIT_SOUND_STRIDE", self.kit_sound_stride.into()),
-            ("PA_KIT_SOUND_PARAMS", self.kit_sound_params.into()),
             ("PA_TUNE_SLOT", self.tune_slot.into()),
             ("PA_TUNE_CENTER", self.tune_center.into()),
             ("PA_PARAM_FIRST", first),
@@ -351,6 +341,9 @@ impl AdapterPeerAudio {
             ("PA_KNOB_INVERT_TOP", self.knob_invert_top.into()),
             ("PA_KNOB_SKIP_LO", skip(true)),
             ("PA_KNOB_SKIP_HI", skip(false)),
+            // the run-time machine types (`core/rows` types.toml): a track of one of them plays silence until a voice is installed for it
+            ("PA_DYN_TYPE_FIRST", dyn_types.0 as u64),
+            ("PA_DYN_TYPE_LAST", dyn_types.1 as u64),
         ];
         Ok(words
             .into_iter()
@@ -405,8 +398,6 @@ struct FrameDoc {
     stride: u64,
     group: Option<u64>,
     gap: Option<u64>,
-    /// The parameter table index of knob position 0.
-    mirror_base: u64,
 }
 #[derive(Deserialize)]
 struct Limits {
@@ -444,6 +435,13 @@ struct Board {
 struct Capabilities {
     dsp: String,
     card: String,
+}
+/// `[memory]`: where the runtime's own buffers (the module arena and the system package block) come from. `runtime_buffers` is `static` (the runtime's bss) or
+/// `heap` (one block of the firmware's heap, claimed once at boot); the runtime asks the capability (the device object's `dkrt_runtime_buffers` word, read by `dev.rs`), never a device id.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MemoryDoc {
+    runtime_buffers: String,
 }
 #[derive(Deserialize)]
 struct Digikit {
@@ -811,6 +809,8 @@ struct DigikitF {
     keep_bytes: u64,
     sample_path_max: u64,
     samples_in_store: bool,
+    /// `[memory] runtime_buffers = "heap"`.
+    runtime_heap: bool,
     peek: Vec<[u64; 2]>,
     tracks: u64,
     span_clock: u64,
@@ -899,6 +899,20 @@ impl Facts {
                     ));
                 }
             };
+            let runtime_heap = match d.memory.as_ref().map(|m| m.runtime_buffers.as_str()) {
+                Some("static") => false,
+                Some("heap") => true,
+                Some(other) => {
+                    return Err(err!(
+                        "{short}: [memory] runtime_buffers = {other:?}: \"static\" (the runtime's bss) or \"heap\" (a block of the firmware's heap)"
+                    ));
+                }
+                None => {
+                    return Err(err!(
+                        "{short}: [digikit] needs [memory] runtime_buffers (\"static\" or \"heap\")"
+                    ));
+                }
+            };
             if k.sample_path_max == 0 || k.sample_path_max > 254 {
                 return Err(err!("{short}: [digikit] sample_path_max is 1 to 254"));
             }
@@ -984,6 +998,7 @@ impl Facts {
                             keep_bytes: k.keep_bytes,
                             sample_path_max: k.sample_path_max,
                             samples_in_store,
+                            runtime_heap,
                             peek: k.peek,
                             tracks: k.tracks,
                             span_clock: k.span_clock,
@@ -1896,13 +1911,16 @@ pub fn stock_types(lib: &Library, dev: &str) -> Result<i64> {
 /// The constants of one device.
 fn constants(lib: &Library, dev: &str, e: &Entry) -> Result<Vec<C>> {
     let has_dsp = e.caps & DEV_HAS_DSP != 0;
-    // run-time machine types exist only where the DSP does
-    let (first, last) = if has_dsp {
+    // run-time machine types exist where the DSP does, and on a device whose image reserves machine rows (`[rows]`
+    // reservation or limit of `machine_rows`, the first capacity word): the peer-CPU device's rows image
+    let reserved_types = e.rows.caps.first().copied().unwrap_or(0);
+    let has_types = has_dsp || reserved_types > 0;
+    let (first, last) = if has_types {
         dyn_range(lib, dev)?
     } else {
         (0, -1)
     };
-    let stock = if has_dsp { stock_types(lib, dev)? } else { 0 };
+    let stock = if has_types { stock_types(lib, dev)? } else { 0 };
     let (store_first, store_sectors) = match &e.store {
         Some(s) => {
             if s.selection_sectors != 2 {
@@ -1949,10 +1967,15 @@ fn constants(lib: &Library, dev: &str, e: &Entry) -> Result<Vec<C>> {
             abi["MACHINE_ROWS"]
         ));
     }
-    if e.limits.machine_rows != n {
+    // with a DSP the resident limit is the count; a device that only reserves rows in its image says it in `[rows]`
+    let have = if has_dsp {
+        e.limits.machine_rows
+    } else {
+        reserved_types
+    };
+    if have != n {
         return Err(err!(
-            "{dev}: [limits] machine_rows is {}, but core/rows types.toml reserves {n} run-time machine types (dynamic_first ..= last)",
-            e.limits.machine_rows
+            "{dev}: [limits] machine_rows (or the [rows] reservation of a device without a DSP) is {have}, but core/rows types.toml reserves {n} run-time machine types (dynamic_first ..= last)"
         ));
     }
     let name_word = k
@@ -1974,6 +1997,11 @@ fn constants(lib: &Library, dev: &str, e: &Entry) -> Result<Vec<C>> {
             "[capabilities] card = \"slots\": the samples are files of the digikit store",
         ),
         c(
+            "RUNTIME_BUFFERS",
+            k.runtime_heap as u64,
+            "[memory] runtime_buffers: 0 \"static\" (the arena and the package block are the runtime's bss), 1 \"heap\" (one block of the firmware's heap)",
+        ),
+        c(
             "SAMPLE_PATH_MAX",
             k.sample_path_max,
             "[digikit] sample_path_max",
@@ -1992,17 +2020,17 @@ fn constants(lib: &Library, dev: &str, e: &Entry) -> Result<Vec<C>> {
         c(
             "STOCK_MACHINE_TYPES",
             stock as u64,
-            "core/rows types.toml stock_types (0: no DSP)",
+            "core/rows types.toml stock_types (0: no run-time machine types)",
         ),
         c(
             "DYN_TYPE_FIRST",
             first as u64,
-            "core/rows types.toml dynamic_first (0: no DSP)",
+            "core/rows types.toml dynamic_first (0: no run-time machine types)",
         ),
         c(
             "DYN_TYPE_LAST",
             last as u64,
-            "core/rows types.toml last (0: no DSP)",
+            "core/rows types.toml last (0: no run-time machine types)",
         ),
         c(
             "DYN_TYPES",
@@ -3383,7 +3411,7 @@ pub fn generate(lib: &Library, facts: &Facts, module: &str) -> Result<Vec<GenFil
                     .as_ref()
                     .filter(|_| entry.dsp_kind == "Peer")
                     .ok_or_else(|| err!("{module}: {dev} has no peer audio layout"))?;
-                let constants = layout.constants(dev, entry.digikit.id)?;
+                let constants = layout.constants(dev, entry.digikit.id, dyn_range(lib, dev)?)?;
                 let text = if g.kind == "gas-peer-audio" {
                     gas(module, dev, &constants, None)
                 } else {

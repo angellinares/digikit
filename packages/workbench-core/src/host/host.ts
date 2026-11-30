@@ -7,6 +7,7 @@ import type { SaveFile, SaveResult } from '@digi/module-ui';
 import type { SystemPackage } from '../runtime/activate-system-package';
 import type { CaptureHost } from '../audition/capture';
 import type { DspQualityProgress } from './dsp-quality.ts';
+import type { ModuleManifest } from '../library/manifest.ts';
 
 /** The emulator control RPC (`emu_call`): one protocol method of the controller (docs/CONTROL.md). */
 export interface EmuRpc {
@@ -19,15 +20,6 @@ export interface LocalListing {
   name: string;
   kind: 'file' | 'folder';
   size: number;
-}
-
-/** What `lib_build` reports (library.rs). */
-export interface LibBuildReport {
-  packed: number;
-  changed: string[];
-  removed: string[];
-  failed: { id: string; error: string }[];
-  ms: number;
 }
 
 /** The firmware file the emulator boots (`emu_set_source`, `emu_source_info`). */
@@ -71,7 +63,7 @@ export interface FsHost {
   saveFiles(files: SaveFile[]): Promise<SaveResult>;
 }
 
-/** The address map of one built module (docs/ADDRMAP.md): the JSON text `lib_build` wrote beside its `.dkm`. */
+/** The address map of one built module (docs/ADDRMAP.md): the JSON text beside its `.dkm` (`M.addrmap.json`). */
 export interface LibMap {
   /** The module's library path without `.dkm` (`author/name`). */
   id: string;
@@ -95,13 +87,18 @@ export interface LibMaps {
 
 /** The library folder of built modules. */
 export interface LibraryHost {
-  build(device: string): Promise<LibBuildReport>;
   scan(device: string): Promise<{ path: string; size: number }[]>;
   read(device: string, path: string): Promise<ArrayBuffer>;
-  /** The module ids of the repository's manifests (`module.toml` under the repository's `modules/`); reads no build, packs nothing. */
-  moduleIds(): Promise<string[]>;
-  /** The address maps of the device: the ship maps of the images `firmware.prepare` made, and the maps of its built modules (`build` writes them; a module built before has none). */
+  /** The repository's run-time modules from their manifests (`lib_manifests`: patchkit's parse under its `REPO_MODULE_ROOTS`); reads no build, packs nothing. */
+  manifests(): Promise<ModuleManifest[]>;
+  /** The repository module `id` as the bytes of a `.dkmod` (its folder without `build/`, packed in memory), which the module compiler takes like an imported package. */
+  package(id: string): Promise<ArrayBuffer>;
+  /** Copies the built services (`.dks`) and the port files of the device into its library folder; the files it could not copy. */
+  services(device: string): Promise<{ id: string; error: string }[]>;
+  /** The address maps of the device: the ship maps of the images `firmware.prepare` made, and the maps of its compiled modules (`storeMap`). */
   readMaps(device: string): Promise<LibMaps>;
+  /** Keeps the address map of a module the app compiled (`id` is `author/name`) where `readMaps` finds it, replacing the one of an earlier build of the same module. */
+  storeMap(device: string, id: string, json: string): Promise<void>;
 }
 
 /** The folder of imported modules and whether the user chose it (`imported_folder`, imported.rs). */

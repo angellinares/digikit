@@ -36,6 +36,13 @@ export {
   type FirmwareView,
   type ViewObserverState,
 } from './view-observer.ts';
+export {
+  heapSample,
+  HeapMonitorUnsupported,
+  parseHeapMonitorState,
+  withHeapMonitor,
+  type HeapSample,
+} from './heap-monitor.ts';
 export * from './setup.ts';
 export * from './waits.ts';
 export * from './emu-clock.ts';
@@ -47,3 +54,5 @@ export * from './identify.ts';
 export * from './midi-out.ts';
 export * from './module-settings.ts';
 export * from './module-queries.ts';
+export * from './trace-recorder.ts';
+export * from './trace-normaliser.ts';

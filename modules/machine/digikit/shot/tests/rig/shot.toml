@@ -3,8 +3,8 @@
 # the pool entries is ref/pcm-*.i16 (the numpy generator's int16 words). The count word of the pool's control set is checked after every block.
 
 [[case]]
-name = "default parameters play the whole sample (dt2)"
-device = ["dt2"]
+name = "default parameters play the whole sample (left and right)"
+devices = ["dt2"]
 context = "friendly"
 pool_ctl = "_shot_sample_ctl"
 right = true
@@ -26,7 +26,7 @@ blocks = 8
 
 [[case.check]]
 kind = "matches-table"
-file = "ref/default-dt2-l.f32"
+file = "ref/default-left-and-right-l.f32"
 blocks = [0, 8]
 atol = 0
 
@@ -44,14 +44,14 @@ signed = true
 
 [[case.check]]
 kind = "matches-table"
-file = "ref/default-dt2-r.f32"
+file = "ref/default-left-and-right-r.f32"
 channel = "right"
 atol = 0
 
 
 [[case]]
-name = "default parameters play the whole sample (dn2)"
-device = ["dn2"]
+name = "default parameters play the whole sample (left only)"
+devices = ["dn2"]
 context = "friendly"
 pool_ctl = "_shot_sample_ctl"
 right = false
@@ -73,7 +73,7 @@ blocks = 9
 
 [[case.check]]
 kind = "matches-table"
-file = "ref/default-dn2-l.f32"
+file = "ref/default-left-only-l.f32"
 blocks = [1, 9]
 atol = 0
 
@@ -92,7 +92,7 @@ signed = true
 
 [[case]]
 name = "start end and play select the frames: window"
-device = ["dt2"]
+devices = ["dt2"]
 context = "friendly"
 pool_ctl = "_shot_sample_ctl"
 right = true
@@ -134,7 +134,7 @@ signed = true
 
 [[case]]
 name = "start end and play select the frames: end-only"
-device = ["dt2"]
+devices = ["dt2"]
 context = "friendly"
 pool_ctl = "_shot_sample_ctl"
 right = true
@@ -176,7 +176,7 @@ signed = true
 
 [[case]]
 name = "start end and play select the frames: reverse"
-device = ["dt2"]
+devices = ["dt2"]
 context = "friendly"
 pool_ctl = "_shot_sample_ctl"
 right = true
@@ -218,7 +218,7 @@ signed = true
 
 [[case]]
 name = "start end and play select the frames: reverse-start"
-device = ["dt2"]
+devices = ["dt2"]
 context = "friendly"
 pool_ctl = "_shot_sample_ctl"
 right = true
@@ -260,7 +260,7 @@ signed = true
 
 [[case]]
 name = "pitch is the note plus the pitch parameter: note+12"
-device = ["dt2"]
+devices = ["dt2"]
 context = "friendly"
 pool_ctl = "_shot_sample_ctl"
 right = true
@@ -302,7 +302,7 @@ signed = true
 
 [[case]]
 name = "pitch is the note plus the pitch parameter: note-12"
-device = ["dt2"]
+devices = ["dt2"]
 context = "friendly"
 pool_ctl = "_shot_sample_ctl"
 right = true
@@ -344,7 +344,7 @@ signed = true
 
 [[case]]
 name = "pitch is the note plus the pitch parameter: pitch+12"
-device = ["dt2"]
+devices = ["dt2"]
 context = "friendly"
 pool_ctl = "_shot_sample_ctl"
 right = true
@@ -386,7 +386,7 @@ signed = true
 
 [[case]]
 name = "pitch is the note plus the pitch parameter: pitch-12"
-device = ["dt2"]
+devices = ["dt2"]
 context = "friendly"
 pool_ctl = "_shot_sample_ctl"
 right = true
@@ -428,7 +428,7 @@ signed = true
 
 [[case]]
 name = "pitch is the note plus the pitch parameter: note+7,pitch+2.25"
-device = ["dt2"]
+devices = ["dt2"]
 context = "friendly"
 pool_ctl = "_shot_sample_ctl"
 right = true
@@ -470,7 +470,7 @@ signed = true
 
 [[case]]
 name = "a source rate of 24 kHz scales the cursor"
-device = ["dt2"]
+devices = ["dt2"]
 context = "friendly"
 pool_ctl = "_shot_sample_ctl"
 right = true
@@ -512,7 +512,7 @@ signed = true
 
 [[case]]
 name = "a mono sample plays centred"
-device = ["dt2"]
+devices = ["dt2"]
 context = "friendly"
 pool_ctl = "_shot_sample_ctl"
 right = true
@@ -554,7 +554,7 @@ signed = true
 
 [[case]]
 name = "another pool entry reads its own record"
-device = ["dt2"]
+devices = ["dt2"]
 context = "friendly"
 pool_ctl = "_shot_sample_ctl"
 right = true
@@ -595,8 +595,8 @@ signed = true
 
 
 [[case]]
-name = "two SMP values pick two records (dt2)"
-device = ["dt2"]
+name = "two SMP values pick two records (left and right)"
+devices = ["dt2"]
 context = "friendly"
 pool_ctl = "_shot_sample_ctl"
 right = false
@@ -635,20 +635,20 @@ blocks = 8
 
 [[case.check]]
 kind = "matches-table"
-file = "ref/two-records-dt2-first.f32"
+file = "ref/two-records-left-and-right-first.f32"
 blocks = [0, 8]
 atol = 0
 
 [[case.check]]
 kind = "matches-table"
-file = "ref/two-records-dt2-second.f32"
+file = "ref/two-records-left-and-right-second.f32"
 blocks = [8, 16]
 atol = 0
 
 
 [[case]]
-name = "two SMP values pick two records (dn2)"
-device = ["dn2"]
+name = "two SMP values pick two records (left only)"
+devices = ["dn2"]
 context = "friendly"
 pool_ctl = "_shot_sample_ctl"
 right = false
@@ -687,20 +687,20 @@ blocks = 9
 
 [[case.check]]
 kind = "matches-table"
-file = "ref/two-records-dn2-first.f32"
+file = "ref/two-records-left-only-first.f32"
 blocks = [1, 9]
 atol = 0
 
 [[case.check]]
 kind = "matches-table"
-file = "ref/two-records-dn2-second.f32"
+file = "ref/two-records-left-only-second.f32"
 blocks = [10, 18]
 atol = 0
 
 
 [[case]]
-name = "an empty or out-of-range entry is silent: SMP 7"
-device = ["dt2"]
+name = "an unpublished or out-of-range SMP plays the nearest published entry: SMP 7"
+devices = ["dt2"]
 context = "friendly"
 pool_ctl = "_shot_sample_ctl"
 right = true
@@ -718,21 +718,23 @@ planes = "ref/pcm-1-2.i16"
 note = 60
 vel = 100
 params = { sample = 1792, start = 0, end = 32512, play = 768, pitch = 16384 }
-blocks = 2
+blocks = 8
 
 [[case.check]]
-kind = "peak"
-max = 0
+kind = "matches-table"
+file = "ref/default-left-and-right-l.f32"
+atol = 0
 
 [[case.check]]
-kind = "peak"
+kind = "matches-table"
+file = "ref/default-left-and-right-r.f32"
 channel = "right"
-max = 0
+atol = 0
 
 
 [[case]]
-name = "an empty or out-of-range entry is silent: SMP 15"
-device = ["dt2"]
+name = "an unpublished or out-of-range SMP plays the nearest published entry: SMP 15"
+devices = ["dt2"]
 context = "friendly"
 pool_ctl = "_shot_sample_ctl"
 right = true
@@ -750,21 +752,23 @@ planes = "ref/pcm-1-2.i16"
 note = 60
 vel = 100
 params = { sample = 3840, start = 0, end = 32512, play = 768, pitch = 16384 }
-blocks = 2
+blocks = 8
 
 [[case.check]]
-kind = "peak"
-max = 0
+kind = "matches-table"
+file = "ref/default-left-and-right-l.f32"
+atol = 0
 
 [[case.check]]
-kind = "peak"
+kind = "matches-table"
+file = "ref/default-left-and-right-r.f32"
 channel = "right"
-max = 0
+atol = 0
 
 
 [[case]]
-name = "an empty or out-of-range entry is silent: SMP 16"
-device = ["dt2"]
+name = "an unpublished or out-of-range SMP plays the nearest published entry: SMP 16"
+devices = ["dt2"]
 context = "friendly"
 pool_ctl = "_shot_sample_ctl"
 right = true
@@ -782,21 +786,57 @@ planes = "ref/pcm-1-2.i16"
 note = 60
 vel = 100
 params = { sample = 4096, start = 0, end = 32512, play = 768, pitch = 16384 }
-blocks = 2
+blocks = 8
 
 [[case.check]]
-kind = "peak"
-max = 0
+kind = "matches-table"
+file = "ref/default-left-and-right-l.f32"
+atol = 0
 
 [[case.check]]
-kind = "peak"
+kind = "matches-table"
+file = "ref/default-left-and-right-r.f32"
 channel = "right"
-max = 0
+atol = 0
 
 
 [[case]]
-name = "an empty or out-of-range entry is silent: SMP 127"
-device = ["dt2"]
+name = "an unpublished or out-of-range SMP plays the nearest published entry: modulated 0x13c9"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+
+[[case.step]]
+note = 60
+vel = 100
+params = { sample = 5065, start = 0, end = 32512, play = 768, pitch = 16384 }
+blocks = 8
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/default-left-and-right-l.f32"
+atol = 0
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/default-left-and-right-r.f32"
+channel = "right"
+atol = 0
+
+
+[[case]]
+name = "an unpublished or out-of-range SMP plays the nearest published entry: modulated 0x7f00"
+devices = ["dt2"]
 context = "friendly"
 pool_ctl = "_shot_sample_ctl"
 right = true
@@ -814,21 +854,199 @@ planes = "ref/pcm-1-2.i16"
 note = 60
 vel = 100
 params = { sample = 32512, start = 0, end = 32512, play = 768, pitch = 16384 }
-blocks = 2
+blocks = 8
 
 [[case.check]]
-kind = "peak"
-max = 0
+kind = "matches-table"
+file = "ref/default-left-and-right-l.f32"
+atol = 0
 
 [[case.check]]
-kind = "peak"
+kind = "matches-table"
+file = "ref/default-left-and-right-r.f32"
 channel = "right"
-max = 0
+atol = 0
+
+
+[[case]]
+name = "an unpublished SMP plays the nearest published entry below it, else above (left and right)"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = false
+
+[[case.pool]]
+index = 2
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+
+[[case.pool]]
+index = 5
+frames = 200
+rate = 48000
+channels = 2
+token = 8
+planes = "ref/pcm-3-4.i16"
+plane_l = 0x200F4000
+plane_r = 0x200FC000
+
+
+[[case.step]]
+note = 60
+vel = 100
+params = { sample = 1024, start = 0, end = 32512, play = 768, pitch = 16384 }
+blocks = 8
+
+[[case.step]]
+note = 60
+vel = 100
+params = { sample = 1536, start = 0, end = 32512, play = 768, pitch = 16384 }
+blocks = 8
+
+[[case.step]]
+note = 60
+vel = 100
+params = { sample = 256, start = 0, end = 32512, play = 768, pitch = 16384 }
+blocks = 8
+
+[[case.step]]
+note = 60
+vel = 100
+params = { sample = 32512, start = 0, end = 32512, play = 768, pitch = 16384 }
+blocks = 8
+
+[[case.step]]
+note = 60
+vel = 100
+params = { sample = 5065, start = 0, end = 32512, play = 768, pitch = 16384 }
+blocks = 8
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/two-records-left-and-right-first.f32"
+blocks = [0, 8]
+atol = 0
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/two-records-left-and-right-second.f32"
+blocks = [8, 16]
+atol = 0
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/two-records-left-and-right-first.f32"
+blocks = [16, 24]
+atol = 0
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/two-records-left-and-right-second.f32"
+blocks = [24, 32]
+atol = 0
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/two-records-left-and-right-second.f32"
+blocks = [32, 40]
+atol = 0
+
+
+[[case]]
+name = "an unpublished SMP plays the nearest published entry below it, else above (left only)"
+devices = ["dn2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = false
+
+[[case.pool]]
+index = 2
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+
+[[case.pool]]
+index = 5
+frames = 200
+rate = 48000
+channels = 2
+token = 8
+planes = "ref/pcm-3-4.i16"
+plane_l = 0x200F4000
+plane_r = 0x200FC000
+
+
+[[case.step]]
+note = 60
+vel = 100
+params = { sample = 1024, start = 0, end = 32512, play = 768, pitch = 16384 }
+blocks = 9
+
+[[case.step]]
+note = 60
+vel = 100
+params = { sample = 1536, start = 0, end = 32512, play = 768, pitch = 16384 }
+blocks = 9
+
+[[case.step]]
+note = 60
+vel = 100
+params = { sample = 256, start = 0, end = 32512, play = 768, pitch = 16384 }
+blocks = 9
+
+[[case.step]]
+note = 60
+vel = 100
+params = { sample = 32512, start = 0, end = 32512, play = 768, pitch = 16384 }
+blocks = 9
+
+[[case.step]]
+note = 60
+vel = 100
+params = { sample = 5065, start = 0, end = 32512, play = 768, pitch = 16384 }
+blocks = 9
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/two-records-left-only-first.f32"
+blocks = [1, 9]
+atol = 0
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/two-records-left-only-second.f32"
+blocks = [10, 18]
+atol = 0
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/two-records-left-only-first.f32"
+blocks = [19, 27]
+atol = 0
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/two-records-left-only-second.f32"
+blocks = [28, 36]
+atol = 0
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/two-records-left-only-second.f32"
+blocks = [37, 45]
+atol = 0
 
 
 [[case]]
 name = "the voice ends after the sample"
-device = ["dt2"]
+devices = ["dt2"]
 context = "friendly"
 pool_ctl = "_shot_sample_ctl"
 right = false
@@ -861,8 +1079,8 @@ max = 0
 
 
 [[case]]
-name = "a stale token is silent and ends the voice (dt2)"
-device = ["dt2"]
+name = "a stale token is silent and ends the voice (left and right)"
+devices = ["dt2"]
 context = "friendly"
 pool_ctl = "_shot_sample_ctl"
 right = true
@@ -910,8 +1128,8 @@ max = 0
 
 
 [[case]]
-name = "a stale token is silent and ends the voice (dn2)"
-device = ["dn2"]
+name = "a stale token is silent and ends the voice (left only)"
+devices = ["dn2"]
 context = "friendly"
 pool_ctl = "_shot_sample_ctl"
 right = false
@@ -949,7 +1167,7 @@ max = 0
 
 [[case]]
 name = "an entry that is not playable is silent with no PCM read: not-ready"
-device = ["dt2"]
+devices = ["dt2"]
 context = "friendly"
 pool_ctl = "_shot_sample_ctl"
 right = true
@@ -982,7 +1200,7 @@ max = 0
 
 [[case]]
 name = "an entry that is not playable is silent with no PCM read: closed"
-device = ["dt2"]
+devices = ["dt2"]
 context = "friendly"
 pool_ctl = "_shot_sample_ctl"
 right = true
@@ -1015,7 +1233,7 @@ max = 0
 
 [[case]]
 name = "an entry that is not playable is silent with no PCM read: bad-fmt"
-device = ["dt2"]
+devices = ["dt2"]
 context = "friendly"
 pool_ctl = "_shot_sample_ctl"
 right = true
@@ -1048,7 +1266,7 @@ max = 0
 
 [[case]]
 name = "an entry that is not playable is silent with no PCM read: empty"
-device = ["dt2"]
+devices = ["dt2"]
 context = "friendly"
 pool_ctl = "_shot_sample_ctl"
 right = true
@@ -1080,8 +1298,8 @@ max = 0
 
 
 [[case]]
-name = "instruction count is inside the ceiling (dt2)"
-device = ["dt2"]
+name = "instruction count is inside the ceiling (left and right)"
+devices = ["dt2"]
 context = "friendly"
 pool_ctl = "_shot_sample_ctl"
 right = false
@@ -1101,7 +1319,7 @@ vel = 100
 blocks = 2
 
 [[case.check]]
-# worst block measured 6239 on DT2 and 6851 on DN2 (a looping 1-frame region at high pitch); the adapter's share and a margin
+# worst block measured 6239 and 6851 on the two rig devices (a looping 1-frame region at high pitch); the adapter's share and a margin
 kind = "instructions"
 of = "first"
 max = 8699
@@ -1113,8 +1331,8 @@ max = 8499
 
 
 [[case]]
-name = "instruction count is inside the ceiling (dn2)"
-device = ["dn2"]
+name = "instruction count is inside the ceiling (left only)"
+devices = ["dn2"]
 context = "friendly"
 pool_ctl = "_shot_sample_ctl"
 right = false
@@ -1134,7 +1352,7 @@ vel = 100
 blocks = 2
 
 [[case.check]]
-# worst block measured 6239 on DT2 and 6851 on DN2 (a looping 1-frame region at high pitch); the adapter's share and a margin
+# worst block measured 6239 and 6851 on the two rig devices (a looping 1-frame region at high pitch); the adapter's share and a margin
 kind = "instructions"
 of = "first"
 max = 8699
@@ -1147,7 +1365,7 @@ max = 8499
 
 [[case]]
 name = "a live play flip to reverse turns at the current cursor"
-device = ["dt2"]
+devices = ["dt2"]
 context = "friendly"
 pool_ctl = "_shot_sample_ctl"
 right = true
@@ -1192,7 +1410,7 @@ equals = 96
 
 [[case]]
 name = "a live play flip to reverse goes back from the cursor without a reset"
-device = ["dt2"]
+devices = ["dt2"]
 context = "friendly"
 pool_ctl = "_shot_sample_ctl"
 right = true
@@ -1232,7 +1450,7 @@ equals = 0
 
 [[case]]
 name = "a loop mode repeats the region seamlessly: fwd-loop"
-device = ["dt2"]
+devices = ["dt2"]
 context = "friendly"
 pool_ctl = "_shot_sample_ctl"
 right = true
@@ -1276,7 +1494,7 @@ block = 5
 
 [[case]]
 name = "a loop mode repeats the region seamlessly: rev-loop"
-device = ["dt2"]
+devices = ["dt2"]
 context = "friendly"
 pool_ctl = "_shot_sample_ctl"
 right = true
@@ -1320,7 +1538,7 @@ block = 5
 
 [[case]]
 name = "a live switch from a loop to fwd ends at end with the ramp"
-device = ["dt2"]
+devices = ["dt2"]
 context = "friendly"
 pool_ctl = "_shot_sample_ctl"
 right = true
@@ -1364,7 +1582,7 @@ within = 5
 
 [[case]]
 name = "a live end moved behind the cursor fades the block and ends the voice"
-device = ["dt2"]
+devices = ["dt2"]
 context = "friendly"
 pool_ctl = "_shot_sample_ctl"
 right = true
@@ -1408,7 +1626,7 @@ within = 6
 
 [[case]]
 name = "a live end moved above the cursor continues to the new end"
-device = ["dt2"]
+devices = ["dt2"]
 context = "friendly"
 pool_ctl = "_shot_sample_ctl"
 right = true
@@ -1447,7 +1665,7 @@ atol = 0
 
 [[case]]
 name = "a live start above the cursor does not change forward play"
-device = ["dt2"]
+devices = ["dt2"]
 context = "friendly"
 pool_ctl = "_shot_sample_ctl"
 right = true
@@ -1486,7 +1704,7 @@ atol = 0
 
 [[case]]
 name = "a live start above the cursor ends reverse play with the ramp"
-device = ["dt2"]
+devices = ["dt2"]
 context = "friendly"
 pool_ctl = "_shot_sample_ctl"
 right = true
@@ -1536,7 +1754,7 @@ within = 4
 
 [[case]]
 name = "a live end at or below start in reverse ends the voice with the ramp"
-device = ["dt2"]
+devices = ["dt2"]
 context = "friendly"
 pool_ctl = "_shot_sample_ctl"
 right = true
@@ -1580,7 +1798,7 @@ within = 4
 
 [[case]]
 name = "a pure tone keeps its level at any pitch: unison"
-device = ["dt2"]
+devices = ["dt2"]
 context = "friendly"
 pool_ctl = "_shot_sample_ctl"
 right = false
@@ -1611,7 +1829,7 @@ blocks = [2, 18]
 
 [[case]]
 name = "a pure tone keeps its level at any pitch: octave-up"
-device = ["dt2"]
+devices = ["dt2"]
 context = "friendly"
 pool_ctl = "_shot_sample_ctl"
 right = false
@@ -1642,7 +1860,7 @@ blocks = [2, 18]
 
 [[case]]
 name = "a pure tone keeps its level at any pitch: octave-down"
-device = ["dt2"]
+devices = ["dt2"]
 context = "friendly"
 pool_ctl = "_shot_sample_ctl"
 right = false
@@ -1669,4 +1887,45 @@ freq = 150.0
 amp = 0.1975097693502903
 tol = 0.003950195387005806
 blocks = [2, 18]
+
+
+[[case]]
+name = "a retrigger in mid-sample restarts the cursor at the first frame"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+
+[[case.step]]
+note = 60
+vel = 100
+params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+blocks = 3
+
+[[case.step]]
+note = 60
+vel = 100
+params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+blocks = 2
+
+[[case.check]]
+kind = "cursor"
+block = 2
+index = 2
+equals = 96
+
+[[case.check]]
+kind = "cursor"
+block = 3
+index = 2
+equals = 32
 

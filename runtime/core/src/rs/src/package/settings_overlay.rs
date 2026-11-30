@@ -23,7 +23,10 @@ pub struct Provider {
 
 impl Provider {
     pub const fn new() -> Provider {
-        Provider { owner: 0, table: core::ptr::null() }
+        Provider {
+            owner: 0,
+            table: core::ptr::null(),
+        }
     }
 
     /// The service file `source` (record index + 1) gives its table. A table of another version, a second one while another file's is set, or one from outside a file is
@@ -63,7 +66,14 @@ impl Provider {
         if self.table.is_null() {
             return None;
         }
-        let r = ((*self.table).get)(id.as_ptr(), id.len() as u32, key.as_ptr(), key.len() as u32, out.as_mut_ptr(), out.len() as u32);
+        let r = ((*self.table).get)(
+            id.as_ptr(),
+            id.len() as u32,
+            key.as_ptr(),
+            key.len() as u32,
+            out.as_mut_ptr(),
+            out.len() as u32,
+        );
         if r >= 0 || r == E_SET_VALUE {
             Some(r)
         } else {
@@ -78,7 +88,14 @@ impl Provider {
         if self.table.is_null() {
             return OK;
         }
-        let r = ((*self.table).put)(id.as_ptr(), id.len() as u32, key.as_ptr(), key.len() as u32, value.as_ptr(), value.len() as u32);
+        let r = ((*self.table).put)(
+            id.as_ptr(),
+            id.len() as u32,
+            key.as_ptr(),
+            key.len() as u32,
+            value.as_ptr(),
+            value.len() as u32,
+        );
         nothing_to_layer(r)
     }
 
@@ -87,7 +104,8 @@ impl Provider {
         if self.table.is_null() {
             return OK;
         }
-        let r = ((*self.table).remove)(id.as_ptr(), id.len() as u32, key.as_ptr(), key.len() as u32);
+        let r =
+            ((*self.table).remove)(id.as_ptr(), id.len() as u32, key.as_ptr(), key.len() as u32);
         nothing_to_layer(r)
     }
 }
@@ -164,8 +182,18 @@ mod tests {
     fn full(id: &[u8], key: &[u8]) -> Vec<u8> {
         [id, b"/", key].concat()
     }
-    unsafe extern "C" fn t_get(id: *const u8, il: u32, key: *const u8, kl: u32, out: *mut u8, cap: u32) -> i32 {
-        let k = full(core::slice::from_raw_parts(id, il as usize), core::slice::from_raw_parts(key, kl as usize));
+    unsafe extern "C" fn t_get(
+        id: *const u8,
+        il: u32,
+        key: *const u8,
+        kl: u32,
+        out: *mut u8,
+        cap: u32,
+    ) -> i32 {
+        let k = full(
+            core::slice::from_raw_parts(id, il as usize),
+            core::slice::from_raw_parts(key, kl as usize),
+        );
         match STORE.lock().unwrap().get(&k) {
             None => E_SET_NOKEY,
             Some(v) if v.len() > cap as usize => E_SET_VALUE,
@@ -175,28 +203,56 @@ mod tests {
             }
         }
     }
-    unsafe extern "C" fn t_put(id: *const u8, il: u32, key: *const u8, kl: u32, value: *const u8, len: u32) -> i32 {
-        let k = full(core::slice::from_raw_parts(id, il as usize), core::slice::from_raw_parts(key, kl as usize));
+    unsafe extern "C" fn t_put(
+        id: *const u8,
+        il: u32,
+        key: *const u8,
+        kl: u32,
+        value: *const u8,
+        len: u32,
+    ) -> i32 {
+        let k = full(
+            core::slice::from_raw_parts(id, il as usize),
+            core::slice::from_raw_parts(key, kl as usize),
+        );
         if let Some(a) = *PUT_ANSWER.lock().unwrap() {
             return a;
         }
         if len > 100 {
             return E_SET_FULL;
         }
-        STORE.lock().unwrap().insert(k, core::slice::from_raw_parts(value, len as usize).to_vec());
+        STORE
+            .lock()
+            .unwrap()
+            .insert(k, core::slice::from_raw_parts(value, len as usize).to_vec());
         OK
     }
     unsafe extern "C" fn t_remove(id: *const u8, il: u32, key: *const u8, kl: u32) -> i32 {
-        let k = full(core::slice::from_raw_parts(id, il as usize), core::slice::from_raw_parts(key, kl as usize));
+        let k = full(
+            core::slice::from_raw_parts(id, il as usize),
+            core::slice::from_raw_parts(key, kl as usize),
+        );
         STORE.lock().unwrap().remove(&k);
         REMOVE_ANSWER.lock().unwrap().unwrap_or(OK)
     }
-    static TABLE: SettingsOverlay = SettingsOverlay { version: SETTINGS_OVERLAY_VERSION, get: t_get, put: t_put, remove: t_remove };
-    static OTHER_VERSION: SettingsOverlay = SettingsOverlay { version: 99, get: t_get, put: t_put, remove: t_remove };
+    static TABLE: SettingsOverlay = SettingsOverlay {
+        version: SETTINGS_OVERLAY_VERSION,
+        get: t_get,
+        put: t_put,
+        remove: t_remove,
+    };
+    static OTHER_VERSION: SettingsOverlay = SettingsOverlay {
+        version: 99,
+        get: t_get,
+        put: t_put,
+        remove: t_remove,
+    };
 
     /// The tests own their provider; the store and the answer are shared statics, so they take the runtime's test lock.
     fn fresh() -> (std::sync::MutexGuard<'static, ()>, Provider) {
-        let g = crate::test_lock::LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+        let g = crate::test_lock::LOCK
+            .lock_with_package()
+            .unwrap_or_else(|e| e.into_inner());
         STORE.lock().unwrap().clear();
         *PUT_ANSWER.lock().unwrap() = None;
         *REMOVE_ANSWER.lock().unwrap() = None;
@@ -214,7 +270,10 @@ mod tests {
             p.set(1, &TABLE);
             assert!(p.loaded());
             p.set(2, &TABLE);
-            assert!(!p.withdraw(1), "the record of another file does not take it");
+            assert!(
+                !p.withdraw(1),
+                "the record of another file does not take it"
+            );
             assert!(p.loaded());
             assert!(p.withdraw(0), "the provider's record takes it");
             assert!(!p.loaded());
@@ -253,7 +312,10 @@ mod tests {
             let mut out = [0u8; 4];
             // the layer holds nothing: the record decides
             assert_eq!(p.get(b"test/m", b"k", &mut out), None);
-            STORE.lock().unwrap().insert(full(b"test/m", b"k"), b"abc".to_vec());
+            STORE
+                .lock()
+                .unwrap()
+                .insert(full(b"test/m", b"k"), b"abc".to_vec());
             assert_eq!(p.get(b"test/m", b"k", &mut out), Some(3));
             assert_eq!(&out[..3], b"abc");
             // a value that does not fit is the layer's answer too, not a fall back to a stale record value
@@ -269,7 +331,14 @@ mod tests {
         unsafe {
             p.set(1, &TABLE);
             assert_eq!(p.put(b"test/m", b"k", b"v"), OK);
-            assert_eq!(STORE.lock().unwrap().get(&full(b"test/m", b"k")).map(|v| v.as_slice()), Some(&b"v"[..]));
+            assert_eq!(
+                STORE
+                    .lock()
+                    .unwrap()
+                    .get(&full(b"test/m", b"k"))
+                    .map(|v| v.as_slice()),
+                Some(&b"v"[..])
+            );
             assert_eq!(p.remove(b"test/m", b"k"), OK);
             assert!(STORE.lock().unwrap().is_empty());
         }

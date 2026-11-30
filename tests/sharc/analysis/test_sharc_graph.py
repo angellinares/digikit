@@ -15,7 +15,11 @@ synthetic one.
 import pathlib
 import unittest
 
+import pytest
+
 from tools.sharc_dev import sharc  # noqa: E402
+
+pytestmark = pytest.mark.integration
 
 DT2_116_DB = pathlib.Path("out/sharcdb/dt2-1.17.sqlite")
 

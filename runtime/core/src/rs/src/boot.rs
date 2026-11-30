@@ -15,7 +15,7 @@
 
 use crate::platform::st;
 use crate::boot_env::{BootEnv, RealBootEnv};
-use crate::level::{decide, CoreOnlyReason, Inputs, Level, SafeReason};
+use crate::level::{decide, CoreOnlyReason, Inputs, Level, PackageStatus, SafeReason};
 use crate::safe_mode::{key_held_with, DKRT_STABLE_BLOCKS, KEEP_COUNTER, LATE_FLOOR};
 use crate::selection::{current_with, update_with, Choice, REC, REC_COPY, REC_VALID};
 use crate::{card, fault, dlog, store};
@@ -49,6 +49,12 @@ pub static mut DKRT_BOOT: DkrtBootInfo = DkrtBootInfo {
     detail: [[0; 2]; SEL_MAX],
     unloads: 0,
     reloads: 0,
+    memory_damaged: 0,
+    package_block_bytes: 0,
+    memory_on_heap: 0,
+    heap_total: 0,
+    heap_free: 0,
+    heap_largest: 0,
 };
 
 /// The file name of each module of this boot's selection (the part of its path after the last `/`, up to `NAME_LEN - 1` bytes, NUL padded): the LOADS
@@ -112,6 +118,10 @@ pub unsafe extern "C" fn dkrt_boot() {
 
 /// `dkrt_boot` over a device validity and a boot env. An invalid device object (a patch bug, no firmware to read) takes no boot at all: no module loads, nothing is written, and no
 /// package is attached (the attach belongs to `run`, once the level is known), so every hook answers with the core's default and the firmware stays stock.
+///
+/// The arena is no longer set up in `state::init_once`: the claim of the runtime's memory (`BootEnv::claim_memory`) and `arena::init` over it run in `run`, so the arena
+/// exists only in a boot that `run`s. An unpatched or invalid device returns here first, claims nothing and leaves the arena empty (`arena::bounds` 0, `alloc` finds
+/// nothing, `RuntimeMemory` has no blocks): no module loads in such a boot, so nothing asks it for memory.
 pub(crate) unsafe fn enter<E: BootEnv>(device_valid: bool, env: &E) {
     if !device_valid {
         return;
@@ -144,6 +154,11 @@ pub(crate) unsafe fn run<E: BootEnv>(env: &E) {
     };
     let valid = rec.is_some();
     let mut r = rec.unwrap_or(Record::empty());
+    // the runtime's own memory, before stage 1 needs the package block. A refusal is reported and leaves the blocks empty: the boot runs core-only with its own cause (`CoreOnlyReason::MemoryUnavailable`), not a damaged package
+    let memory = env.claim_memory();
+    if let Err(refusal) = memory {
+        refusal.report();
+    }
     dlog::ev(logk::BOOT_START, dlog::INFO, [RUNTIME_VERSION, crate::platform::device(), r.stable_blocks, r.seq, r.boot_counter]);
     // the card's area: ours, blank or neither (read-only), before anything is written
     card::check_with(env.platform());
@@ -180,7 +195,8 @@ pub(crate) unsafe fn run<E: BootEnv>(env: &E) {
         dsp_hang_seen: fault::seen().hang != 0,
         panic_seen: fault::seen().panic != 0,
         boot_counter: r.boot_counter,
-        package: env.load_package(),
+        // no block, no package: the status stage 1 gives a package that has no room
+        package: if memory.is_ok() { env.load_package() } else { PackageStatus::MemoryRefused },
     });
     dlog::ev(
         logk::BOOT_RECORD,
@@ -276,6 +292,10 @@ pub(crate) unsafe fn run<E: BootEnv>(env: &E) {
     // the package manager orders the selection and the services it needs by the package graph, refuses what the graph or the rules of the core refuse, loads the rest (services
     // first), reports each module in selection order and the providers in the log
     env.load(&r);
+    // module code has run: the guards of the arena and the package block
+    crate::memory::audit();
+    // the firmware heap's first sample: the capacity report shows it, and a corrupt heap is latched from here on
+    crate::health::sample_heap_at_boot();
     // core/introblank: no module took the intro, so the black intro has nothing to wait for
     crate::intro::end_blank();
 }
@@ -485,6 +505,12 @@ pub unsafe fn boot_info(out: *mut DkrtBootInfo) {
         detail: b.detail,
         unloads: b.unloads,
         reloads: b.reloads,
+        memory_damaged: b.memory_damaged,
+        package_block_bytes: b.package_block_bytes,
+        memory_on_heap: b.memory_on_heap,
+        heap_total: b.heap_total,
+        heap_free: b.heap_free,
+        heap_largest: b.heap_largest,
     };
 }
 

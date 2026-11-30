@@ -22,28 +22,8 @@ path = "build/gen/layout.h"
 
 [[object]]
 path = "build/peer-audio.dko.json"
-sources = ["src/peer/entry.s", "src/peer/frame.c", "src/peer/end.s", "src/main/image.c", "src/main/transport.c", "src/main/voice_host.c", "src/main/stored_defaults.c", "src/main/dsp_host.c", "src/main/owner_map.c", "src/main/sample_store.c", "src/main/store_reader.c", "src/main/picker.c", "src/main/picker.s"]
+sources = ["src/peer/entry.s", "src/peer/frame.c", "src/peer/end.s", "src/main/image.c", "src/main/transport.c", "src/main/voice_host.c", "src/main/dsp_host.c", "src/main/owner_map.c", "src/main/sample_store.c", "src/main/store_reader.c"]
 place = "cf.expansion"
-
-[object.externs]
-peer_picker_move_tail = "hook.cf.machine.site.peer_picker.move.tail"
-peer_picker_confirm_tail = "hook.cf.machine.site.peer_picker.confirm.tail"
-peer_picker_callback = "slot.peer_picker"
-
-[[op]]
-op = "hook"
-hook = "cf.machine.hook.peer_picker.install"
-to = "peer_picker_install"
-
-[[op]]
-op = "hook"
-hook = "cf.machine.hook.peer_picker.move"
-to = "peer_picker_move_hook"
-
-[[op]]
-op = "hook"
-hook = "cf.machine.hook.peer_picker.confirm"
-to = "peer_picker_confirm_hook"
 
 [[info]]
 name = "dsp_host"
@@ -52,6 +32,3 @@ symbol = "dsp_host_info"
 [[info]]
 name = "store_reader_info"
 symbol = "store_reader_info"
-
-[[slot]]
-name = "peer_picker"

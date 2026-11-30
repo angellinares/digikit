@@ -5,7 +5,11 @@ use dkrt_sdk::DkrtStoreEntry;
 
 #[inline(always)]
 pub(crate) unsafe fn find(path: *const u8) -> Result<File, i32> {
-    let mut f = File { first: 0, size: 0, sha: [0; 32] };
+    let mut f = File {
+        first: 0,
+        size: 0,
+        sha: [0; 32],
+    };
     let r = (table().store.find)(path, &mut f);
     if r == 0 {
         Ok(f)

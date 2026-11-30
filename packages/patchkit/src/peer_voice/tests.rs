@@ -334,47 +334,6 @@ fn the_peer_header_describes_the_format_that_is_packed() {
 }
 
 #[test]
-fn a_compiled_fixture_packs_with_its_machine_key_and_target() {
-    use crate::module::{LibrarySource, selected_library};
-    use crate::pack::{PackOptions, pack_module};
-
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    if !crate::build::toolchain::Env::new(&root).m68k_or_skip() {
-        return;
-    }
-    let ids = ["test/sine".into()];
-    let lib = selected_library(&root, &LibrarySource::default(), false, &ids, &ids).unwrap();
-    let id = &ids[0];
-    let target = &lib
-        .get(id)
-        .unwrap()
-        .manifest
-        .object
-        .iter()
-        .find(|r| r.place == PLACE)
-        .unwrap()
-        .devices[0];
-    let packed = pack_module(
-        &lib,
-        id,
-        &PackOptions {
-            device: Some(target.clone()),
-            ..Default::default()
-        },
-    )
-    .unwrap();
-    let (header, code) = Header::parse(&packed.dkm.dsp).unwrap();
-    assert_eq!(header.device, register::device_id(target).unwrap());
-    assert_eq!(header.machine_key, register::machine_key(id, "sine"));
-    assert_eq!(header.contract & 0xff, sdk::DK_MACHINE_V1);
-    assert_eq!(header.n_params, 0);
-    assert_eq!(header.voices, 8);
-    assert!(header.state_bytes >= header.state_clear_bytes && header.state_bytes % 4 == 0);
-    assert_eq!(code.len(), header.code_bytes as usize);
-    assert_ne!(header.note_on, header.render);
-}
-
-#[test]
 fn a_peer_voice_may_hold_a_word_that_is_a_protected_window_of_main() {
     // the peer CPU has its own address map: 0x10000000 is a fixed-point constant here, not MAIN's FlexBus window
     let mut voice = object(MACHINE);

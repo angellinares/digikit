@@ -7,6 +7,8 @@ import tomllib
 import pytest
 from support.paths import REPO_ROOT
 
+pytestmark = pytest.mark.port
+
 ROOT = REPO_ROOT
 
 from tools.coldfire import digikit_health_proof as hp  # noqa: E402
@@ -28,6 +30,7 @@ ANCHORS = {
 }
 
 
+@pytest.mark.integration
 def test_committed_object_is_current_and_plain_coldfire():
     obj = json.loads((MODULE / "build" / "health.dko.json").read_text())
     assert {r["type"] for r in obj["relocs"]} == {"cf.32"}

@@ -1,30 +1,30 @@
 //! The `.dkm` loader (docs/design/digikit-dkm.md). Every check runs before anything is written to the arena.
 
+use crate::package::admission::Admission;
+use crate::package::boot_idx;
 use crate::package::dsp;
-use dkrt_abi::MAX_MODULES;
+use crate::package::handlers::{services, ServiceTable};
+use crate::package::resident::platform::TablePlatform;
+use crate::package::resident::state::st;
+use core::ptr::{addr_of, addr_of_mut, read_volatile};
+use discover::Found;
+use dkneeds::keys::Keys;
+use dkrt_abi::dev_addr::DevAddr;
+use dkrt_abi::link::Owner;
 use dkrt_abi::mem::cstr_eq;
 use dkrt_abi::mem::cstr_len;
 use dkrt_abi::mem::rd32;
 use dkrt_abi::mem::wr32;
 use dkrt_abi::module::Ctx;
-use crate::package::admission::Admission;
-use discover::Found;
-use dkrt_abi::plan::Verdict;
-use crate::package::handlers::{services, ServiceTable};
-use dkneeds::keys::Keys;
-use install::{Backend, CfItems, DspInstaller, Installer, Refusal, PATCHES_MAX, SITES_MAX};
-use role::{PlaceArgs, RoleSteps};
-use exports::Exports;
-use crate::package::resident::platform::TablePlatform;
-use crate::package::boot_idx;
-use crate::package::resident::state::st;
 use dkrt_abi::module::{Module, LOG_NAME, PROVIDER_IDX};
-use core::ptr::{addr_of, addr_of_mut, read_volatile};
-use dkrt_abi::dev_addr::DevAddr;
-use dkrt_abi::link::Owner;
 use dkrt_abi::package::PackageId;
 use dkrt_abi::package_platform::PackagePlatform;
+use dkrt_abi::plan::Verdict;
+use dkrt_abi::MAX_MODULES;
 use dkrt_sdk::*;
+use exports::Exports;
+use install::{Backend, CfItems, DspInstaller, Installer, Refusal, PATCHES_MAX, SITES_MAX};
+use role::{PlaceArgs, RoleSteps};
 
 /// The most bytes of a header table the loader keeps for the planning of a boot (a module with eight machines, three effects and nine needs has about 260; a larger table is not
 /// planned and the load decides). A provider file's table without its FW, FWNAMES and SITES entries holds its hooks and exports too: `machines.dks` with its builder exports needs
@@ -67,8 +67,8 @@ pub(crate) mod discover;
 pub(crate) mod exports;
 pub(crate) mod install;
 mod live;
-mod op_clock;
 mod load;
+mod op_clock;
 pub(crate) mod package;
 mod park;
 mod processor;
@@ -84,31 +84,31 @@ mod quiesce;
 pub(crate) mod records;
 pub(crate) mod role;
 mod seams;
-mod unload;
 #[cfg(test)]
 pub(crate) mod tests;
-use dkrt_abi::image::{self, in_file};
+mod unload;
 use check::{Checked, Placed};
-use plan::{parse_provs, service_import_owner, table_of_file, table_span};
-#[cfg(test)]
-pub(crate) use plan::table_keys;
-use plan::settle_ctx;
-#[cfg(test)]
-use plan::{unmet_needs, WANT_MAX};
+use dkrt_abi::image::{self, in_file};
+pub(crate) use live::{live_capacity, live_indices};
 #[cfg(test)]
 pub(crate) use live::{live_caps, own_use};
 pub use live::{live_check_load, reload_check, retire_index};
-pub use quiesce::{reload_abort, reload_quiesce};
-pub use provider_reload::provider_check;
-pub(crate) use live::{live_capacity, live_indices};
-pub use plan::{capture, find_providers, keys_of, planned_dsp, reset_plan};
-pub(crate) use plan::{boot_caps, live_settle_ctx};
+use plan::settle_ctx;
+#[cfg(test)]
+pub(crate) use plan::table_keys;
 #[cfg(test)]
 pub(crate) use plan::test_accept;
-pub(crate) use unload::retire_sdk;
-use unload::{drop_registrations, retire_jobs};
+pub(crate) use plan::{boot_caps, live_settle_ctx};
+pub use plan::{capture, find_providers, keys_of, planned_dsp, reset_plan};
+use plan::{parse_provs, service_import_owner, table_of_file, table_span};
+#[cfg(test)]
+use plan::{unmet_needs, WANT_MAX};
+pub use provider_reload::provider_check;
+pub use quiesce::{reload_abort, reload_quiesce};
 pub use seams::{Block, Images, RealImages, RealRegistry, Registry, Staged};
 pub(crate) use seams::{DeviceImages, DEVICE_IMAGES};
+pub(crate) use unload::retire_sdk;
+use unload::{drop_registrations, retire_jobs};
 
 /// What a provider record keeps after its load started: the copy of its header table (HOOKS, EXPORTS and SLOTS; for the port file the whole table; the staged file is gone once `init` reads
 /// from the store) and the size of its image.

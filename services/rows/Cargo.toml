@@ -9,9 +9,6 @@ description = "What machines.dks and fx.dks share: the parameter row writers (ea
 # Preserve ColdFire object bytes after moving the crate from services/params.
 staged-dir = "params"
 
-[features]
-short-param-rows = []
-
 [lib]
 path = "src/lib.rs"
 

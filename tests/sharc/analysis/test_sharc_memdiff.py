@@ -128,6 +128,7 @@ class ParseArgsTest(unittest.TestCase):
         self.assertEqual(args.top, 20)
 
 
+@pytest.mark.integration
 @pytest.mark.slow
 @unittest.skipUnless(DT2_116_BLOB.exists(), "DT2 1.16 firmware bytes are not available")
 @unittest.skipUnless(

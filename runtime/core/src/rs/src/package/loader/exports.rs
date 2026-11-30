@@ -23,7 +23,15 @@ pub struct Exports {
 
 impl Exports {
     pub const fn new() -> Exports {
-        Exports { rows: [Row { hash: 0, addr: 0, rec: 0, bound: false }; EXPORTS_MAX], n: 0 }
+        Exports {
+            rows: [Row {
+                hash: 0,
+                addr: 0,
+                rec: 0,
+                bound: false,
+            }; EXPORTS_MAX],
+            n: 0,
+        }
     }
 
     /// Published rows.
@@ -37,14 +45,25 @@ impl Exports {
         self.publish_with_scope(rec, hash, addr, false)
     }
 
-    pub fn publish_with_scope(&mut self, rec: usize, hash: u32, addr: u32, bound: bool) -> Result<(), i32> {
+    pub fn publish_with_scope(
+        &mut self,
+        rec: usize,
+        hash: u32,
+        addr: u32,
+        bound: bool,
+    ) -> Result<(), i32> {
         if self.get(hash).is_some() {
             return Err(E_PLAN_OWNER);
         }
         if self.n >= EXPORTS_MAX {
             return Err(E_TABLE_FULL);
         }
-        self.rows[self.n] = Row { hash, addr, rec: rec as u8, bound };
+        self.rows[self.n] = Row {
+            hash,
+            addr,
+            rec: rec as u8,
+            bound,
+        };
         self.n += 1;
         Ok(())
     }
@@ -94,9 +113,15 @@ mod tests {
         e.publish(14, 0xaa, 0x1000).unwrap();
         e.publish(14, 0xbb, 0x1010).unwrap();
         e.publish(15, 0xcc, 0x2000).unwrap();
-        assert_eq!((e.resolve(0xaa), e.resolve(0xcc), e.resolve(0xdd)), (Some(0x1000), Some(0x2000), None));
+        assert_eq!(
+            (e.resolve(0xaa), e.resolve(0xcc), e.resolve(0xdd)),
+            (Some(0x1000), Some(0x2000), None)
+        );
         e.withdraw(14);
-        assert_eq!((e.resolve(0xaa), e.resolve(0xbb), e.resolve(0xcc), e.count()), (None, None, Some(0x2000), 1));
+        assert_eq!(
+            (e.resolve(0xaa), e.resolve(0xbb), e.resolve(0xcc), e.count()),
+            (None, None, Some(0x2000), 1)
+        );
         e.withdraw(14);
         assert_eq!(e.count(), 1);
     }

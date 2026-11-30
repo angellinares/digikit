@@ -1,11 +1,13 @@
 """Python test selection and checks of the python-tests gate step.
 
     uv run python -m tools.devtools.py_select list --base main [--files F...]
-    uv run python -m tools.devtools.py_select run --base main [--files F...] [--out DIR]
+    uv run python -m tools.devtools.py_select run --base main [--level test|integration] [--files F...] [--out DIR]
     uv run python -m tools.devtools.py_select checks
 
 `list` prints the selected test files with the reason. `run` runs them (one pytest process per file) and
-fails when a file failed or no test passed; nothing selected is a pass. `checks` runs the PY_CHECKS commands
+fails when a file failed or no test passed; nothing selected is a pass. `--level test` runs `-m "not integration"`
+(files wholly marked integration are left out), `--level integration` runs `-m integration`: the marker names a test
+that needs firmware, out/ data, a dist/ artifact, a toolchain, a daemon or the generated core. `checks` runs the PY_CHECKS commands
 (lint, format, types, layers, generated sources). Without --files the files are those changed since the
 merge base with BASE.
 """
@@ -43,6 +45,8 @@ PY_CHECKS: tuple[tuple[str, list[str]], ...] = (
     ("mypy", [sys.executable, "-m", "mypy"]),
     # the module layering (docs/ARCHITECTURE.md): reads manifests, sources and built objects, under a second
     ("layercheck", [sys.executable, "-m", "tools.devtools.layercheck"]),
+    # every tracked path can be checked out on Windows (no reserved names or forbidden characters)
+    ("windows-paths", [sys.executable, "-m", "tools.devtools.windows_paths"]),
     # every SHARC_* and DIGI_* name in the sources is in config/env-registry.json
     ("env-registry", [sys.executable, "-m", "tools.devtools.env_registry"]),
     # the generated sources match sdk/sdk.toml, devices/*.toml and abi.toml (mise run gen:modules)
@@ -556,6 +560,50 @@ def python_tests(files: list[str], full: bool) -> list[str]:
     return [path for path, _ in python_test_plan(files, full)]
 
 
+def integration_scope(path: str) -> str:
+    """`all` for a test file whose tests are all marked integration (a module `pytestmark`), `some` for a file
+    with marked tests, `none` otherwise."""
+    where = ROOT / path
+    text = where.read_text()
+    for node in ast.parse(text).body:
+        if (
+            isinstance(node, ast.Assign)
+            and any(
+                isinstance(t, ast.Name) and t.id == "pytestmark" for t in node.targets
+            )
+            and "integration" in (ast.get_source_segment(text, node) or "")
+        ):
+            return "all"
+    marked = any(
+        isinstance(n, ast.Attribute)
+        and n.attr == "integration"
+        and isinstance(n.value, ast.Attribute)
+        and n.value.attr == "mark"
+        for n in ast.walk(ast.parse(text))
+    )  # a `pytest.mark.integration` in code, not the words in a string
+    return "some" if marked else "none"
+
+
+def level_tests(tests: list[str], level: str | None) -> list[str]:
+    """The files of one level: `test` leaves out the files that are integration throughout, `integration` keeps
+    only the files with an integration test; no level keeps all. A directory is replaced by its test files (the
+    runner would otherwise run each file of it, whatever its level)."""
+    if level is None:
+        return tests
+    files: list[str] = []
+    for t in tests:
+        where = ROOT / t
+        found = (
+            [f.relative_to(ROOT).as_posix() for f in sorted(where.rglob("test_*.py"))]
+            if where.is_dir()
+            else [t]
+        )
+        files += [f for f in found if f not in files]
+    if level == "test":
+        return [f for f in files if integration_scope(f) != "all"]
+    return [f for f in files if integration_scope(f) != "none"]
+
+
 def python_tests_passed(out_dir: Path) -> str | None:
     """A python-tests run whose files passed no test at all is not a pass."""
     summary = out_dir / "summary.tsv"
@@ -571,7 +619,7 @@ def python_tests_passed(out_dir: Path) -> str | None:
 
 
 def python_tests_command(
-    out: Path, files: list[str], jobs: int | None = None
+    out: Path, files: list[str], jobs: int | None = None, level: str | None = None
 ) -> list[str]:
     """The per-file runner for the python-tests step (one pytest process per file; JOBS files at
     once, default python_jobs())."""
@@ -589,6 +637,10 @@ def python_tests_command(
         "--timeout",
         "3600",
     ]  # catches hangs, not slow files
+    if level == "test":
+        cmd += ["--pytest-arg=-m", "--pytest-arg=not integration"]
+    elif level == "integration":
+        cmd += ["--pytest-arg=-m", "--pytest-arg=integration"]
     return [*cmd, "--jobs", str(jobs if jobs is not None else python_jobs()), *files]
 
 
@@ -615,6 +667,11 @@ def main(argv: list[str] | None = None) -> int:
         cmd.add_argument("--files", nargs="+", help="changed files (default: git diff)")
         if name == "run":
             cmd.add_argument(
+                "--level",
+                choices=("test", "integration"),
+                help="run only the tests of this level (default: all)",
+            )
+            cmd.add_argument(
                 "--out",
                 type=Path,
                 default=ROOT / "out" / "runs" / "py-select",
@@ -627,7 +684,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{path}\t{reason}")
         return 0
     if args.command == "run":
-        tests = [path for path, _ in selected(args)]
+        tests = level_tests([path for path, _ in selected(args)], args.level)
         if not tests:
             print("py_select: no Python tests selected")
             return 0
@@ -635,7 +692,9 @@ def main(argv: list[str] | None = None) -> int:
         # DIGI_JOBS sets how many files run at once; if each file read it too, one run could start N*N daemons.
         child_env = {k: v for k, v in python_env().items() if k != "DIGI_JOBS"}
         done = subprocess.run(
-            python_tests_command(args.out, tests), cwd=ROOT, env=child_env
+            python_tests_command(args.out, tests, level=args.level),
+            cwd=ROOT,
+            env=child_env,
         )
         problem = python_tests_passed(args.out)
         if done.returncode or problem is not None:

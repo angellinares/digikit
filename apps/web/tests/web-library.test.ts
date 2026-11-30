@@ -104,6 +104,7 @@ const reader = {
     type: 'machine',
     page_sha256: null,
     files: [],
+    manifest: { id: 'em/demo', version: '1.0.0', type: 'machine', ports: [], needs: [], runtime: true },
     module_toml: '[module]\nid = "em/demo"\n',
   }),
 };
@@ -127,14 +128,18 @@ test('where the toolchain loads, a .dkmod is read and kept; the toolchain is loa
   assert.match(lines[0]!, /Added a\.dkmod \(em\/demo 1\.0\.0\)/);
   assert.match(lines[1]!, /Added b\.dkmod/);
   assert.equal(loads, 1);
-  const entries = await modules.list({ device: A, runtimeVersion: '1', sdkVersion: '1' });
+  const target = { device: A, runtimeVersion: '1', sdkVersion: '1' };
+  const entries = await modules.list(target);
+  const packages = entries.filter((e) => e.kind === 'dkmod');
   assert.deepEqual(
-    entries.map((e) => [e.kind, e.id, e.path]).filter((e) => e[0] === 'dkmod'),
+    packages.map((e) => [e.kind, e.id, e.path]),
     [
       ['dkmod', 'em/demo', 'added/a.dkmod'],
       ['dkmod', 'em/demo', 'added/b.dkmod'],
     ],
   );
+  assert.deepEqual(compiler.calls, [], 'listing compiles nothing');
+  for (const p of packages) await modules.compile(p, target);
   assert.deepEqual(compiler.calls, [A], 'both packages are the same bytes: built once, then from the cache');
 });
 

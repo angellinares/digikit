@@ -24,7 +24,7 @@ pub const LIVE_LOAD: u32 = 1;
 pub const LIVE_UNLOAD: u32 = 2;
 /// dkrt_live op: replace the loaded content module that came from a store path by the file now at that path.
 pub const LIVE_RELOAD: u32 = 3;
-/// Room for the entries a caller of dkrt_capacity gives (the runtime has 16 kinds; new kinds are appended).
+/// Room for the entries a caller of dkrt_capacity gives (the runtime has 18 kinds; new kinds are appended).
 pub const CAP_MAX: usize = 20;
 /// The module arena: a static array of the runtime's bss. Every device has the same one (the device files' [limits] arena_bytes must equal it).
 pub const ARENA_BYTES: usize = 524288;
@@ -66,6 +66,8 @@ pub const HEALTH_HEAP_BAD: u32 = 32;
 pub const HEALTH_STORE: u32 = 64;
 /// DkrtHealth.flags: the device has no DSP (DEV_HAS_DSP clear): the DSP figures and the DSP area are 0 and dsp_period is 0.
 pub const HEALTH_NO_DSP: u32 = 128;
+/// DkrtHealth.flags: the runtime's own memory is damaged (a guard of its arena or package block broke); live module jobs are refused until a restart.
+pub const HEALTH_MEMORY_DAMAGED: u32 = 256;
 /// Bytes of one path of the selection, with the NUL: a store path has at most SEL_PATH - 1 characters.
 pub const SEL_PATH: usize = 56;
 /// Bytes of DkrtBootInfo.needs per selected module: the name of the missing module, 12 characters at most, NUL padded (with 12 there is no NUL).
@@ -600,8 +602,20 @@ pub struct DkrtBootInfo {
     pub unloads: u32,
     /// reloads that finished since the boot; the machine list is rebuilt after each, so a list that a host or a menu read before is out of date when it changes
     pub reloads: u32,
+    /// 1 once the runtime memory guard audit found a broken guard (`MemoryState::Damaged`); only a restart clears it. RuntimeMemory is the only writer; live module jobs are refused with E_MEMORY_DAMAGED
+    pub memory_damaged: u32,
+    /// the length of the system package block RuntimeMemory has claimed: PACKAGE_BYTES on a static device from the boot's claim; on a heap device the package's own need (placed bytes rounded up to 16), claimed when stage 1 has read the package header, and 0 until then or when the heap refused. RuntimeMemory is the only writer; the capacity report's PACKAGE limit
+    pub package_block_bytes: u32,
+    /// 1 when RuntimeMemory's source is the firmware heap (the device file's `[memory] runtime_buffers`), 0 for the static reserve; set at the arena's claim, RuntimeMemory is the only writer; the capacity report shows its HEAP row only when it is 1
+    pub memory_on_heap: u32,
+    /// the health owner's latest heap sample, not a boot-time fact (the boot walks once, a display refresh and the watch walk again): the firmware heap's bytes in all at the latest walk; 0 until the first walk. The health report's heap sample is the only writer; the capacity report's HEAP row reads it without walking
+    pub heap_total: u32,
+    /// the firmware heap's free bytes at the latest walk; 0 until the first walk
+    pub heap_free: u32,
+    /// the largest free block of the firmware heap at the latest walk; 0 until the first walk
+    pub heap_largest: u32,
 }
-const _: () = assert!(size_of::<DkrtBootInfo>() == 256, "DkrtBootInfo size");
+const _: () = assert!(size_of::<DkrtBootInfo>() == 280, "DkrtBootInfo size");
 const _: () = assert!(offset_of!(DkrtBootInfo, magic) == 0, "DkrtBootInfo.magic");
 const _: () = assert!(offset_of!(DkrtBootInfo, version) == 4, "DkrtBootInfo.version");
 const _: () = assert!(offset_of!(DkrtBootInfo, safe) == 8, "DkrtBootInfo.safe");
@@ -620,6 +634,12 @@ const _: () = assert!(offset_of!(DkrtBootInfo, states) == 176, "DkrtBootInfo.sta
 const _: () = assert!(offset_of!(DkrtBootInfo, detail) == 184, "DkrtBootInfo.detail");
 const _: () = assert!(offset_of!(DkrtBootInfo, unloads) == 248, "DkrtBootInfo.unloads");
 const _: () = assert!(offset_of!(DkrtBootInfo, reloads) == 252, "DkrtBootInfo.reloads");
+const _: () = assert!(offset_of!(DkrtBootInfo, memory_damaged) == 256, "DkrtBootInfo.memory_damaged");
+const _: () = assert!(offset_of!(DkrtBootInfo, package_block_bytes) == 260, "DkrtBootInfo.package_block_bytes");
+const _: () = assert!(offset_of!(DkrtBootInfo, memory_on_heap) == 264, "DkrtBootInfo.memory_on_heap");
+const _: () = assert!(offset_of!(DkrtBootInfo, heap_total) == 268, "DkrtBootInfo.heap_total");
+const _: () = assert!(offset_of!(DkrtBootInfo, heap_free) == 272, "DkrtBootInfo.heap_free");
+const _: () = assert!(offset_of!(DkrtBootInfo, heap_largest) == 276, "DkrtBootInfo.heap_largest");
 
 /// dkrt_diag result (finding 46): what the debug log and the card check found. The caller owns the memory; the layout only grows at the end.
 #[repr(C)]
@@ -810,6 +830,9 @@ pub mod sig {
 
     /// CPU load, the DSP's block time, the heap, the arena and the DSP area (finding 41). The heap walk is bounded: ask twice a second at most.
     pub type dkrt_health = unsafe extern "C" fn(out: *mut DkrtHealth);
+
+    /// Walk the firmware heap again for a display (the MEMORY page, the CAPACITY command) so that the HEAP row of dkrt_capacity shows a current sample: at most twice a second (a walk less than half a second old is kept). dkrt_capacity itself never walks. UI or mailbox task.
+    pub type dkrt_heap_refresh = unsafe extern "C" fn();
 
     /// The CAPACITY command's entries (limit, used, largest per resource); how many were written, at most max.
     pub type dkrt_capacity = unsafe extern "C" fn(out: *mut DkrtCap, max: u32) -> u32;

@@ -98,13 +98,18 @@ impl Phases {
         for provider in crate::package::provider_rows::rows() {
             // a row has the hash of its name: the name is the stem of the service file on the card with that hash
             let hash = provider.name();
-            let name = l
-                .m
-                .files
-                .iter()
-                .filter_map(|(n, _)| std::str::from_utf8(n).ok()?.strip_prefix("services/")?.strip_suffix(".dks").map(|s| s.to_string()))
-                .find(|stem| dkneeds::keys::name_hash(stem) == hash)
-                .unwrap_or_else(|| std::format!("{hash:#010x}"));
+            let name =
+                l.m.files
+                    .iter()
+                    .filter_map(|(n, _)| {
+                        std::str::from_utf8(n)
+                            .ok()?
+                            .strip_prefix("services/")?
+                            .strip_suffix(".dks")
+                            .map(|s| s.to_string())
+                    })
+                    .find(|stem| dkneeds::keys::name_hash(stem) == hash)
+                    .unwrap_or_else(|| std::format!("{hash:#010x}"));
             g.line(std::format!("  {} kinds {:?}", name, provider.kinds()))
         }
         g.line("arena blocks");
@@ -119,10 +124,15 @@ impl Phases {
                 let at = if tick == 0 {
                     "0".to_string()
                 } else {
-                    l.m.arena_ref(tick, 1)
-                        .unwrap_or_else(|| panic!("tick of record {rec} is {tick:#x}: not in an arena block"))
+                    l.m.arena_ref(tick, 1).unwrap_or_else(|| {
+                        panic!("tick of record {rec} is {tick:#x}: not in an arena block")
+                    })
                 };
-                g.line(std::format!("  {rec} magic {:#010x} rec {} tick {at}", c.magic, c.rec));
+                g.line(std::format!(
+                    "  {rec} magic {:#010x} rec {} tick {at}",
+                    c.magic,
+                    c.rec
+                ));
             }
         }
         let manager = rt.manager().expect("the manager");
@@ -272,12 +282,18 @@ impl Phases {
 /// address that is none of these is a host pointer, and the snapshot would change from run to run. `slot_only`: a slot word, which has no other form.
 fn address(l: &Boot, addr: u32, len: u32, slot_only: bool) -> String {
     for (hash, words) in l.p.info_entries.borrow().iter() {
-        let at = l.p.addresses.place(words.as_ptr() as *mut u8, words.len() * 4);
+        let at =
+            l.p.addresses
+                .place(words.as_ptr() as *mut u8, words.len() * 4);
         if addr >= at && addr - at < 4 * words.len() as u32 {
             return std::format!("slot:{hash:08x}+{}", addr - at);
         }
     }
-    let arena = if slot_only { None } else { l.m.arena_ref(addr, len) };
+    let arena = if slot_only {
+        None
+    } else {
+        l.m.arena_ref(addr, len)
+    };
     if let Some(a) = arena {
         return a;
     }
@@ -557,7 +573,11 @@ fn boot_effects_of_one_device() {
             device_errors_run(dev)
         };
         // only the cleanup of a failed load touches a block after its free
-        assert_eq!(golden.contains("freed:"), scenario == "errors", "freed blocks in the {scenario} scenario");
+        assert_eq!(
+            golden.contains("freed:"),
+            scenario == "errors",
+            "freed blocks in the {scenario} scenario"
+        );
         golden.check(&std::format!("{file}-{}.txt", dev.name));
         std::println!("{MARK} ran {name}");
     } else {

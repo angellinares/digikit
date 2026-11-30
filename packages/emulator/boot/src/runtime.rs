@@ -5681,6 +5681,57 @@ mod tests {
         assert_eq!(profile.version, "1.12");
     }
 
+    /// Boot a stock image until the firmware has armed the panel UART's receive channel (TCD34 names the UART data register).
+    fn booted_until_panel_rx(file: &std::path::Path) -> Option<Emulator> {
+        let syx = std::fs::read(file).ok()?;
+        let mut runtime = Emulator::new(&syx, None).ok()?;
+        for _ in 0..4000 {
+            runtime.step_chunk(CHUNK_MAX);
+            if runtime.bus.board.read32(TCD34_BASE).ok() == Some(0xec07_000c) {
+                break;
+            }
+        }
+        Some(runtime)
+    }
+
+    /// The panel receive path the emulator drives (the UART's eDMA ring, its vector and ISR) is accepted on every stock image once the firmware has armed it, so queued
+    /// key packets reach the ring and the ISR takes them.
+    #[test]
+    fn input_state_accepts_the_armed_panel_receive_path_of_every_image() {
+        // Every stock image of `firmware/` the emulator supports (an unsupported or absent one is skipped).
+        let mut files: Vec<_> = std::fs::read_dir("../../../firmware")
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|entry| entry.path())
+            .filter(|path| path.extension().is_some_and(|ext| ext == "syx"))
+            .collect();
+        files.sort();
+        for file in files {
+            let Some(mut runtime) = booted_until_panel_rx(&file) else {
+                continue;
+            };
+            let file = file.display();
+            runtime.step_chunk(CHUNK_MAX);
+            assert!(runtime.input_state().is_some(), "{file}: input_state");
+            runtime.queue_packet(0x20, 3).unwrap();
+            runtime.queue_packet(0x20, 0x83).unwrap();
+            let mut chunks = 0;
+            while runtime.input_irqs == 0 && chunks < 50 {
+                runtime.step_chunk(CHUNK_MAX);
+                chunks += 1;
+            }
+            assert!(
+                runtime.input_irqs > 0,
+                "{file}: the RX interrupt of the delivered packets is taken"
+            );
+            assert!(
+                runtime.input_packets.is_empty(),
+                "{file}: packets delivered"
+            );
+        }
+    }
+
     #[test]
     fn write_ram_keeps_the_bytes_around_an_unaligned_range() {
         let Ok(syx) = std::fs::read("../../../firmware/Digitone_II_OS1.12.syx") else {

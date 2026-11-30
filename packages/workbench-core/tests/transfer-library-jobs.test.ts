@@ -9,10 +9,10 @@ import type { TransferEnv } from '../src/transfer/env.ts';
 
 const settle = () => new Promise((r) => setTimeout(r, 0));
 const device = 'digitakt2';
-/** A library of one package that did not compile: a row without reading a .dkm. */
+/** A library of one source module that is not compiled: a row without reading a .dkm. */
 const library = (): TransferEnv['library'] => ({
   scan: async () => [
-    { path: 'modules/x.dkm', size: 0, compileFailed: { id: 'a/x', version: '1', group: 'Tools', log: 'bad' } },
+    { path: 'modules/x.dkm', size: 0, uncompiled: { id: 'a/x', version: '1', group: 'Tools', needs: [] } },
   ],
   read: async () => new Uint8Array(),
 });

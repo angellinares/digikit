@@ -5,7 +5,7 @@
 #include "../build/gen/layout.h"
 
 enum {
-    PEER_AUDIO_V6 = 0x44504106,
+    PEER_AUDIO_V7 = 0x44504107,
     PEER_AUDIO_CHUNK_FRAMES = 224,
     PEER_AUDIO_BLOCK_FRAMES = 32,
     PEER_AUDIO_TRACKS = PA_DIGITAL_TRACKS,
@@ -17,12 +17,16 @@ enum {
     PEER_AUDIO_HEAP_BYTES = PA_HEAP_BYTES,
 };
 
-/* Numbers 1 to 4, 8 and 9 are unused (3 and 4 belonged to the selected-track player, 1, 2, 8 and 9 to the PCM banks; see version 6 below; 5 to 7 are the renderer
+/* Version 7 removed VOICE_BIND (12): a track plays the voice of its machine type. The peer reads the type byte of every digital track from the stock frame
+ * each block (the high byte of word 0 of the track's PeerVoiceWords, finding 173) and plays the voice installed for that machine type on the track's lane; a
+ * track whose type changes starts from a clear voice; a machine type that had a voice once and has none now plays silence; every other type is the stock machine.
+ *
+ * Numbers 1 to 4, 8, 9 and 12 are unused (3 and 4 belonged to the selected-track player, 1, 2, 8 and 9 to the PCM banks; see version 6 below; 5 to 7 are the renderer
  * slot commands that remain). The peer answers PEER_AUDIO_INVALID to a number it does not know.
  * The renderer slot commands only stage code now: no frame calls a staged renderer.
  *
  * The voice commands (version 4) carry a voice type in `bank`: 1 .. PEER_AUDIO_VOICE_TYPES, the
- * slot of the voice arena; BIND also accepts 0, the stock machine. Words are 16 bit, offsets and
+ * slot of the voice arena. Words are 16 bit, offsets and
  * counts of VOICE_WRITE are in words.
  *   VOICE_WRITE    type, generation (non-zero), offset, count (1 .. chunk): stage a chunk of the
  *                  packed voice (peer/payload.h) of an inactive type.
@@ -32,16 +36,16 @@ enum {
  *                  installs the silent type instead: no code, one voice per track, the ranges
  *                  are ignored, the host never calls it and its tracks play silence. The silent
  *                  type keeps the type reserved; retire it and install again to give it code.
- *                  An installed type answers IN_USE: retire it first. offset 1 (0 otherwise): the
+ *                  An installed type answers IN_USE: retire it first. offset bits 8 .. 15 (1 .. 255,
+                  required): the machine type of the voice, the byte of the frame that selects it; another
+                  slot that holds the same machine type refuses the install (INVALID). offset bit 0 (0
+                  otherwise): the
                   owner of the type's sample pool installs again, and the pool a retire with offset 1
                   kept is the install's pool: its published entries are visible in the new voices'
                   tables when the pool geometry (pool_offset, pool_entries) is the kept one, and
                   nothing is kept otherwise. offset 0 empties the pool of the type, as before.
- *   VOICE_BIND     type, offset = 0, count = track (0 .. tracks): the track plays the type's
- *                  voice instead of the stock machine, or the stock machine for type 0. Any voice
- *                  of the track ends.
- *   VOICE_RETIRE   type: every track of the type goes back to the stock machine, its voices
- *                  end, the slot is free. Completes in one frame. It empties the type's pool, except with
+ *   VOICE_RETIRE   type: its voices end, the slot is free (the tracks of its machine type play
+ *                  silence). Completes in one frame. It empties the type's pool, except with
                   offset 1: MAIN keeps the pool of a type for its owner's next install (the pool
                   belongs to the owner, not to one install); the pool commands refuse the type
                   meanwhile. An install that does not adopt the kept pool, or a retire with
@@ -76,7 +80,6 @@ enum PeerAudioCommand {
     PEER_AUDIO_RETIRE_RENDERER = 7,
     PEER_AUDIO_VOICE_WRITE = 10,
     PEER_AUDIO_VOICE_INSTALL = 11,
-    PEER_AUDIO_VOICE_BIND = 12,
     PEER_AUDIO_VOICE_RETIRE = 13,
     PEER_AUDIO_VOICE_COUNT = 14,
     PEER_AUDIO_POOL_RESERVE = 15,

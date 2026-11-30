@@ -49,7 +49,8 @@ const recordsOf = (entry, projects) => {
     for (const f of rec.files ?? []) {
       if (!matches(f, file)) continue;
       const targets = leavesOf(f, project.targets);
-      if (targets.length) out.push({ project: name, file: f, dsp: rec.dsp ?? 'zero', targets });
+      if (targets.length)
+        out.push({ project: name, file: f, dsp: rec.dsp ?? 'zero', targets, everyDevice: rec.everyDevice === true });
     }
   return out;
 };

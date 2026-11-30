@@ -108,7 +108,7 @@ static void reset(void)
 static void test_removed_commands(void)
 {
     reset();
-    assert(wire.version == PEER_AUDIO_V6);
+    assert(wire.version == PEER_AUDIO_V7);
     wire.pcm[0] = 7;
     for (unsigned command = 1; command <= 4; ++command)
         assert(send(command, 0, 1, 0, 1) == PEER_AUDIO_INVALID);
@@ -207,6 +207,17 @@ static unsigned payload(uint16_t *out, const VoiceSpec *s)
 
 static unsigned generation_counter;
 
+/* The machine type (the frame's type byte) that selects the voice of slot `type`, and the `offset` of an INSTALL for it. */
+enum { KIT_BASE = 64 };
+static unsigned kit_of(unsigned type)
+{
+    return KIT_BASE + type - 1;
+}
+static unsigned install_at(unsigned type, unsigned offset)
+{
+    return offset | kit_of(type) << 8;
+}
+
 static int32_t stage(unsigned type, unsigned generation, const uint16_t *words, unsigned count)
 {
     for (unsigned offset = 0; offset < count;) {
@@ -240,7 +251,8 @@ static int32_t install_words(unsigned type, const VoiceSpec *s, const uint16_t *
     unsigned generation = ++generation_counter;
     assert(stage(type, generation, words, count) == PEER_AUDIO_OK);
     ranges_in_pcm(s);
-    return send(PEER_AUDIO_VOICE_INSTALL, type, generation, install_offset, count);
+    return send(PEER_AUDIO_VOICE_INSTALL, type, generation, install_at(type, install_offset),
+                count);
 }
 
 static int32_t install(unsigned type, const VoiceSpec *s)
@@ -250,9 +262,10 @@ static int32_t install(unsigned type, const VoiceSpec *s)
     return install_words(type, s, words, count);
 }
 
+/* The track's machine type, as MAIN's frame carries it: the slot's machine type, or 0 for the stock machine. */
 static void bind(unsigned track, unsigned type)
 {
-    assert(send(PEER_AUDIO_VOICE_BIND, type, 0, 0, track) == PEER_AUDIO_OK);
+    stock.voice[track].word[0] = (uint16_t)((type ? kit_of(type) : 0) << 8);
 }
 
 static int32_t *lane(unsigned track)
@@ -296,18 +309,23 @@ static void test_install_and_refusals(void)
     assert(state.voices.type[0].active && state.voices.type[0].voices == PEER_AUDIO_TRACKS);
     assert(state.voices.type[0].range_max[7] == 0x7f00 && state.voices.type[0].range_min[0] == 0);
     wire.pcm[0] = 1;
-    assert(send(PEER_AUDIO_VOICE_INSTALL, 1, 1, 0, 26) == PEER_AUDIO_IN_USE);
+    assert(send(PEER_AUDIO_VOICE_INSTALL, 1, 1, install_at(1, 0), 26) == PEER_AUDIO_IN_USE);
     assert(send(PEER_AUDIO_VOICE_WRITE, 1, 99, 0, 1) == PEER_AUDIO_IN_USE);
 
-    /* binding */
-    assert(send(PEER_AUDIO_VOICE_BIND, 2, 0, 0, 0) == PEER_AUDIO_INVALID);
-    assert(send(PEER_AUDIO_VOICE_BIND, PEER_AUDIO_VOICE_TYPES + 1, 0, 0, 0) == PEER_AUDIO_INVALID);
-    assert(send(PEER_AUDIO_VOICE_BIND, 1, 0, 0, PEER_AUDIO_TRACKS) == PEER_AUDIO_INVALID);
+    /* the machine type that selects the voice: required, one byte, in one slot only; the bind command (12) is gone */
+    assert(send(12, 1, 0, 0, PEER_AUDIO_TRACKS - 1) == PEER_AUDIO_INVALID);
+    assert(send(PEER_AUDIO_VOICE_INSTALL, 2, 0, 0, 0) == PEER_AUDIO_INVALID);
+    assert(send(PEER_AUDIO_VOICE_INSTALL, 2, 0, 0x2 | kit_of(2) << 8, 0) == PEER_AUDIO_INVALID);
+    assert(send(PEER_AUDIO_VOICE_INSTALL, 2, 0, kit_of(1) << 8, 0) == PEER_AUDIO_INVALID);
+    assert(wire.voice_types == 1);
+
+    /* a track plays the voice of its machine type, and the stock machine again when the type changes back */
     bind(PEER_AUDIO_TRACKS - 1, 1);
-    assert(state.voices.bound[PEER_AUDIO_TRACKS - 1] == 1 &&
-           state.voices.bound_mask == 1u << (PEER_AUDIO_TRACKS - 1));
+    stock_frame();
+    assert(state.voices.bound[PEER_AUDIO_TRACKS - 1] == 1);
     bind(PEER_AUDIO_TRACKS - 1, 0);
-    assert(state.voices.bound_mask == 0);
+    stock_frame();
+    assert(state.voices.bound[PEER_AUDIO_TRACKS - 1] == 0);
 
     /* the header is checked: each broken variant leaves the type free */
     static uint16_t words[(PEER_VOICE_HEADER_BYTES + PA_VOICE_CODE_BYTES) / 2 + 8];
@@ -412,9 +430,10 @@ static void test_install_and_refusals(void)
         reset();
         assert(stage(1, 7, words, count) == PEER_AUDIO_OK);
         ranges_in_pcm(&s);
-        assert(send(PEER_AUDIO_VOICE_INSTALL, 1, 8, 0, count) == PEER_AUDIO_INVALID);
-        assert(send(PEER_AUDIO_VOICE_INSTALL, 1, 7, 0, count - 1) == PEER_AUDIO_INVALID);
-        assert(send(PEER_AUDIO_VOICE_INSTALL, 1, 7, 0, count) == PEER_AUDIO_OK);
+        assert(send(PEER_AUDIO_VOICE_INSTALL, 1, 8, install_at(1, 0), count) == PEER_AUDIO_INVALID);
+        assert(send(PEER_AUDIO_VOICE_INSTALL, 1, 7, install_at(1, 0), count - 1) ==
+               PEER_AUDIO_INVALID);
+        assert(send(PEER_AUDIO_VOICE_INSTALL, 1, 7, install_at(1, 0), count) == PEER_AUDIO_OK);
     }
 
     /* Chunks of a payload follow each other; a type's arena holds what was sent. */
@@ -434,7 +453,7 @@ static void test_install_and_refusals(void)
     assert(send(PEER_AUDIO_VOICE_WRITE, 2, 5, (PEER_VOICE_HEADER_BYTES + PA_VOICE_CODE_BYTES) / 2,
                 1) == PEER_AUDIO_INVALID);
     ranges_in_pcm(&spec);
-    assert(send(PEER_AUDIO_VOICE_INSTALL, 2, 5, 0, count) == PEER_AUDIO_OK);
+    assert(send(PEER_AUDIO_VOICE_INSTALL, 2, 5, install_at(2, 0), count) == PEER_AUDIO_OK);
     assert(wire.voice_types == 2);
 
     /* Retire frees the type, also when it was never installed. */
@@ -455,11 +474,11 @@ static void test_silent_type_reserves_parks_and_is_taken_over(void)
     /* Park the installed type in place: retire, then the silent install (no code, count 0). */
     assert(send(PEER_AUDIO_VOICE_RETIRE, 1, 0, 0, 0) == PEER_AUDIO_OK);
     wire.pcm[0] = 0;
-    assert(send(PEER_AUDIO_VOICE_INSTALL, 1, 1, 0, 0) == PEER_AUDIO_OK);
+    assert(send(PEER_AUDIO_VOICE_INSTALL, 1, 1, install_at(1, 0), 0) == PEER_AUDIO_OK);
     assert(wire.voice_types == 1 && state.voices.type[0].active && state.voices.type[0].silent);
     assert(state.voices.type[0].voices == PEER_AUDIO_TRACKS);
     /* A silent type is installed: it is in use until retired, and every track can bind it. */
-    assert(send(PEER_AUDIO_VOICE_INSTALL, 1, 1, 0, 0) == PEER_AUDIO_IN_USE);
+    assert(send(PEER_AUDIO_VOICE_INSTALL, 1, 1, install_at(1, 0), 0) == PEER_AUDIO_IN_USE);
     bind(track, 1);
     bind(PEER_AUDIO_TRACKS - 1, 1);
     uint32_t renders = calls_render, notes = calls_note_on;
@@ -564,7 +583,7 @@ static void test_params(void)
     assert(install(1, &spec) == PEER_AUDIO_OK);
     bind(track, 1);
     PeerVoiceWords *w = &stock.voice[track];
-    w->word[0] = 0x20 << 8;
+    w->word[0] = (uint16_t)(kit_of(1) << 8); /* the machine type selects the voice */
     w->word[1] = 0x1111;
     w->word[2] = 0x2222;
     w->word[3] = 0x3333;
@@ -585,20 +604,7 @@ static void test_params(void)
                                                  0x6666, 0x0888, 0x0999, 0x100};
     assert(memcmp(seen_params, plain, sizeof(plain)) == 0);
 
-    /* The machine types for which MAIN sends word 5 as it is. */
-    for (unsigned type = 0; type < 64; ++type) {
-        w->word[0] = (uint16_t)(type << 8);
-        start_with_words(track);
-        bool as_is = type == 0x25 || type == 0x2c;
-        assert(seen_params[3] == (as_is ? 0x5555 : 0x7f00 - 0x5555));
-        assert(seen_params[0] == 0x2222 && seen_params[6] == 0x0999);
-    }
-    w->word[0] = 0xff00; /* above the types the mask covers: inverted */
-    start_with_words(track);
-    assert(seen_params[3] == 0x7f00 - 0x5555);
-
     /* The declared range clamps, after the inversion. */
-    w->word[0] = 0x20 << 8;
     w->word[6] = 0xffff;
     w->word[8] = 0;
     w->word[5] = 0xffff; /* 0x7f00 - 0xffff is below zero */
@@ -643,11 +649,15 @@ static void test_bind_is_bounded_by_the_voices_of_the_type(void)
     assert(install(1, &spec) == PEER_AUDIO_OK);
     uint8_t before[sizeof(arena)];
     memcpy(before, arena, sizeof(arena));
-    bind(0, 1);
-    bind(1, 1);
-    for (unsigned track = 2; track < PEER_AUDIO_TRACKS; ++track)
-        assert(send(PEER_AUDIO_VOICE_BIND, 1, 0, 0, track) == PEER_AUDIO_INVALID);
-    assert(state.voices.bound_mask == 3 && state.voices.bound[2] == 0);
+    for (unsigned track = 0; track < PEER_AUDIO_TRACKS; ++track)
+        bind(track, 1);
+    stock_frame();
+    /* the type has two voices: the other tracks play silence */
+    assert(state.voices.bound[0] == 1 && state.voices.bound[1] == 1);
+    for (unsigned track = 2; track < PEER_AUDIO_TRACKS; ++track) {
+        assert(state.voices.bound[track] == PEER_VOICE_MUTE);
+        expect_lane(track, 0);
+    }
     /* Running the two voices writes nothing outside the slot of the type. */
     stock.note[1] = 60 << 16;
     stock.velocity[1] = 100 << 8;
@@ -657,6 +667,69 @@ static void test_bind_is_bounded_by_the_voices_of_the_type(void)
     assert(memcmp(before + slot_end, arena + slot_end, sizeof(arena) - slot_end) == 0);
     /* A track can still return to the stock machine. */
     bind(2, 0);
+    stock_frame();
+    expect_lane(2, STOCK_MARK);
+}
+
+/* Two tracks with two machine types each play their own voice; the stock tracks keep their lanes. The second voice's range clamps parameter 0 lower, so its level tells the voices apart. */
+static void test_each_track_plays_the_voice_of_its_machine_type(void)
+{
+    const int32_t level_a = 100 * (1 << 19); /* shift 4 */
+    const int32_t level_b =
+        100 * (1 << 21); /* shift 2: the range of the second type ends at 0x2fff */
+    reset();
+    VoiceSpec a = good_spec();
+    VoiceSpec b = good_spec();
+    b.range_max[0] = 0x2fff;
+    assert(install(1, &a) == PEER_AUDIO_OK);
+    assert(install(2, &b) == PEER_AUDIO_OK);
+    const unsigned track_a = 2, track_b = 5;
+    for (unsigned track = 0; track < PEER_AUDIO_TRACKS; ++track) {
+        stock.voice[track].word[1] = PA_TUNE_CENTER;
+        stock.voice[track].word[2] = 0x4000;
+        stock.note[track] = 60 << 16;
+        stock.velocity[track] = 100 << 8;
+    }
+    bind(track_a, 1);
+    bind(track_b, 2);
+    stock.start = (uint8_t)(1u << track_a | 1u << track_b);
+    stock_frame();
+    stock.start = 0;
+    assert(lane(track_a)[0] == level_a && lane(track_b)[0] == level_b);
+    assert(lane(0)[0] == STOCK_MARK && lane(3)[0] == STOCK_MARK && lane(7)[0] == STOCK_MARK);
+    assert(calls_note_on == 2 && wire.voice_starts == 2);
+
+    /* One type per track at a time: switching a running track to the other type resets its voice and the new type's voice plays from its next start. */
+    bind(track_a, 2);
+    stock_frame();
+    assert(state.voices.bound[track_a] == 2 && !state.voices.voice[track_a].running);
+    expect_lane(track_a, 0);
+    start_frame(track_a);
+    assert(lane(track_a)[0] == level_b);
+
+    /* stock -> run-time -> stock */
+    const unsigned track_c = 6;
+    stock_frame();
+    expect_lane(track_c, STOCK_MARK);
+    bind(track_c, 1);
+    start_frame(track_c);
+    assert(lane(track_c)[0] == level_a && state.voices.voice[track_c].running);
+    bind(track_c, 0);
+    stock_frame();
+    expect_lane(track_c, STOCK_MARK);
+    assert(!state.voices.voice[track_c].running);
+
+    /* The voice of a type that is retired is gone: its tracks are silent, the other type plays on. A same-owner install that adopts the pool brings the voice back. */
+    assert(send(PEER_AUDIO_VOICE_RETIRE, 1, 0, 1, 0) == PEER_AUDIO_OK);
+    bind(track_c, 1);
+    stock_frame();
+    expect_lane(track_c, 0);
+    assert(lane(track_b)[0] == level_b || lane(track_b)[0] == -level_b);
+    install_offset = 1;
+    assert(install(1, &a) == PEER_AUDIO_OK);
+    install_offset = 0;
+    start_frame(track_c);
+    assert(lane(track_c)[0] == level_a && state.voices.bound[track_c] == 1);
 }
 
 static void test_pitch_and_velocity(void)
@@ -832,12 +905,18 @@ static void test_retire_returns_tracks_to_the_stock_machine(void)
     start_frame(track);
     assert(state.voices.voice[track].running);
     assert(send(PEER_AUDIO_VOICE_RETIRE, 1, 0, 0, 0) == PEER_AUDIO_OK);
-    assert(wire.voice_types == 0 && state.voices.bound_mask == 0 &&
+    assert(wire.voice_types == 0 && state.voices.bound[track] == PEER_VOICE_MUTE &&
            !state.voices.voice[track].running);
+    /* the tracks still carry the machine type of the retired voice: silence, not the stock machine, until the type changes */
+    stock_frame();
+    expect_lane(track, 0);
+    expect_lane(6, 0);
+    assert(lane(4)[0] == STOCK_MARK);
+    bind(track, 0);
+    bind(6, 0);
     stock_frame();
     expect_lane(track, STOCK_MARK);
     expect_lane(6, STOCK_MARK);
-    assert(send(PEER_AUDIO_VOICE_BIND, 1, 0, 0, track) == PEER_AUDIO_INVALID);
     /* A stock track is not touched even with a voice running on another. */
     VoiceSpec spec = good_spec();
     assert(install(1, &spec) == PEER_AUDIO_OK);
@@ -845,6 +924,53 @@ static void test_retire_returns_tracks_to_the_stock_machine(void)
     stock_frame();
     expect_lane(track, 0);
     expect_lane(6, STOCK_MARK);
+}
+
+/* A track whose machine type is one of the run-time types plays silence while no voice is installed for it, and the stock machine again when its type is a stock one: the
+ * stock machine has no code for a run-time type. */
+static void test_an_unbound_run_time_type_plays_silence(void)
+{
+    reset();
+    stock.voice[3].word[0] = (uint16_t)(PA_DYN_TYPE_FIRST << 8);
+    stock.voice[4].word[0] = (uint16_t)(PA_DYN_TYPE_LAST << 8);
+    stock.voice[5].word[0] = (uint16_t)((PA_DYN_TYPE_LAST + 1) << 8);
+    stock.voice[6].word[0] = (uint16_t)((PA_DYN_TYPE_FIRST - 1) << 8);
+    stock_frame();
+    expect_lane(3, 0);
+    expect_lane(4, 0);
+    expect_lane(5, STOCK_MARK); /* past the run-time range */
+    expect_lane(6, STOCK_MARK); /* a stock type */
+    assert(state.voices.bound[3] == PEER_VOICE_MUTE && state.voices.bound[4] == PEER_VOICE_MUTE);
+    assert(state.voices.bound[5] == 0 && state.voices.bound[6] == 0);
+    bind(3, 0);
+    stock_frame();
+    expect_lane(3, STOCK_MARK);
+}
+
+/* An install carries the machine type of its tracks (the offset's kit byte): a stock type is never muted by it, a run-time type is once its voice is retired. */
+static void test_only_a_run_time_kit_mutes_after_a_retire(void)
+{
+    const unsigned stock_kit = PA_DYN_TYPE_FIRST - 1;
+    reset();
+    VoiceSpec spec = good_spec();
+    static uint16_t words[(PEER_VOICE_HEADER_BYTES + PA_VOICE_CODE_BYTES) / 2 + 8];
+    unsigned count = payload(words, &spec);
+    unsigned generation = ++generation_counter;
+    assert(stage(1, generation, words, count) == PEER_AUDIO_OK);
+    ranges_in_pcm(&spec);
+    assert(send(PEER_AUDIO_VOICE_INSTALL, 1, generation, stock_kit << 8, count) == PEER_AUDIO_OK);
+    assert(send(PEER_AUDIO_VOICE_RETIRE, 1, 0, 0, 0) == PEER_AUDIO_OK);
+    stock.voice[2].word[0] = (uint16_t)(stock_kit << 8);
+    stock_frame();
+    expect_lane(2, STOCK_MARK);
+    assert(state.voices.bound[2] == 0);
+    /* a run-time kit does mute */
+    assert(install(1, &spec) == PEER_AUDIO_OK);
+    assert(send(PEER_AUDIO_VOICE_RETIRE, 1, 0, 0, 0) == PEER_AUDIO_OK);
+    bind(3, 1);
+    stock_frame();
+    expect_lane(3, 0);
+    assert(state.voices.bound[3] == PEER_VOICE_MUTE);
 }
 
 static void test_transport(void)
@@ -857,7 +983,7 @@ static void test_transport(void)
     memset(&wire, 0, sizeof(wire));
     memset(&state, 0, sizeof(state));
     assert(peer->submit(&write, bytes, sizeof(bytes), &ticket) == DK_E_BUSY);
-    wire.version = PEER_AUDIO_V6 - 1;
+    wire.version = PEER_AUDIO_V7 - 1;
     assert(peer->submit(&write, bytes, sizeof(bytes), &ticket) == DK_E_CONTRACT);
     frame();
     assert(peer->submit(&write, bytes, sizeof(bytes) - 1, &ticket) == DK_E_FORMAT);
@@ -1301,7 +1427,7 @@ static void test_a_kept_pool_survives_the_same_owners_next_install(void)
     /* parked in between (a silent install) and taken over again */
     assert(send(PEER_AUDIO_VOICE_RETIRE, 1, 0, 1, 0) == PEER_AUDIO_OK);
     wire.pcm[0] = 0;
-    assert(send(PEER_AUDIO_VOICE_INSTALL, 1, 1, 1, 0) == PEER_AUDIO_OK);
+    assert(send(PEER_AUDIO_VOICE_INSTALL, 1, 1, install_at(1, 1), 0) == PEER_AUDIO_OK);
     assert(state.pool.used == 2);
     assert(send(PEER_AUDIO_VOICE_RETIRE, 1, 0, 1, 0) == PEER_AUDIO_OK);
     install_offset = 1;
@@ -1340,7 +1466,7 @@ static void test_a_kept_pool_is_emptied_unless_the_install_adopts_it(void)
     publish_entry(1, 0, 8);
     assert(send(PEER_AUDIO_VOICE_RETIRE, 1, 0, 1, 0) == PEER_AUDIO_OK);
     wire.pcm[0] = 0;
-    assert(send(PEER_AUDIO_VOICE_INSTALL, 1, 1, 0, 0) == PEER_AUDIO_OK);
+    assert(send(PEER_AUDIO_VOICE_INSTALL, 1, 1, install_at(1, 0), 0) == PEER_AUDIO_OK);
     assert(state.pool.used == 0);
 }
 
@@ -1354,7 +1480,7 @@ static void test_pool_needs_a_voice_with_a_pool(void)
     assert(pool_send(PEER_AUDIO_POOL_RESERVE, 1, 0, 44100, 0, 10) == PEER_AUDIO_INVALID);
     assert(pool_send(PEER_AUDIO_POOL_CLEAR, 1, 0, 0, 0, 0) == PEER_AUDIO_INVALID);
     /* the silent type has none either */
-    assert(send(PEER_AUDIO_VOICE_INSTALL, 2, 0, 0, 0) == PEER_AUDIO_OK);
+    assert(send(PEER_AUDIO_VOICE_INSTALL, 2, 0, install_at(2, 0), 0) == PEER_AUDIO_OK);
     assert(pool_send(PEER_AUDIO_POOL_RESERVE, 2, 0, 44100, 0, 10) == PEER_AUDIO_INVALID);
 }
 
@@ -1368,10 +1494,13 @@ int main(void)
     test_params();
     test_defaults_are_checked_at_install();
     test_bind_is_bounded_by_the_voices_of_the_type();
+    test_each_track_plays_the_voice_of_its_machine_type();
     test_pitch_and_velocity();
     test_guard();
     test_counters();
     test_retire_returns_tracks_to_the_stock_machine();
+    test_an_unbound_run_time_type_plays_silence();
+    test_only_a_run_time_kit_mutes_after_a_retire();
     test_transport();
     test_abandoned_reply_does_not_wedge_the_mailbox();
     test_an_unpolled_answer_does_not_hold_the_mailbox();

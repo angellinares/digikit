@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 import sys
+import tomllib
 from pathlib import Path
 
 import numpy as np
@@ -15,6 +16,31 @@ import numpy as np
 from tools.devtools.rig_refs import write
 
 HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[4]
+
+
+def rig_devices() -> tuple[list[str], list[str]]:
+    """The rig's devices (a SHARC DSP) from devices/*.toml, and those among them whose adapter renders a track on an even voice and copies it to the odd one
+    (`[adapter.machine] pair = "copy-even"`: a left and a right channel, no trig edge block); the others render the left channel only, after a silent trig edge block."""
+    found: dict[str, bool] = {}
+    for f in sorted((ROOT / "devices").glob("*.toml")):
+        d = tomllib.loads(f.read_text())
+        if d.get("capabilities", {}).get("dsp") == "sharc":
+            found[d["device"]["short"]] = d["adapter"]["machine"]["pair"] == "copy-even"
+    paired = [k for k, v in found.items() if v]
+    return paired + [k for k in found if k not in paired], paired
+
+
+ALL, PAIRED = rig_devices()
+
+
+def slug(device: str) -> str:
+    return device_label(device).replace(" ", "-")
+
+
+def device_label(device: str) -> str:
+    """How a case and its tables name a device: by what its adapter renders, not by its id."""
+    return "left and right" if device in PAIRED else "left only"
 
 
 def generate(check: bool) -> None:
@@ -57,7 +83,7 @@ def generate(check: bool) -> None:
         )
 
     def case(name, devices, pools, steps, checks, right=False) -> None:
-        text = f'[[case]]\nname = "{name}"\ndevice = {devices!r}\ncontext = "friendly"\n'.replace(
+        text = f'[[case]]\nname = "{name}"\ndevices = {devices!r}\ncontext = "friendly"\n'.replace(
             "'", '"'
         )
         text += (
@@ -91,7 +117,7 @@ def generate(check: bool) -> None:
         name, devices, note=60, blocks=8, shot_kw=None, pool_kw=None, **params
     ) -> None:
         kw = shot_kw or {}
-        s = t.Shot("dt2", **kw)
+        s = t.Shot(PAIRED[0], **kw)
         gl, gr, wl, wr, (start, end, rate) = t.check(
             s, note=note, blocks=blocks, **params
         )
@@ -108,7 +134,7 @@ def generate(check: bool) -> None:
         ]
         case(
             name,
-            ["dt2"],
+            PAIRED,
             [
                 pool_text(
                     index=kw.get("index", 0),
@@ -121,26 +147,26 @@ def generate(check: bool) -> None:
             right=True,
         )
 
-    # default parameters play the whole sample with distinct channels (both devices; DN2 renders L only, after the silent trig edge block)
-    for device in ("dt2", "dn2"):
+    # default parameters play the whole sample with distinct channels (every rig device; one without a pair renders the left channel only, after the silent trig edge block)
+    for device in ALL:
         s = t.Shot(device)
         gl, gr, wl, wr, _ = t.check(s)
         assert np.array_equal(gl, wl)
-        first = 0 if device == "dt2" else 1
+        first = 0 if device in PAIRED else 1
         checks = [
-            eq(table(f"default-{device}-l", wl), blocks=(first, first + 8)),
+            eq(table(f"default-{slug(device)}-l", wl), blocks=(first, first + 8)),
             'kind = "peak"\nmin = 0.04',
             f'kind = "cursor"\nblock = {first + 7}\nindex = 4\nequals = 65536\ntol = 2\nsigned = true',
         ]
-        if device == "dt2":
-            checks.append(eq(table("default-dt2-r", wr), channel="right"))
+        if device in PAIRED:
+            checks.append(eq(table(f"default-{slug(device)}-r", wr), channel="right"))
         case(
-            f"default parameters play the whole sample ({device})",
+            f"default parameters play the whole sample ({device_label(device)})",
             [device],
             [pool_text()],
             [{"note": 60, "vel": 100, "params": DEF, "blocks": 8 + first}],
             checks,
-            right=device == "dt2",
+            right=device in PAIRED,
         )
     for tag, params in {
         "window": {"start": 40 * 256, "end": 100 * 256},
@@ -148,7 +174,7 @@ def generate(check: bool) -> None:
         "reverse": {"start": 0, "end": 90 * 256, "play": t.REV},
         "reverse-start": {"start": 20 * 256, "end": 127 * 256, "play": t.REV},
     }.items():
-        playback(f"start end and play select the frames: {tag}", ["dt2"], **params)
+        playback(f"start end and play select the frames: {tag}", PAIRED, **params)
     for tag, (note, pitch) in {
         "note+12": (72, 0x4000),
         "note-12": (48, 0x4000),
@@ -158,26 +184,26 @@ def generate(check: bool) -> None:
     }.items():
         playback(
             f"pitch is the note plus the pitch parameter: {tag}",
-            ["dt2"],
+            PAIRED,
             note=note,
             pitch=pitch,
         )
     playback(
         "a source rate of 24 kHz scales the cursor",
-        ["dt2"],
+        PAIRED,
         blocks=12,
         shot_kw={"rate": 24000},
     )
-    playback("a mono sample plays centred", ["dt2"], shot_kw={"channels": 1})
-    playback("another pool entry reads its own record", ["dt2"], shot_kw={"index": 3})
+    playback("a mono sample plays centred", PAIRED, shot_kw={"channels": 1})
+    playback("another pool entry reads its own record", PAIRED, shot_kw={"index": 3})
 
     # two SMP values pick two records
     third = t.pcm(3)
-    for device in ("dt2", "dn2"):
+    for device in ALL:
         s = t.Shot(device, index=2)
         first_w = t.model(s.left, 0, n, 65536, False, 8)
         second_w = t.model(third, 0, n, 65536, False, 8)
-        e = 0 if device == "dt2" else 1
+        e = 0 if device in PAIRED else 1
         pools = [
             pool_text(index=2),
             pool_text(
@@ -189,13 +215,17 @@ def generate(check: bool) -> None:
         ]
         a, b = (0, 8 + e), (8 + e, 16 + 2 * e)
         checks = [
-            eq(table(f"two-records-{device}-first", first_w), blocks=(a[0] + e, a[1])),
             eq(
-                table(f"two-records-{device}-second", second_w), blocks=(b[0] + e, b[1])
+                table(f"two-records-{slug(device)}-first", first_w),
+                blocks=(a[0] + e, a[1]),
+            ),
+            eq(
+                table(f"two-records-{slug(device)}-second", second_w),
+                blocks=(b[0] + e, b[1]),
             ),
         ]
         case(
-            f"two SMP values pick two records ({device})",
+            f"two SMP values pick two records ({device_label(device)})",
             [device],
             pools,
             [
@@ -215,26 +245,66 @@ def generate(check: bool) -> None:
             checks,
         )
 
-    # an empty or out-of-range entry is silent
-    for smp in (7, 15, 16, 127):
+    # an unpublished SMP plays the nearest published entry below it, else above (entries 2 and 5 are published)
+    for device in ALL:
+        e = 0 if device in PAIRED else 1
+        pools = [
+            pool_text(index=2),
+            pool_text(
+                index=5,
+                token=t.TOKEN + 1,
+                planes="ref/pcm-3-4.i16",
+                extra="plane_l = 0x200F4000\nplane_r = 0x200FC000\n",
+            ),
+        ]
+        picks = [
+            (4 << 8, "first"),
+            (6 << 8, "second"),
+            (1 << 8, "first"),
+            (0x7F00, "second"),
+            (0x13C9, "second"),
+        ]
         case(
-            f"an empty or out-of-range entry is silent: SMP {smp}",
-            ["dt2"],
-            [pool_text()],
+            f"an unpublished SMP plays the nearest published entry below it, else above ({device_label(device)})",
+            [device],
+            pools,
             [
                 {
                     "note": 60,
                     "vel": 100,
-                    "params": {**DEF, "sample": smp << 8},
-                    "blocks": 2,
+                    "params": {**DEF, "sample": w},
+                    "blocks": 8 + e,
                 }
+                for w, _ in picks
             ],
-            ['kind = "peak"\nmax = 0', 'kind = "peak"\nchannel = "right"\nmax = 0'],
+            [
+                f'kind = "matches-table"\nfile = "ref/two-records-{slug(device)}-{which}.f32"\nblocks = [{(8 + e) * k + e}, {(8 + e) * k + e + 8}]\natol = 0'
+                for k, (_, which) in enumerate(picks)
+            ],
+        )
+
+    # an unpublished or out-of-range SMP (also a modulated word) plays the nearest published entry: entry 0 here, the same output as the default case
+    for smp, label in (
+        (7 << 8, "SMP 7"),
+        (15 << 8, "SMP 15"),
+        (16 << 8, "SMP 16"),
+        (0x13C9, "modulated 0x13c9"),
+        (0x7F00, "modulated 0x7f00"),
+    ):
+        case(
+            f"an unpublished or out-of-range SMP plays the nearest published entry: {label}",
+            PAIRED,
+            [pool_text()],
+            [{"note": 60, "vel": 100, "params": {**DEF, "sample": smp}, "blocks": 8}],
+            [
+                f'kind = "matches-table"\nfile = "ref/default-{slug(PAIRED[0])}-l.f32"\natol = 0',
+                f'kind = "matches-table"\nfile = "ref/default-{slug(PAIRED[0])}-r.f32"\nchannel = "right"\natol = 0',
+            ],
             right=True,
         )
     case(
         "the voice ends after the sample",
-        ["dt2"],
+        PAIRED,
         [pool_text()],
         [{"note": 60, "vel": 100, "params": DEF, "blocks": 12}],
         [
@@ -242,19 +312,19 @@ def generate(check: bool) -> None:
             'kind = "peak"\nblocks = [11, 12]\nmax = 0',
         ],
     )
-    for device in ("dt2", "dn2"):
-        e = 0 if device == "dt2" else 1
+    for device in ALL:
+        e = 0 if device in PAIRED else 1
         checks = [
             'kind = "peak"\nblocks = [%d, %d]\nmin = 0.0001' % (e, 2 + e),
             'kind = "peak"\nblocks = [%d, %d]\nmax = 0' % (2 + e, 3 + e),
         ]
-        if device == "dt2":
+        if device in PAIRED:
             checks += [
                 'kind = "voice-ends"\nafter = 1\nwithin = 2',
                 'kind = "peak"\nchannel = "right"\nblocks = [2, 3]\nmax = 0',
             ]
         case(
-            f"a stale token is silent and ends the voice ({device})",
+            f"a stale token is silent and ends the voice ({device_label(device)})",
             [device],
             [pool_text()],
             [
@@ -262,7 +332,7 @@ def generate(check: bool) -> None:
                 {"trigger": False, "blocks": 1, "pokes": [["rec", 1, t.TOKEN + 1]]},
             ],
             checks,
-            right=device == "dt2",
+            right=device in PAIRED,
         )
     for tag, pokes in {
         "not-ready": [["rec", 0, 0]],
@@ -277,20 +347,20 @@ def generate(check: bool) -> None:
         ]  # a bad plane address: reading it would fault
         case(
             f"an entry that is not playable is silent with no PCM read: {tag}",
-            ["dt2"],
+            PAIRED,
             [pool_text()],
             [{"note": 60, "vel": 100, "params": DEF, "blocks": 2, "pokes": pokes}],
             ['kind = "peak"\nmax = 0', 'kind = "peak"\nchannel = "right"\nmax = 0'],
             right=True,
         )
-    for device in ("dt2", "dn2"):
+    for device in ALL:
         case(
-            f"instruction count is inside the ceiling ({device})",
+            f"instruction count is inside the ceiling ({device_label(device)})",
             [device],
             [pool_text()],
             [{"note": 60, "vel": 100, "blocks": 2}],
             [
-                '# worst block measured 6239 on DT2 and 6851 on DN2 (a looping 1-frame region at high pitch); the adapter\'s share and a margin\nkind = "instructions"\nof = "first"\nmax = 8699',
+                '# worst block measured 6239 and 6851 on the two rig devices (a looping 1-frame region at high pitch); the adapter\'s share and a margin\nkind = "instructions"\nof = "first"\nmax = 8699',
                 'kind = "instructions"\nof = "steady"\nmax = 8499',
             ],
         )
@@ -299,7 +369,7 @@ def generate(check: bool) -> None:
     def live(
         name, first, first_blocks, later, later_blocks, expect, extra_checks=()
     ) -> None:
-        s = t.Shot("dt2")
+        s = t.Shot(PAIRED[0])
         s.start(params=first)
         ll, lr = s.step(first_blocks)
         gl, gr = s.step(later_blocks, later)
@@ -312,7 +382,7 @@ def generate(check: bool) -> None:
         tag = re.sub(r"[^a-z0-9]+", "-", name.lower().replace("+", "p")).strip("-")
         case(
             name,
-            ["dt2"],
+            PAIRED,
             [pool_text()],
             [
                 {
@@ -342,7 +412,7 @@ def generate(check: bool) -> None:
     )
     case(
         "a live play flip to reverse goes back from the cursor without a reset",
-        ["dt2"],
+        PAIRED,
         [pool_text()],
         [
             {"note": 60, "vel": 100, "params": DEF, "blocks": 3},
@@ -356,7 +426,7 @@ def generate(check: bool) -> None:
     )
     for mode, tag in ((t.FWD_L, "fwd-loop"), (t.REV_L, "rev-loop")):
         reverse = mode == t.REV_L
-        s = t.Shot("dt2")
+        s = t.Shot(PAIRED[0])
         params = {"start": t.word_of(40), "end": t.word_of(100), "play": mode}
         s.start(params=params)
         left, right = s.step(6)
@@ -367,7 +437,7 @@ def generate(check: bool) -> None:
         assert np.array_equal(left, wl) and np.array_equal(right, wr)
         case(
             f"a loop mode repeats the region seamlessly: {tag}",
-            ["dt2"],
+            PAIRED,
             [pool_text()],
             [{"note": 60, "vel": 100, "params": {**DEF, **params}, "blocks": 6}],
             [
@@ -379,7 +449,7 @@ def generate(check: bool) -> None:
             right=True,
         )
     # a live switch from a loop to fwd ends at the end with the ramp
-    s = t.Shot("dt2")
+    s = t.Shot(PAIRED[0])
     params = {"start": t.word_of(40), "end": t.word_of(100), "play": t.FWD_L}
     s.start(params=params)
     ll, lr = s.step(3)
@@ -394,7 +464,7 @@ def generate(check: bool) -> None:
     )
     case(
         "a live switch from a loop to fwd ends at end with the ramp",
-        ["dt2"],
+        PAIRED,
         [pool_text()],
         [
             {"note": 60, "vel": 100, "params": {**DEF, **params}, "blocks": 3},
@@ -458,7 +528,7 @@ def generate(check: bool) -> None:
     for tag, note in (("unison", 60), ("octave-up", 72), ("octave-down", 48)):
         case(
             f"a pure tone keeps its level at any pitch: {tag}",
-            ["dt2"],
+            PAIRED,
             [pool_text(frames=1600, planes="ref/sine-plane.i16")],
             [{"note": note, "vel": 100, "params": DEF, "blocks": 20}],
             [

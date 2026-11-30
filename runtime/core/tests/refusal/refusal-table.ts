@@ -115,5 +115,6 @@ export const ROWS: Record<string, Row> = {
   E_RELOAD_MENUS: { kind: 'host', reason: 'a live command (reload, load or unload), not a module file, causes it', covered: [{ file: RELOAD_REFUSALS, test: 'the_refusals_come_in_the_documented_order' }] },
   E_RELOAD_ROUTED: { kind: 'host', reason: 'a live command (reload, load or unload), not a module file, causes it', covered: [{ file: RELOAD_UNLOAD, test: 'an_unload_that_is_refused_changes_nothing_and_one_of_a_module_that_is_gone_is_not_found' }] },
   E_RELOAD_RETAINED: { kind: 'host', reason: 'only a DSP loader that could not clear rows causes it', covered: [{ file: RELOAD_RELOAD, test: 'a_retained_dsp_refuses_at_the_queue' }] },
+  E_MEMORY_DAMAGED: { kind: 'host', reason: 'only a broken guard of the runtime\'s own memory causes it, which no module file or live command can do on purpose', covered: [{ file: RELOAD_REFUSALS, test: 'damaged_runtime_memory_refuses' }] },
   E_RELOAD_KEYS: { kind: 'host', reason: 'a live command (reload, load or unload), not a module file, causes it', covered: [{ file: 'packages/dkneeds/src/keys.rs', test: 'a_reload_may_add_keys_but_not_drop_one' }] },
 };

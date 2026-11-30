@@ -50,6 +50,7 @@ pub mod live;
 pub mod major3;
 pub mod modgen;
 pub mod module;
+pub mod module_summary;
 pub mod objdiff;
 pub mod owners;
 pub mod pack;

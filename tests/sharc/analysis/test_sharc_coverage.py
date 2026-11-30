@@ -8,6 +8,7 @@ import pathlib
 import struct
 import unittest
 
+import pytest
 from support.sharc_encode import block, encode  # noqa: E402
 
 from tools.sharc_dev import (
@@ -127,6 +128,7 @@ class CompareDecodeAtTest(unittest.TestCase):
         self.assertEqual(result["by_kind"], {"fields": 1})
 
 
+@pytest.mark.integration
 @unittest.skipUnless(DT2_116_BLOB.exists(), "DT2 1.16 SHARC blob is not available")
 class RealImageAgreementTest(unittest.TestCase):
     """The acceptance fact behind the "One decode path" fix: decode_at()

@@ -24,6 +24,6 @@ export class FakeCompiler implements ModuleCompiler {
     this.calls.push(device);
     const why = this.#fail(dkmod, device);
     if (why !== undefined) throw new CompileError(why);
-    return { dkm: this.#build(dkmod, device), log: `fake compile for ${device}` };
+    return { dkm: this.#build(dkmod, device), addrmap: `{"fake":"${device}"}`, log: `fake compile for ${device}` };
   }
 }

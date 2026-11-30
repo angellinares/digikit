@@ -1,7 +1,7 @@
 //! The DSP link of the device: the queue of the crate `dkrt-link` over the transport of `core/dsp-link` (docs/plans/runtime-and-services.md, R6).
 use core::ptr::addr_of_mut;
-pub use dkrt_link::*;
 use dkrt_abi::link::*;
+pub use dkrt_link::*;
 
 // ---- the link of the device ------------------------------------------------------------------------------------------------
 
@@ -34,7 +34,15 @@ impl Transport for DspTransport {
         if crate::package::dsp::retained() {
             return Poll::Busy;
         }
-        let mut s = crate::package::dsp::DlStatus { state: 0, err: 0, nchunks: 0, acked: 0, sent: 0, resent: 0, nerr: 0 };
+        let mut s = crate::package::dsp::DlStatus {
+            state: 0,
+            err: 0,
+            nchunks: 0,
+            acked: 0,
+            sent: 0,
+            resent: 0,
+            nerr: 0,
+        };
         crate::package::dsp::call_poll(&mut s);
         if s.state == crate::package::dsp::DL_DONE {
             Poll::Done
@@ -47,11 +55,23 @@ impl Transport for DspTransport {
     }
     fn event(&mut self, what: u32, a: [u32; 4]) {
         // one flag test without a sink
-        if !crate::package::resident::dlog::sink_present() && !crate::package::resident::dlog::sink_on(crate::package::resident::dlog::SINK_LOG) {
+        if !crate::package::resident::dlog::sink_present()
+            && !crate::package::resident::dlog::sink_on(crate::package::resident::dlog::SINK_LOG)
+        {
             return;
         }
-        let flags = if what == EV_ERROR { dkrt_sdk::logk::L_WARN << dkrt_sdk::logk::LEVEL_SHIFT } else { crate::package::resident::dlog::INFO };
-        unsafe { crate::package::resident::dlog::ev(dkrt_sdk::logk::DSP_LINK, flags, [what, a[0], a[1], a[2], a[3]]) }
+        let flags = if what == EV_ERROR {
+            dkrt_sdk::logk::L_WARN << dkrt_sdk::logk::LEVEL_SHIFT
+        } else {
+            crate::package::resident::dlog::INFO
+        };
+        unsafe {
+            crate::package::resident::dlog::ev(
+                dkrt_sdk::logk::DSP_LINK,
+                flags,
+                [what, a[0], a[1], a[2], a[3]],
+            )
+        }
     }
 }
 

@@ -313,6 +313,7 @@ def _both(state, core, address, value):
     assert core.poke(address, value.to_bytes(4, "little"), 4) == 1
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize("mode", ["legacy", "acm"])
 def test_native_twin_matches_the_reference(mode) -> None:
     from tools.sharc_dev import sharc_diff as sd

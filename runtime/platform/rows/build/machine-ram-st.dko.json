@@ -1,0 +1,43 @@
+{
+ "arch": "cf",
+ "format": 1,
+ "relocs": [],
+ "sections": [
+  {
+   "align": 4,
+   "hex": "",
+   "kind": "bss",
+   "name": ".bss",
+   "size": 8640
+  }
+ ],
+ "source_sha256": "cd0e35f238a2c68faf3e5958326f689b18c8c08d291fa68faf09ecd09ee3cf3b",
+ "symbols": [
+  {
+   "global": true,
+   "name": "mf_ram_a",
+   "section": ".bss",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "mf_ram_b",
+   "section": ".bss",
+   "value": 2880
+  },
+  {
+   "global": true,
+   "name": "mf_ram_c",
+   "section": ".bss",
+   "value": 5760
+  }
+ ],
+ "toolchain": {
+  "as": "GNU assembler (GNU Binutils) 2.47.20260726",
+  "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
+  "gcc": "m68k-elf-gcc (GCC) 16.2.0",
+  "instructions_redecoded": "0",
+  "isa_check": "919abba660a426b7d5c194de5036dc50ab4b710c931e2b645d6ecfbd115628c9",
+  "ld": "GNU ld (GNU Binutils) 2.47.20260726"
+ }
+}

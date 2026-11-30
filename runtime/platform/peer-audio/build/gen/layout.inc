@@ -26,11 +26,6 @@
     .equ PA_KNOB_STRIDE, 0xa    /* [adapter.peer_audio] */
     .equ PA_KNOB_GROUP, 0x6    /* [adapter.peer_audio] */
     .equ PA_KNOB_GAP, 0x1    /* [adapter.peer_audio] */
-    .equ PA_MIRROR_BASE, 0x12    /* [adapter.peer_audio] */
-    .equ PA_KIT_SOUNDS, 0x800030b8    /* [adapter.peer_audio] */
-    .equ PA_KIT_SOUND_FIRST, 0x2a    /* [adapter.peer_audio] */
-    .equ PA_KIT_SOUND_STRIDE, 0x123    /* [adapter.peer_audio] */
-    .equ PA_KIT_SOUND_PARAMS, 0x14    /* [adapter.peer_audio] */
     .equ PA_TUNE_SLOT, 0x0    /* [adapter.peer_audio] */
     .equ PA_TUNE_CENTER, 0x4000    /* [adapter.peer_audio] */
     .equ PA_PARAM_FIRST, 0x1    /* [adapter.peer_audio] */
@@ -39,3 +34,5 @@
     .equ PA_KNOB_INVERT_TOP, 0x7f00    /* [adapter.peer_audio] */
     .equ PA_KNOB_SKIP_LO, 0x0    /* [adapter.peer_audio] */
     .equ PA_KNOB_SKIP_HI, 0x1020    /* [adapter.peer_audio] */
+    .equ PA_DYN_TYPE_FIRST, 0x40    /* [adapter.peer_audio] */
+    .equ PA_DYN_TYPE_LAST, 0x47    /* [adapter.peer_audio] */

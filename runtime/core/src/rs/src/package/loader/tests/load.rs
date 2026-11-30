@@ -9,7 +9,10 @@ fn a_module_loads_and_unloads_and_gives_back_every_block() {
         assert_eq!(l.load(PATH.as_ptr()), OK);
         let base = FIRST_ADDR;
         let s = st();
-        assert_eq!((s.modules[0].used, s.modules[0].base, s.loads), (1, base, 1));
+        assert_eq!(
+            (s.modules[0].used, s.modules[0].base, s.loads),
+            (1, base, 1)
+        );
         assert_eq!(s.modules[0].fini, base + 4);
         // the module block stays; the record block of init was given back after the commit
         assert_eq!(l.m.live.iter().map(|b| b.0).collect::<Vec<_>>(), vec![base]);
@@ -21,8 +24,16 @@ fn a_module_loads_and_unloads_and_gives_back_every_block() {
         assert_eq!(rt.unload(0), OK);
         assert!(l.m.live.is_empty());
         assert_eq!(st().modules[0].used, 0);
-        let fini = l.m.log.iter().position(|e| *e == Ev::Fini(0, base + 4)).expect("fini ran");
-        let free = l.m.log.iter().position(|e| *e == Ev::Free(base)).expect("the module block is freed");
+        let fini =
+            l.m.log
+                .iter()
+                .position(|e| *e == Ev::Fini(0, base + 4))
+                .expect("fini ran");
+        let free =
+            l.m.log
+                .iter()
+                .position(|e| *e == Ev::Free(base))
+                .expect("the module block is freed");
         assert!(fini < free, "fini runs before the memory goes");
         assert_eq!(l.r.log, vec![Ev::Add(0), Ev::Remove(0)]);
     }
@@ -34,11 +45,21 @@ fn a_failed_init_undoes_the_load() {
     unsafe {
         let mut l = loader(Init::Fails(E_INIT));
         assert_eq!(l.load(PATH.as_ptr()), E_INIT);
-        assert!(l.m.live.is_empty(), "the module block and the record block are free");
+        assert!(
+            l.m.live.is_empty(),
+            "the module block and the record block are free"
+        );
         assert_eq!(st().modules[0].used, 0);
         assert_eq!(st().loads, 0);
-        assert_eq!(l.r.log, vec![Ev::Remove(0)], "nothing was added, the undo still asks the registry");
-        assert!(!l.m.log.iter().any(|e| matches!(e, Ev::Fini(..))), "a module whose init failed gets no fini");
+        assert_eq!(
+            l.r.log,
+            vec![Ev::Remove(0)],
+            "nothing was added, the undo still asks the registry"
+        );
+        assert!(
+            !l.m.log.iter().any(|e| matches!(e, Ev::Fini(..))),
+            "a module whose init failed gets no fini"
+        );
     }
 }
 
@@ -183,7 +204,11 @@ fn a_provider_loads_into_its_own_record_publishes_its_exports_and_installs_its_h
         assert_eq!(l.load_provider(PATH.as_ptr(), 1), OK);
         let rec = MAX_MODULES + 1;
         let base = records::module(rec).base;
-        assert_eq!((records::module(rec).used, l.roles[rec], st().loads), (1, 1, 0), "a provider is no module of the count");
+        assert_eq!(
+            (records::module(rec).used, l.roles[rec], st().loads),
+            (1, 1, 0),
+            "a provider is no module of the count"
+        );
         assert_eq!(st().modules[0].used, 0, "no module record is taken");
         // the record is the host-visible DKRT_PROVIDERS slot 1: used, named, with the load base
         let published = &*core::ptr::addr_of!(records::DKRT_PROVIDERS);
@@ -192,14 +217,37 @@ fn a_provider_loads_into_its_own_record_publishes_its_exports_and_installs_its_h
         assert_ne!(name[0], 0, "the record carries the file's name");
         assert_eq!(published[0].used, 0);
         // the export resolves to base + 8; the site jumps to the entry of the hook, base + 4 (4ef9 and the address, big endian)
-        assert_eq!(l.exports.resolve(dkneeds::keys::name_hash("dk_svctest_ping")), Some(base + 8));
+        assert_eq!(
+            l.exports
+                .resolve(dkneeds::keys::name_hash("dk_svctest_ping")),
+            Some(base + 8)
+        );
         let t = base + 4;
-        assert_eq!(site_bytes(&l, 6), [0x4e, 0xf9, (t >> 24) as u8, (t >> 16) as u8, (t >> 8) as u8, t as u8]);
+        assert_eq!(
+            site_bytes(&l, 6),
+            [
+                0x4e,
+                0xf9,
+                (t >> 24) as u8,
+                (t >> 16) as u8,
+                (t >> 8) as u8,
+                t as u8
+            ]
+        );
         assert_eq!(l.installer.count(), 1);
         // the install is the last step: it comes after the init of the provider
-        let init = l.m.log.iter().position(|e| matches!(e, Ev::Init(..))).unwrap();
+        let init =
+            l.m.log
+                .iter()
+                .position(|e| matches!(e, Ev::Init(..)))
+                .unwrap();
         assert!(init < l.m.log.len());
-        assert!(l.p.calls.borrow().contains(&crate::fake_platform::Call::Mask), "the install runs under the mask");
+        assert!(
+            l.p.calls
+                .borrow()
+                .contains(&crate::fake_platform::Call::Mask),
+            "the install runs under the mask"
+        );
         // the table copy stays for the record
         assert!(l.provs[1].block.is_some());
     }
@@ -212,24 +260,48 @@ fn a_slot_fill_of_an_info_data_entry_is_refused_and_writes_nothing() {
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     static SLOTS: std::sync::OnceLock<[Slot; 1]> = std::sync::OnceLock::new();
     unsafe {
-        let slots = SLOTS.get_or_init(|| [Slot { id: name_hash("the.entry"), flags: 0, entry: 4 }]);
+        let slots = SLOTS.get_or_init(|| {
+            [Slot {
+                id: name_hash("the.entry"),
+                flags: 0,
+                entry: 4,
+            }]
+        });
         for (data, want) in [(false, OK), (true, E_FORMAT)] {
-            let table = Table { slots, ..svc_table() };
+            let table = Table {
+                slots,
+                ..svc_table()
+            };
             let mut items = vec![(dkrt_abi::service::Declare::SLOT, name_hash("the.entry"), 4)];
             items.extend_from_slice(match svc_init() {
                 Init::Declare(i) => i,
                 _ => unreachable!(),
             });
-            let mut l = provider_loader(service_file(&table, 0), Init::Declare(Box::leak(items.into_boxed_slice())));
-            l.p.info_entries.borrow_mut().push((name_hash("the.entry"), vec![0]));
+            let mut l = provider_loader(
+                service_file(&table, 0),
+                Init::Declare(Box::leak(items.into_boxed_slice())),
+            );
+            l.p.info_entries
+                .borrow_mut()
+                .push((name_hash("the.entry"), vec![0]));
             if data {
                 l.p.info_data.borrow_mut().push(name_hash("the.entry"));
             }
-            assert_eq!(l.load_provider(PATH.as_ptr(), 1), want, "data entry: {data}");
+            assert_eq!(
+                l.load_provider(PATH.as_ptr(), 1),
+                want,
+                "data entry: {data}"
+            );
             if data {
                 assert_eq!(site_bytes(&l, 6), STOCK, "the site is stock");
                 assert_eq!(l.installer.count(), 0, "nothing is installed");
-                assert!(!l.p.calls.borrow().iter().any(|c| matches!(c, crate::fake_platform::Call::Word { .. })), "no slot word is written");
+                assert!(
+                    !l.p.calls
+                        .borrow()
+                        .iter()
+                        .any(|c| matches!(c, crate::fake_platform::Call::Word { .. })),
+                    "no slot word is written"
+                );
             }
         }
     }
@@ -268,7 +340,10 @@ fn the_row_a_service_file_declares_is_added_at_the_commit() {
         let rec = MAX_MODULES;
         let mut l = loader_of(Init::DeclaresRow, row_service_file());
         assert_eq!(l.load_provider(PATH.as_ptr(), 0), OK);
-        assert_eq!(l.r.log, vec![Ev::AddProvider(rec, test_row(), test_instance())]);
+        assert_eq!(
+            l.r.log,
+            vec![Ev::AddProvider(rec, test_row(), test_instance())]
+        );
         // (a provider record has no run-time unload: its row goes with a failed load, below)
         // a module declares no row: `init` cannot, the import is not in its table
         let mut l = loader(Init::Ok);
@@ -284,11 +359,23 @@ fn a_row_named_other_than_the_header_provides_refuses_the_load() {
     unsafe {
         // the header says it provides "other"; `init` declares the row of "svc-test"
         static PROVIDES: std::sync::OnceLock<[Pair; 1]> = std::sync::OnceLock::new();
-        let table = Table { provides: PROVIDES.get_or_init(|| [Pair { a: name_hash("other"), b: 0x000802 }]), ..Default::default() };
+        let table = Table {
+            provides: PROVIDES.get_or_init(|| {
+                [Pair {
+                    a: name_hash("other"),
+                    b: 0x000802,
+                }]
+            }),
+            ..Default::default()
+        };
         let mut l = loader_of(Init::DeclaresRow, service_file(&table, 0));
         assert_eq!(l.load_provider(PATH.as_ptr(), 0), E_DECL_KIND);
         assert!(l.m.live.is_empty());
-        assert!(!l.r.log.iter().any(|e| matches!(e, Ev::AddProvider(..))), "no row reached the registry: {:?}", l.r.log);
+        assert!(
+            !l.r.log.iter().any(|e| matches!(e, Ev::AddProvider(..))),
+            "no row reached the registry: {:?}",
+            l.r.log
+        );
     }
 }
 
@@ -301,7 +388,13 @@ fn a_row_the_registry_refuses_undoes_the_load() {
         l.r.add_result = E_PLAN_OWNER;
         assert_eq!(l.load_provider(PATH.as_ptr(), 0), E_PLAN_OWNER);
         assert!(l.m.live.is_empty());
-        assert_eq!(l.r.log, vec![Ev::AddProvider(rec, test_row(), test_instance()), Ev::Remove(rec)]);
+        assert_eq!(
+            l.r.log,
+            vec![
+                Ev::AddProvider(rec, test_row(), test_instance()),
+                Ev::Remove(rec)
+            ]
+        );
     }
 }
 
@@ -314,7 +407,11 @@ fn the_real_registry_puts_the_row_into_the_service_table_and_takes_it_out() {
         let fixed = 1;
         assert_eq!(services().rows.len(), fixed);
         assert_eq!(r.add(0, None, None), OK);
-        let source = || crate::package::provider_rows::RowSource { row: test_row(), instance: test_instance(), extent: 0..usize::MAX };
+        let source = || crate::package::provider_rows::RowSource {
+            row: test_row(),
+            instance: test_instance(),
+            extent: 0..usize::MAX,
+        };
         assert_eq!(r.add(2, Some(source()), None), OK);
         let t = services();
         assert_eq!(t.rows.len(), fixed + 1);
@@ -351,9 +448,30 @@ fn a_bound_service_file_is_refused_before_anything_is_allocated() {
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     unsafe {
         let stock = STOCK;
-        let bind = [Bind { site: dkneeds::keys::name_hash("hook.a"), addr: SITE, tramp: 16, stock: &stock }];
+        let bind = [Bind {
+            site: dkneeds::keys::name_hash("hook.a"),
+            addr: SITE,
+            tramp: 16,
+            stock: &stock,
+        }];
         let fw = [FW_ID];
-        for (table, what) in [(Table { bind: &bind, fw: &fw, ..svc_table() }, "BIND and FW"), (Table { fw: &fw, ..svc_table() }, "FW")] {
+        for (table, what) in [
+            (
+                Table {
+                    bind: &bind,
+                    fw: &fw,
+                    ..svc_table()
+                },
+                "BIND and FW",
+            ),
+            (
+                Table {
+                    fw: &fw,
+                    ..svc_table()
+                },
+                "FW",
+            ),
+        ] {
             let mut l = provider_loader(service_file(&table, 0), svc_init());
             assert_eq!(l.load_provider(PATH.as_ptr(), 0), E_FORMAT, "{what}");
             assert_eq!(l.m.allocs, 0, "{what}");
@@ -369,7 +487,12 @@ fn a_bound_service_file_is_refused_before_anything_is_allocated() {
 fn a_hook_the_port_file_does_not_list_or_lists_as_absent_is_refused_unless_it_is_optional() {
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     unsafe {
-        let hook = |flags: u8, len: u16| (("hook.a", SITE, len, dkneeds::keys::SITE_RAW, check8(&STOCK)), flags);
+        let hook = |flags: u8, len: u16| {
+            (
+                ("hook.a", SITE, len, dkneeds::keys::SITE_RAW, check8(&STOCK)),
+                flags,
+            )
+        };
         // not listed (the port lists another hook)
         let mut l = provider_loader(service_file(&svc_table(), 0), svc_init());
         put_port(&mut l, &[(("hook.other", SITE, 6, 0, check8(&STOCK)), 0)]);
@@ -384,27 +507,69 @@ fn a_hook_the_port_file_does_not_list_or_lists_as_absent_is_refused_unless_it_is
         // absent on this firmware and required: refused before `init`, the hash kept
         let mut l = provider_loader(service_file(&svc_table(), 0), svc_init());
         put_port(&mut l, &[hook(dkneeds::keys::FLAG_ABSENT, 0)]);
-        assert_eq!(l.load_provider(PATH.as_ptr(), 0), E_IMPORT, "a required hook the firmware lacks");
+        assert_eq!(
+            l.load_provider(PATH.as_ptr(), 0),
+            E_IMPORT,
+            "a required hook the firmware lacks"
+        );
         assert_eq!(l.import_hash, dkneeds::keys::name_hash("hook.a"));
         assert_eq!((l.m.allocs, l.installer.count()), (0, 0));
         // absent on this firmware and optional: the service loads, installs no site and keeps its export
         // (its `init` declares what the firmware has: the export, not the hook)
-        let export_only: Vec<(u16, u32, u32)> = vec![(dkrt_abi::service::Declare::EXPORT, dkneeds::keys::name_hash("dk_svctest_ping"), 8)];
-        let optional: &'static [dkneeds::keys::Pair] = Box::leak(Box::new([dkneeds::keys::Pair { a: dkneeds::keys::name_hash("hook.a"), b: 4 | dkneeds::keys::HOOK_OPTIONAL }]));
-        let table = dkneeds::keys::Table { hooks: optional, ..svc_table() };
-        let mut l = provider_loader(service_file(&table, 0), Init::Declare(Box::leak(export_only.clone().into_boxed_slice())));
+        let export_only: Vec<(u16, u32, u32)> = vec![(
+            dkrt_abi::service::Declare::EXPORT,
+            dkneeds::keys::name_hash("dk_svctest_ping"),
+            8,
+        )];
+        let optional: &'static [dkneeds::keys::Pair] = Box::leak(Box::new([dkneeds::keys::Pair {
+            a: dkneeds::keys::name_hash("hook.a"),
+            b: 4 | dkneeds::keys::HOOK_OPTIONAL,
+        }]));
+        let table = dkneeds::keys::Table {
+            hooks: optional,
+            ..svc_table()
+        };
+        let mut l = provider_loader(
+            service_file(&table, 0),
+            Init::Declare(Box::leak(export_only.clone().into_boxed_slice())),
+        );
         put_port(&mut l, &[hook(dkneeds::keys::FLAG_ABSENT, 0)]);
-        assert_eq!(l.load_provider(PATH.as_ptr(), 0), OK, "an optional hook the firmware lacks");
+        assert_eq!(
+            l.load_provider(PATH.as_ptr(), 0),
+            OK,
+            "an optional hook the firmware lacks"
+        );
         assert_eq!((l.installer.count(), l.exports.count()), (0, 1));
         assert_eq!(site_bytes(&l, 6), STOCK);
         // an optional hook that the firmware has is installed
         let mut l = provider_loader(service_file(&table, 0), svc_init());
-        assert_eq!(l.load_provider(PATH.as_ptr(), 0), OK, "an optional hook the firmware has");
+        assert_eq!(
+            l.load_provider(PATH.as_ptr(), 0),
+            OK,
+            "an optional hook the firmware has"
+        );
         let t = records::module(MAX_MODULES).base + 4;
-        assert_eq!(site_bytes(&l, 6), [0x4e, 0xf9, (t >> 24) as u8, (t >> 16) as u8, (t >> 8) as u8, t as u8]);
+        assert_eq!(
+            site_bytes(&l, 6),
+            [
+                0x4e,
+                0xf9,
+                (t >> 24) as u8,
+                (t >> 16) as u8,
+                (t >> 8) as u8,
+                t as u8
+            ]
+        );
         // a declaration that drops a required hook the port lists as present is a mismatch, not a drop
-        let mut l = provider_loader(service_file(&svc_table(), 0), Init::Declare(Box::leak(export_only.into_boxed_slice())));
-        assert_ne!(l.load_provider(PATH.as_ptr(), 0), OK, "a required hook that init does not declare");
+        let mut l = provider_loader(
+            service_file(&svc_table(), 0),
+            Init::Declare(Box::leak(export_only.into_boxed_slice())),
+        );
+        assert_ne!(
+            l.load_provider(PATH.as_ptr(), 0),
+            OK,
+            "a required hook that init does not declare"
+        );
         // a site of 4 bytes has no room for the jump
         let mut l = provider_loader(service_file(&svc_table(), 0), svc_init());
         put_port(&mut l, &[hook(0, 4)]);
@@ -428,13 +593,30 @@ fn a_service_file_gets_the_listing_client_in_init_runs_its_tick_and_loses_both_w
         seal(&mut file);
         let mut l = provider_loader(file, svc_init());
         assert_eq!(l.load_provider(PATH.as_ptr(), 1), OK);
-        assert!(PROBED_CLIENT.load(SeqCst) > 0, "init is the scope of the client");
-        assert_eq!(crate::package::files::ready_state(rec), 2, "ready after the load");
+        assert!(
+            PROBED_CLIENT.load(SeqCst) > 0,
+            "init is the scope of the client"
+        );
+        assert_eq!(
+            crate::package::files::ready_state(rec),
+            2,
+            "ready after the load"
+        );
         assert!(!crate::package::files::in_init(rec));
         let base = records::module(rec).base;
-        assert_eq!(crate::package::entry::tick_of(rec), base + 8, "the tick of a service file runs as a module's");
+        assert_eq!(
+            crate::package::entry::tick_of(rec),
+            base + 8,
+            "the tick of a service file runs as a module's"
+        );
         assert_eq!(adopt(&mut l, &[rec]).unload(rec), OK);
-        assert_eq!((crate::package::files::ready_state(rec), crate::package::entry::tick_of(rec)), (0, 0));
+        assert_eq!(
+            (
+                crate::package::files::ready_state(rec),
+                crate::package::entry::tick_of(rec)
+            ),
+            (0, 0)
+        );
         // a failing init ends the scope and the client
         PROBED_CLIENT.store(0, SeqCst);
         let mut l = provider_loader(service_file(&svc_table(), 0), Init::Fails(E_INIT));
@@ -456,7 +638,13 @@ fn a_provider_whose_init_fails_leaves_no_export_no_site_and_no_block() {
         assert_eq!(records::module(MAX_MODULES).used, 0);
         assert_eq!((l.installer.count(), l.exports.count()), (0, 0));
         assert_eq!(site_bytes(&l, 6), STOCK);
-        assert!(!l.p.calls.borrow().iter().any(|c| matches!(c, crate::fake_platform::Call::Write { .. } | crate::fake_platform::Call::Mask)), "no site was written");
+        assert!(
+            !l.p.calls.borrow().iter().any(|c| matches!(
+                c,
+                crate::fake_platform::Call::Write { .. } | crate::fake_platform::Call::Mask
+            )),
+            "no site was written"
+        );
     }
 }
 
@@ -525,7 +713,13 @@ fn a_module_import_that_the_runtime_lacks_resolves_to_a_published_export_and_not
         seal(&mut file);
         let mut l = loader_of(Init::Ok, file);
         assert_eq!(l.load(PATH.as_ptr()), E_IMPORT, "no provider is loaded yet");
-        l.exports.publish(MAX_MODULES, dkneeds::keys::name_hash("dk_svctest_ping"), 0x7000).unwrap();
+        l.exports
+            .publish(
+                MAX_MODULES,
+                dkneeds::keys::name_hash("dk_svctest_ping"),
+                0x7000,
+            )
+            .unwrap();
         assert_eq!(l.load(PATH.as_ptr()), OK);
         let mem = &l.m.live.last().unwrap().1;
         let words = core::slice::from_raw_parts(mem.as_ptr() as *const u8, 32);
@@ -541,11 +735,21 @@ fn a_bound_export_requires_the_named_provider_and_compatible_version() {
     let hash = dkneeds::keys::name_hash_bytes(symbol);
     let owner = name_hash("local-ping");
     let wrong_owner = name_hash("other-service");
-    let need = Need { service: owner, min_version: 0x010200, hard: true };
+    let need = Need {
+        service: owner,
+        min_version: 0x010200,
+        hard: true,
+    };
     let imports = [Pair { a: hash, b: owner }];
     let empty = Table::default();
-    let missing_need = Table { service_imports: &imports, ..empty };
-    let bound = Table { needs: &[need], ..missing_need };
+    let missing_need = Table {
+        service_imports: &imports,
+        ..empty
+    };
+    let bound = Table {
+        needs: &[need],
+        ..missing_need
+    };
     unsafe {
         for (table, provides, want) in [
             (&empty, (owner, 0x010200), E_IMPORT),
@@ -557,22 +761,30 @@ fn a_bound_export_requires_the_named_provider_and_compatible_version() {
         ] {
             let mut l = loader_of(Init::Ok, consumer_file_with_import(table, symbol));
             l.provs[0].provides = Some(provides);
-            l.exports.publish_with_scope(MAX_MODULES, hash, 0x7000, true).unwrap();
+            l.exports
+                .publish_with_scope(MAX_MODULES, hash, 0x7000, true)
+                .unwrap();
             assert_eq!(l.load(PATH.as_ptr()), want);
         }
         // A declared binding cannot take over a name the runtime already resolves.
         let known = &KNOWN_IMPORT[..KNOWN_IMPORT.len() - 1];
         let hash = dkneeds::keys::name_hash_bytes(known);
-        let table = Table { service_imports: &[Pair { a: hash, b: owner }], ..bound };
+        let table = Table {
+            service_imports: &[Pair { a: hash, b: owner }],
+            ..bound
+        };
         let mut l = loader_of(Init::Ok, consumer_file_with_import(&table, known));
         l.provs[0].provides = Some((owner, 0x010200));
-        l.exports.publish_with_scope(MAX_MODULES, hash, 0x7000, true).unwrap();
+        l.exports
+            .publish_with_scope(MAX_MODULES, hash, 0x7000, true)
+            .unwrap();
         assert_eq!(l.load(PATH.as_ptr()), E_IMPORT);
     }
 }
 
 #[test]
-fn a_service_file_with_a_table_outside_the_file_or_of_the_wrong_shape_is_refused_before_anything_is_allocated() {
+fn a_service_file_with_a_table_outside_the_file_or_of_the_wrong_shape_is_refused_before_anything_is_allocated(
+) {
     use dkneeds::keys::{Pair, Table};
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     unsafe {
@@ -586,7 +798,13 @@ fn a_service_file_with_a_table_outside_the_file_or_of_the_wrong_shape_is_refused
         assert_eq!(l.m.allocs, 0);
         // no PROVIDES item, and two of them: not the shape of a service
         const TWO: [Pair; 2] = [Pair { a: 1, b: 0 }, Pair { a: 2, b: 0 }];
-        for table in [Table::default(), Table { provides: &TWO, ..Default::default() }] {
+        for table in [
+            Table::default(),
+            Table {
+                provides: &TWO,
+                ..Default::default()
+            },
+        ] {
             let mut l = provider_loader(service_file(&table, 0), svc_init());
             assert_eq!(l.load_provider(PATH.as_ptr(), 0), E_FORMAT);
             assert_eq!(l.m.allocs, 0);
@@ -596,16 +814,32 @@ fn a_service_file_with_a_table_outside_the_file_or_of_the_wrong_shape_is_refused
 }
 
 #[test]
-fn a_provider_with_an_export_past_the_image_or_a_table_copy_that_does_not_fit_is_refused_and_undone() {
+fn a_provider_with_an_export_past_the_image_or_a_table_copy_that_does_not_fit_is_refused_and_undone(
+) {
     use dkneeds::keys::{name_hash, Pair, Table};
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     unsafe {
         // the export entry is the image size (32): past the last byte
-        let exports: &'static [Pair] = Box::leak(Box::new([Pair { a: name_hash("dk_svctest_ping"), b: 32 }]));
-        let mut l = provider_loader(service_file(&Table { exports, ..svc_table() }, 0), svc_init());
+        let exports: &'static [Pair] = Box::leak(Box::new([Pair {
+            a: name_hash("dk_svctest_ping"),
+            b: 32,
+        }]));
+        let mut l = provider_loader(
+            service_file(
+                &Table {
+                    exports,
+                    ..svc_table()
+                },
+                0,
+            ),
+            svc_init(),
+        );
         assert_eq!(l.load_provider(PATH.as_ptr(), 0), E_FORMAT);
         assert_provider_undone(&l, 0);
-        assert!(!l.m.log.iter().any(|e| matches!(e, Ev::Init(..))), "place runs before init");
+        assert!(
+            !l.m.log.iter().any(|e| matches!(e, Ev::Init(..))),
+            "place runs before init"
+        );
 
         // the arena has room for the image but not for the copy of the table
         let mut l = provider_loader(service_file(&svc_table(), 0), svc_init());
@@ -622,7 +856,9 @@ fn a_slot_fill_past_the_image_or_of_a_slot_the_image_lacks_undoes_the_load() {
     unsafe {
         // the entry is the image size
         let mut l = slot_provider(32);
-        l.p.info_entries.borrow_mut().push((dkneeds::keys::name_hash("the.entry"), vec![0]));
+        l.p.info_entries
+            .borrow_mut()
+            .push((dkneeds::keys::name_hash("the.entry"), vec![0]));
         assert_eq!(l.load_provider(PATH.as_ptr(), 0), E_FORMAT);
         assert_provider_undone(&l, 0);
         // the image has no such slot
@@ -645,12 +881,26 @@ fn a_slot_masked_for_another_device_is_skipped_and_an_unmasked_unknown_slot_is_r
         // for the other device only: the image has no such slot, nothing is declared, the file loads and no word is written
         let mut l = masked_slot_provider(bit(other), false);
         assert_eq!(l.load_provider(PATH.as_ptr(), 1), OK);
-        assert!(!l.p.calls.borrow().iter().any(|c| matches!(c, crate::fake_platform::Call::Word { .. })), "no slot word is written");
+        assert!(
+            !l.p.calls
+                .borrow()
+                .iter()
+                .any(|c| matches!(c, crate::fake_platform::Call::Word { .. })),
+            "no slot word is written"
+        );
         // for this device (among others): filled; the declared copy has the flags without the mask
         let mut l = masked_slot_provider(bit(me) | bit(other), true);
-        l.p.info_entries.borrow_mut().push((dkneeds::keys::name_hash("the.entry"), vec![0]));
+        l.p.info_entries
+            .borrow_mut()
+            .push((dkneeds::keys::name_hash("the.entry"), vec![0]));
         assert_eq!(l.load_provider(PATH.as_ptr(), 1), OK);
-        assert!(l.p.calls.borrow().iter().any(|c| matches!(c, crate::fake_platform::Call::Word { .. })), "the slot word is written");
+        assert!(
+            l.p.calls
+                .borrow()
+                .iter()
+                .any(|c| matches!(c, crate::fake_platform::Call::Word { .. })),
+            "the slot word is written"
+        );
         // for this device but the image lacks it: refused
         let mut l = masked_slot_provider(bit(me), true);
         assert_eq!(l.load_provider(PATH.as_ptr(), 1), E_FORMAT);
@@ -665,10 +915,20 @@ fn an_export_name_another_provider_published_undoes_the_load_and_keeps_the_other
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     unsafe {
         let mut l = provider_loader(service_file(&svc_table(), 0), svc_init());
-        l.exports.publish(MAX_MODULES + 1, dkneeds::keys::name_hash("dk_svctest_ping"), 0x7000).unwrap();
+        l.exports
+            .publish(
+                MAX_MODULES + 1,
+                dkneeds::keys::name_hash("dk_svctest_ping"),
+                0x7000,
+            )
+            .unwrap();
         assert_eq!(l.load_provider(PATH.as_ptr(), 0), E_PLAN_OWNER);
         assert_provider_undone(&l, 1);
-        assert_eq!(l.exports.resolve(dkneeds::keys::name_hash("dk_svctest_ping")), Some(0x7000));
+        assert_eq!(
+            l.exports
+                .resolve(dkneeds::keys::name_hash("dk_svctest_ping")),
+            Some(0x7000)
+        );
     }
 }
 
@@ -679,13 +939,31 @@ fn the_device_mask_in_a_hooks_entry_is_dropped() {
     use dkneeds::keys::{name_hash, Pair, Table, HOOK_DEVICES_SHIFT};
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     unsafe {
-        let me = provider_loader(service_file(&svc_table(), 0), svc_init()).p.device_id();
-        let hooks = [Pair { a: name_hash("hook.a"), b: 4 | (1 << (me - 1)) << HOOK_DEVICES_SHIFT }];
-        let table = Table { hooks: &hooks, ..svc_table() };
+        let me = provider_loader(service_file(&svc_table(), 0), svc_init())
+            .p
+            .device_id();
+        let hooks = [Pair {
+            a: name_hash("hook.a"),
+            b: 4 | (1 << (me - 1)) << HOOK_DEVICES_SHIFT,
+        }];
+        let table = Table {
+            hooks: &hooks,
+            ..svc_table()
+        };
         let mut l = provider_loader(service_file(&table, 0), svc_init());
         assert_eq!(l.load_provider(PATH.as_ptr(), 0), OK);
         let t = records::module(MAX_MODULES).base + 4;
-        assert_eq!(site_bytes(&l, 6), [0x4e, 0xf9, (t >> 24) as u8, (t >> 16) as u8, (t >> 8) as u8, t as u8]);
+        assert_eq!(
+            site_bytes(&l, 6),
+            [
+                0x4e,
+                0xf9,
+                (t >> 24) as u8,
+                (t >> 16) as u8,
+                (t >> 8) as u8,
+                t as u8
+            ]
+        );
     }
 }
 
@@ -696,26 +974,68 @@ fn one_hook_name_with_an_entry_for_each_device_installs_the_entry_of_the_running
     use dkneeds::keys::{name_hash, Pair, Table, HOOK_DEVICES_SHIFT};
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     unsafe {
-        let me = provider_loader(service_file(&svc_table(), 0), svc_init()).p.device_id();
+        let me = provider_loader(service_file(&svc_table(), 0), svc_init())
+            .p
+            .device_id();
         let other = if me == 1 { 2 } else { 1 };
         let bit = |id: u32| (1u32 << (id - 1)) << HOOK_DEVICES_SHIFT;
         for mine_first in [true, false] {
             // this device's entry is 4 (what svc_init declares), the other's is 12
-            let mut hooks = vec![Pair { a: name_hash("hook.a"), b: 4 | bit(me) }, Pair { a: name_hash("hook.a"), b: 12 | bit(other) }];
+            let mut hooks = vec![
+                Pair {
+                    a: name_hash("hook.a"),
+                    b: 4 | bit(me),
+                },
+                Pair {
+                    a: name_hash("hook.a"),
+                    b: 12 | bit(other),
+                },
+            ];
             if !mine_first {
                 hooks.reverse();
             }
             let hooks: &'static [Pair] = Box::leak(hooks.into_boxed_slice());
-            let table = Table { hooks, ..svc_table() };
+            let table = Table {
+                hooks,
+                ..svc_table()
+            };
             let mut l = provider_loader(service_file(&table, 0), svc_init());
-            assert_eq!(l.load_provider(PATH.as_ptr(), 0), OK, "mine first: {mine_first}");
+            assert_eq!(
+                l.load_provider(PATH.as_ptr(), 0),
+                OK,
+                "mine first: {mine_first}"
+            );
             let t = records::module(MAX_MODULES).base + 4;
-            assert_eq!(site_bytes(&l, 6), [0x4e, 0xf9, (t >> 24) as u8, (t >> 16) as u8, (t >> 8) as u8, t as u8], "mine first: {mine_first}");
+            assert_eq!(
+                site_bytes(&l, 6),
+                [
+                    0x4e,
+                    0xf9,
+                    (t >> 24) as u8,
+                    (t >> 16) as u8,
+                    (t >> 8) as u8,
+                    t as u8
+                ],
+                "mine first: {mine_first}"
+            );
         }
         // the only item is for the other device: no site is taken, and `init` (which declares `hook.a`) disagrees with the table
-        let hooks: &'static [Pair] = Box::leak(Box::new([Pair { a: name_hash("hook.a"), b: 4 | bit(other) }]));
-        let table = Table { hooks, ..svc_table() };
-        let mut l = provider_loader(service_file(&table, 0), Init::Declare(Box::leak(Box::new([(dkrt_abi::service::Declare::EXPORT, name_hash("dk_svctest_ping"), 8)]))));
+        let hooks: &'static [Pair] = Box::leak(Box::new([Pair {
+            a: name_hash("hook.a"),
+            b: 4 | bit(other),
+        }]));
+        let table = Table {
+            hooks,
+            ..svc_table()
+        };
+        let mut l = provider_loader(
+            service_file(&table, 0),
+            Init::Declare(Box::leak(Box::new([(
+                dkrt_abi::service::Declare::EXPORT,
+                name_hash("dk_svctest_ping"),
+                8,
+            )]))),
+        );
         assert_eq!(l.load_provider(PATH.as_ptr(), 0), OK);
         assert_eq!(site_bytes(&l, 6), STOCK[..6], "the site stays stock");
     }
@@ -728,19 +1048,37 @@ fn two_hook_items_of_one_name_for_the_same_device_are_refused_before_a_site_is_t
     use dkneeds::keys::{name_hash, Pair, Table, HOOK_DEVICES_SHIFT};
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     unsafe {
-        let me = provider_loader(service_file(&svc_table(), 0), svc_init()).p.device_id();
+        let me = provider_loader(service_file(&svc_table(), 0), svc_init())
+            .p
+            .device_id();
         let bit = |id: u32| (1u32 << (id - 1)) << HOOK_DEVICES_SHIFT;
         let a = name_hash("hook.a");
         for (what, hooks) in [
-            ("two for this device", vec![Pair { a, b: 4 | bit(me) }, Pair { a, b: 12 | bit(me) }]),
-            ("every device and this device", vec![Pair { a, b: 4 }, Pair { a, b: 12 | bit(me) }]),
-            ("every device twice", vec![Pair { a, b: 4 }, Pair { a, b: 12 }]),
+            (
+                "two for this device",
+                vec![Pair { a, b: 4 | bit(me) }, Pair { a, b: 12 | bit(me) }],
+            ),
+            (
+                "every device and this device",
+                vec![Pair { a, b: 4 }, Pair { a, b: 12 | bit(me) }],
+            ),
+            (
+                "every device twice",
+                vec![Pair { a, b: 4 }, Pair { a, b: 12 }],
+            ),
         ] {
             let hooks: &'static [Pair] = Box::leak(hooks.into_boxed_slice());
-            let table = Table { hooks, ..svc_table() };
+            let table = Table {
+                hooks,
+                ..svc_table()
+            };
             let mut l = provider_loader(service_file(&table, 0), svc_init());
             assert_eq!(l.load_provider(PATH.as_ptr(), 0), E_FORMAT, "{what}");
-            assert_eq!(site_bytes(&l, 6), STOCK[..6], "{what}: the site stays stock");
+            assert_eq!(
+                site_bytes(&l, 6),
+                STOCK[..6],
+                "{what}: the site stays stock"
+            );
         }
     }
 }
@@ -757,12 +1095,17 @@ fn the_name_of_a_module_event_is_the_part_of_the_id_after_the_slash_cut_to_the_l
         n[..s.len()].copy_from_slice(s);
         n
     };
-    assert_eq!(super::name_part(&field(b"digikit/usb-fast")), want(b"usb-fast"));
-    assert_eq!(super::name_part(&field(b"tools/bootscreen_long_name")), want(b"bootscreen_l"));
+    assert_eq!(
+        super::name_part(&field(b"digikit/usb-fast")),
+        want(b"usb-fast")
+    );
+    assert_eq!(
+        super::name_part(&field(b"tools/bootscreen_long_name")),
+        want(b"bootscreen_l")
+    );
     assert_eq!(super::name_part(&field(b"plain")), want(b"plain"));
     assert_eq!(super::name_part(&field(b"")), want(b""));
 }
-
 
 /// What a file's `init` leaves in the resident tables (a worker job, a poll function) is gone when the load is refused after `init`, for a provider and for a content
 /// module: the block is freed then, and a queued job or poll slot would call freed code.
@@ -770,20 +1113,33 @@ fn the_name_of_a_module_event_is_the_part_of_the_id_after_the_slash_cut_to_the_l
 fn a_refused_commit_after_init_leaves_no_job_and_no_poll_of_the_file() {
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     unsafe {
-        let polls = |lo: u32, hi: u32| (*core::ptr::addr_of!(crate::state::DKRT_POLLS)).iter().filter(|&&f| f >= lo as usize && f < hi as usize).count();
+        let polls = |lo: u32, hi: u32| {
+            (*core::ptr::addr_of!(crate::state::DKRT_POLLS))
+                .iter()
+                .filter(|&&f| f >= lo as usize && f < hi as usize)
+                .count()
+        };
         // a provider: init declares nothing, so the commit refuses (E_DECL_KIND)
         let mut l = provider_loader(service_file(&svc_table(), 0), Init::PostsJobAndPoll);
         let rec = MAX_MODULES;
         assert_eq!(l.load_provider(PATH.as_ptr(), 0), E_DECL_KIND);
         let m = records::module(rec);
-        assert_eq!((crate::worker::jobs_of(rec), polls(m.base, m.base + m.size)), (0, 0), "provider");
+        assert_eq!(
+            (crate::worker::jobs_of(rec), polls(m.base, m.base + m.size)),
+            (0, 0),
+            "provider"
+        );
         assert!(l.m.live.is_empty());
         // a content module: the registry refuses the row
         let mut l = loader(Init::PostsJobAndPoll);
         l.r.add_result = E_NO_REGISTRY;
         assert_eq!(l.load(PATH.as_ptr()), E_NO_REGISTRY);
         let m = records::module(0);
-        assert_eq!((crate::worker::jobs_of(0), polls(m.base, m.base + m.size)), (0, 0), "module");
+        assert_eq!(
+            (crate::worker::jobs_of(0), polls(m.base, m.base + m.size)),
+            (0, 0),
+            "module"
+        );
         assert!(l.m.live.is_empty());
     }
 }
@@ -797,13 +1153,29 @@ fn a_provider_refused_at_activation_is_finished_and_a_reload_loads() {
         let mut l = provider_loader(service_file(&svc_table(), 0), svc_init());
         let rec = MAX_MODULES + 1;
         let other = MAX_MODULES + 2;
-        l.exports.publish_with_scope(other, dkneeds::keys::name_hash("dk_svctest_ping"), 0x1234, false).unwrap();
+        l.exports
+            .publish_with_scope(
+                other,
+                dkneeds::keys::name_hash("dk_svctest_ping"),
+                0x1234,
+                false,
+            )
+            .unwrap();
         assert_eq!(l.load_provider(PATH.as_ptr(), 1), E_PLAN_OWNER);
-        assert!(l.m.log.iter().any(|e| matches!(e, Ev::Fini(r, _) if *r == rec)), "the owner that init started is stopped by the provider's fini");
+        assert!(
+            l.m.log
+                .iter()
+                .any(|e| matches!(e, Ev::Fini(r, _) if *r == rec)),
+            "the owner that init started is stopped by the provider's fini"
+        );
         assert_eq!(records::module(rec).used, 0);
         assert!(l.m.live.is_empty());
         l.exports.withdraw(other);
-        assert_eq!(l.load_provider(PATH.as_ptr(), 1), OK, "a reload of the same file is not E_LOADED");
+        assert_eq!(
+            l.load_provider(PATH.as_ptr(), 1),
+            OK,
+            "a reload of the same file is not E_LOADED"
+        );
     }
 }
 
@@ -817,12 +1189,24 @@ fn a_refused_load_while_a_worker_job_runs_is_busy_and_keeps_the_block() {
         // init declares nothing, so the commit refuses (E_DECL_KIND)
         let mut l = provider_loader(service_file(&svc_table(), 0), Init::PostsRunningJob);
         let rec = MAX_MODULES;
-        assert_eq!(l.load_provider(PATH.as_ptr(), 0), E_BUSY, "not the E_DECL_KIND of the commit");
-        assert_eq!(l.m.live.len(), 1, "the file's block is kept while the worker runs its job");
+        assert_eq!(
+            l.load_provider(PATH.as_ptr(), 0),
+            E_BUSY,
+            "not the E_DECL_KIND of the commit"
+        );
+        assert_eq!(
+            l.m.live.len(),
+            1,
+            "the file's block is kept while the worker runs its job"
+        );
         assert_eq!(crate::worker::jobs_of(rec), 1);
         crate::worker::test_pump();
         crate::worker::test_pump();
-        assert_eq!(crate::worker::jobs_of(rec), 0, "the flight ended: the job is gone");
+        assert_eq!(
+            crate::worker::jobs_of(rec),
+            0,
+            "the flight ended: the job is gone"
+        );
         assert!(crate::worker::retire(rec));
         crate::worker::test_reset();
     }
@@ -842,11 +1226,19 @@ fn a_service_file_packed_for_runtime_0_11_is_refused_by_load_provider() {
     unsafe {
         for old in [0x000b00, 0x000b03] {
             let mut l = provider_loader(packed_for(old), svc_init());
-            assert_eq!(l.load_provider(PATH.as_ptr(), 0), E_CONTRACT, "need word {old:#x}");
+            assert_eq!(
+                l.load_provider(PATH.as_ptr(), 0),
+                E_CONTRACT,
+                "need word {old:#x}"
+            );
             assert!(l.m.live.is_empty(), "no block is kept");
             assert_eq!(site_bytes(&l, 6), STOCK[..6], "the site stays stock");
         }
         let mut l = provider_loader(packed_for(dkrt_sdk::RUNTIME_VERSION), svc_init());
-        assert_eq!(l.load_provider(PATH.as_ptr(), 0), OK, "the same file packed for this runtime");
+        assert_eq!(
+            l.load_provider(PATH.as_ptr(), 0),
+            OK,
+            "the same file packed for this runtime"
+        );
     }
 }

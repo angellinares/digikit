@@ -11,7 +11,7 @@ pub const MACH_TEXT: usize = 24;
 pub(crate) const PARAM_RECIPE_WORDS: usize = 15;
 const REP_SIZE: usize = 48;
 
-/// Words of `rows_info` (byte offsets / 4; the layout is in `runtime/platform/rows/src/cf/rows-info.inc`). Words 48, 49 and 64 are not used: they were the machine selection view and
+/// Words of `rows_info` (byte offsets / 4; the layout is in `runtime/platform/rows/src/cf/rows-info.inc`). Words 48 and 49 are not used: they were the machine selection view and
 /// the in-use functions of hot reload (archived, docs/plans/digikit-hot-reload.md); the table keeps them as zeros so the other offsets stay.
 pub mod w {
     pub const MAGIC: usize = 0;
@@ -60,6 +60,7 @@ pub mod w {
     pub const MIRROR_BASE: usize = 61; // `[modules.frame]` mirror_base, group and gap: recipe code 0x109
     pub const MIRROR_GROUP: usize = 62;
     pub const MIRROR_GAP: usize = 63;
+    pub const PAGEMAP: usize = 64; // the page map copy (33 words per type); 0 on a device without one
     pub const VERSION: usize = 1;
     // the builder profile (version 3): words 65 to 86
     pub const P_CLONE: usize = 65;
@@ -83,7 +84,18 @@ pub mod w {
     pub const BLOCK_0: usize = 93;
     pub const RESERVED: usize = 105; // reserved parameter rows, all blocks
     pub const CAPS: usize = 106; // the four capacity words
-    pub const WORDS: usize = 110;
+                                 // the tables a service fills for a run-time machine type (a device that has none: 0)
+    pub const NAME_STRIDE: usize = 110; // bytes per type of the name table (long, short)
+    pub const PERMIT_STRIDE: usize = 111;
+    pub const PAGEMAP_STRIDE: usize = 112;
+    pub const RAM_A: usize = 113; // the boot-built reverse maps (type, key) -> parameter code, `RAM_LONGS` longs per type
+    pub const RAM_B: usize = 114;
+    pub const RAM_C: usize = 115;
+    pub const RAM_LONGS: usize = 116;
+    pub const RAM_KEY_A: usize = 117; // the key of the first long of each table
+    pub const RAM_KEY_B: usize = 118;
+    pub const RAM_KEY_C: usize = 119;
+    pub const WORDS: usize = 120;
 }
 
 #[repr(C, align(4))]

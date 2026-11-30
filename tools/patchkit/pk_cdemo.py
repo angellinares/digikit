@@ -22,7 +22,6 @@ from pathlib import Path
 from tools.firmware import config
 from tools.patchkit import pk_dkrt
 from tools.patchkit.pk_dkrt import (
-    ARENA_BYTES,
     DEVICE_SYX,
     OK,
     ST_LOG,
@@ -84,14 +83,14 @@ def proof(image: str, keep: Path | None = None) -> dict:
     pk_dkrt.write_selection(
         card, ["modules/c-demo.dkm"], device
     )  # loaded by the boot hook
-    st, arena = rt["state"], rt["arena"]
+    st = rt["state"]
     region_lo = min(
         w["addr"]
         for w in plan["writes"]
         if w["kind"] == "place" and "cf.expansion" in w["what"]
     )
     watch = pk_dkrt.watch_ranges(rt, region_lo, 0x47FE0000 - 0x10000)
-    allow = list(rt["code"]) + [rt["package"], (arena, arena + ARENA_BYTES)]
+    allow = list(rt["code"]) + [rt["reserve"]]
     env = {
         "DIGI_FLUSH_CHECK": "1",
         "DIGI_WRITE_WATCH": ",".join(f"{a:x}-{b:x}" for a, b in watch),

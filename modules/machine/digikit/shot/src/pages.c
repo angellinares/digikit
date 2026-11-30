@@ -58,6 +58,13 @@ static unsigned unit(int32_t raw)
     return value > 127 ? 127 : value;
 }
 
+/* The slot a SMP word selects: the voices clamp a modulated word above the last slot to it. */
+static unsigned smp_slot(int32_t raw)
+{
+    unsigned value = unit(raw);
+    return value > 15 ? 15 : value;
+}
+
 static void region_values(const dk_page_frame *f, int end_active)
 {
     const dk_page_canvas_v1 *c = &f->canvas;
@@ -83,7 +90,7 @@ void shot_controls_draw(const dk_page_frame *f)
         return;
     const dk_page_canvas_v1 *c = &f->canvas;
     left_range[f->track] = 1;
-    unsigned slot = unit(f->word_values[SHOT_P_SMP]);
+    unsigned slot = smp_slot(f->word_values[SHOT_P_SMP]);
     dk_sample_info info;
     int ready = sample_view_update(&shot_samples, slot, &info, 0);
     /* Only top A/B/D glyph rectangles are replaced. Native labels, E/H
@@ -149,7 +156,7 @@ void shot_range_draw(const dk_page_frame *f)
 {
     if (f->version != 1 || f->size < sizeof(*f) || f->track >= 16 || f->word_count < SHOT_P_COUNT)
         return;
-    unsigned slot = unit(f->word_values[SHOT_P_SMP]);
+    unsigned slot = smp_slot(f->word_values[SHOT_P_SMP]);
     dk_sample_info info;
     int ready = sample_view_update(&shot_samples, slot, &info, 1);
     uint32_t real = ready == 0 ? info.frames : 0;

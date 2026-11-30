@@ -4,7 +4,7 @@ import { LOG_KIND } from '@digi/dk-session/gen_proto';
 import { expect } from 'vitest';
 import type { PatchedSession } from '@digi/regression/test-runtime.ts';
 import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
-import { word } from '@digi/regression/runtime/guest-access.ts';
+import { arenaBounds } from '@digi/regression/runtime/memory-cell.ts';
 import { liveArtifacts } from '@digi/regression/runtime/artifacts.ts';
 import { DEBUG_MODULE } from '@digi/regression/runtime/debug-module.ts';
 import { installModules } from '@digi/regression/runtime/module-install.ts';
@@ -12,7 +12,7 @@ import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
 import { expectRuntimeReady } from '@digi/regression/runtime/ready.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { ofKind } from '@digi/regression/runtime/runtime-menu.ts';
-import { planSymbol, prepareRuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
+import { prepareRuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
 import { DSP_SLOT_BYTES } from '@digi/regression/runtime/synth.ts';
 
 /** MODULES (protocol command 3): after a boot with two modules with DSP code (dyn-dn2 and sine, then the debug module) the reply lists them with ranges
@@ -22,7 +22,7 @@ async function expectModulesReply(runtime: PatchedSession): Promise<void> {
   const { session, dk } = runtime;
   await expectRuntimeReady(session);
   const device = session.options.device;
-  const plan = await prepareRuntimePlan(session, liveArtifacts(session, 'modules-capacity'), ['DKRT_STATE']);
+  const plan = await prepareRuntimePlan(session, liveArtifacts(session, 'modules-capacity'), ['DKRT_STATE', 'DKRT_MEM']);
   const ids = ['test/dyn-dn2', 'test/sine', DEBUG_MODULE]; // the debug module last: it owns no machine
   await installModules(
     dk,
@@ -44,8 +44,7 @@ async function expectModulesReply(runtime: PatchedSession): Promise<void> {
   });
 
   const cap = await dk.capacity();
-  const state = planSymbol(plan, 'DKRT_STATE');
-  const [arenaLo, arenaHi] = [await word(session, state + 28), await word(session, state + 32)];
+  const [arenaLo, arenaHi] = await arenaBounds(session, plan);
   const disjoint = (a: [number, number], b: [number, number]) => a[0] + a[1] <= b[0] || b[0] + b[1] <= a[0];
   for (const m of modules) {
     expect(m.cf_size, `${m.name}: a ColdFire range`).toBeGreaterThan(0);

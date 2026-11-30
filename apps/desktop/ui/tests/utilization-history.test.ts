@@ -25,7 +25,7 @@ test('history takes measured readings only from the active port and resets on a 
     dispose,
   }));
   try {
-    const health = { source: a, received: 1000, cpu: 25, dsp: 30, peak: 45, seq: 5, blocks: 100 };
+    const health = { source: a, received: 1000, cpu: 25, dsp: 30, peak: 45, seq: 5, blocks: 100, flags: 0 };
     receive(health);
     expect(history().points()).toEqual([{ at: 1000, cf: 25, dsp: 30 }]);
     select(b);

@@ -17,6 +17,8 @@ from support.paths import REPO_ROOT
 from tools import python_env
 from tools.patchkit import pk_toolchains
 
+pytestmark = pytest.mark.port
+
 MODULE = Path(__file__).resolve().parents[1]
 
 
@@ -76,6 +78,7 @@ def check_long(rep: dict) -> None:
 
 
 # kept until T1g phase 5 ports it
+@pytest.mark.integration
 @pytest.mark.skipif(
     pk_toolchains.selache_dir() is None,
     reason="selache not built (tools/patchkit/pk_toolchains.py selache)",

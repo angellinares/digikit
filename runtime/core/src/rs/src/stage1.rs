@@ -55,7 +55,7 @@ impl<'a, S: PackageSource, P: Placer> Stage1<'a, S, P> {
         self.placed
     }
 
-    /// Give the placed package back (its table was refused after all): the block is free again and `placed` is empty.
+    /// Give the placed package back (its table was refused after all): `placed` is empty and the block stays claimed for this boot.
     pub fn abandon(&mut self) {
         self.placer.abandon();
         self.placed = None;

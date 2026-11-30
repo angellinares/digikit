@@ -2,6 +2,8 @@
 
 Branch `syntakt/peer-dsp` in `/private/tmp/digi-wb-recipe-review`. Status: DRAFT, for agreement. Lives in `docs/plans/`.
 
+Update 2026-11-30 (branch `syntakt/machine-rows`): the native peer picker is replaced by registration. A run-time machine takes a type 64..71 in the stock Syntakt tables (finding 177) and is chosen in the stock machine list; the stock change path fills the defaults (finding 178). `picker.c`, the confirm hook, the bind-time stored defaults and the lane bind are removed; the peer voice host plays the voice of each track's machine type. Statements below about a picker describe the removed design. See `docs/handovers/HANDOVER-2026-11-30-syntakt-machine-rows.md`.
+
 ## Goal
 
 SHOT plays on DT2, DN2 and Syntakt from one module with one contract. It is the reference for how any module supports several devices. Device facts stay in `devices/*.toml`; code branches on capabilities.
@@ -89,7 +91,7 @@ Services, the runtime core and content modules see capabilities and host APIs on
 - Parameters and notes (B3a): the peer host reads them from its copy of the stock 0x1b0-byte MAIN->peer frame at 0x80008000 (knob words after p-lock and LFO merge, gate, note masks, velocity, final pitch in Q31 with tune included); the offsets are port data (`ports/fw/peer.toml`, `ports/st-1.42.toml`), finding 164. No MAIN hook. The free window region 0x1000..0x10ff (finding 163) stays in reserve.
 - Samples: the sample banks become sample pool entries in peer address space.
 - MAIN side: implements `VoiceHost` (install voice code, bind track, set parameters, retire) over the mailbox. The Rust interface leaves `runtime/core/abi`.
-- Files: `src/peer/{entry.s, host.c, guard.c, rx.c}`, `src/main/{transport.c, voice_host.c, picker.c, store_reader.c}`.
+- Files: `src/peer/{entry.s, host.c, guard.c, rx.c}`, `src/main/{transport.c, voice_host.c, store_reader.c}`.
 
 ## Module layout (SHOT, and the SDK template)
 
@@ -234,7 +236,7 @@ Reply from the runtime session (2026-11-27): it takes payload routing and generi
 | B5 Samples | `SampleStore` API; peer pool behind it; capability selection | Host tests |
 | B6 SHOT | New layout, shared ColdFire part, peer voice with start, end, play mode, pitch (mono); `requires` and `payload` in pack | Voice case table on host and rig; pack unit test |
 | B7 SDK and docs | Template, modules/README, digikit-module skill references, device-data.md, ARCHITECTURE | Docs build, template check |
-| B8 Device tests | `dsp: 'audio'`; split peer-picker into one fact each; replace the intermittent reproducer with an event wait; rc4's empty-card SHOT test | Named device tests, ST and DT2/DN2 |
+| B8 Device tests | `dsp: 'audio'`; peer-picker is gone (registration, finding 177): the machine-rows device tests own the selection facts; replace the intermittent reproducer with an event wait; rc4's empty-card SHOT test | Named device tests, ST and DT2/DN2 |
 | C Sample destination | Port rc4's Workbench destination chooser (`sample-locations.ts`) | Host tests; one upload-and-play device test |
 | D Gate | `mise run test:plan`, `mise run test`, static checks | Gate output in the PR |
 

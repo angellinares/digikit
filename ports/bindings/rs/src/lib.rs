@@ -125,7 +125,7 @@ pub mod link {
     }
 
     unsafe extern "C" {
-        /// The 4-byte address literal of `addq.l #1,<counter>` in the block interrupt handler's tail: the firmware's DSP block counter, 1500 per second from boot. core/runtime reads it.
+        /// The 4-byte address literal of `addq.l #1,<counter>` in the block interrupt handler's tail: the firmware's DSP block counter, 1500 per second from boot. core/runtime reads it. On the Syntakt the same tail is the MAIN audio tick `vector_191_handler` (st-1.42 0x400a38ce, finding 173): `addq.l #1,0x43bdd834` at 0x400a54d8, the word's only writer, one frame (32 samples at 48 kHz) per count.
         #[link_name = "cf.link.site.block_isr.counter_lit"]
         pub static BLOCK_ISR_COUNTER_LIT: u8;
     }
@@ -186,22 +186,10 @@ pub mod machine {
 
     // cf.machine.fn.name.long: no sig yet
 
-    unsafe extern "C" {
-        /// Looks up a MenuItem by ID and moves the stock cursor and viewport. Alignment mode zero keeps the cursor within the viewport.
-        #[link_name = "cf.machine.fn.peer_picker.menu_select"]
-        pub fn peer_picker_menu_select(menu: *mut u8, row_id: u32, align: u32) -> u32;
-    }
-
-    unsafe extern "C" {
-        /// Refreshes the native type and cursor and invalidates the view. The input is always a stock type.
-        #[link_name = "cf.machine.fn.peer_picker.stock_select"]
-        pub fn peer_picker_stock_select(view: *mut u8, machine_type: u32);
-    }
-
     // cf.machine.fn.permit: no sig yet
 
     unsafe extern "C" {
-        /// The KitActive set-machine wrapper the machine chooser commits through: `(KitActive *, track, type, 1, 1)`. It clamps the track to 0..15, calls the machine setter on the track object (k + 0x6c + track * 0x3c0; the setter checks the permit and sends the change), and updates the mask of tracks that hold the special type. DT2 0x40036798, DN2 0x40031880. Finding 150. The debug module's SETUP command calls it from the UI task.
+        /// The KitActive set-machine wrapper the machine chooser commits through: `(KitActive *, track, type, 1, 1)`. It clamps the track to 0..15, calls the machine setter on the track object (k + 0x6c + track * 0x3c0; the setter checks the permit and sends the change), and updates the mask of tracks that hold the special type. DT2 0x40036798, DN2 0x40031880, ST 0x4000f7be (12 tracks, special type 0x23; finding 175). Finding 150. The debug module's SETUP command calls it from the UI task.
         #[link_name = "cf.machine.fn.set_kit"]
         pub fn set_kit(kit: u32, track: i32, ty: i32, flag4: i32, flag5: i32) -> i32;
     }
@@ -223,19 +211,25 @@ pub mod machine {
     }
 
     unsafe extern "C" {
-        /// Display-name table of the machines, 12 bytes per type (long name, short name, header hint); the anchor is the pointer operand at +0x12 of the long-name accessor.
+        /// Display-name table of the machines, 12 bytes per type (long name, short name, header hint); the anchor is the pointer operand at +0x12 of the long-name accessor. Syntakt 1.42: 8 bytes per type (long name, short name; no hint), 45 types, the operand at +0xe.
         #[link_name = "cf.machine.data.name.table"]
         pub static NAME_TABLE: u8;
     }
 
     unsafe extern "C" {
-        /// Table of permission longs, one per machine type (7 on DT2, 5 on DN2); the anchor is the pointer operand of the permit function's lea at +0x1a.
+        /// Syntakt 1.42: the page map, 132 bytes (33 words) per machine type, 45 types (row 34, the template of the added rows, is all 0x13); the anchor is the `addi.l #table,D0` operand of FUN_400a6598 at +0x22. A pseudo type 45 (track 12) is read through the same function and is not a row.
+        #[link_name = "cf.machine.data.pagemap.table"]
+        pub static PAGEMAP_TABLE: u8;
+    }
+
+    unsafe extern "C" {
+        /// Table of permission longs, one per machine type (7 on DT2, 5 on DN2); the anchor is the pointer operand of the permit function's lea at +0x1a. Syntakt 1.42: 45 longs found by their first six words; the second halfword is the track-class mask (0xff0: digital tracks 0 to 7), and two readers address the table at +2.
         #[link_name = "cf.machine.data.permit.table"]
         pub static PERMIT_TABLE: u8;
     }
 
     unsafe extern "C" {
-        /// DT2 only: a 7-byte per-type byte table (cd d6 df e8 f1 00 fb) read behind a type bound by six firmware functions; what the bytes mean is not known.
+        /// DT2: a 7-byte per-type byte table (cd d6 df e8 f1 00 fb) read behind a type bound by six firmware functions; what the bytes mean is not known. Syntakt 1.42: a 45-byte table read by one function (FUN_4002eeb4); the operand is at +0xc.
         #[link_name = "cf.machine.data.pertype.table"]
         pub static PERTYPE_TABLE: u8;
     }
@@ -633,18 +627,14 @@ pub mod param {
     // cf.param.fn.descriptor.range: no sig yet
 
     unsafe extern "C" {
-        /// st-1.42 0x400a30ca: stores a value in the stored parameters of a digital track (block 0x800021b0 + 0x1c + 2 * index + 0x8e * track, the setter the UI's knob edits use). MAIN rebuilds the knob words of the MAIN-to-peer frame from this block every audio tick, so a value stored here is what the peer sees (finding 173).
-        #[link_name = "cf.param.fn.set_stored"]
-        pub fn set_stored(value: i32, track: u32, index: u32);
-    }
-
-    unsafe extern "C" {
         /// The absolute parameter setter the stock page uses after a turn and the sample list uses after a pick: (obj, code, raw, track, 1, 1, 1). Clamps raw to the row range, stores it in the sound, notifies the project and the observers. obj is the parameter object of the page (view vtable 0xc4 (view, code, track)). DT2 0x4003b570, DN2 0x40037326.
         #[link_name = "cf.param.fn.set_value"]
         pub fn set_value(obj: *const u8, code: u32, raw: i32, track: u32, notify: u32, record: u32, redraw: u32) -> u32;
     }
 
     // cf.param.fn.value_class: no sig yet
+
+    // cf.param.fn.value_class_b: no sig yet
 
     unsafe extern "C" {
         /// The stock parameter table (60-byte rows on Digitakt II and Digitone II, 52 on Syntakt), by its reader. The LFO service reads its address to name stock WAVE rows in the RAM copy.

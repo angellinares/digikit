@@ -187,6 +187,7 @@ def _native(state: State):
     return core
 
 
+@pytest.mark.integration
 def test_native_twin_matches_reference_through_a_frame() -> None:
     ram = bytearray(0x400)
     ram[0:0x14] = _words(RAM, RAM + 0x100, 0x144117, 4, 2)
@@ -283,6 +284,7 @@ def test_sport_group_waits_for_every_member() -> None:
     assert _sstat(state, 55) & 0x300 == 0x100
 
 
+@pytest.mark.integration
 def test_native_sport_block_matches_reference() -> None:
     state = _sport_state()
     core = _native(state)

@@ -9,7 +9,10 @@ fn a_port_file_loads_as_a_provider_copies_its_tail_sites_and_unloads_clean() {
         assert_eq!(l.load_provider(PORT_PATH.as_ptr(), 0), OK);
         let rec = MAX_MODULES;
         let base = records::module(rec).base;
-        assert_eq!((records::module(rec).used, l.roles[rec], st().loads), (1, 2, 0));
+        assert_eq!(
+            (records::module(rec).used, l.roles[rec], st().loads),
+            (1, 2, 0)
+        );
         // the image block (32 bytes of image and 12 of bss) and the table copy
         assert_eq!(l.m.live.len(), 2);
         // the copy of the site follows the image: the stock bytes, then `jmp.l` behind the site
@@ -18,7 +21,15 @@ fn a_port_file_loads_as_a_provider_copies_its_tail_sites_and_unloads_clean() {
         assert_eq!(&mem[32..38], STOCK);
         assert_eq!(&mem[38..40], [0x4e, 0xf9]);
         assert_eq!(rd32(mem.as_ptr().add(40)), SITE + 6);
-        assert!(l.p.calls.borrow().contains(&crate::fake_platform::Call::Flush { addr: base + 32, len: 12 }), "the copy is written back");
+        assert!(
+            l.p.calls
+                .borrow()
+                .contains(&crate::fake_platform::Call::Flush {
+                    addr: base + 32,
+                    len: 12
+                }),
+            "the copy is written back"
+        );
         // the port file installs nothing and publishes nothing
         assert_eq!((l.installer.count(), l.exports.count()), (0, 0));
         assert_eq!(site_bytes(&l, 6), STOCK);
@@ -39,7 +50,11 @@ fn a_port_file_for_another_firmware_or_over_other_stock_is_refused_before_anythi
         for id in [Some(other), None] {
             let mut l = port_loader(port_file());
             set_fw_id(&l, id);
-            assert_eq!(l.load_provider(PORT_PATH.as_ptr(), 0), E_HOOK_STOCK, "image id {id:?}");
+            assert_eq!(
+                l.load_provider(PORT_PATH.as_ptr(), 0),
+                E_HOOK_STOCK,
+                "image id {id:?}"
+            );
             assert_eq!(l.m.allocs, 0);
         }
         // the live bytes of the copied site are not the stock ones: the check value names them
@@ -87,17 +102,20 @@ fn the_firmware_imports_of_a_service_file_resolve_through_the_port_file() {
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     unsafe {
         let names = [
-            fw_import("dk_fw_", NAME_H),           // an address
-            fw_import("dk_fw_", "cf.other"),       // absent: 0
-            fw_import("dk_exit_", HOOK_H) + "_0",  // the end of the site
-            fw_import("dk_tail_", HOOK_H),         // the copy
-            fw_import("dk_stock_", HOOK_H),        // the same copy
-            fw_import("dk_ret_", HOOK_H),          // the return stub
-            fw_import("dk_ret_", "hook.gone"),     // an absent site: 0
+            fw_import("dk_fw_", NAME_H),          // an address
+            fw_import("dk_fw_", "cf.other"),      // absent: 0
+            fw_import("dk_exit_", HOOK_H) + "_0", // the end of the site
+            fw_import("dk_tail_", HOOK_H),        // the copy
+            fw_import("dk_stock_", HOOK_H),       // the same copy
+            fw_import("dk_ret_", HOOK_H),         // the return stub
+            fw_import("dk_ret_", "hook.gone"),    // an absent site: 0
         ];
         let refs: Vec<&str> = names.iter().map(|s| s.as_str()).collect();
         let mut l = port_loader(port_file());
-        l.m.files.insert(IMP_PATH[..IMP_PATH.len() - 1].to_vec(), importing_service(&refs));
+        l.m.files.insert(
+            IMP_PATH[..IMP_PATH.len() - 1].to_vec(),
+            importing_service(&refs),
+        );
         assert_eq!(l.load_provider(PORT_PATH.as_ptr(), 0), OK);
         let port_base = records::module(MAX_MODULES).base;
         assert_eq!(l.load_provider(IMP_PATH.as_ptr(), 1), OK);
@@ -115,22 +133,36 @@ fn the_firmware_imports_of_a_service_file_resolve_through_the_port_file() {
 }
 
 #[test]
-fn a_firmware_import_the_port_file_does_not_list_or_that_has_no_port_file_refuses_the_service_file() {
+fn a_firmware_import_the_port_file_does_not_list_or_that_has_no_port_file_refuses_the_service_file()
+{
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     unsafe {
         // a name the port file lacks, and a tail of a raw site (it has no copy)
-        for bad in [fw_import("dk_fw_", "cf.unknown"), fw_import("dk_tail_", "hook.raw"), fw_import("dk_ret_", "hook.unknown")] {
+        for bad in [
+            fw_import("dk_fw_", "cf.unknown"),
+            fw_import("dk_tail_", "hook.raw"),
+            fw_import("dk_ret_", "hook.unknown"),
+        ] {
             let mut l = port_loader(port_file());
-            l.m.files.insert(IMP_PATH[..IMP_PATH.len() - 1].to_vec(), importing_service(&[&bad]));
+            l.m.files.insert(
+                IMP_PATH[..IMP_PATH.len() - 1].to_vec(),
+                importing_service(&[&bad]),
+            );
             assert_eq!(l.load_provider(PORT_PATH.as_ptr(), 0), OK);
             let allocs = l.m.allocs;
             assert_eq!(l.load_provider(IMP_PATH.as_ptr(), 1), E_IMPORT, "{bad}");
             assert_eq!(l.m.allocs, allocs, "refused before anything is allocated");
-            assert_ne!(l.import_hash, 0, "the hash of the missing name is kept for the log");
+            assert_ne!(
+                l.import_hash, 0,
+                "the hash of the missing name is kept for the log"
+            );
         }
         // no port file loaded: the same import is refused
         let mut l = port_loader(port_file());
-        l.m.files.insert(IMP_PATH[..IMP_PATH.len() - 1].to_vec(), importing_service(&[&fw_import("dk_fw_", NAME_H)]));
+        l.m.files.insert(
+            IMP_PATH[..IMP_PATH.len() - 1].to_vec(),
+            importing_service(&[&fw_import("dk_fw_", NAME_H)]),
+        );
         assert_eq!(l.load_provider(IMP_PATH.as_ptr(), 1), E_IMPORT);
         assert_eq!(l.m.allocs, 0);
         // a module with such an import is not a service file: the port file is not asked, and the name stays unknown

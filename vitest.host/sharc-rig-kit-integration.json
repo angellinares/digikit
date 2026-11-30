@@ -1,0 +1,5 @@
+{
+  "name": "sharc-rig-kit-integration",
+  "dir": "packages/sharc-rig-kit",
+  "include": "tests/stereo-image.test.ts"
+}

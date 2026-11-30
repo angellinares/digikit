@@ -11,6 +11,9 @@
       "outputs": [],
       "inputs": [
         "{workspaceRoot}/tools/__init__.py",
+        "!{workspaceRoot}/{packages,modules,runtime,services,ports/bindings}/**/{tests.rs,tests_*.rs,*_tests.rs,fake_*.rs}",
+        "!{workspaceRoot}/**/*.md",
+        "!{workspaceRoot}/**/project.json",
         "{workspaceRoot}/tools/patchkit/pk_harness.py",
         "{workspaceRoot}/tools/patchkit/patchkit.py",
         "{workspaceRoot}/tools/patchkit/modroots.py",

@@ -57,7 +57,12 @@ pub mod shims {
         REAL_CORE.module_of(ctx)
     }
     #[cfg_attr(test, no_mangle)]
-    pub unsafe extern "C" fn dkc_storage_stat(root: u32, path: *const u8, len: u32, out: *mut dkrt_abi::storage::StatWire) -> i32 {
+    pub unsafe extern "C" fn dkc_storage_stat(
+        root: u32,
+        path: *const u8,
+        len: u32,
+        out: *mut dkrt_abi::storage::StatWire,
+    ) -> i32 {
         match REAL_CORE.storage_stat(root, core::slice::from_raw_parts(path, len as usize)) {
             Ok(s) => {
                 *out = dkrt_abi::storage::StatWire::of(&s);
@@ -67,8 +72,18 @@ pub mod shims {
         }
     }
     #[cfg_attr(test, no_mangle)]
-    pub unsafe extern "C" fn dkc_storage_stat_head(root: u32, path: *const u8, len: u32, out: *mut dkrt_abi::storage::StatWire, head: *mut u8) -> i32 {
-        match REAL_CORE.storage_stat_head(root, core::slice::from_raw_parts(path, len as usize), &mut *(head as *mut [u8; 64])) {
+    pub unsafe extern "C" fn dkc_storage_stat_head(
+        root: u32,
+        path: *const u8,
+        len: u32,
+        out: *mut dkrt_abi::storage::StatWire,
+        head: *mut u8,
+    ) -> i32 {
+        match REAL_CORE.storage_stat_head(
+            root,
+            core::slice::from_raw_parts(path, len as usize),
+            &mut *(head as *mut [u8; 64]),
+        ) {
             Ok((s, n)) => {
                 *out = dkrt_abi::storage::StatWire::of(&s);
                 n as i32
@@ -85,12 +100,28 @@ pub mod shims {
         REAL_CORE.irq_restore(sr)
     }
     #[cfg_attr(test, no_mangle)]
-    pub unsafe extern "C" fn dkc_settings_get(key: *const u8, key_len: u32, out: *mut u8, out_len: u32) -> i32 {
-        REAL_CORE.settings_get(core::slice::from_raw_parts(key, key_len as usize), core::slice::from_raw_parts_mut(out, out_len as usize))
+    pub unsafe extern "C" fn dkc_settings_get(
+        key: *const u8,
+        key_len: u32,
+        out: *mut u8,
+        out_len: u32,
+    ) -> i32 {
+        REAL_CORE.settings_get(
+            core::slice::from_raw_parts(key, key_len as usize),
+            core::slice::from_raw_parts_mut(out, out_len as usize),
+        )
     }
     #[cfg_attr(test, no_mangle)]
-    pub unsafe extern "C" fn dkc_settings_put(key: *const u8, key_len: u32, value: *const u8, value_len: u32) -> i32 {
-        REAL_CORE.settings_put(core::slice::from_raw_parts(key, key_len as usize), core::slice::from_raw_parts(value, value_len as usize))
+    pub unsafe extern "C" fn dkc_settings_put(
+        key: *const u8,
+        key_len: u32,
+        value: *const u8,
+        value_len: u32,
+    ) -> i32 {
+        REAL_CORE.settings_put(
+            core::slice::from_raw_parts(key, key_len as usize),
+            core::slice::from_raw_parts(value, value_len as usize),
+        )
     }
     #[cfg_attr(test, no_mangle)]
     pub unsafe extern "C" fn dkc_log(kind: u16, flags: u16, args: *const u32) {
@@ -98,7 +129,9 @@ pub mod shims {
         REAL_CORE.log(kind, flags, [a[0], a[1], a[2], a[3], a[4]])
     }
     #[cfg_attr(test, no_mangle)]
-    pub unsafe extern "C" fn dkc_settings_overlay_set(overlay: *const dkrt_abi::service::SettingsOverlay) {
+    pub unsafe extern "C" fn dkc_settings_overlay_set(
+        overlay: *const dkrt_abi::service::SettingsOverlay,
+    ) {
         REAL_CORE.settings_overlay_set(overlay)
     }
     #[cfg_attr(test, no_mangle)]
@@ -126,7 +159,13 @@ pub mod shims {
         REAL_CORE.module_path(owner)
     }
     #[cfg_attr(test, no_mangle)]
-    pub unsafe extern "C" fn dkc_store_find(dir: *const u8, dir_len: u32, name: *const u8, name_len: u32, out: *mut u8) -> i32 {
+    pub unsafe extern "C" fn dkc_store_find(
+        dir: *const u8,
+        dir_len: u32,
+        name: *const u8,
+        name_len: u32,
+        out: *mut u8,
+    ) -> i32 {
         REAL_CORE.store_find(
             core::slice::from_raw_parts(dir, dir_len as usize),
             core::slice::from_raw_parts(name, name_len as usize),
@@ -138,7 +177,12 @@ pub mod shims {
         REAL_CORE.current_source()
     }
     #[cfg_attr(test, no_mangle)]
-    pub unsafe extern "C" fn dkc_job_post(owner: u8, step: Option<JobStepFn>, done: Option<JobDoneFn>, ctx: *mut u8) -> i32 {
+    pub unsafe extern "C" fn dkc_job_post(
+        owner: u8,
+        step: Option<JobStepFn>,
+        done: Option<JobDoneFn>,
+        ctx: *mut u8,
+    ) -> i32 {
         REAL_CORE.job_post(owner, step, done, ctx)
     }
     #[cfg_attr(test, no_mangle)]
@@ -177,7 +221,11 @@ pub mod shims {
         REAL_CORE.link_forget(win, first, count)
     }
     #[cfg_attr(test, no_mangle)]
-    pub unsafe extern "C" fn dkc_link_submit(owner: Owner, stream: *const Stream, out: *mut Ticket) -> bool {
+    pub unsafe extern "C" fn dkc_link_submit(
+        owner: Owner,
+        stream: *const Stream,
+        out: *mut Ticket,
+    ) -> bool {
         match REAL_CORE.link_submit(owner, &*stream) {
             Some(t) => {
                 *out = t;
@@ -301,13 +349,21 @@ mod tests {
             assert!(!SVC_IMPORTS.0[i].addr.is_null());
             // each name finds its own entry through the C string the loader has
             let c = std::format!("{n}\0");
-            assert_eq!(unsafe { svc_import_addr(c.as_ptr()) }, DevAddr::of_fn(SVC_IMPORTS.0[i].addr as usize).get(), "{n}");
+            assert_eq!(
+                unsafe { svc_import_addr(c.as_ptr()) },
+                DevAddr::of_fn(SVC_IMPORTS.0[i].addr as usize).get(),
+                "{n}"
+            );
         }
         // none of the module imports is here, so the order of the lookups does not matter
         for n in dkrt_sdk::api::BUILTIN_NAMES.iter() {
             assert!(!SVC_NAMES.contains(n), "{n} is in both tables");
         }
-        assert!(SVC_NAMES.contains(&"dk_provider_declare_row") && SVC_NAMES.contains(&"dkc_panic") && SVC_NAMES.contains(&"dk_service_declare_patch"));
+        assert!(
+            SVC_NAMES.contains(&"dk_provider_declare_row")
+                && SVC_NAMES.contains(&"dkc_panic")
+                && SVC_NAMES.contains(&"dk_service_declare_patch")
+        );
         // the list is the one source of the table (a method added to it is checked by the loop above); the count is no pin
     }
 
@@ -316,9 +372,16 @@ mod tests {
         let map = AddressMap::new();
         let _space = map.install();
         unsafe {
-            assert_eq!(svc_import_addr(b"dkc_device_id\0".as_ptr()), DevAddr::of_fn(shims::dkc_device_id as usize).get());
+            assert_eq!(
+                svc_import_addr(b"dkc_device_id\0".as_ptr()),
+                DevAddr::of_fn(shims::dkc_device_id as usize).get()
+            );
             assert_eq!(svc_import_addr(b"dkc_nothing\0".as_ptr()), 0);
-            assert_eq!(svc_import_addr(b"dk_alloc\0".as_ptr()), 0, "the module imports are the other table's");
+            assert_eq!(
+                svc_import_addr(b"dk_alloc\0".as_ptr()),
+                0,
+                "the module imports are the other table's"
+            );
         }
     }
 }
