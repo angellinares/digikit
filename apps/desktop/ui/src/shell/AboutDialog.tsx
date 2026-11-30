@@ -59,7 +59,8 @@ export default function AboutDialog(props: {
         ref={screen}
         onClick={() => props.onClose()}
       >
-        <div class="about-scene" ref={scene} aria-hidden="true">
+        <div class="about-scene" aria-hidden="true">
+          <div class="about-canvas" ref={scene} />
           <Show when={!loaded()}>
             <div class="about-fallback">
               <DigikitMark size={160} />

@@ -69,7 +69,7 @@ test('a scene is mounted on the scene host and destroyed on close', async () => 
     () => <AboutDialog open={open()} onOpenRepository={() => {}} onClose={() => {}} mountScene={mountScene} />,
     root,
   );
-  expect(mountScene).toHaveBeenCalledWith(root.querySelector('.about-scene'));
+  expect(mountScene).toHaveBeenCalledWith(root.querySelector('.about-canvas'));
   await Promise.resolve();
   await Promise.resolve();
   setOpen(false);

@@ -18,6 +18,20 @@ const chipSvg = (svg: string) =>
     '<svg width="1024" height="1024" ',
   );
 
+/** Any CSS colour (including `color-mix()`), as a number Pixi parses: the browser paints it into one pixel. */
+function toHex(value: string): number {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1;
+  canvas.height = 1;
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+  if (!context) return 0xffffff;
+  context.fillStyle = '#ffffff';
+  context.fillStyle = value;
+  context.fillRect(0, 0, 1, 1);
+  const [r = 255, g = 255, b = 255] = context.getImageData(0, 0, 1, 1).data;
+  return (r << 16) | (g << 8) | b;
+}
+
 async function chipTexture(svg: string, root: HTMLElement): Promise<Texture> {
   const url = URL.createObjectURL(new Blob([resolveMark(chipSvg(svg), markTokens(root))], { type: 'image/svg+xml' }));
   try {
@@ -72,7 +86,7 @@ export async function mountAboutScene(
 
   const css = () => {
     const style = getComputedStyle(deps.root);
-    const read = (name: string) => style.getPropertyValue(name).trim();
+    const read = (name: string) => toHex(style.getPropertyValue(name).trim());
     return {
       line: read('--line'),
       trace: read('--mark-line'),
