@@ -6,6 +6,7 @@ name = "project service"
 category = "core"
 role = "service"
 service = "project"
+ports = ["dt2-1.17", "dn2-1.12", "st-1.42"]
 callback_order = 600
 type = "raw"
 author = "digikit"
@@ -17,6 +18,7 @@ conflicts = []
 [targets]
 "dt2-1.17" = "experimental"
 "dn2-1.12" = "experimental"
+"st-1.42" = "experimental"
 
 # The hooks it takes (ports/fw/project.toml): sites on the stock project paths, listed in the port file. Each is a routine of this file (`src/hooks.s`) that only records into the
 # service's `Pending` and leaves into the stock code through the tail (the displaced instructions, then the end of the site). `init` repeats them with dk_service_declare_hook (`service!`).
@@ -56,3 +58,5 @@ project_t_clear_many = "hook.cf.project.hook.clear_many_exit.tail"
 project_t_paste = "hook.cf.project.hook.paste_exit.tail"
 # The firmware's slot byte (ports/fw/project.toml `cf.project.value.slot_byte`), read once at the start by `firmware_slot` of `src/glue.rs`.
 project_slot_byte = "cf.project.value.slot_byte"
+# The offset of the first slot record in the firmware's MmcFs (ports/fw/project.toml `cf.project.value.rec_base`: a number, not an address), read by `firmware_listing` of `src/glue/firmware_project.rs`.
+project_rec_base = "cf.project.value.rec_base"

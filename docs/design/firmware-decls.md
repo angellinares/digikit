@@ -55,11 +55,15 @@ file per device.
 |---|---|---|---|
 | `fn` | `cf.view.fn.view_controller_push` | `cf_func`, `cf_vtable_slot`, `sharc_func` | `code` |
 | `data` | `cf.machine.data.name.table` | `cf_ptr`, `sharc_table`, `sharc_mem_addr` | `data` |
-| `value` | `dsp.voice.value.frame_base` | `sharc_literal` | `value` |
+| `value` | `dsp.voice.value.frame_base`, `cf.project.value.rec_base` | `sharc_literal`, `cf_literal`, `cf_imm` | `value` |
 | `sites` | `cf.param.sites.descriptor_table.ref` | `cf_params_refs`, `cf_params_bounds` | `sites` |
 | `site` | `cf.menu.site.settings_list.tail` | `cf_func` / `cf_words` with an offset into a function | `code` |
 | `hook` | `cf.menu.hook.settings_list.tail` | none; declared here, a manifest `hook` op names it | `[[hook]]` record per device (name, site, offset, mode) |
 | `struct` | `cf.menu.struct.MenuItem` | none | none; generated types only |
+
+A `value` may use a `cf_imm` rule: one byte, word or long (`len` 1, 2 or 4) at an offset in a hashed function, read as a number (a struct offset that differs between builds, such as
+`cf.project.value.rec_base`). The function's hash must match before the bytes are read and the lockfile hashes them, so a changed function refuses the port instead of giving a wrong
+offset. Use it for an offset a service needs per firmware; a service reads the value as the address of an extern, and the number is no address.
 
 An `fn` may use a `cf_ptr` rule: a pointer literal to a function (the port anchor kind is then `data`).
 `site` is a place inside a function that a hook or patch targets. `fn` is a callable entry point. The split matters for

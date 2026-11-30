@@ -2683,6 +2683,17 @@ mark = "V"
 rule = "fw/project:cf_func"
 
 [[anchor]]
+name = "cf.project.value.rec_base"
+cpu = "cf"
+kind = "value"
+addr = 0x10
+src = 0x4012ef6d
+len = 1
+sha256 = "c555eab45d08845ae9f10d452a99bfcb06f74a50b988fe7e48dd323789b88ee3"
+mark = "D"
+rule = "fw/project:cf_imm"
+
+[[anchor]]
 name = "cf.project.value.slot_byte"
 cpu = "cf"
 kind = "value"

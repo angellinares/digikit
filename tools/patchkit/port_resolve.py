@@ -76,6 +76,9 @@ Rule kinds (SHARC rules use the image's sharcdb through tools/sharc_dev/sharc.py
 
   cf_sram_literal as cf_literal, but the literal is an address in the on-chip SRAM window (0x80000000 up, 256 KB) that the code reaches by an absolute operand
                  (the USB queue-head list of the controller, whose base differs between firmwares): a `value` anchor (addr = the literal).
+  cf_imm         as cf_func (hash, ordinal, offset), `len` = 1, 2 or 4: the `len` bytes at entry + offset are an unsigned big-endian immediate
+                 or displacement of an instruction (a struct offset that changes with the firmware build); a `value` anchor whose address is that number
+                 (`src` = where it is read, the `len` bytes there hashed). The number is not an address: a service reads it as the address of an extern.
 
   cf_reset_init_calls   the two reset-path calls (copy helper, clear helper) at the start of the reset code, found by
                  tools/coldfire/regions.py `reset_facts` (a masked signature of the clear helper plus the call sites):
@@ -727,6 +730,19 @@ def resolve_cf_anchor(cf: CfFacts, rule: dict) -> dict:
             "src": src,
             "len": 4,
             "sha256": sha(cf.bytes_at(src, 4)),
+        }
+    if kind == "cf_imm":
+        src = cf_func_addr(cf, rule)
+        n = int(rule["len"])
+        if n not in (1, 2, 4):
+            raise ResolveError(f"{rule['name']}: cf_imm len must be 1, 2 or 4, not {n}")
+        raw = cf.bytes_at(src, n)
+        return {
+            "kind": "value",
+            "addr": int.from_bytes(raw, "big"),
+            "src": src,
+            "len": n,
+            "sha256": sha(raw),
         }
     if kind in ("cf_func", "cf_vtable_slot"):
         addr = cf_func_addr(cf, rule) if kind == "cf_func" else cf_vtable_addr(cf, rule)
