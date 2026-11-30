@@ -7,6 +7,7 @@ import type { EmuRpcCall } from '@digi/dk-session';
 import {
   PRE_SOCKET_HANG_MS,
   Session,
+  button,
   withinRuntimeDeadline,
   type Device,
   type RuntimeBaseline,
@@ -348,7 +349,7 @@ export function runtimeRig(device: Device, scope: string, o: RigOptions = {}, st
       preparedImage: prepared?.preparedImage,
       guard: bootIdentityGuard(prepared, image.hasRuntime),
       deliverExceptions: o.deliverExceptions ?? (resolved.deliverExceptions || undefined),
-      initialButtons: resolved.initialButtons,
+      initialButtons: resolved.initialButtons?.map(({ key, down }) => ({ code: button(key, device), down })),
       ...(resolved.relaxFs ? { relaxedReady: true } : {}),
       ...(resolved.hold ? { paused: true } : {}),
     };

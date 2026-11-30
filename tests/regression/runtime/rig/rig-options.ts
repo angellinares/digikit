@@ -1,4 +1,3 @@
-import type { InitialButton } from '@digi/control-client';
 import type { RuntimeCase } from '../../test-runtime.ts';
 import type { CardSpec } from '../card-spec.ts';
 import type { FxCardPreset } from '../fx-session.ts';
@@ -81,7 +80,8 @@ export interface RigOptions {
   startEmpty?: boolean;
   /** Deliver genuine guest CPU exceptions during the initial baseline as well. */
   deliverExceptions?: boolean;
-  initialButtons?: readonly InitialButton[];
+  /** Panel keys by name (the device key table) or code, pressed or released before every cold boot. */
+  initialButtons?: readonly { key: string | number; down: boolean }[];
   /** Stall threshold of the daemon in emulated ms. */
   stallMs?: number;
   /** Daemon environment besides the write watch; a function gets the prepared plan. */
