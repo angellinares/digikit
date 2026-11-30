@@ -516,7 +516,7 @@ fn value_class_hook_only_remaps_codes_inside_its_reservation() {
     }
 }
 
-/// What `mf_track_type_store` of the Syntakt hook object does for `byte` on `track`: the byte of the track in the type array afterwards (the array starts at `ARRAY`
+/// What `mf_track_type_store` of the machine-hooks object does for `byte` on `track`: the byte of the track in the type array afterwards (the array starts at `ARRAY`
 /// with `0xee` in every cell) and the register the firmware continues with (the track number in D0).
 fn run_track_type_store(m: &Module, dev: &str, first: u32, track: u32, byte: u8) -> (u8, u32) {
     const ARRAY: u32 = 0x8000;
@@ -559,7 +559,14 @@ fn an_analog_track_never_takes_a_run_time_type_and_a_digital_track_takes_any() {
         return;
     };
     let m = rows_module(&lib);
-    let dev = "st";
+    // the device whose machine-hooks object carries the guard (the one device that has one)
+    let dev = m
+        .manifest
+        .object
+        .iter()
+        .find(|o| o.path.contains("machine-hooks"))
+        .and_then(|o| o.devices.first())
+        .unwrap();
     let first = 64;
     // (track, type byte, stored): tracks 0 .. 7 take any byte, tracks 8 .. 11 only a signed byte below the first run-time type
     for (track, byte, stored) in [
