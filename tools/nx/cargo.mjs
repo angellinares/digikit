@@ -404,6 +404,7 @@ export const HERMETIC = {
 export const ARTIFACT_TESTS = {
   coldfire: 'binary(native_kernels)', // out/sections
   periph: 'binary(replay_smoke)', // out/mmio-trace
+  'dkrt-svc-machines': 'test(/::real_host::/)', // dist/modules/st/sine.dkm (test/sine:pack) and a host build of the peer-audio MAIN sources
 };
 
 // Files outside the crate embedded by patchkit's source, unit tests and build.rs.
