@@ -140,10 +140,7 @@ impl<C: CoreApi, K: KeyEvents> Records<C> for Shortcuts<K> {
         let word = |off: usize| unsafe { rd32(body.as_ptr().add(off)) };
         let keys = [word(at::KEY0) as u8, word(at::KEY1) as u8];
         // a key the device lacks (no panel code): the binding can never complete, and it must not keep the pair from a later binding that can
-        let inactive = match DeviceProfile::by_id(core.device_id()) {
-            Some(p) => p.key_code(u32::from(keys[0])) == 0 || p.key_code(u32::from(keys[1])) == 0,
-            None => true,
-        };
+        let inactive = lacks_key(DeviceProfile::by_id(core.device_id()).as_ref(), keys);
         let b = Binding {
             owner,
             keys,
@@ -196,4 +193,11 @@ impl<C: CoreApi, K: KeyEvents> Records<C> for Shortcuts<K> {
             Added::Full => Err(E_TABLE_FULL),
         }
     }
+}
+
+/// True when the device has no panel code for one of `keys`: the binding can never complete. A device with no profile has no keys.
+pub fn lacks_key(profile: Option<&DeviceProfile>, keys: [u8; 2]) -> bool {
+    profile.map_or(true, |p| {
+        keys.iter().any(|k| p.key_code(u32::from(*k)) == 0)
+    })
 }

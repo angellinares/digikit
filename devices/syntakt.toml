@@ -463,8 +463,9 @@ backend = "panel-uart"
 # (channel 6 bit 0), a second YES key: the compact view's key handler (CompactVerticalMenuView, 0x400f5c82) treats ids 0xc and 0x30 alike **[D]**. Only the four names core/ui needs.
 # These are not the wire codes that `dk_input_key` injects.
 # The names that the panel labels the same way as the SDK's logical keys (sdk/sdk.toml `[keys] order`) are listed too, so that a service can bind them (core/services/shortcuts):
-# each id is the table word of the wire position code - 1 (the panel code of the label in syntakt-leds.toml), read from the image's decoder table **[D]**: SETTINGS code 25 = 6, TRK 18 = 1, FUNC 17 = 2, PTN 34 = 3,
-# PLAY 37 = 10, STOP 38 = 11, trig keys 1..16 = 24..39 (finding 138 "Safe key"). A name the panel has no key for (SRC, MOD, PRESET, PAGE_TRIG, KEYBOARD, SONG, ENC1..8) is absent and maps to 0.
+# each id is the table word of the decoder table (0x401d7a48, indexed by the wire position) at the key's position, read from the image **[D]**; the ids do not follow the wire code
+# by a formula: SETTINGS (panel code 25 in syntakt-leds.toml) = 6, TRK 18 = 1, FUNC 17 = 2, PTN 34 = 3, PLAY 37 = 10, STOP 38 = 11, trig keys 1..16 = 24..39 (finding 138 "Safe key").
+# A name the panel has no key for (SRC, MOD, PRESET, PAGE_TRIG, KEYBOARD, SONG, ENC1..8) is absent and maps to 0.
 [input.keys]
 TRK = 1
 FUNC = 2
