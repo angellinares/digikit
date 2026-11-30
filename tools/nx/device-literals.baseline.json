@@ -1041,7 +1041,7 @@
   "tools/gate/stock/project.json": 4,
   "tools/nx/cargo.mjs": 7,
   "tools/nx/coupled-inputs.mjs": 23,
-  "tools/nx/device-inputs.mjs": 18,
+  "tools/nx/device-inputs.mjs": 12,
   "tools/nx/device-owners.mjs": 3,
   "tools/nx/device-test-keys.mjs": 2,
   "tools/nx/device-tests.mjs": 10,

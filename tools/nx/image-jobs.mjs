@@ -2,6 +2,7 @@
 import { globSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'smol-toml';
+import { noDspShorts } from './device-files.mjs';
 import { CELLS } from './device-inputs.mjs';
 
 export const imageJobs = (root) => {
@@ -13,10 +14,12 @@ export const imageJobs = (root) => {
   );
   // The static --modules sets are also read by tests/regression/runtime/runtime-plan.ts.
   const { sets } = JSON.parse(readFileSync(join(root, 'tests/regression/runtime/image-roots.json'), 'utf8'));
+  // a set without `devices` is built for every device with a SHARC DSP (every set holds core/dyndsp)
+  const noDsp = new Set(noDspShorts(root));
   return CELLS.flatMap((cell) => [
     ...(setsOf.get(cell.dev) ?? []).map((set) => ({ cell, label: set, select: ['--set', set] })),
     ...sets
-      .filter((set) => !set.devices || set.devices.includes(cell.dev))
+      .filter((set) => (set.devices ? set.devices.includes(cell.dev) : !noDsp.has(cell.dev)))
       .map((set) => ({
         cell,
         label: `roots:${set.id}`,

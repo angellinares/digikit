@@ -888,7 +888,7 @@ built bytes (full set; the narrow set of a file outside `mergeTests` is describe
 `source_sha256`, the only field that follows the source text (a comment edit changes no other field; checked for Rust, C and assembly).
 The patched image is a function of these objects, the core manifests, the device files, the patchkit code and the firmware. A
 merge key (the target of a file in `mergeTests`) hashes the result instead of the patchkit code (a narrow key holds none of these files: the image hashes and daemon key of its device, the packs the test loads with their `.services.json` and `.addrmap.json` sidecars, the device and port files of its own device (`devices/**/*.toml`, `ports/**/*.toml`, the other devices' files left out like in a merge half; a patchkit-live test also holds the core `module.toml` manifests patchkit reads), `pack-verdicts.json` when it imports `pack-needs.ts`, and the patchkit key of its device when it is live):
-`patchkit:device-images` runs `patchkit apply` for each acceptance firmware (`CELLS` of `tools/nx/device-inputs.mjs`) with each patch set of
+`patchkit:device-images` runs `patchkit apply` for each acceptance firmware (`CELLS` of `tools/nx/device-inputs.mjs`, derived from `[acceptance]` of the device files by `acceptanceCells` in `tools/nx/device-files.mjs`; a cell needs no `ready_dir`, and the ready files are hashed only for a cell that has one: Syntakt boots cold) with each patch set of
 its device file and writes `dist/bytes/images.sha256`, one line `<device>-<version> <set> image <sha256> plan <sha256> addrmap <sha256>`
 (the plan and the address map are what `runtime-plan.ts` reads), and the lines of each device again in `dist/bytes/images-<device>.sha256`:
 the key of a half hashes the file of its own device only. `digi-control:daemons` also writes `dist/bytes/daemon-test-<device>.key`, the
@@ -920,7 +920,7 @@ The sources, SDK headers and `source_sha256` of the image are not inputs: a comm
 bytes changes no key. The key also holds the pack outputs (`dist/modules/*/*.dkm`, `*.dks` and the `*.services.json` and `*.addrmap.json` sidecars), the `plusdrive` and `dksample.wasm` outputs, the
 files the test reads and lists in `sources` (the module's own sources reach the run through the packs and the
 object hashes, not as files), the files in `READ_BY_TESTS` (`tools/nx/device-test-keys.mjs`: `devices/*.toml`, `ports/**/*.toml`, core manifests under `runtime/` and `services/`,
-`sdk/sdk.toml`, `types.toml`, fixture files, the Vitest and TypeScript config; tests read these without importing them; the files of a device without an acceptance cell (`devices/syntakt*.toml`, its ports and peer file) are excluded, see "Three keys exist"),
+`sdk/sdk.toml`, `types.toml`, fixture files, the Vitest and TypeScript config; tests read these without importing them; the files of a device without an acceptance cell (no `[acceptance]` table; none today) are excluded, see "Three keys exist"),
 each record's `sources`. A record that runs `patchkit build` or `pack` at run time, or patches with explicit fixture modules (`patchModules`),
 also keeps the SDK and the toolchain as inputs (record flag `compiles`; a record that patches fixture modules or packs at run time sets it),
 the toolchain, the emulator env switches,
@@ -1552,7 +1552,7 @@ Three keys exist:
 
 `mise run test:all` selects device tests by ownership, and their narrow keys decide what replays. `mise run test:full` runs for real: the gate exports `DIGIKIT_TIER=full` and passes `--skip-nx-cache`, so nothing replays. The device smoke set runs cached like every other selected task: the undeclared-artifact guard, the rig preflight, the read audit and the weekly full CI run catch key gaps, and an uncached smoke run cost about an hour per gate.
 
-Files of a device without an acceptance cell (`devices/syntakt*.toml`, its ports and peer file) are no input of a device test key, except of a test that loads the whole registry (its import closure holds `packages/devices/src/node.ts`); the daemon test key leaves them out too (`tools/nx/device-files.mjs`, `emud_key.non_cell_device_prefixes`). A live test follows `dist/bytes/patchkit-test-<device>.key`, which holds only the files of its own device; a merge half leaves out the other device's files (`filesOf` in `tools/nx/device-files.mjs`, `forDevice` in `device-test-keys.mjs`), and takes `images-<device>.sha256` and `daemon-test-<device>.key` of its own device. Full keys keep them all.
+Files of a device without an acceptance cell (no `[acceptance]` table; none today) are no input of a device test key, except of a test that loads the whole registry (its import closure holds `packages/devices/src/node.ts`); the daemon test key leaves them out too (`tools/nx/device-files.mjs`, `emud_key.non_cell_device_prefixes`). A live test follows `dist/bytes/patchkit-test-<device>.key`, which holds only the files of its own device; a merge half leaves out the other device's files (`filesOf` in `tools/nx/device-files.mjs`, `forDevice` in `device-test-keys.mjs`), and takes `images-<device>.sha256` and `daemon-test-<device>.key` of its own device. Full keys keep them all.
 
 Inputs computed from code:
 - The TypeScript import closure of the test file. A barrel (a file of only `export ... from`, for example `packages/dk-session/src/index.ts`) is followed per imported name: `import { A } from '@digi/dk-session'` reaches the file that exports A. A namespace, default, side-effect, dynamic or `require` import takes the whole file. A file that a test loads through a barrel without using one of its names is not an input.
@@ -1628,7 +1628,7 @@ A device run fails for reasons that need no boot: a pack that is not built for t
 images whose half has no patchkit runner (the rig throws "needs patchExec"), a missing port file. `tools/nx/rig-preflight.mjs` finds them in seconds
 from the Nx graph and the device data (`devices/*.toml`; never a device name). For each device half it checks:
 
-1. **The rig rule** (`rigNeeds`, one function; the mirror of `resolveImage` over `hasPrebuiltImages`, which is `[acceptance] ready_dir`): a device
+1. **The rig rule** (`rigNeeds`, one function; the mirror of `resolveImage` over `hasPrebuiltImages`, which is the one definition of prebuilt images: the device has an acceptance cell, `[acceptance] firmware`, in `packages/test-support/src/firmware-inputs.ts`; `ready_dir` is only the optional snapshot of a cell and decides nothing here): a device
    without prebuilt images needs the patchkit runner: the half must be live (`DIGI_PATCHKIT_LIVE=1`, i.e. the test imports `runtime/patchkit.ts`) and depend on
    the patchkit build (`patchkit:cli`).
 2. **The declared artifacts** (`DIGI_DECLARED_ARTIFACTS`, the set of the guard above): each `pack:<leaf>` exists as `dist/modules/<device>/<leaf>.dkm|dks` or

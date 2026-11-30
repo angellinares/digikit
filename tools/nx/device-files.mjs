@@ -1,5 +1,5 @@
 // The files of each device: its device file, its `<stem>-*` companions (LED map, peer file) and its ports. A device with no acceptance cell
-// (no `[acceptance] ready_dir`, see ready-dirs.mjs) runs no device test. Device-test keys leave out the files of every other device
+// (no `[acceptance]` table) runs no device test and has no prebuilt images: the one rule, `acceptanceCells` below. Device-test keys leave out the files of every other device
 // (device-test-keys.mjs, patchkit-key.mjs): an edit of them cannot change a run on this device.
 import { globSync, readFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -18,7 +18,7 @@ const devices = (workspaceRoot) =>
         {
           short: t.device.short,
           stem: basename(file, '.toml'),
-          cell: Boolean(t.acceptance?.ready_dir),
+          cell: Boolean(t.acceptance?.firmware),
           dsp: t.capabilities?.dsp === 'sharc',
           data: t,
         },
@@ -28,6 +28,21 @@ const globsOf = ({ stem, short }) => [`devices/${stem}.toml`, `devices/**/${stem
 
 /** The short ids of the device files. */
 export const deviceShorts = (workspaceRoot = root) => devices(workspaceRoot).map((d) => d.short);
+/**
+ * The acceptance cells, one per device with `[acceptance] firmware` (the one definition of "has prebuilt images"): `{ dev, ver, syx, ready, samples }`.
+ * `syx` is the filename of the `[[firmware]]` of that version; `ready` is `[acceptance] ready_dir` (repo-relative) or undefined when the device has
+ * no snapshot and boots cold; `samples` is `[acceptance] sample_card`.
+ */
+export const acceptanceCells = (workspaceRoot = root) =>
+  devices(workspaceRoot)
+    .filter((d) => d.cell)
+    .map(({ short, data }) => {
+      const ver = data.acceptance.firmware;
+      const syx = data.firmware?.find((f) => f.version === ver)?.filename;
+      if (!syx)
+        throw new Error(`devices/${short}: [acceptance] firmware ${ver} is not a [[firmware]] version with a filename`);
+      return { dev: short, ver, syx, ready: data.acceptance.ready_dir, samples: Boolean(data.acceptance.sample_card) };
+    });
 /** The short ids of the devices with an acceptance cell: the ones a device test runs on. */
 export const cellShorts = (workspaceRoot = root) =>
   devices(workspaceRoot)

@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  type Device,
   type PreparedRuntimeImage,
   repoRoot,
   resolveInputs,
@@ -11,7 +12,7 @@ import {
 } from '@digi/test-support';
 import { HOST_DIR_SYMBOL, readHostAddress, type HostName } from '@digi/dk-session';
 import { rigPlan } from './devices.ts';
-import { rootSets } from './image-roots.ts';
+import { hasRootSet, rootSets } from './image-roots.ts';
 import { patchkitCovered } from './patchkit-exec.ts';
 
 export interface RuntimePlan {
@@ -147,7 +148,7 @@ export type PatchExec = (args: string[], opts: { timeout?: number }) => Promise<
 /** The static `--modules` lists (image-roots.json) that patchkit:device-images patched ahead into dist/bytes/images/<device>/<id>.*. */
 function listedRoots(device: string, modules: string[]): string {
   const found = rootSets().find(
-    (set) => set.roots.join(',') === modules.join(',') && (!set.devices || set.devices.includes(device)),
+    (set) => set.roots.join(',') === modules.join(',') && hasRootSet(set, device as Device),
   );
   if (!found)
     throw new Error(

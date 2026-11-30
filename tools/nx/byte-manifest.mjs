@@ -8,11 +8,12 @@ import { parseArgs } from 'node:util';
 import { sha256Of } from './digest.mjs';
 import { CELLS } from './device-inputs.mjs';
 import { imageJobs } from './image-jobs.mjs';
-import { read } from './module-manifests.mjs';
+import { PACK_DEVICES, read } from './module-manifests.mjs';
 import { objectHash } from './object-hash.mjs';
 import { trackedObjects } from './tracked-objects.mjs';
 
-const DEVICES = CELLS.map(({ dev }) => dev);
+// The devices whose packs and images the manifests cover (a device with images only has no pack to record).
+const DEVICES = CELLS.map(({ dev }) => dev).filter((dev) => PACK_DEVICES.includes(dev));
 const KINDS = ['image', 'plan', 'addrmap', 'dksp', 'pack', 'verdicts', 'generated', 'object', 'core-object-list'];
 const RELOCATABLE = ['generated', 'object', 'core-object-list'];
 const SHA = /^[a-f0-9]{64}$/;

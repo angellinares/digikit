@@ -1,5 +1,5 @@
 // Writes dist/bytes/pack-verdicts.json: `needs:<sha256 of the pack>` -> the `patchkit needs --json` verdict, for each pack in
-// tests/regression/runtime/needs-packs.json on each acceptance device (CELLS of device-inputs.mjs). Device tests that read a
+// tests/regression/runtime/needs-packs.json on each acceptance device that has packs (CELLS of device-inputs.mjs, PACK_DEVICES). Device tests that read a
 // committed pack's needs read this file (tests/regression/runtime/pack-needs.ts), so a patchkit edit that changes no verdict
 // changes no key. Keys are sorted: the output is deterministic.
 import { execFileSync } from 'node:child_process';
@@ -8,11 +8,12 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CELLS } from './device-inputs.mjs';
 import { sha256File } from './digest.mjs';
+import { PACK_DEVICES } from './module-manifests.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const { modules } = JSON.parse(readFileSync(join(root, 'tests/regression/runtime/needs-packs.json'), 'utf8'));
 const verdicts = {};
-for (const { dev } of CELLS) {
+for (const { dev } of CELLS.filter(({ dev }) => PACK_DEVICES.includes(dev))) {
   for (const id of modules) {
     const base = join(root, 'dist/modules', dev, id.split('/').at(-1));
     const file = !existsSync(`${base}.dkm`) && existsSync(`${base}.dks`) ? `${base}.dks` : `${base}.dkm`;

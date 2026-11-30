@@ -35,8 +35,12 @@ function readyDirs(): Map<string, string> {
   return readyDirs;
 }
 
-/** Whether the device has an `[acceptance]` ready directory: the devices of the acceptance cells, whose images patchkit:device-images patches ahead. */
-export const hasReadyDir = (device: Device): boolean => readyDirs().has(device);
+/**
+ * Whether the device has prebuilt images: the one rule, an acceptance cell (`[acceptance] firmware`). patchkit:device-images patches the
+ * images of every such device ahead; any other builds its image at test time. A ready snapshot (`ready_dir`) is a separate, optional part
+ * of the cell: a cell without one boots cold.
+ */
+export const hasPrebuiltImages = (device: Device): boolean => registry().get(device).acceptance !== undefined;
 
 function firmwareTable(): Record<string, { syx: string; ready: string }> {
   const dirs = readyDirs();

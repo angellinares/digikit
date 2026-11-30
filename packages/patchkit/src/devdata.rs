@@ -152,7 +152,9 @@ impl Container {
 pub struct Acceptance {
     /// The firmware version the acceptance tests run (a `[[firmware]]` version).
     pub firmware: String,
-    pub ready_dir: String,
+    /// The ready-snapshot directory; `None` for a device without a snapshot (it boots cold).
+    #[serde(default)]
+    pub ready_dir: Option<String>,
     pub sample_card: bool,
 }
 
