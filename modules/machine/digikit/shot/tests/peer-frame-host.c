@@ -11,6 +11,9 @@
 #include <stdio.h>
 #include <string.h>
 
+/* -std=c11 hides M_PI on glibc */
+static const double PI = 3.14159265358979323846;
+
 static PeerAudioWire wire;
 volatile PeerAudioWire *const peer_audio_mailbox = &wire;
 static PeerRendererSlots slots;
@@ -146,7 +149,7 @@ static void publish_sine(unsigned type, unsigned index)
         if (n > PEER_AUDIO_CHUNK_FRAMES)
             n = PEER_AUDIO_CHUNK_FRAMES;
         for (unsigned i = 0; i < n; ++i)
-            wire.pcm[i] = (int16_t)(20000.0 * sin(2 * M_PI * 440.0 * (at + i) / 48000.0));
+            wire.pcm[i] = (int16_t)(20000.0 * sin(2 * PI * 440.0 * (at + i) / 48000.0));
         assert(send(PEER_AUDIO_POOL_WRITE, type << 16 | index, token, at, n) == PEER_AUDIO_OK);
         at += n;
     }
