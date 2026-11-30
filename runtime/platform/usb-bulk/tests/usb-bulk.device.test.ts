@@ -4,6 +4,7 @@ import { describe, expect, test } from 'vitest';
 import { bootInfo } from '@digi/regression/runtime/guest-mailbox.ts';
 import { cardRig } from '@digi/regression/runtime/card-rig.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
+import { patchkit } from '@digi/regression/runtime/patchkit.ts';
 import { portAnchorAddress, portDeclaration } from '@digi/regression/runtime/device-data.ts';
 import { devicesOf, FIRMWARE, selectDevices } from '@digi/regression/runtime/devices.ts';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
@@ -52,6 +53,8 @@ for (const device of selectDevices(devicesOf(hasUsbBulk))) {
     const kit = cardRig(device, 'usb-bulk', {
       dsp: 'zero',
       roots: [...RT, 'core/usb-bulk'],
+      patchExec: patchkit,
+      patchSet: 'device', // core/usb-bulk is in the device set only
       symbols: ['DKRT_MAILBOX', 'usb_bulk_connect', 'usb_bulk_disconnect', 'usb_bulk_last_area', 'usb_bulk_last_bytes', 'usb_bulk_last_slots', 'usb_bulk_ring_off', 'usb_bulk_tier_cap', 'usb_bulk_free_why', 'usb_bulk_restarts'],
       initial: () => ({ selection: [] }),
       project: true,

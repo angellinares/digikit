@@ -144,7 +144,7 @@
   "modules/tool/digikit/remote/module.toml": 4,
   "modules/tool/digikit/track-manager/module.toml": 2,
   "modules/tool/digikit/usb-fast/README.md": 9,
-  "modules/tool/digikit/usb-fast/module.toml": 3,
+  "modules/tool/digikit/usb-fast/module.toml": 4,
   "modules/tool/digikit/usb-fast/src/c/uf-bench.c": 3,
   "modules/tool/digikit/usb-fast/tests/usb-fast-bench.device.test.ts": 2,
   "modules/tool/digikit/usb-fast/tests/usb-fast-power-cut.device.test.ts": 11,
