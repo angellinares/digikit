@@ -1018,6 +1018,16 @@ fn pack_inner(
     } else {
         0
     };
+    // the processor part is a tag an older header parser refuses: a file that carries it declares the runtime that knows it
+    let registration_floor = if obj
+        .sections
+        .iter()
+        .any(|s| s.name.contains("DK_SVC_PROCESSOR"))
+    {
+        registration_floor.max(crate::sdkgen::processor_part_runtime())
+    } else {
+        registration_floor
+    };
     let table = table_with_needs(
         reg,
         &imports,
@@ -1283,7 +1293,7 @@ impl Dkm {
             ));
         }
         let opt = |v: u32| (v != NONE).then_some(v);
-        Ok(Dkm {
+        let module = Dkm {
             name,
             version: get(f, H_VERSION),
             role,
@@ -1302,7 +1312,8 @@ impl Dkm {
             tick: opt(get(f, H_TICK)),
             register: rng(get(f, H_REG_OFF) as usize, get(f, H_REG_SIZE) as usize)?.to_vec(),
             dsp: rng(get(f, H_DSP_OFF) as usize, get(f, H_DSP_SIZE) as usize)?.to_vec(),
-        })
+        };
+        Ok(module)
     }
 
     /// The reference loader: the module's memory at `base` (image, then zeroed bss), imports resolved by `resolve`.

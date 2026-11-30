@@ -26,7 +26,7 @@ pub unsafe fn rows_info<C: CoreApi>(core: &C) -> *const u32 {
     t
 }
 
-/// Write one 60-byte parameter table row from its lowering spec (the template's words, the record's values).
+/// Write one parameter table row from its lowering spec (the template's words, the record's values).
 pub unsafe fn write_param_row(
     m: &impl FwMem,
     inf: *const u32,
@@ -43,11 +43,20 @@ pub unsafe fn write_param_row(
     let size = iw(inf, w::PF_SIZE);
     let row = table + code * size;
     let tpl = table + template * size;
-    // values by spec code 0x100 ..: min, max, default, name, short, mirror index, kind word, 0x80 + slot, the slot itself
+    // values by spec code 0x100 ..: min, max, default, name, short, mirror index, kind word, 0x80 + slot, the slot itself, the framed index
     // (no `match`: a jump table would put data into the code section)
     let t = ((slot + 1) >> 2) & 1;
     let u = 1i32.wrapping_sub((slot >> 2) as i32);
     let kv = (0x10u32 + slot).wrapping_add((t as i32).wrapping_mul(u).wrapping_mul(0xffec) as u32);
+    // code 0x109: the index of knob position `slot` on a device whose frame has groups and gaps (`[modules.frame]`), by repeated
+    // subtraction (no division helper in the service)
+    let (group, gap) = (iw(inf, w::MIRROR_GROUP), iw(inf, w::MIRROR_GAP));
+    let (mut rest, mut groups) = (slot, 0u32);
+    while group != 0 && rest >= group {
+        rest -= group;
+        groups += 1;
+    }
+    let framed = iw(inf, w::MIRROR_BASE) + slot + groups * gap;
     let vals: [u32; 16] = [
         min,
         max,
@@ -58,7 +67,7 @@ pub unsafe fn write_param_row(
         (kv << 16) | (m.rd(tpl + 0x18) & 0xffff),
         0x80 + slot,
         slot,
-        0,
+        framed,
         0,
         0,
         0,
@@ -66,8 +75,10 @@ pub unsafe fn write_param_row(
         0,
         0,
     ];
+    // a device whose row is shorter than the recipe (13 words on a peer-CPU device) takes only the words its row has
+    let words = ((size / 4) as usize).min(rows_info::PARAM_RECIPE_WORDS);
     let mut i = 0;
-    while i < 15 {
+    while i < words {
         let spec = iw(inf, w::SPEC + i);
         let v = if spec <= 0x3c {
             m.rd(tpl + spec)
@@ -275,6 +286,33 @@ mod tests {
                 Some((0, 0xe00))
             );
             assert_eq!(core.rd(0x8000 + 60 * 79 + 12), 0x600);
+        }
+    }
+
+    #[test]
+    fn a_short_parameter_row_stops_before_its_neighbor() {
+        use dkrt_test_support::FakeCore;
+        let mut core = FakeCore::new();
+        let mut t = std::vec![0u32; w::WORDS];
+        t[w::P_TABLE] = 0x8000;
+        t[w::PF_SIZE] = 52;
+        t[w::P_FIRST] = 1;
+        t[w::P_ROWS] = 0x9000;
+        t[w::P_ROW_SIZE] = 28;
+        t[w::P_TEMPLATE_OFF] = 8;
+        t[w::SPEC + 1] = 0x108;
+        t[w::SPEC + 12] = 0x104;
+        core.set_rows_info(t);
+        let inf = unsafe { rows_info(&core) };
+        unsafe {
+            core.wr(0x8000 + 2 * 52, 0xaaaa_bbbb);
+            core.wr(0x8000 + 2 * 52 + 4, 0xcccc_dddd);
+            write_param_row(&core, inf, 1, 0, 37, 0, 0xf00, 0x500, 0x9100, 0x9120);
+            assert_eq!(core.rd(0x8000 + 52 + 4), 37);
+            assert_eq!(core.rd(0x8000 + 52 + 48), 0x9120);
+            assert_eq!(core.rd(0x8000 + 2 * 52), 0xaaaa_bbbb);
+            assert_eq!(core.rd(0x8000 + 2 * 52 + 4), 0xcccc_dddd);
+            assert_eq!(core.rd(0x9000 + 12), 37);
         }
     }
 

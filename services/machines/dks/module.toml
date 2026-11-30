@@ -9,6 +9,7 @@ callback_order = 200
 type = "raw"
 author = "digikit"
 status = "experimental"
+ports = ["dt2-1.17", "dn2-1.12", "st-1.42"]
 summary = "The machines service of the runtime as a service file: machine types, parameters, pages, page clicks and native pages; it owns their record kinds, exports dk_param_get, dk_param_set and the builder calls of the machines and takes the hooks of the machine framework"
 requires = ["core/rows"]
 conflicts = []
@@ -16,6 +17,7 @@ conflicts = []
 [targets]
 "dt2-1.17" = "experimental"
 "dn2-1.12" = "experimental"
+"st-1.42" = "experimental"
 
 # The hooks it takes (ports/fw/machine.toml and page.toml), for each device that has them. They have no `handler`: each is a routine of this file that runs in place of the
 # stock instructions at the site and continues in the stock code through the table `DKRT_MF_TAB` (the registry words of `rows_info` of core/rows) (the port file makes the site jump straight to the entry).
@@ -51,18 +53,22 @@ devices = ["dn2"]
 [[hook]]
 name = "cf.page.hook.source_draw"
 entry = "mf_draw_hook"
+devices = ["dt2", "dn2"]
 
 [[hook]]
 name = "cf.page.hook.source_code"
 entry = "mf_code_hook"
+devices = ["dt2", "dn2"]
 
 [[hook]]
 name = "cf.page.hook.source_key"
 entry = "mf_key_hook"
+devices = ["dt2", "dn2"]
 
 [[hook]]
 name = "cf.page.hook.source_turn"
 entry = "mf_turn_hook"
+devices = ["dt2", "dn2"]
 
 [[hook]]
 name = "cf.machine.hook.group"
@@ -101,8 +107,8 @@ entry = "mf_frametype"
 devices = ["dn2"]
 
 # The dispatch code of the machine voices (the part of core/dsp-voice behind its hook stubs: mask scan, contract adapter, output guard, breadcrumbs). The image keeps the stubs, the heartbeat and all data
-# of the adapter (on DN2 also the stereo code, which shares data with the dispatch both ways); the object reaches them through DSP imports (the table of core/dyndsp) and fills the slots the stubs read
-# (DT2 two, DN2 the render slot).
+# of the adapter (on a stereo device also the stereo code, which shares data with the dispatch both ways); the object reaches them through DSP imports (the table of core/dyndsp) and fills the slots the stubs read
+# (two on the first kind of device, the render slot on the other).
 [[fill]]
 slot = "voice_render"
 entry = "_dv_run"
@@ -124,15 +130,19 @@ devices = ["dn2"]
 # The patches of the machine list builder (ports/fw/machine.toml): `start` builds the list and `Machines::list_*` give the bytes.
 [[patch]]
 name = "cf.machine.hook.patch_list_alloc"
+devices = ["dt2", "dn2"]
 
 [[patch]]
 name = "cf.machine.hook.patch_list_vector_end"
+devices = ["dt2", "dn2"]
 
 [[patch]]
 name = "cf.machine.hook.patch_list_buffer_end"
+devices = ["dt2", "dn2"]
 
 [[patch]]
 name = "cf.machine.hook.patch_list_buffer"
+devices = ["dt2", "dn2"]
 
 [[patch]]
 name = "cf.machine.hook.patch_list_copy"
@@ -192,3 +202,10 @@ mf_rc5 = "cf.machine.site.type_reader.call.5"
 mf_rc6 = "cf.machine.site.type_reader.call.6"
 mf_rc7 = "cf.machine.site.type_reader.call.7"
 mf_rc8 = "cf.machine.site.type_reader.call.8"
+
+[[object]]
+path = "build/machines-peer.dko.json"
+sources = ["Cargo.toml"]
+place = "cf.expansion"
+features = ["peer-audio"]
+devices = ["st"]

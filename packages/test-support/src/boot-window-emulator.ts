@@ -21,7 +21,7 @@ export function emulatorRead(session: Pick<Session, 'client'>): ReadMemory {
 }
 
 /** The target of a daemon session: the panel for NO, the emulated clock (it steps a paused daemon and waits on a running one). */
-export function emulatorBootTarget(session: Pick<Session, 'client' | 'status'>): BootWindowTarget {
+export function emulatorBootTarget(session: Pick<Session, 'client' | 'status' | 'options'>): BootWindowTarget {
   const clock = emulatorClock(session);
   const panel = panelInput(session, clock);
   return { read: emulatorRead(session), clock, ui: { tap: (key) => panel.tap(key, 50) } };
@@ -29,7 +29,7 @@ export function emulatorBootTarget(session: Pick<Session, 'client' | 'status'>):
 
 /** `settleBootWindow` on a daemon session. */
 export function settleEmulatorBootWindow(
-  session: Pick<Session, 'client' | 'status'>,
+  session: Pick<Session, 'client' | 'status' | 'options'>,
   facts: BootWindowFacts,
   options?: SettleOptions,
 ): Promise<void> {

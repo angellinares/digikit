@@ -12,13 +12,21 @@
 //!   except for an entry with a request waiting: the newer request wins, so a status the owner computed for an older one is never written over it.
 //!
 //! Sections are bounded: the longest is the scan of `add` (16 entries, one compare of the 32-bit key each, and one byte compare of at most `PATH` bytes where keys are equal, plus
-//! the copy of the path into the entry), `mirror` (32 entries, stores only) or `take_request` (32 entries and one path copy). No I/O, no call out, no allocation.
+//! the copy of the path into the entry), `mirror` (32 entries, stores only) or `take_request` (up to 64 entries and one path copy). No I/O, no call out, no allocation.
 use crate::files::{root_of, rooted_path};
+use crate::store_pool::STORE_CLIENTS;
 use crate::tracks::{CLIENTS, ENTRIES};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::shared::Shared;
 use dkrt_sdk::sample_tracks::{path_key, pool_pick, unrooted, Info, Pick, PATH, READY, UNUSED};
 use dkrt_sdk::{E_CONTRACT, E_NOT_FOUND, E_POOL, E_SEL_PATH};
+
+/// Client slots of the table: the standard backing's `CLIENTS` or, on a platform host that keeps the PCM, one for each voice type the host can install (`STORE_CLIENTS`).
+pub(crate) const POOL_CLIENTS: usize = if STORE_CLIENTS > CLIENTS {
+    STORE_CLIENTS
+} else {
+    CLIENTS
+};
 
 /// What the owner still has to do for an entry (the last request wins).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -58,8 +66,10 @@ const SLOT0: Slot = Slot {
 pub struct PoolTable {
     /// Is a backing adapter installed? Without one `add` and `set` refuse (`E_CONTRACT`).
     backed: bool,
-    open: [bool; CLIENTS],
-    slots: [[Slot; ENTRIES]; CLIENTS],
+    /// Entries of each client on a SampleStore backing (0: the standard backing, `ENTRIES`).
+    store_entries: usize,
+    open: [bool; POOL_CLIENTS],
+    slots: [[Slot; ENTRIES]; POOL_CLIENTS],
 }
 
 /// The table of the service file: one cell, a static of the service (it holds no owner state). `Samples` takes it by reference, so a host test gives its own.
@@ -79,18 +89,104 @@ impl PoolTable {
     pub const fn new() -> PoolTable {
         PoolTable {
             backed: false,
-            open: [false; CLIENTS],
-            slots: [[SLOT0; ENTRIES]; CLIENTS],
+            store_entries: 0,
+            open: [false; POOL_CLIENTS],
+            slots: [[SLOT0; ENTRIES]; POOL_CLIENTS],
         }
     }
 
     /// The client of a handle if its table is open.
     fn client(&self, handle: u32) -> Result<usize, i32> {
         let h = handle as usize;
-        if h == 0 || h > CLIENTS || !self.open[h - 1] {
+        if h == 0 || h > POOL_CLIENTS || !self.open[h - 1] {
             return Err(E_NOT_FOUND);
         }
         Ok(h - 1)
+    }
+
+    fn limit(&self) -> usize {
+        if self.store_entries > 0 {
+            self.store_entries
+        } else {
+            ENTRIES
+        }
+    }
+
+    /// Client `c` is open on a SampleStore backing with `entries` entries (the same for every client: the store has one table size).
+    pub(crate) fn open_client(&mut self, c: usize, entries: usize) {
+        self.store_entries = entries.min(ENTRIES);
+        self.open[c] = true;
+    }
+
+    /// Client `c` is gone: its entries are empty and its requests dropped. Statuses and requests only (a path is overwritten by the next select).
+    pub(crate) fn close_client(&mut self, c: usize) {
+        self.open[c] = false;
+        for s in self.slots[c].iter_mut() {
+            s.status = UNUSED;
+            s.req = Req::None;
+            s.plen = 0;
+            s.key = 0;
+        }
+    }
+
+    /// Is a request waiting for entry `k` of client `c`?
+    pub(crate) fn has_request(&self, c: usize, k: usize) -> bool {
+        self.slots[c][k].req != Req::None
+    }
+
+    /// Try the same selection again after a temporary backing refusal. A request that arrived meanwhile already owns the entry.
+    pub(crate) fn retry(&mut self, c: usize, k: usize) {
+        let slot = &mut self.slots[c][k];
+        if self.open[c] && slot.req == Req::None && slot.status == dkrt_sdk::sample_tracks::QUEUED {
+            slot.req = Req::Select;
+        }
+    }
+
+    pub(crate) fn loading(&mut self, c: usize, k: usize) {
+        let slot = &mut self.slots[c][k];
+        if self.open[c] && slot.req == Req::None {
+            slot.status = dkrt_sdk::sample_tracks::LOADING;
+        }
+    }
+
+    /// The stored path of entry `k` of client `c` into `out` (its length) if the entry is READY with `token`: what a recount of its overview reads.
+    pub(crate) fn recount_path(
+        &self,
+        c: usize,
+        k: usize,
+        token: u32,
+        out: &mut [u8; PATH],
+    ) -> Option<usize> {
+        let s = self.slots.get(c)?.get(k)?;
+        if !self.open[c] || s.status != READY || s.info.token != token {
+            return None;
+        }
+        out[..s.plen].copy_from_slice(&s.path[..s.plen]);
+        Some(s.plen)
+    }
+
+    /// The client of `handle` if entry `index` is READY with `token`.
+    pub(crate) fn peak_info(&self, handle: u32, index: u32, token: u32) -> Result<usize, i32> {
+        let c = self.client(handle)?;
+        if self.info(c, index)?.token != token {
+            return Err(dkrt_sdk::E_CHANGED);
+        }
+        Ok(c)
+    }
+
+    /// The load of entry `k` of client `c` ended with `result`; a newer request for the entry stays as it is.
+    pub(crate) fn finish(&mut self, c: usize, k: usize, result: Result<Info, i32>) {
+        let slot = &mut self.slots[c][k];
+        if !self.open[c] || slot.req != Req::None {
+            return;
+        }
+        match result {
+            Ok(info) => {
+                slot.status = READY;
+                slot.info = info;
+            }
+            Err(status) => slot.status = status,
+        }
     }
 
     /// Store `path` as the selection of entry `k` and leave the request.
@@ -111,6 +207,7 @@ impl PoolTable {
             path,
             self.slots[c]
                 .iter()
+                .take(self.limit())
                 .map(|s| (s.status, s.key, &s.path[..s.plen])),
         );
         match pick {
@@ -127,6 +224,9 @@ impl PoolTable {
         if index as usize >= ENTRIES {
             return E_CONTRACT;
         }
+        if index as usize >= self.limit() {
+            return E_POOL;
+        }
         self.select(c, index as usize, key, path);
         0
     }
@@ -134,6 +234,9 @@ impl PoolTable {
     fn clear(&mut self, c: usize, index: u32) -> i32 {
         if index as usize >= ENTRIES {
             return E_CONTRACT;
+        }
+        if index as usize >= self.limit() {
+            return 0;
         }
         let s = &mut self.slots[c][index as usize];
         s.status = UNUSED;
@@ -144,6 +247,9 @@ impl PoolTable {
     fn status(&self, c: usize, index: u32) -> i32 {
         if index as usize >= ENTRIES {
             return E_CONTRACT;
+        }
+        if index as usize >= self.limit() {
+            return dkrt_sdk::sample_tracks::UNAVAILABLE;
         }
         self.slots[c][index as usize].status
     }
@@ -176,7 +282,7 @@ impl PoolTable {
         &mut self,
         out: &mut [u8; PATH],
     ) -> Option<(usize, usize, Req, usize)> {
-        for c in 0..CLIENTS {
+        for c in 0..POOL_CLIENTS {
             for k in 0..ENTRIES {
                 let s = &mut self.slots[c][k];
                 if s.req == Req::None {
@@ -213,15 +319,16 @@ impl PoolTable {
 }
 
 impl PoolTable {
-    /// Empty the cell (`start`), with `backed` said whether an adapter is installed, in sections of one slot each (about 190 bytes), never one of the whole 6 kB. The first
+    /// Empty the cell (`start`), with `backed` said whether an adapter is installed, in sections of one slot each (about 190 bytes), never one of the whole table. The first
     /// section closes every client and drops `backed`, so while the rest runs a call that comes in (a task that preempts the start) finds no client and answers `E_NOT_FOUND`
     /// or `E_CONTRACT`, and nothing reads a slot that is half cleared; the last section sets `backed`. Zeroed in place: no copy through the stack.
     pub fn reset<C: CoreApi>(cell: &PoolCell, core: &C, backed: bool) {
         cell.with(core, |t| {
             t.backed = false;
-            t.open = [false; CLIENTS];
+            t.store_entries = 0;
+            t.open = [false; POOL_CLIENTS];
         });
-        for c in 0..CLIENTS {
+        for c in 0..POOL_CLIENTS {
             for k in 0..ENTRIES {
                 // SAFETY: all-zero bytes are the empty slot (`SLOT0`): integers, `Req::None` is the first variant.
                 cell.with(core, |t| unsafe {

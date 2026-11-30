@@ -1,5 +1,6 @@
 import { createEffect, createMemo, createSignal, onCleanup, untrack } from 'solid-js';
 import { registry, runtimeDeviceIds } from '@digi/workbench-core/data/device-profiles.ts';
+import { hasFirmwareRuntime } from '@digi/workbench-core/firmware/firmware-image.ts';
 import type { EmuLaunch, EmuSource, Host } from '@digi/workbench-core/host/host.ts';
 import { JobBusyError, type JobsApp } from '@digi/workbench-core/jobs/jobs.ts';
 import { isCancelled } from '@digi/workbench-core/modules/backend.ts';
@@ -111,8 +112,10 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
   const [bootDsp, setBootDsp] = createSignal(readDspChoice(storage));
   const [loadOnStart, setLoadOnStart] = createSignal(readPref(LOAD_ON_START_KEY) === 'on');
   const [info, setInfo] = createSignal<FirmwareInfo>();
+  const [startupPrepatched, setStartupPrepatched] = createSignal<boolean>();
   const [emulatorGeneration, setEmulatorGeneration] = createSignal(1);
   let lastModified: number | undefined;
+  let verifiedFlash: { imageSha256: string; recipe: string } | undefined;
 
   const cancelControllerJob = () => void runtime()?.cancelJob?.();
   const installDefaultModules = createDefaultInstall({
@@ -209,27 +212,36 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
     watchSnapshotError(event.snapshot.status.error);
   };
 
-  // The emulator has the runtime when the image has a runtime record (patched now, from the cache, or a patched file loaded as it is);
-  // unknown while booting.
+  // Stock and prepatched control images may not contain the runtime. While booting, presence is unknown.
   createEffect(() => {
     const i = info();
-    setEmulatorRuntime(i === undefined ? 'unknown' : i.runtime ? 'yes' : 'no');
+    setEmulatorRuntime(i === undefined ? 'unknown' : hasFirmwareRuntime(i) ? 'yes' : 'no');
   });
-  /** The tick differs from what the running image has: it applies at the next Reload or Open. Tick on: pending when the image has no
-   * runtime. Tick off: pending when this boot patched the runtime in (a file loaded as it is, with its own runtime, keeps it either way). */
+  /** Reload always uses the startup file, not the firmware installed by a guest flash. */
   const runtimePending = () => {
     const i = info();
-    if (i === undefined || !runtimeHere()) return false;
-    return bootRuntime() ? !i.runtime : !!i.runtime?.patched;
+    return (
+      !!i && runtimeHere() && !sessionBoot() && startupPrepatched() === false && bootRuntime() !== hasFirmwareRuntime(i)
+    );
   };
   /** What the running image got from the runtime patch, for the header. */
-  const refreshInfo = async () => {
+  const refreshInfo = async (startup = false) => {
     if (signal.aborted) return;
     try {
       const next = await runtime()?.firmwareInfo?.();
-      if (!signal.aborted) setInfo(next);
+      if (!signal.aborted) {
+        if (startup) setStartupPrepatched(next && next.runtime?.patched === false);
+        setInfo(
+          next?.imageSha256 && next.imageSha256 === verifiedFlash?.imageSha256
+            ? { ...next, flashedRecipe: verifiedFlash.recipe }
+            : next,
+        );
+      }
     } catch {
-      if (!signal.aborted) setInfo(undefined);
+      if (!signal.aborted) {
+        if (startup) setStartupPrepatched(undefined);
+        setInfo(undefined);
+      }
     }
   };
   /** The guest installed a new image in the same controller session. */
@@ -241,9 +253,13 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
       clearInventory();
       noteConnection({ type: 'target' });
     }
+    verifiedFlash =
+      next.imageSha256 && next.flashedRecipe
+        ? { imageSha256: next.imageSha256, recipe: next.flashedRecipe }
+        : undefined;
     setInfo(next);
-    setEmulatorRuntime(next.runtime ? 'yes' : 'no');
-    if (target().kind === 'emulator' && !next.runtime)
+    setEmulatorRuntime(hasFirmwareRuntime(next) ? 'yes' : 'no');
+    if (target().kind === 'emulator' && !hasFirmwareRuntime(next))
       noteConnection({ type: 'noruntime', reason: EMULATOR_NO_RUNTIME });
     bumpCardRefresh();
     refreshCardAfterQuietPeriod();
@@ -278,7 +294,8 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
       if (signal.aborted) return false;
       update({ type: 'snapshot', snapshot });
       setPaused(false);
-      await refreshInfo();
+      verifiedFlash = undefined; // Open/Reload replaces the running image from the selected startup file.
+      await refreshInfo(true);
       if (signal.aborted) return false;
       if (target().kind === 'emulator' && emulatorRuntime() === 'no')
         noteConnection({ type: 'noruntime', reason: EMULATOR_NO_RUNTIME });
@@ -289,7 +306,6 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
             name,
             device: s.device,
             version: s.version,
-            runtime: choices.runtime,
             patch: info()?.runtime,
             ms: performance.now() - began,
           }),
@@ -352,15 +368,18 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
           setReloadNote(`${why} ${new Date().toLocaleTimeString()}`);
         }
         const device = status()?.device;
+        const active = info();
         if (
           ok &&
           !options.session?.imageSha256 &&
           device &&
-          info()?.runtime?.patched &&
+          active?.runtime?.patched &&
+          hasFirmwareRuntime(active) &&
           packageSource &&
           !signal.aborted
         ) {
           const generation = emulatorGeneration();
+          const imageId = active.runtime.image_id;
           const check = () => {
             if (generation !== emulatorGeneration() || rBeforeLoad !== runtime())
               throw new Error('The emulator firmware changed.');
@@ -370,8 +389,10 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
               const pkg = await packageSource.read();
               packageSignal.throwIfAborted();
               check();
+              // the package is written only to the image the controller reported: without its id the target cannot be told from another firmware
+              if (typeof imageId !== 'string') throw new Error('The booted firmware reported no image id.');
               return activateSystemPackage(await packageSource.session(), pkg, {
-                identity: { device },
+                identity: { device, imageId },
                 signal: packageSignal,
                 check,
                 progress: job.progress,
@@ -404,7 +425,9 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
       });
       // the install is its own job in the same group: it starts after the load job ended
       const s = status();
-      if (loaded && s && withRuntime && !signal.aborted && !options.session) void installDefaultModules(s.device);
+      const active = info();
+      if (loaded && s && active && hasFirmwareRuntime(active) && withRuntime && !signal.aborted && !options.session)
+        void installDefaultModules(s.device);
       return loaded;
     } catch (e) {
       if (signal.aborted || e instanceof JobBusyError) return;
@@ -505,7 +528,7 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
     if (launch.loaded) await pollSource();
     // The launcher's `--no-dsp` / `--dsp-on` wins over the saved choice for this session, also for the first load below; only a
     // click on the tick saves a choice. The controller reports the flag before any firmware is loaded.
-    await refreshInfo();
+    await refreshInfo(launch.loaded);
     if (signal.aborted) return;
     const dsp = startupDsp(bootDsp(), info()?.dsp);
     if (dsp !== bootDsp()) setBootDsp(dsp);
@@ -587,6 +610,8 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
         releaseHeldKeys();
         await options.stopSession?.();
         setSessionBoot(undefined);
+        verifiedFlash = undefined;
+        setStartupPrepatched(undefined);
         setStatus(undefined);
         setInfo(undefined);
         setSource(undefined);

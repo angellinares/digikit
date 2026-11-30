@@ -10,6 +10,8 @@ description = "Pure board bus seam for the native emulator"
 [features]
 default = []
 trace = ["periph/trace"]
+# Peer-CPU ColdFire profile (`PeerCpu::set_profile`); boot's `cf-profile` turns it on.
+cf-profile = []
 
 [dependencies]
 coldfire = { path = "../coldfire" }

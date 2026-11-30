@@ -71,6 +71,8 @@ mod load;
 mod op_clock;
 pub(crate) mod package;
 mod park;
+mod processor;
+pub(crate) use processor::ProcessorEvent;
 mod payload_walk;
 mod payloads;
 pub(crate) use package::PhaseKind;
@@ -246,6 +248,8 @@ pub struct Loader<P: PackagePlatform, M: Images, R: Registry> {
     split_apply: bool,
     /// The block of each module's records that `attach` applies (pointer and size), kept from the commit to the take-down.
     reg_block: [(*const u8, u32); MAX_MODULES],
+    processors: [processor::Job; MAX_MODULES],
+    processor_work: u32,
 }
 
 /// Bits of `Loader::torn`.
@@ -392,6 +396,8 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             drain_at: [None; records::REC_MAX],
             split_apply: false,
             reg_block: [(core::ptr::null(), 0); MAX_MODULES],
+            processors: [processor::Job::FREE; MAX_MODULES],
+            processor_work: 0,
         }
     }
 

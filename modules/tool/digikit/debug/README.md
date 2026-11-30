@@ -46,8 +46,10 @@ already connects that listener to `rt.ui.tap({ until })`. If the capability
 is missing, the callback isn't entered and no panel input is sent.
 
 The observer needs resident runtime 0.13.1 and matching debug module.
-DT2 1.17 and DN2 1.12 have view stack bindings. Syntakt's observer is
-unsupported. Its existing debug features do not depend on this observer.
+DT2 1.17, DN2 1.12 and Syntakt 1.42 have view stack bindings (the
+`cf.view.value.brain` anchor and the `[ui]` table of the device file). A
+firmware without the anchor reports the observer as unsupported, and its other
+debug features do not depend on it.
 
 ## Observe firmware parameters
 

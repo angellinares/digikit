@@ -11,6 +11,8 @@ path = "src/lib.rs"
 [features]
 # the methods the service file's host tests use to set up state a loaded module would (`own_row_for_test`, `open_flow_for_test`)
 test-support = []
+# The peer-specific service file opts in. SHARC provider builds keep their existing owner.
+peer-audio = []
 
 [dependencies]
 dkrt-abi = { path = "../../runtime/core/abi" }

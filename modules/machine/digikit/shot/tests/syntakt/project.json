@@ -1,0 +1,47 @@
+{
+  "$schema": "../../../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "digikit/shot-peer-tests",
+  "tags": [
+    "test-only"
+  ],
+  "implicitDependencies": [
+    "digikit/shot",
+    "core/services/machines",
+    "core/services/samples",
+    "core/peer-audio",
+    "dkrt-svc-machines",
+    "dkrt-svc-samples"
+  ],
+  "metadata": {
+    "runtimeAcceptance": [
+      {
+        "files": [
+          "peer-store-sample.device.test.ts"
+        ],
+        "devices": { "where": "capabilities.dsp", "is": "peer" },
+        "firmwareOnly": "SHOT's peer voice plays a store sample on the real peer CPU image, chosen through the firmware's own machine commit on two tracks, and the stock TUNE knob folds into its pitch",
+        "modules": [
+          "digikit/shot",
+          "core/services/machines",
+          "core/services/samples",
+          "digikit/debug"
+        ],
+        "patchModules": [
+          "core/peer-audio",
+          "core/health",
+          "core/input",
+          "core/card-guard",
+          "core/rows"
+        ],
+        "plusdrive": true,
+        "dksampleWasm": true,
+        "incidental": [
+          {
+            "module": "digikit/debug",
+            "reason": "reports module load status"
+          }
+        ]
+      }
+    ]
+  }
+}

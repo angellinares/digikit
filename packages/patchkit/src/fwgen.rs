@@ -480,6 +480,17 @@ fn scalar_size(t: &str, info: &Info) -> Option<u32> {
     }
 }
 
+/// A struct field type with an optional array suffix: `u16[10]` is (`u16`, Some(10)).
+fn split_array(t: &str) -> (&str, Option<u32>) {
+    if let Some((base, count)) = t.strip_suffix(']').and_then(|t| t.split_once('['))
+        && let Ok(n) = count.parse::<u32>()
+        && n > 0
+    {
+        return (base, Some(n));
+    }
+    (t, None)
+}
+
 fn is_ident(s: &str) -> bool {
     !s.is_empty()
         && !s.starts_with(|c: char| c.is_ascii_digit())
@@ -603,7 +614,9 @@ fn layout(s: &StructEntry, info: &Info) -> Result<Vec<Slot>> {
         if fields[..i].iter().any(|o| o.name == f.name) {
             return Err(err!("{}: field {} twice", s.name, f.name));
         }
-        let size = scalar_size(&f.r#type, info)
+        let (base, count) = split_array(&f.r#type);
+        let size = scalar_size(base, info)
+            .and_then(|one| one.checked_mul(count.unwrap_or(1)))
             .ok_or_else(|| err!("{}: field {}: unknown type {:?}", s.name, f.name, f.r#type))?;
         let off = u64::from(f.off);
         if off < at {
@@ -643,9 +656,10 @@ fn order(sub: &str, structs: Vec<StructDef>, info: &Info) -> Result<Vec<StructDe
         let ready = left.iter().position(|s| {
             s.slots.iter().all(|sl| match sl {
                 Slot::Field { ty, .. } => {
-                    ty == &s.short
+                    let ty = split_array(ty).0;
+                    ty == s.short
                         || info.get(ty).is_none_or(|(o, _)| o != sub)
-                        || out.iter().any(|d| &d.short == ty)
+                        || out.iter().any(|d| d.short == ty)
                 }
                 Slot::Pad { .. } => true,
             })
@@ -817,7 +831,12 @@ fn rust_struct(s: &StructDef, info: &Info) -> String {
     for sl in &s.slots {
         match sl {
             Slot::Field { name, ty, .. } => {
-                let _ = writeln!(o, "        pub {name}: {},", rs_base(ty, info));
+                let (base, count) = split_array(ty);
+                let rs = match count {
+                    Some(n) => format!("[{}; {n}]", rs_base(base, info)),
+                    None => rs_base(base, info),
+                };
+                let _ = writeln!(o, "        pub {name}: {rs},");
             }
             Slot::Pad { idx, len } => {
                 let _ = writeln!(o, "        pub _pad{idx}: [u8; {len}],");
@@ -898,7 +917,7 @@ fn c_header(sub: &str, d: &Sub, info: &Info) -> String {
     for st in &d.structs {
         for sl in &st.slots {
             if let Slot::Field { ty, .. } = sl {
-                note(ty);
+                note(split_array(ty).0);
             }
         }
     }
@@ -926,7 +945,15 @@ fn c_header(sub: &str, d: &Sub, info: &Info) -> String {
         for sl in &st.slots {
             match sl {
                 Slot::Field { name, ty, .. } => {
-                    let _ = writeln!(s, "    {} {name};", c_base(ty, info));
+                    let (base, count) = split_array(ty);
+                    match count {
+                        Some(n) => {
+                            let _ = writeln!(s, "    {} {name}[{n}];", c_base(base, info));
+                        }
+                        None => {
+                            let _ = writeln!(s, "    {} {name};", c_base(base, info));
+                        }
+                    }
                 }
                 Slot::Pad { idx, len } => {
                     let _ = writeln!(s, "    uint8_t _pad{idx}[{len}];");

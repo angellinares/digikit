@@ -17,7 +17,7 @@ default = []
 diagnostic-profile = []
 diagnostic-events = []
 # Host-time and PC profile of the ColdFire execution paths (src/cfprof.rs).
-cf-profile = []
+cf-profile = ["machine/cf-profile"]
 # Exact executed-instruction mix per PC and operand references per region (src/cfmix.rs).
 cf-mix = []
 # Opt-in PCM playback through packages/emulator/live (cpal output ring).

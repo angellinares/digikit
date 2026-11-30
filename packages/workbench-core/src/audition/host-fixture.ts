@@ -11,7 +11,7 @@ import type { CaptureHost } from './capture.ts';
 import { fixturePanelControls, type FixturePanelSource } from './fixture-panel.ts';
 import { shapeTargetReport } from './fixture-report.ts';
 import { runPreparedFixture, type PreparedFixtureReport } from './prepared-fixture.ts';
-import { stageSamplePool } from './sample-pool.ts';
+import { fileBackedSamples, stageSamplePool } from './sample-pool.ts';
 import { defaultSendScenario, parseTargetScenario } from './target-scenario.ts';
 
 /** The whole workload: two boots at most, each with a cold start, plus captures. */
@@ -74,7 +74,7 @@ export async function runHostFixture(options: HostFixtureOptions): Promise<Targe
       const profile = devices.devices.find(({ id }) => id === device);
       const panel = fixturePanelControls(options.panel(device));
       if (!panel) throw new Error('This device has no compatible test panel controls.');
-      const storage = profile?.storage?.samples;
+      const storage = fileBackedSamples(profile?.storage?.samples);
       const { projectCarrier } = prepared;
       if (options.project && !projectCarrier)
         throw new Error('The fixture card carries no module for the project service.');
@@ -126,7 +126,7 @@ export async function runHostFixture(options: HostFixtureOptions): Promise<Targe
           }
         },
         stageSamplePool:
-          storage === 'stock-rpc' || storage === 'digikit'
+          storage !== undefined
             ? async (session) => stageSamplePool({ wasm: await options.sampleWasm(), session, storage, signal })
             : undefined,
       });

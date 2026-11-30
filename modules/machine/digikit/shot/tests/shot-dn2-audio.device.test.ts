@@ -1,7 +1,6 @@
 import path from 'node:path';
-import { button } from '@digi/test-support';
 import { expect } from 'vitest';
-import { RATE, allFinite, captureNote, expectSplitPair, onset, tone, until, type Capture } from './shot-support.ts';
+import { AUDIBLE, RATE, allFinite, captureNote, expectSplitPair, onset, tone, until, type Capture } from './shot-support.ts';
 import { dn2Tests, type Dn2 } from './shot-dn2-support.ts';
 
 // DN2 OS 1.12, the dsp-voice stereo hooks (docs/design/dn2-stereo.md) with SHOT playing pool samples: L/R tones through the stock filter and pan,
@@ -72,8 +71,8 @@ dn2Tests('DN2 stereo audio: first note, retrigger, filter types, pan', 'shot-dn2
     const cap = await captureNote(runtime, path.join(artifacts, 'retrigger.wav'), async (clock) => {
       marks.press = await clock();
       await until(clock, marks.press + 2.3 * RATE);
-      await session.client.inputButton(button('TRIG 1'), false);
-      await session.client.inputButton(button('TRIG 1'), true);
+      await session.client.inputButton(session.key('TRIG 1'), false);
+      await session.client.inputButton(session.key('TRIG 1'), true);
       marks.retrig = await clock();
       await until(clock, marks.retrig + 1.3 * RATE);
     });
@@ -93,8 +92,8 @@ dn2Tests('DN2 stereo audio: first note, retrigger, filter types, pan', 'shot-dn2
     log.retrigger = m;
     const text = JSON.stringify(m);
     expect(m.finite, 'finite output').toBe(true);
-    expect(m.beforeB, `before the retrigger the sample is in its B part ${text}`).toBeGreaterThan(Math.max(0.05, m.beforeA * 1.5));
-    expect(m.afterA, `after the retrigger the sample starts again with A ${text}`).toBeGreaterThan(Math.max(0.05, m.beforeA * 2.5));
+    expect(m.beforeB, `before the retrigger the sample is in its B part ${text}`).toBeGreaterThan(Math.max(2 * AUDIBLE, m.beforeA * 1.5));
+    expect(m.afterA, `after the retrigger the sample starts again with A ${text}`).toBeGreaterThan(Math.max(2 * AUDIBLE, m.beforeA * 2.5));
     expect(m.afterB, `B has dropped after the retrigger ${text}`).toBeLessThan(m.beforeB * 0.6);
     await expectNoNewFault('retrigger');
   });

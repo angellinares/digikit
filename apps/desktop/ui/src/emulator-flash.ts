@@ -200,7 +200,10 @@ export function createEmulatorFlash(
       if (!flashed) return { state };
 
       ui.refreshAfterFlash({
+        // the controller's report of the image it booted, not the plan
         runtime: flashed.firmware?.runtime ?? null,
+        ...(p.restore || !p.recipe ? {} : { flashedRecipe: p.recipe }),
+        imageSha256: flashed.firmware!.syx_sha256,
         ...(flashed.dsp_enabled === undefined
           ? {}
           : { dsp: { enabled: flashed.dsp_enabled, flag: flashed.dsp_flag ?? null } }),

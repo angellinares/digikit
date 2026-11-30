@@ -117,7 +117,7 @@ impl DeviceProfile {
     }
 }
 
-/// `[capabilities]`: closed sets of words (`dsp`: sharc | none; `seal`: hmac | none; `sample_pool`: stock | ddr | none; `card`:
+/// `[capabilities]`: closed sets of words (`dsp`: sharc | peer | none; `seal`: hmac | none; `sample_pool`: stock | ddr | none; `card`:
 /// path-fs | slots | none | unknown).
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -360,6 +360,21 @@ impl Registry {
                     source: source.into(),
                     detail: error.to_string(),
                 })?;
+            if parsed
+                .capabilities
+                .as_ref()
+                .is_some_and(|caps| caps.dsp == "peer")
+                && parsed
+                    .container
+                    .as_ref()
+                    .and_then(|container| container.cf2)
+                    .is_none()
+            {
+                return invalid(
+                    source,
+                    "[capabilities] dsp = \"peer\" needs [container] cf2",
+                );
+            }
             if parsed.device.name.trim().is_empty() || parsed.device.short.trim().is_empty() {
                 return invalid(source, "device name and short ID must be non-empty");
             }
@@ -793,6 +808,13 @@ mod tests {
         let parsed = Registry::parse(&[("s.toml", syntakt)]).unwrap();
         let container = parsed.devices()[0].container.as_ref().unwrap();
         assert_eq!((container.cf2, container.fpga), (Some(7), Some(1)));
+        assert!(parsed.devices()[0].capabilities.as_ref().unwrap().dsp != "peer");
+        assert!(registry.devices().iter().any(|device| {
+            device
+                .capabilities
+                .as_ref()
+                .is_some_and(|caps| caps.dsp == "peer")
+        }));
         let bad = "[device]\nname = \"X\"\nshort = \"x\"\n[capabilities]\ndsp = \"sharc\"\nseal = \"hmac\"\nsample_pool = \"none\"\ncard = \"none\"\nextra = 1\n";
         assert!(Registry::parse(&[("x.toml", bad)]).is_err());
         // peer_audio belongs to a coldfire peer and names a channel of the second eDMA half.

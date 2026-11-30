@@ -42,6 +42,15 @@ describe('parse', () => {
     );
   });
 
+  test('the peer DSP backend is a capability word that needs the peer section', () => {
+    const peer = identity('x').replace('dsp = "none"', 'dsp = "peer"').replace('main = 1', 'main = 1\ncf2 = 2');
+    expect(parse({ 'x.toml': peer }).get('x').capabilities.dsp).toBe('peer');
+    expect(() => parse({ 'x.toml': peer.replace('cf2 = 2', '') })).toThrow(/needs .*cf2/);
+    expect(() =>
+      parse({ 'x.toml': identity('x').replace('card = "unknown"', 'card = "unknown"\npeer_audio = true') }),
+    ).toThrow(/unknown key/);
+  });
+
   test('the container must agree with the capabilities and keep roles apart', () => {
     expect(() => parse({ 'x.toml': identity('x').replace('main = 1', 'main = 1\ndsp = 7') })).toThrow(
       /dsp is present exactly/,
@@ -110,12 +119,22 @@ describe('parse', () => {
   test('[storage] is optional, checked against its words, and refuses unknown keys', () => {
     expect(parse({ 'x.toml': identity('x') }).get('x').storage).toBeUndefined();
     const ok = identity('x', '[storage]\nsamples = "digikit"\nmodules = "digikit"\n');
-    expect(parse({ 'x.toml': ok }).get('x').storage).toEqual({ samples: 'digikit', modules: 'digikit' });
+    expect(parse({ 'x.toml': ok }).get('x').storage).toEqual({ samples: ['digikit'], modules: 'digikit' });
     expect(() => parse({ 'x.toml': ok.replace('samples = "digikit"', 'samples = "tape"') })).toThrow(
       /\[storage\] samples/,
     );
     expect(() => parse({ 'x.toml': ok + 'extra = 1\n' })).toThrow(/\[storage\] has an unknown key extra/);
     expect(() => parse({ 'x.toml': identity('x', '[storage]\nsamples = "digikit"\n') })).toThrow(/\[storage\] modules/);
+    const list = parse({
+      'x.toml': ok
+        .replace('"digikit"', '["stock-rpc", "digikit"]')
+        .replace('modules = ["stock-rpc", "digikit"]', 'modules = "digikit"'),
+    });
+    expect(list.get('x').storage?.samples).toEqual(['stock-rpc', 'digikit']);
+    expect(() => parse({ 'x.toml': ok.replace('samples = "digikit"', 'samples = []') })).toThrow(/samples must name/);
+    expect(() => parse({ 'x.toml': ok.replace('samples = "digikit"', 'samples = ["digikit", "digikit"]') })).toThrow(
+      /each location once/,
+    );
   });
 
   test('[storage.slots] belongs to stock-slots, is checked, and refuses what the converter does not make', () => {
@@ -200,9 +219,12 @@ describe('the repository device files', () => {
     }
   });
 
-  test('the slot device keeps its samples in numbered slots', () => {
+  test('the slot device puts its numbered slots before the digikit pool', () => {
     const st = loadDevices().get('st').storage;
-    expect(st).toMatchObject({ samples: 'stock-slots', slots: { path: '/samples', count: 64, bytesMax: 0x7ffc0 } });
+    expect(st).toMatchObject({
+      samples: ['stock-slots', 'digikit'],
+      slots: { path: '/samples', count: 64, bytesMax: 0x7ffc0 },
+    });
   });
 
   test('the runtime memory source and the whole-number limits are read from [memory] and [limits]', () => {

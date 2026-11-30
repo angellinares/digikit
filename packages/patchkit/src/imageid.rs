@@ -10,6 +10,8 @@
 //! The marker lets a reader find the field in a finished image and check the id against the sections without the patch inputs.
 
 use crate::error::*;
+use crate::firmware::Firmware;
+use crate::verify::find_record;
 use sha2::{Digest, Sha256};
 
 pub const MARKER: &[u8; 8] = b"DKIMGID1";
@@ -56,6 +58,22 @@ pub fn read(base_sha256: &[u8], main: &[u8], dsp: &[u8]) -> Result<Option<([u8; 
     let mut z = main.to_vec();
     z[at..at + 8].fill(0);
     Ok(Some((id, compute(base_sha256, &z, dsp) == id)))
+}
+
+/// Read and verify the stamped image id using the stock base from the patch record.
+pub fn read_syx(image: &[u8]) -> Result<Option<([u8; 8], bool)>> {
+    let fw = Firmware::parse(image)?;
+    let Some(main) = fw.main() else {
+        return Ok(None);
+    };
+    let dsp = match (fw.device.dsp_section(), fw.dsp()) {
+        (Some(_), None) => return Ok(None),
+        (_, dsp) => dsp.map_or(&[][..], |section| section.data.as_slice()),
+    };
+    let Some(record) = find_record(&fw)? else {
+        return Ok(None);
+    };
+    read(&unhex(&record.base_sha256)?, &main.data, dsp)
 }
 
 #[cfg(test)]

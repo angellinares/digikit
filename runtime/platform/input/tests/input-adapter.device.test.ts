@@ -47,7 +47,7 @@ async function expectInputAdapter(device: Device): Promise<void> {
           await timePhase('protocol.waitForBoot', () => protocol.waitForBoot());
           await expectPollEmulated(session, async () => (await protocol.modules()).map((module) => module.name), (value) => expect(value).toContain('test/input-probe'), { emulatedMs: 20000, intervalMs: 500, message: 'input probe imports core/input' });
           await expectRuntimeUi(session, plan, artifacts, { afterEpoch: epoch });
-          const ui = source === 'panel' ? runtime.ui : runtime.ui.with(probeInput(protocol, runtime.clock));
+          const ui = source === 'panel' ? runtime.ui : runtime.ui.with(probeInput(protocol, runtime.clock, runtime.session.options.device));
           const flowRt = { ...runtime, ui, dk: protocol };
           const keyOpts = source === 'panel' ? { holdMs: 300 } : { holdMs: 300, gapMs: 1200 };
           // Delivery/decoder acceptance, not a claim that a vendor parameter changes in this UI state.

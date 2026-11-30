@@ -5,7 +5,7 @@
 import type { EmulatedProbe } from './dkupload-core.ts';
 import { DEFAULT_HANG_MS, EMULATED_POLL_MS, type Clock } from './waits.ts';
 
-/** ColdFire instructions per emulated ms (132 M a second). */
+/** Base-rate instructions per emulated ms (132 M a second): the unit of the daemon's `elapsed` on every device. */
 export const INSNS_PER_MS = 132_000;
 /** DSP frames per emulated ms (1500 a second): the fallback of a status reply without `elapsed`. */
 export const FRAMES_PER_MS = 1.5;

@@ -34,6 +34,7 @@ async function fixture() {
   const p: PreparedFlash = {
     ok: true,
     restore: false,
+    recipe: 'device',
     device,
     os: '1.17',
     shaStock: base,
@@ -159,8 +160,12 @@ test('waits for a fresh matching boot receipt and ready runtime even when the co
   f.setStatus(booted);
   await vi.advanceTimersByTimeAsync(250);
   const result = await run;
-  expect(result.state.phase).toBe('done');
-  expect(f.refreshed).toHaveBeenCalledExactlyOnceWith({ runtime: { patched: true } });
+  expect(result.state).toMatchObject({ phase: 'done', lines: [] });
+  expect(f.refreshed).toHaveBeenCalledExactlyOnceWith({
+    runtime: { patched: true },
+    flashedRecipe: 'device',
+    imageSha256: syx,
+  });
   expect(f.rpc.call.mock.calls.map(([method]) => method)).toContain('midi.usb.out');
 
   const waitForRestart = await result.beforePackageRestart!();
@@ -169,6 +174,30 @@ test('waits for a fresh matching boot receipt and ready runtime even when the co
   await vi.advanceTimersByTimeAsync(250);
   await waiting;
 });
+
+test.each([
+  { recipe: undefined, restore: false },
+  { recipe: 'device', restore: false },
+  { recipe: undefined, restore: true },
+])(
+  'reports the controller runtime report as is and only the prepared recipe after a verified flash (%j)',
+  async (c) => {
+    const f = await fixture();
+    f.p.recipe = c.recipe;
+    f.p.restore = c.restore;
+    const report = { patched: false, reason: 'prepatched', has_runtime: false } as const;
+    f.send.mockImplementation(async (msg) => {
+      if (msg === 2) f.setStatus({ ...booted, firmware: { ...booted.firmware, runtime: report } });
+    });
+
+    expect((await f.flash()).state.phase).toBe('done');
+    expect(f.refreshed).toHaveBeenCalledExactlyOnceWith({
+      runtime: report,
+      ...(!c.restore && c.recipe ? { flashedRecipe: c.recipe } : {}),
+      imageSha256: syx,
+    });
+  },
+);
 
 test('rejects a reboot into a different container despite a guest acknowledgement', async () => {
   const f = await fixture();

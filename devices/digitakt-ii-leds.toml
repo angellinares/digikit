@@ -33,6 +33,18 @@ green = 0x20
 blue = 0x40
 other = 0x80
 
+[key_aliases]
+"PAGE TRIG" = "TRIG"
+"PUSH A" = "ENCODER A push"
+"PUSH B" = "ENCODER B push"
+"PUSH C" = "ENCODER C push"
+"PUSH D" = "ENCODER D push"
+"PUSH E" = "ENCODER E push"
+"PUSH F" = "ENCODER F push"
+"PUSH G" = "ENCODER G push"
+"PUSH H" = "ENCODER H push"
+"SYN" = "SRC"
+
 [[key]]
 code = 1
 label = "TRIG"

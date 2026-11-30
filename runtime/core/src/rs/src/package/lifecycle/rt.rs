@@ -7,7 +7,7 @@ use super::{RtHost, RtInstallers, RtLinker, RtManifest, RtPlacer, Session};
 use crate::package::admission::Admission;
 use crate::package::dsp;
 use crate::package::handlers::ServiceTable;
-use crate::package::loader::{Images, Loader, PhaseKind, Registry};
+use crate::package::loader::{Images, Loader, PhaseKind, ProcessorEvent, Registry};
 use core::mem::MaybeUninit;
 use core::ptr::addr_of_mut;
 use dkrt_abi::package::PackageId;
@@ -435,6 +435,9 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
 
     /// Whether the module at record `rec` may be taken down now: the refusals of its services (`can_stop` for it) and of the services that need it. `None` when nothing refuses.
     pub unsafe fn refusal(&mut self, rec: usize) -> Option<i32> {
+        if self.loader().processor_retained(rec) {
+            return Some(E_RELOAD_RETAINED);
+        }
         let m = self.mgr()?;
         match m.check_stop(PackageId(rec as u8)) {
             Ok(()) => None,
@@ -475,6 +478,17 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         } else {
             OK
         }
+    }
+
+    /// A live job timed out after sending an irreversible retirement request.
+    /// Continue the teardown while the device waits for the peer to acknowledge.
+    pub unsafe fn retain_unload(&mut self, rec: usize) -> bool {
+        if !self.loader().retain_processor_retirement(rec) {
+            return false;
+        }
+        let idx = self.loader().sel_index(rec);
+        crate::package::resident::boot::report_taken_down(idx as u32, E_RELOAD_RETAINED);
+        true
     }
 
     /// Load the file at `path` into selection index `k` as module record `k` (`Loader::live_prepare`, then `PackageManager::load`). `OK`, `LOADING` (the DSP part follows), or the
@@ -628,10 +642,20 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
 
     /// The modules `report` took down are marked taken down (`E_MISSING`) in the boot record; whether every one's memory is back.
     unsafe fn settle_down(&mut self, id: PackageId, report: &Report) -> bool {
+        self.settle_down_once(id, report, &mut 0)
+    }
+
+    /// `settle_down` for several refusals of one report: `done` holds the consumers already settled (bit n for module n), so a consumer in the `taken_down` list of every refusal is
+    /// dropped once, not once per refused package (a second drop of a `Dropped` processor job would not be reclaimed).
+    unsafe fn settle_down_once(&mut self, id: PackageId, report: &Report, done: &mut u32) -> bool {
         let mut reclaimed = true;
         for &d in report.taken_down().as_slice() {
             reclaimed &= !self.session.retained(d);
-            if d != id && (d.0 as usize) < MAX_MODULES {
+            if d != id && (d.0 as usize) < MAX_MODULES && first_settle(done, d) {
+                // a consumer that went down with the package holds no processor any more; the retirement is silent (no trace), so it is the same for a quiet retry of a pending take-down
+                if let Some(l) = self.session.loader.as_mut() {
+                    l.processor_dropped(d.0 as usize);
+                }
                 let k = self
                     .session
                     .loader
@@ -657,9 +681,10 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
                 crate::package::resident::boot::report_dsp(idx, OK);
             }
         }
+        let mut settled = 0u32;
         for r in report.refused() {
             let code = code_of(&r.reason);
-            self.settle_down(r.package, &report);
+            self.settle_down_once(r.package, &report, &mut settled);
             if let Some(idx) = self.boot_index(r.package) {
                 crate::package::resident::boot::report_dsp(idx, code);
             } else if let Some(j) = (r.package.0 as usize).checked_sub(MAX_MODULES) {
@@ -712,6 +737,12 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
     /// fails. A restore that waits for a task to park keeps the load pending: a later pass finishes it. `false` when `rec` has neither a load in flight nor one queued (its DSP part
     /// has ended: the caller reads the result).
     pub unsafe fn cancel_dsp(&mut self, rec: usize, code: i32) -> bool {
+        if self.loader().cancel_processor(rec) {
+            let _ = self.loader().reload_quiesce(rec);
+            let idx = self.loader().sel_index(rec);
+            crate::package::resident::boot::report_dsp(idx as u32, code);
+            return true;
+        }
         let d = dsp::ds();
         if d.phase != dsp::PH_IDLE && d.pending.rec as usize == rec {
             let idx = d.pending.boot_idx;
@@ -801,6 +832,33 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
                     Retried::Give(w) => self.end_down(w, false),
                 }
             }
+        }
+        match self.loader().advance_processor(l) {
+            Some(ProcessorEvent::Finished(rec, result)) => {
+                if result != OK {
+                    let _ = self.loader().reload_quiesce(rec);
+                }
+                let idx = self.loader().sel_index(rec);
+                crate::package::resident::boot::report_dsp(idx as u32, result);
+            }
+            // during a reload the job stays in `Reclaiming` and `advance_processor` emits `Retired` again on a later pass
+            Some(ProcessorEvent::Retired(_)) if self.reload.is_waiting() => {}
+            Some(ProcessorEvent::Retired(rec)) => {
+                let id = PackageId(rec as u8);
+                if self.session.retained(id) {
+                    self.session.retry_free(id);
+                }
+                let quiesced = self.loader().reload_quiesce(rec);
+                // a take-down that waits for a task to park (`Down::Busy`) keeps the job in `Reclaiming`: the event comes again on a later pass
+                if matches!(quiesced, OK | E_NOT_FOUND)
+                    && !crate::package::resident::state::menus_held(rec)
+                    && self.loader().package_retire_ready(id)
+                    && matches!(self.take_down_dsp(rec), Down::Done(true))
+                {
+                    self.loader().processor_reclaimed(rec);
+                }
+            }
+            None => {}
         }
         if self.dsp_down.in_flight() {
             return;
@@ -897,6 +955,14 @@ pub(crate) unsafe fn test_up(modules: usize, active: &[usize]) {
     for &r in active {
         rt.manager().unwrap().assume_active(PackageId(r as u8));
     }
+}
+
+/// Whether consumer `d` is settled for the first time in `done` (bit n for module n); marks it. A package at or past `MAX_MODULES` is not a consumer and is never marked.
+fn first_settle(done: &mut u32, d: PackageId) -> bool {
+    let bit = 1u32 << (d.0 as u32);
+    let first = *done & bit == 0;
+    *done |= bit;
+    first
 }
 
 /// One UI-loop pass of the DSP loader, through the lifecycle once the boot has started it (a safe boot has no DSP load and starts none).
@@ -1010,6 +1076,24 @@ mod tests {
         d.retried(false, false, 4);
         d.nothing_pending();
         assert_eq!(d.retried(true, false, 4), Retried::Ignore);
+    }
+
+    #[test]
+    fn a_consumer_of_two_refused_packages_is_settled_once() {
+        // two refused packages (1 and 2), each with the same taken-down list [3, 4, 1, 2]: every consumer's drop runs once over the whole step
+        let taken = [PackageId(3), PackageId(4), PackageId(1), PackageId(2)];
+        let mut done = 0u32;
+        let mut drops = [0u32; 8];
+        for refused in [PackageId(1), PackageId(2)] {
+            for &d in &taken {
+                if d != refused && first_settle(&mut done, d) {
+                    drops[d.0 as usize] += 1;
+                }
+            }
+        }
+        // 1 and 2 are each skipped as the refused package of their own pass but are consumers of the other's: once each too
+        assert_eq!(drops, [0, 1, 1, 1, 1, 0, 0, 0], "one drop per consumer");
+        assert_eq!(done, 0b11110);
     }
 
     #[test]

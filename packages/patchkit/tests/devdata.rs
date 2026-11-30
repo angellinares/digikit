@@ -405,6 +405,57 @@ fn machine_rows_are_the_run_time_machine_types_of_types_toml() {
 }
 
 #[test]
+fn a_device_without_a_dsp_takes_its_run_time_types_from_the_rows_reservation() {
+    let Some(mut lib) = Library::scan_repo_or_skip(&root()) else {
+        return;
+    };
+    lib.lower(&Models::from_dir(&root().join("devices")).unwrap())
+        .unwrap();
+    let (first, second) = device_texts();
+    // the device whose DSP backend is the peer CPU: its file, and its generated device object by its id
+    let peer = patchkit::devdata::all()
+        .iter()
+        .find(|d| d.identity.capabilities.dsp == "peer")
+        .unwrap();
+    let st = std::fs::read_to_string(
+        std::fs::read_dir(root().join("devices"))
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .find(|p| {
+                p.extension().is_some_and(|x| x == "toml")
+                    && std::fs::read_to_string(p).is_ok_and(|t| t.contains("dsp = \"peer\""))
+                    && !p.to_string_lossy().contains("leds")
+            })
+            .unwrap(),
+    )
+    .unwrap();
+    // the reserved eight rows are the run-time types 64 ..= 71 of types.toml
+    let facts = Facts::from_texts([first.as_str(), second.as_str(), st.as_str()]).unwrap();
+    let files = devgen::generate(&lib, &facts, "core/runtime").unwrap();
+    let inc = &files
+        .iter()
+        .find(|f| f.0 == format!("build/gen/dkdv-{}.inc", peer.short))
+        .unwrap()
+        .1;
+    assert!(inc.contains(".long 0x40    /* dyn_type_first"), "{inc}");
+    assert!(inc.contains(".long 0x8    /* dyn_types"), "{inc}");
+    // a different number of reserved rows disagrees with types.toml
+    let bad = st.replace(
+        "machine_rows = 8, param_rows = 16",
+        "machine_rows = 7, param_rows = 16",
+    );
+    assert_ne!(bad, st);
+    let facts = Facts::from_texts([first.as_str(), second.as_str(), bad.as_str()]).unwrap();
+    let e = devgen::generate(&lib, &facts, "core/runtime")
+        .unwrap_err()
+        .0;
+    assert!(
+        e.contains("machine_rows") && e.contains("types.toml"),
+        "{e}"
+    );
+}
+
+#[test]
 fn the_effect_page_rows_are_eight_parameter_rows_for_each_fx_slot() {
     // the effect pages take 7 knobs and MIX for each effect slot; the device file's [fx] has a value index for each of them (docs/design/digikit-registry.md "Effect pages")
     let Some(lib) = Library::scan_repo_or_skip(&root()) else {
@@ -471,14 +522,14 @@ fn the_effect_page_rows_are_eight_parameter_rows_for_each_fx_slot() {
 }
 
 #[test]
-fn a_device_without_a_dsp_patches_the_runtime_menu_and_panel_modules_only() {
+fn a_device_without_sharc_keeps_peer_machine_support_emulator_only() {
     let Some(lib) = Library::scan_repo_or_skip(&root()) else {
         return;
     };
-    // the runtime, what it stands on, core/ui (the DIGIKIT menu is the system package's, not an image module), the panel modules and the peer image (the second CPU's section stored packed); no DSP, machine or effect module
+    // Nothing in these sets installs a content machine or a SHARC module.
     for dev in devdata::all()
         .iter()
-        .filter(|d| !d.patch_sets.is_empty() && d.identity.capabilities.dsp == "none")
+        .filter(|d| !d.patch_sets.is_empty() && d.identity.capabilities.dsp != "sharc")
     {
         for (set, roots) in &dev.patch_sets {
             let (mut all, _) = lib.with_requires(roots).unwrap();
@@ -505,6 +556,23 @@ fn a_device_without_a_dsp_patches_the_runtime_menu_and_panel_modules_only() {
             if set == "device" {
                 want.push("core/usb-bulk");
             }
+            match set.as_str() {
+                "emulator-peer" => {
+                    assert!(dev.identity.capabilities.dsp == "peer");
+                    want.push("core/peer-audio");
+                }
+                "emulator" | "emulator-peer-rows" if dev.identity.capabilities.dsp == "peer" => {
+                    want.extend(["core/peer-audio", "core/rows"]);
+                    if set == "emulator-peer-rows" {
+                        assert_eq!(
+                            roots, &dev.patch_sets["emulator"],
+                            "legacy name for the default image"
+                        );
+                    }
+                }
+                _ => {}
+            }
+            want.sort();
             assert_eq!(all, want, "{} set {set}", dev.short);
         }
     }

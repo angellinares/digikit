@@ -30,6 +30,8 @@ pub const PART_DESCRIBE: u32 = 6;
 pub const PART_STATE: u32 = 7;
 /// The bodies a module file carries for a service (`Payloads`, `PayloadsV1`).
 pub const PART_PAYLOADS: u32 = 8;
+/// The processor a service runs on the peer CPU (`ProcessorPart`, `ProcessorV1`).
+pub const PART_PROCESSOR: u32 = 9;
 
 /// One part of a service: its tag, its version (a new callback is a new version of one part) and its function table.
 ///

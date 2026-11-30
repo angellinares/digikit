@@ -324,7 +324,7 @@ const P_FIRST: u32 = 300;
 /// The words of `rows_info` the machines service reads, for the profile of `core.device`, and the voice rows of `dyndsp_info`.
 fn image(core: &mut FakeCore) {
     let dn2 = core.device == DN2.id;
-    let mut t = vec![0u32; 96];
+    let mut t = vec![0u32; w::WORDS];
     t[w::DEVICE] = core.device;
     t[w::M_ROWS] = 0x30_0000;
     t[w::M_ROW_SIZE] = 0x100;
@@ -332,7 +332,9 @@ fn image(core: &mut FakeCore) {
     t[w::M_DYN0] = DYN_TYPE_FIRST;
     t[w::M_DYN_N] = limits::MACHINE_ROWS as u32;
     t[w::NAMES] = 0x40_0000;
+    t[w::NAME_STRIDE] = 12;
     t[w::PERMIT] = 0x41_0000;
+    t[w::PERMIT_STRIDE] = 4;
     t[w::PERTYPE] = 0x42_0000;
     t[w::O_LONG] = 4;
     t[w::O_SHORT] = 8;

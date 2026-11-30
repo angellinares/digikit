@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { LOG_KIND } from '@digi/dk-session/gen_proto';
-import { button, emulatorClock, MS, pollUntil, repoRoot } from '@digi/test-support';
+import { emulatorClock, MS, pollUntil, repoRoot } from '@digi/test-support';
 import { expect, test } from 'vitest';
 import type { PatchedSession } from '@digi/regression/test-runtime.ts';
 import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
@@ -100,7 +100,7 @@ cardRigs('service reload', { dsp: 'zero', roots: RT, symbols: CARD_SYMBOLS, uplo
     expect(jump, 'the site is not stock').not.toEqual(STOCK_SITE);
 
     // the hook runs with the new owner object: a tap on SETTINGS rebuilds the list, the consumer logs the hook count
-    await rt.session.client.inputTap(button('SETTINGS'), 100 * MS);
+    await rt.session.client.inputTap(rt.session.key('SETTINGS'), 100 * MS);
     // the consumer's own MOD_LOG event marks the rebuild: wait for it in emulated time
     const hits = await pollUntil(
       emulatorClock(rt.session),

@@ -40,6 +40,14 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
             .any(|&r| crate::package::dsp::ds().mod_len[r] != 0)
     }
 
+    /// Does a member of the closure of record `rec` hold a processor job? A closure reload has no step that retires it: the job refuses it.
+    pub unsafe fn closure_has_processor(&mut self, rec: usize) -> bool {
+        let mut members = [0usize; REC_MAX];
+        let n = self.closure(rec, &mut members);
+        let l = self.loader();
+        members[..n].iter().any(|&r| l.processor_held(r))
+    }
+
     /// Was a menu object built for a module of the closure of record `rec` (it points into the module's code)?
     pub unsafe fn closure_menu_built(&self, rec: usize) -> bool {
         // once the reload has its room the closure may be down: the menus are not asked again
@@ -53,13 +61,13 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
             .any(|&r| !is_service_rec(r) && crate::package::resident::state::menus_held(r))
     }
 
-    /// The refusals of a reload of service record `rec` that the system facts do not hold: the menu of a consumer, a DSP part in the closure (`E_BOOT_ONLY`: the closure reload has
-    /// no DSP step, a restart reloads it) and the `can_stop` of the closure (`refusal`).
+    /// The refusals of a reload of service record `rec` that the system facts do not hold: the menu of a consumer, a DSP part or a processor in the closure (`E_BOOT_ONLY`: the closure reload has
+    /// no DSP or processor step, a restart reloads it) and the `can_stop` of the closure (`refusal`).
     pub unsafe fn closure_refusal(&mut self, rec: usize) -> Option<i32> {
         if self.closure_menu_built(rec) {
             return Some(E_RELOAD_MENUS);
         }
-        if self.closure_has_dsp(rec) {
+        if self.closure_has_dsp(rec) || self.closure_has_processor(rec) {
             return Some(E_BOOT_ONLY);
         }
         self.refusal(rec)

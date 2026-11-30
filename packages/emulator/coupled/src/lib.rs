@@ -153,6 +153,18 @@ impl CoupledRuntime {
         card: Option<Card>,
         options: Option<&AudioOptions>,
     ) -> Result<Self, String> {
+        Self::with_host_playback(syx, card, options, false)
+    }
+    /// As [`new`](Self::new); `host_playback` is the playback setting when `options` name none (a device with no SHARC+
+    /// profile), so every device's player follows the one host setting.
+    pub fn with_host_playback(
+        syx: &[u8],
+        card: Option<Card>,
+        options: Option<&AudioOptions>,
+        host_playback: bool,
+    ) -> Result<Self, String> {
+        // The playback setting is the host's, not the profile's: read it before the profile check drops the options.
+        let playback = options.map_or(host_playback, |options| options.playback);
         let options = options.filter(|options| matches_automatic_profile(options, syx));
         if let Some(path) = options.and_then(|o| o.dsp_patch.as_deref()) {
             use sha2::{Digest, Sha256};
@@ -161,16 +173,22 @@ impl CoupledRuntime {
         }
         let mut runtime = Self::with_emulator(Emulator::new(syx, card)?);
         runtime.attach(options)?;
-        runtime.attach_peer(true);
+        runtime.attach_peer(true, playback);
         runtime.input_base = runtime.emulator.icount();
         Ok(runtime)
     }
     /// A runtime for a patched build of the firmware whose SHA-256 is
     /// `base_sha256` (`Emulator::new_patched`), without DSP audio: the
     /// ColdFire side boots cold from the patched MAIN.
-    pub fn new_patched(syx: &[u8], card: Option<Card>, base_sha256: &str) -> Result<Self, String> {
+    /// `playback` is the host's playback setting (`AudioOptions::playback`).
+    pub fn new_patched(
+        syx: &[u8],
+        card: Option<Card>,
+        base_sha256: &str,
+        playback: bool,
+    ) -> Result<Self, String> {
         let mut runtime = Self::with_emulator(Emulator::new_patched(syx, card, base_sha256)?);
-        runtime.attach_peer(false);
+        runtime.attach_peer(true, playback);
         runtime.input_base = runtime.emulator.icount();
         Ok(runtime)
     }
@@ -186,7 +204,7 @@ impl CoupledRuntime {
         options: &AudioOptions,
     ) -> Result<Self, String> {
         let mut runtime = Self::with_emulator(Emulator::new_patched(syx, card, base_sha256)?);
-        runtime.attach_peer(false);
+        runtime.attach_peer(true, options.playback);
         runtime.attach(Some(options))?;
         runtime.input_base = runtime.emulator.icount();
         Ok(runtime)
@@ -287,9 +305,13 @@ impl CoupledRuntime {
     }
     /// The companion of a device whose second processor is a ColdFire (`[emulator] peer`): the peer CPU, or the mailbox
     /// responder when the device profile names it. Other devices keep the companion they have.
-    /// `audio` false (patched builds): the peer runs without audio output.
-    fn attach_peer(&mut self, audio: bool) {
-        if let Some((companion, out)) = peer_companion::for_emulator(&self.emulator, audio) {
+    /// `audio` false: the peer runs without audio output. Stock and patched builds both pass true: a patched image keeps the
+    /// peer's stock voices (and core/peer-audio adds digikit voices), so its output must play. `playback` is
+    /// `AudioOptions::playback`, the one setting that also opens the SHARC player (the desktop sets it, daemons and tests do not).
+    fn attach_peer(&mut self, audio: bool, playback: bool) {
+        if let Some((companion, out)) =
+            peer_companion::for_emulator(&self.emulator, audio, playback)
+        {
             self.companion = companion;
             self.out = out;
         }
@@ -427,13 +449,26 @@ impl CoupledRuntime {
         self.emulator.icount().saturating_sub(self.input_base)
     }
 
+    /// Emulated time since ready, in instructions at the base rate (the unit
+    /// inputs and scenarios use).
+    pub fn elapsed_emulated(&self) -> u64 {
+        elektron_native_boot::clock::unscale_instr(self.elapsed_instructions(), self.cf_ips())
+    }
+
+    /// Raw instructions to step to reach `emulated` (base-rate instructions
+    /// since ready); 0 when already past it.
+    pub fn instructions_until(&self, emulated: u64) -> u64 {
+        elektron_native_boot::clock::scale_instr(
+            emulated.saturating_sub(self.elapsed_emulated()),
+            self.cf_ips(),
+        )
+    }
+
     fn record_input(&mut self, mut event: Value) {
         if self.inputs.len() >= INPUT_LOG_LIMIT {
             return;
         }
-        event["at_instr"] =
-            elektron_native_boot::clock::unscale_instr(self.elapsed_instructions(), self.cf_ips())
-                .into();
+        event["at_instr"] = self.elapsed_emulated().into();
         #[cfg(feature = "sharc")]
         if let Some(sharc) = self.sharc() {
             event["dsp_frame"] = sharc.handle.frames_sent().into();
@@ -477,6 +512,14 @@ fn audio_out_for(options: &AudioOptions) -> AudioOut {
     #[cfg(not(feature = "play"))]
     let open =
         || -> Result<Box<dyn PcmSink>, String> { Err("built without the play feature".into()) };
+    audio_out_from(options, open)
+}
+
+#[cfg(feature = "sharc")]
+fn audio_out_from(
+    options: &AudioOptions,
+    open: impl FnOnce() -> Result<Box<dyn PcmSink>, String>,
+) -> AudioOut {
     AudioOut::new(
         options.playback,
         pace_seconds(options.buffer_seconds),
@@ -487,18 +530,32 @@ fn audio_out_for(options: &AudioOptions) -> AudioOut {
 
 /// Observations for headless hosts; the desktop app does not use them.
 impl CoupledRuntime {
+    /// Whether this runtime can capture native PCM, including patched peers
+    /// whose audio output is otherwise idle.
+    pub fn can_capture_pcm(&self) -> bool {
+        self.has_audio() || (self.companion.kind() == Kind::Peer && self.emulator.has_peer_audio())
+    }
+
     /// Start accumulating PCM statistics and hash (and keep the samples when
-    /// `keep`). Call right after construction to cover the whole run. Does
-    /// nothing without a PCM-producing companion.
+    /// `keep`). Call right after construction to cover the whole run.
     pub fn observe_pcm(&mut self, keep: bool) {
-        if self.has_audio() {
+        if self.can_capture_pcm() {
+            self.discard_unobserved_peer_pcm();
             self.out.observe(keep);
         }
     }
+
     /// PCM seen since `observe_pcm`, up to the last `snapshot()`/`sync`.
     pub fn pcm_tap(&self) -> Option<&PcmTap> {
-        self.has_audio().then(|| self.out.tap()).flatten()
+        self.out.tap()
     }
+
+    fn discard_unobserved_peer_pcm(&mut self) {
+        if !self.has_audio() && !self.out.observes_pcm() {
+            self.emulator.take_pcm();
+        }
+    }
+
     /// Why the DSP stopped, once it has (set when a frame exchange fails).
     pub fn dsp_halted(&self) -> Option<String> {
         self.companion.halted()
@@ -530,7 +587,7 @@ impl CoupledRuntime {
     }
     /// Drain and stop the PCM capture, returning any recorded write error.
     pub fn stop_pcm_capture(&mut self) -> Result<(), String> {
-        if self.has_audio() {
+        if self.can_capture_pcm() {
             self.sync_audio();
             self.out.stop_capture()
         } else {
@@ -540,12 +597,13 @@ impl CoupledRuntime {
     /// Capture the emulator's own PCM (before the output buffer) to `path`:
     /// a float WAV when it ends in .wav, else raw f32le. No length limit.
     pub fn capture_pcm(&mut self, path: &std::path::Path) -> Result<(), String> {
-        if !self.has_audio() {
+        if !self.can_capture_pcm() {
             return Err("no native audio session".into());
         }
         // The DSP worker runs ahead of the host by a number of frames that depends on host timing. Drain them first, so that the
         // capture starts at the frame the ColdFire has sent (the same stream position in every run), not at a varying one.
         self.sync_audio();
+        self.discard_unobserved_peer_pcm();
         self.out.start_capture(path)
     }
 }

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { Sample, prepareUpload } from '@digi/dk-session/dksample';
 import { openSamples } from '@digi/dk-session/samples';
-import { button, encoder, repoRoot } from '@digi/test-support';
+import { encoder, repoRoot } from '@digi/test-support';
 import { expect } from 'vitest';
 import { liveArtifacts, record } from '@digi/regression/runtime/artifacts.ts';
 import { installWithDebug } from '@digi/regression/runtime/debug-install.ts';
@@ -72,25 +72,25 @@ runtimeTests(
       const view = async () => (await session.client.framebufferGet({ hash: true, data: false })).sha256 ?? '';
       /** SMP of track 1: `_dv_params` is rewritten only while a voice renders, so TRIG 1 is held for the read. */
       const smp = async () => {
-        await session.client.inputButton(button('TRIG 1'), true);
+        await session.client.inputButton(session.key('TRIG 1'), true);
         try {
           await ui.settle(300);
           const peek = await memory(session).dsp(planSymbol(plan, '_dv_params'), 4);
           expect(peek.unknown, 'the SMP word is readable while a voice renders').toBe(0);
           return Buffer.from(peek.hex, 'hex').readUInt32LE(0) >> 8;
         } finally {
-          await session.client.inputButton(button('TRIG 1'), false);
+          await session.client.inputButton(session.key('TRIG 1'), false);
         }
       };
       /** Press D, turn `name` once, release D. */
       const pressTurn = async (name: 'ENC D' | 'ENC C') => {
-        await session.client.inputButton(button('PUSH D'), true);
+        await session.client.inputButton(session.key('PUSH D'), true);
         try {
           await ui.settle(100);
           await session.client.inputTurn(encoder(name), 1);
           await ui.settle(200);
         } finally {
-          await session.client.inputButton(button('PUSH D'), false);
+          await session.client.inputButton(session.key('PUSH D'), false);
         }
         await ui.settle(1500);
       };
@@ -109,12 +109,12 @@ runtimeTests(
         const browser = await view();
         await move('UP', inFolder.length + 3);
         await move('DOWN', fileRow(name));
-        if (hold) await session.client.inputButton(button('TRIG 1'), true);
+        if (hold) await session.client.inputButton(session.key('TRIG 1'), true);
         try {
           if (hold) await ui.settle(200);
           await ui.tap('YES', 300);
         } finally {
-          if (hold) await session.client.inputButton(button('TRIG 1'), false);
+          if (hold) await session.client.inputButton(session.key('TRIG 1'), false);
         }
         await ui.settle(1500);
         return browser;

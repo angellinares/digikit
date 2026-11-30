@@ -1,4 +1,4 @@
-import { button, encoder, type Session } from '@digi/test-support';
+import { encoder, type Session } from '@digi/test-support';
 import { SETTLE, type Rt } from './panel-waits.ts';
 import { bounded } from './guest-access.ts';
 
@@ -10,4 +10,4 @@ export async function panelTurn(rt: Rt, enc: string, by: number, ms: number) {
 
 /** Hold or release a key (Python `emu.button`). */
 export const panelKey = (session: Session, key: string, down: boolean) =>
-  bounded(() => session.client.inputButton(button(key), down));
+  bounded(() => session.client.inputButton(session.key(key), down));

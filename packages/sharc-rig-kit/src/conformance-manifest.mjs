@@ -15,8 +15,11 @@ export const NEGATIVE_VARIANTS = {
 export const dspSourcePaths = (manifest, device) =>
   (manifest.object ?? [])
     .filter((object) => !object.devices || object.devices.includes(device))
+    .filter((object) => (object.requires?.dsp ?? 'sharc') === 'sharc')
     .flatMap((object) =>
-      (object.sources ?? []).filter((source) => source.endsWith('.s') && source.split('/').includes('dsp')),
+      (object.sources ?? []).filter(
+        (source) => source.endsWith('.s') && ['dsp', 'sharc'].some((part) => source.split('/').includes(part)),
+      ),
     );
 
 /** The two rig suites already exclude these runtime fault and commit fixtures. */

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { LOG_KIND } from '@digi/dk-session/gen_proto';
-import { button, emulatorClock, MS, repoRoot, waitClock } from '@digi/test-support';
+import { emulatorClock, MS, repoRoot, waitClock } from '@digi/test-support';
 import { expect, test } from 'vitest';
 import type { PatchedSession } from '@digi/regression/test-runtime.ts';
 import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
@@ -183,7 +183,7 @@ cardRigs('service providers', { dsp: 'zero', roots: RT, symbols: CARD_SYMBOLS },
     const before = await hits();
     expect(before.length, 'the user logged the count').toBeGreaterThan(0);
     expect(before.at(-1)!, 'the hook ran').toBeGreaterThanOrEqual(1);
-    await rt.session.client.inputTap(button('SETTINGS'), 100 * MS);
+    await rt.session.client.inputTap(rt.session.key('SETTINGS'), 100 * MS);
     await waitClock(emulatorClock(rt.session), 3000); // the SETTINGS rebuild after the tap: no event marks it
     const after = await hits();
     expect(after.at(-1)!, 'the count does not fall').toBeGreaterThanOrEqual(before.at(-1)!);

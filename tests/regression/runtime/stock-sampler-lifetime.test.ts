@@ -4,7 +4,7 @@ import path from 'node:path';
 import type { DkSession } from '@digi/dk-session';
 import { Sample, prepareUpload } from '@digi/dk-session/dksample';
 import { openSamples } from '@digi/dk-session/samples';
-import { button, repoRoot, type Session } from '@digi/test-support';
+import { repoRoot, type Session } from '@digi/test-support';
 import { expect, test } from 'vitest';
 import { withSession } from '../session-handle.ts';
 import { withWaitApi } from '../wait-api.ts';
@@ -157,7 +157,7 @@ async function discovery(
     await session.client.call('pcm.tap', { action: 'start' });
     await session.client.call('pcm.tap', { action: 'capture', path: file });
     try {
-      await session.client.inputButton(button('TRIG 1'), true);
+      await session.client.inputButton(session.key('TRIG 1'), true);
       await expectPollEmulated(
         session,
         async () => ((await session.client.call('pcm.tap', { action: 'report' })) as { samples: number }).samples,
@@ -165,7 +165,7 @@ async function discovery(
         { emulatedMs: 60000, intervalMs: 250 },
       );
     } finally {
-      await session.client.inputButton(button('TRIG 1'), false);
+      await session.client.inputButton(session.key('TRIG 1'), false);
       await session.client.call('pcm.tap', { action: 'capture_stop' });
     }
     const wav = readFileSync(file);

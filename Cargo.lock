@@ -1281,6 +1281,9 @@ dependencies = [
 [[package]]
 name = "dkrt-sdk"
 version = "0.1.0"
+dependencies = [
+ "dkneeds",
+]
 
 [[package]]
 name = "dkrt-svc-bitmap"
@@ -3555,6 +3558,7 @@ dependencies = [
  "dkrt-svc-fx",
  "dkrt-svc-lfo",
  "dkrt-svc-machines",
+ "dkrt-svc-rows",
  "dkrt-svc-shortcuts",
  "dksharc",
  "dkupload",

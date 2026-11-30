@@ -167,10 +167,11 @@ export interface LoadOptions {
   sourceSha256?: string;
   imageSha256?: string;
 }
-/** The controller's report of the runtime patch of the running image: `patched` with the set and whether the image came from the
- * cache, or `patched: false` for an image that already had a patch record. `null`: stock, no runtime requested. */
+/** The running image's patch information, or null for stock. `patched` means this load applied the named set. */
 export interface RuntimePatch {
   patched: boolean;
+  has_runtime?: boolean;
+  image_id?: string | null;
   set?: string;
   cache_hit?: boolean;
   modules?: string[];
@@ -179,6 +180,9 @@ export interface RuntimePatch {
 }
 export interface FirmwareInfo {
   runtime: RuntimePatch | null;
+  /** A Workbench flash recipe is only known after the booted container was verified. */
+  flashedRecipe?: string;
+  imageSha256?: string;
   /** The DSP choice of the running image (`status.dsp_enabled`) and the launcher's flag (`status.dsp_flag`), when it gave one. */
   dsp?: { enabled: boolean; flag: boolean | null };
 }

@@ -72,7 +72,7 @@ export interface BootWindowTarget {
   clock: Pick<Clock, 'now' | 'pause'>;
 }
 
-const num = (table: Record<string, unknown>, key: string, where: string): number => {
+export const num = (table: Record<string, unknown>, key: string, where: string): number => {
   const v = table[key];
   if (typeof v !== 'number' || !Number.isInteger(v) || v < 0)
     throw new Error(`${where}: ${key} must be a non-negative integer`);
@@ -126,7 +126,7 @@ export function bootWindowFactsOf(
 }
 
 /** The parsed device file of `device` (found by `[device] short`). */
-function deviceFile(device: Device): { name: string; file: { ui?: Record<string, unknown> } } {
+export function deviceFile(device: Device): { name: string; file: { ui?: Record<string, unknown> } } {
   const dir = path.join(repoRoot(), 'devices');
   for (const name of fs.readdirSync(dir).filter((n) => n.endsWith('.toml'))) {
     const file = parseToml(fs.readFileSync(path.join(dir, name), 'utf8')) as {

@@ -64,9 +64,11 @@ export interface FirmwareLoadParams {
 }
 
 export type RuntimeIdentity =
-  | { patched: false; reason: string }
+  | { patched: false; reason: string; has_runtime?: boolean; modules?: string[]; base_sha256?: string }
   | {
       patched: true;
+      has_runtime?: boolean;
+      image_id?: string | null;
       set: string;
       cache_hit: boolean;
       modules: string[];
@@ -173,7 +175,7 @@ export interface StatusResult {
   /** The device's second processor as it runs: "sharc" (a SHARC DSP session), "peer" (a peer CPU runs its program), "responder"
    * (the mailbox stand-in for a peer CPU), "zero" (a DSP stand-in that answers zeros) or "none". */
   dsp?: 'sharc' | 'peer' | 'responder' | 'zero' | 'none' | (string & {});
-  audio?: { halted?: unknown; [key: string]: unknown } | null;
+  audio?: { halted?: unknown; missing_blocks?: number; continuity?: unknown; [key: string]: unknown } | null;
   /** null until the first window has closed (about a second of emulated time) or without a firmware. */
   load?: LoadStatus | null;
   /** Progress of a cold boot inside `firmware.load`, null otherwise. `icount` restarts at 0 on a soft reset: any change is progress. */

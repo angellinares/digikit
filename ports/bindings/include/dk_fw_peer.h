@@ -6,6 +6,36 @@
 #include <stdbool.h>
 #include <stddef.h>
 
+/* The ten halfwords of one digital voice in the frame: word 0 is the machine type << 8 (index 17), word 1 the TUNE (index 18, 1/256 semitone around 0x4000), words 2 to 4, 6, 8 and 9 knobs, word 5 a knob that MAIN sends as 0x7f00 minus the value (except for the machine types 0x25 and 0x2c), word 7 the gate. Word k holds table index 17 + k (finding 173 'Knob mapping'). */
+typedef struct PeerVoiceWords {
+    uint16_t word[10];
+} PeerVoiceWords;
+_Static_assert(sizeof(PeerVoiceWords) == 0x14, "PeerVoiceWords size");
+_Static_assert(offsetof(PeerVoiceWords, word) == 0x0, "PeerVoiceWords.word offset");
+
+/* The 0x1b0-byte MAIN-to-peer frame of eight digital voices (bit v of a mask is voice v): `voice` the knob words, `note` the smoothed note << 16 (127 is 0x7f0000; transpose and portamento in, TUNE not), `velocity` the event velocity 1..127 << 8, `start` the voices that trig this tick, `release` the voices that release or are stolen this tick, `kill` the choked voices (the low byte of the halfword at 0x182), `kill_mute` the killed or muted voices. Bytes 0xa0..0x14f (filter and amp words), 0x184..0x1a7 and 0x1a9..0x1af are not read by digikit. */
+typedef struct PeerFrame {
+    PeerVoiceWords voice[8];
+    uint8_t _pad0[176];
+    uint32_t note[8];
+    uint16_t velocity[8];
+    uint8_t start;
+    uint8_t release;
+    uint8_t _pad1[1];
+    uint8_t kill;
+    uint8_t _pad2[36];
+    uint8_t kill_mute;
+    uint8_t _pad3[7];
+} PeerFrame;
+_Static_assert(sizeof(PeerFrame) == 0x1b0, "PeerFrame size");
+_Static_assert(offsetof(PeerFrame, voice) == 0x0, "PeerFrame.voice offset");
+_Static_assert(offsetof(PeerFrame, note) == 0x150, "PeerFrame.note offset");
+_Static_assert(offsetof(PeerFrame, velocity) == 0x170, "PeerFrame.velocity offset");
+_Static_assert(offsetof(PeerFrame, start) == 0x180, "PeerFrame.start offset");
+_Static_assert(offsetof(PeerFrame, release) == 0x181, "PeerFrame.release offset");
+_Static_assert(offsetof(PeerFrame, kill) == 0x183, "PeerFrame.kill offset");
+_Static_assert(offsetof(PeerFrame, kill_mute) == 0x1a8, "PeerFrame.kill_mute offset");
+
 /* st-1.42 0x401181ec: the container section depacker. It skips the 8-byte stream header, has no output bound and returns the output length in D0. */
 uint32_t dk_fw_peer_depack(const uint8_t *src, uint8_t *dst) __asm__("cf.peer.fn.depack");
 /* st-1.42 0x40116d7a: the NOR flash read `void f(u32 src, u32 len, u8 *dst)` (byte loop on the SPI controller, takes the NOR mutex). The peer thread calls it for the section 6 and section 7 payloads; core/peer-image forwards the section 6 call to it. */

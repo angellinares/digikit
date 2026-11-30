@@ -1,6 +1,7 @@
+import { firmwarePatchSetLabel, hasFirmwareRuntime } from '@digi/workbench-core/firmware/firmware-image.ts';
 import { Show, untrack, type JSX } from 'solid-js';
 import { deviceNameOf, registry } from '@digi/workbench-core/data/device-profiles.ts';
-import { audioProcessorLabel } from '../dsp-core';
+import { audioProcessorKind, audioProcessorLabel } from '../dsp-core';
 import DefaultModules from '@digi/workbench-core/ui/firmware/DefaultModules.tsx';
 import { CHART, FOLDER, Icon, MODULES, PAUSE, PLAY, RELOAD, RESTART } from '../icons';
 import type { createEmulatorFirmware } from './firmware';
@@ -70,8 +71,8 @@ export default function FirmwareToolbar(props: {
     const parts = fileLabel().split('/');
     return parts.length > 3 ? `…/${parts.slice(-3).join('/')}` : fileLabel();
   };
-  const processor = () =>
-    audioProcessorLabel(registry.ids.includes(props.device) ? registry.get(props.device) : undefined);
+  const deviceRecord = () => (registry.ids.includes(props.device) ? registry.get(props.device) : undefined);
+  const processor = () => audioProcessorLabel(deviceRecord());
   return (
     <header class="page-head emu-head" hidden={props.hidden}>
       <h2>Emulator</h2>
@@ -132,37 +133,31 @@ export default function FirmwareToolbar(props: {
         />
         <span class="long">Boot with runtime</span>
         <span class="short">Runtime</span>
-        <Show when={info()}>
+        <Show when={status() && info()}>
           {(i) => (
             <span
               class="rt"
-              classList={{ on: !!i().runtime?.patched, pending: runtimePending() }}
-              title={
-                runtimePending()
-                  ? `The running image ${i().runtime ? 'has' : 'has no'} runtime; the tick applies at the next Reload (${props.reloadKey}) or Open`
-                  : i().runtime?.patched
-                    ? `${i().runtime?.modules?.length ?? 0} modules of the "${i().runtime?.set}" set, ${i().runtime?.cache_hit ? 'from the image cache' : 'patched now'}`
-                    : i().runtime
-                      ? 'The image has a patch record: it is loaded as it is'
-                      : 'The image is loaded as it is'
-              }
+              classList={{ on: hasFirmwareRuntime(i()) }}
+              title={`Running image · ${firmwarePatchSetLabel(i())}`}
             >
-              {runtimePending()
-                ? 'on next Reload'
-                : i().runtime?.patched
-                  ? `${i().runtime?.set}${i().runtime?.cache_hit ? ' (cached)' : ''}`
-                  : i().runtime
-                    ? 'patched image'
-                    : 'stock'}
+              {hasFirmwareRuntime(i()) ? 'active' : 'off'}
             </span>
           )}
+        </Show>
+        <Show when={runtimePending()}>
+          <span
+            class="rt pending"
+            title={`Your Runtime choice applies at the next Reload (${props.reloadKey}) or Open`}
+          >
+            on next Reload
+          </span>
         </Show>
       </label>
       <label
         class="tag opt"
         title={
           dspHere()
-            ? `Run the ${processor()} at the next Open or Reload. Off: run the main CPU without it.`
+            ? `Run the ${processor()} (${audioProcessorKind(deviceRecord())}) at the next Open or Reload. Off: run the main CPU without it.`
             : `${deviceNameOf(props.device)} has no separate audio processor`
         }
       >

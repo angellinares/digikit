@@ -125,7 +125,7 @@ pub mod link {
     }
 
     unsafe extern "C" {
-        /// The 4-byte address literal of `addq.l #1,<counter>` in the block interrupt handler's tail: the firmware's DSP block counter, 1500 per second from boot. core/runtime reads it.
+        /// The 4-byte address literal of `addq.l #1,<counter>` in the block interrupt handler's tail: the firmware's DSP block counter, 1500 per second from boot. core/runtime reads it. On the Syntakt the same tail is the MAIN audio tick `vector_191_handler` (st-1.42 0x400a38ce, finding 173): `addq.l #1,0x43bdd834` at 0x400a54d8, the word's only writer, one frame (32 samples at 48 kHz) per count.
         #[link_name = "cf.link.site.block_isr.counter_lit"]
         pub static BLOCK_ISR_COUNTER_LIT: u8;
     }
@@ -144,6 +144,36 @@ pub mod link {
 }
 
 pub mod machine {
+    /// The first 0x204 bytes of Syntakt's MachineListView. The constructor stores the zero-based track, Menu and stock type. The movement callback is invoked with the address of its std::function storage in the view.
+    #[repr(C)]
+    pub struct PeerMachineList {
+        pub _pad0: [u8; 76],
+        pub menu: u8,
+        pub _pad1: [u8; 3],
+        pub items_begin: u32,
+        pub items_end: u32,
+        pub items_capacity: u32,
+        pub selected: u32,
+        pub _pad2: [u8; 364],
+        pub stock_type: u32,
+        pub _pad3: [u8; 28],
+        pub move_callback: u8,
+        pub _pad4: [u8; 19],
+        pub track: u32,
+    }
+    #[cfg(target_arch = "m68k")]
+    const _: () = {
+        assert!(core::mem::size_of::<PeerMachineList>() == 0x204);
+        assert!(core::mem::offset_of!(PeerMachineList, menu) == 0x4c);
+        assert!(core::mem::offset_of!(PeerMachineList, items_begin) == 0x50);
+        assert!(core::mem::offset_of!(PeerMachineList, items_end) == 0x54);
+        assert!(core::mem::offset_of!(PeerMachineList, items_capacity) == 0x58);
+        assert!(core::mem::offset_of!(PeerMachineList, selected) == 0x5c);
+        assert!(core::mem::offset_of!(PeerMachineList, stock_type) == 0x1cc);
+        assert!(core::mem::offset_of!(PeerMachineList, move_callback) == 0x1ec);
+        assert!(core::mem::offset_of!(PeerMachineList, track) == 0x200);
+    };
+
     unsafe extern "C" {
         /// DT2: returns the current track's machine type as a signed long, -1 without a track; the SRC page hook calls it.
         #[link_name = "cf.machine.fn.current_track_type"]
@@ -159,7 +189,7 @@ pub mod machine {
     // cf.machine.fn.permit: no sig yet
 
     unsafe extern "C" {
-        /// The KitActive set-machine wrapper the machine chooser commits through: `(KitActive *, track, type, 1, 1)`. It clamps the track to 0..15, calls the machine setter on the track object (k + 0x6c + track * 0x3c0; the setter checks the permit and sends the change), and updates the mask of tracks that hold the special type. DT2 0x40036798, DN2 0x40031880. Finding 150. The debug module's SETUP command calls it from the UI task.
+        /// The KitActive set-machine wrapper the machine chooser commits through: `(KitActive *, track, type, 1, 1)`. It clamps the track to 0..15, calls the machine setter on the track object (k + 0x6c + track * 0x3c0; the setter checks the permit and sends the change), and updates the mask of tracks that hold the special type. DT2 0x40036798, DN2 0x40031880, ST 0x4000f7be (12 tracks, special type 0x23; finding 175). Finding 150. The debug module's SETUP command calls it from the UI task.
         #[link_name = "cf.machine.fn.set_kit"]
         pub fn set_kit(kit: u32, track: i32, ty: i32, flag4: i32, flag5: i32) -> i32;
     }
@@ -181,19 +211,25 @@ pub mod machine {
     }
 
     unsafe extern "C" {
-        /// Display-name table of the machines, 12 bytes per type (long name, short name, header hint); the anchor is the pointer operand at +0x12 of the long-name accessor.
+        /// Display-name table of the machines, 12 bytes per type (long name, short name, header hint); the anchor is the pointer operand at +0x12 of the long-name accessor. Syntakt 1.42: 8 bytes per type (long name, short name; no hint), 45 types, the operand at +0xe.
         #[link_name = "cf.machine.data.name.table"]
         pub static NAME_TABLE: u8;
     }
 
     unsafe extern "C" {
-        /// Table of permission longs, one per machine type (7 on DT2, 5 on DN2); the anchor is the pointer operand of the permit function's lea at +0x1a.
+        /// Syntakt 1.42: the page map, 132 bytes (33 words) per machine type, 45 types (row 34, the template of the added rows, is all 0x13); the anchor is the `addi.l #table,D0` operand of FUN_400a6598 at +0x22. A pseudo type 45 (track 12) is read through the same function and is not a row.
+        #[link_name = "cf.machine.data.pagemap.table"]
+        pub static PAGEMAP_TABLE: u8;
+    }
+
+    unsafe extern "C" {
+        /// Table of permission longs, one per machine type (7 on DT2, 5 on DN2); the anchor is the pointer operand of the permit function's lea at +0x1a. Syntakt 1.42: 45 longs found by their first six words; the second halfword is the track-class mask (0xff0: digital tracks 0 to 7), and two readers address the table at +2.
         #[link_name = "cf.machine.data.permit.table"]
         pub static PERMIT_TABLE: u8;
     }
 
     unsafe extern "C" {
-        /// DT2 only: a 7-byte per-type byte table (cd d6 df e8 f1 00 fb) read behind a type bound by six firmware functions; what the bytes mean is not known.
+        /// DT2: a 7-byte per-type byte table (cd d6 df e8 f1 00 fb) read behind a type bound by six firmware functions; what the bytes mean is not known. Syntakt 1.42: a 45-byte table read by one function (FUN_4002eeb4); the operand is at +0xc.
         #[link_name = "cf.machine.data.pertype.table"]
         pub static PERTYPE_TABLE: u8;
     }
@@ -588,6 +624,8 @@ pub mod page {
 }
 
 pub mod param {
+    // cf.param.fn.descriptor.range: no sig yet
+
     unsafe extern "C" {
         /// The absolute parameter setter the stock page uses after a turn and the sample list uses after a pick: (obj, code, raw, track, 1, 1, 1). Clamps raw to the row range, stores it in the sound, notifies the project and the observers. obj is the parameter object of the page (view vtable 0xc4 (view, code, track)). DT2 0x4003b570, DN2 0x40037326.
         #[link_name = "cf.param.fn.set_value"]
@@ -596,8 +634,10 @@ pub mod param {
 
     // cf.param.fn.value_class: no sig yet
 
+    // cf.param.fn.value_class_b: no sig yet
+
     unsafe extern "C" {
-        /// the parameter table (60-byte rows), by the signature of its reader. The lfo service reads its address to name the stock rows of the WAVE parameters (`cf.lfo.data.wave_row.N`) in the RAM copy that `core/rows` makes.
+        /// The stock parameter table (60-byte rows on Digitakt II and Digitone II, 52 on Syntakt), by its reader. The LFO service reads its address to name stock WAVE rows in the RAM copy.
         #[link_name = "cf.param.data.descriptor_table"]
         pub static DESCRIPTOR_TABLE: u8;
     }
@@ -610,6 +650,44 @@ pub mod param {
 }
 
 pub mod peer {
+    /// The ten halfwords of one digital voice in the frame: word 0 is the machine type << 8 (index 17), word 1 the TUNE (index 18, 1/256 semitone around 0x4000), words 2 to 4, 6, 8 and 9 knobs, word 5 a knob that MAIN sends as 0x7f00 minus the value (except for the machine types 0x25 and 0x2c), word 7 the gate. Word k holds table index 17 + k (finding 173 'Knob mapping').
+    #[repr(C)]
+    pub struct PeerVoiceWords {
+        pub word: [u16; 10],
+    }
+    #[cfg(target_arch = "m68k")]
+    const _: () = {
+        assert!(core::mem::size_of::<PeerVoiceWords>() == 0x14);
+        assert!(core::mem::offset_of!(PeerVoiceWords, word) == 0x0);
+    };
+
+    /// The 0x1b0-byte MAIN-to-peer frame of eight digital voices (bit v of a mask is voice v): `voice` the knob words, `note` the smoothed note << 16 (127 is 0x7f0000; transpose and portamento in, TUNE not), `velocity` the event velocity 1..127 << 8, `start` the voices that trig this tick, `release` the voices that release or are stolen this tick, `kill` the choked voices (the low byte of the halfword at 0x182), `kill_mute` the killed or muted voices. Bytes 0xa0..0x14f (filter and amp words), 0x184..0x1a7 and 0x1a9..0x1af are not read by digikit.
+    #[repr(C)]
+    pub struct PeerFrame {
+        pub voice: [crate::peer::PeerVoiceWords; 8],
+        pub _pad0: [u8; 176],
+        pub note: [u32; 8],
+        pub velocity: [u16; 8],
+        pub start: u8,
+        pub release: u8,
+        pub _pad1: [u8; 1],
+        pub kill: u8,
+        pub _pad2: [u8; 36],
+        pub kill_mute: u8,
+        pub _pad3: [u8; 7],
+    }
+    #[cfg(target_arch = "m68k")]
+    const _: () = {
+        assert!(core::mem::size_of::<PeerFrame>() == 0x1b0);
+        assert!(core::mem::offset_of!(PeerFrame, voice) == 0x0);
+        assert!(core::mem::offset_of!(PeerFrame, note) == 0x150);
+        assert!(core::mem::offset_of!(PeerFrame, velocity) == 0x170);
+        assert!(core::mem::offset_of!(PeerFrame, start) == 0x180);
+        assert!(core::mem::offset_of!(PeerFrame, release) == 0x181);
+        assert!(core::mem::offset_of!(PeerFrame, kill) == 0x183);
+        assert!(core::mem::offset_of!(PeerFrame, kill_mute) == 0x1a8);
+    };
+
     unsafe extern "C" {
         /// st-1.42 0x401181ec: the container section depacker. It skips the 8-byte stream header, has no output bound and returns the output length in D0.
         #[link_name = "cf.peer.fn.depack"]

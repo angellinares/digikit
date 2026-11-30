@@ -258,11 +258,12 @@ fn runtime_from(
     bytes: &[u8],
     image: Option<PathBuf>,
     audio: Option<&AudioOptions>,
+    host_playback: bool,
     synced: bool,
 ) -> Result<(Runtime, Option<ReadError>), String> {
     let (card, error) = card_for(image)?;
     let used_card = saved_overlay_applied(card.as_ref(), synced);
-    let mut runtime = Runtime::new(bytes, card, audio)?;
+    let mut runtime = Runtime::with_host_playback(bytes, card, audio, host_playback)?;
     if used_card {
         runtime.relax_fs_check();
     }
@@ -413,6 +414,10 @@ pub struct Config {
     /// real time), and a mouse click on the faceplate lasts seconds of emulated time: the firmware sees a long press, so SETTINGS opens
     /// nothing. The desktop app sets it; the daemon and the tests keep the full speed.
     pub pace_free: bool,
+    /// The host plays live audio (the desktop app; the daemon and the tests do not). A runtime built from `AudioOptions` follows
+    /// `AudioOptions::playback` (the desktop sets both from `--no-audio`); a runtime built without options, a device with no
+    /// SHARC+ profile, follows this, so every device's player (SHARC or peer CPU) has the one setting.
+    pub playback: bool,
     /// The +Drive folder the startup card (`firmware.load`'s `card`) was built from: `card.export` writes
     /// there, and with `sync` a quit does so too.
     pub card_folder: Option<CardSource>,
@@ -454,6 +459,7 @@ impl Config {
             events: Events::default(),
             on_quit: None,
             remember_card: false,
+            playback: false,
             pace_free: false,
             card_folder: None,
             mirror_dir: None,
@@ -532,7 +538,6 @@ struct FlashBoot {
     from_epoch: u64,
     container_sha256: String,
     syx_sha256: String,
-    runtime_info: Option<Value>,
 }
 
 impl FlashBoot {
@@ -548,7 +553,6 @@ impl FlashBoot {
             from_epoch,
             container_sha256: firmware::sha256_hex(&container),
             syx_sha256: firmware::sha256_hex(&image),
-            runtime_info: patch_runtime_info(&image),
         };
         Ok((image, boot))
     }
@@ -562,10 +566,40 @@ impl FlashBoot {
     }
 }
 
+fn includes_runtime(modules: &[String]) -> bool {
+    modules
+        .iter()
+        .any(|module| patchkit::live::owner_id(module) == "core/runtime")
+}
+
 fn patch_runtime_info(image: &[u8]) -> Option<Value> {
-    patchkit::verify::patch_record(image).ok().flatten().map(|record| {
-        json!({"patched": true, "modules": record.modules, "base_sha256": record.base_sha256})
-    })
+    patchkit::verify::patch_record(image)
+        .ok()
+        .flatten()
+        .map(|record| {
+            json!({
+                "patched": false, "reason": "the image has a patch record",
+                "has_runtime": includes_runtime(&record.modules),
+                "modules": record.modules, "base_sha256": record.base_sha256,
+            })
+        })
+}
+
+fn installed_runtime_info(image: &[u8], report: &Value) -> Option<Value> {
+    report
+        .get("runtime")
+        .filter(|r| r["patched"] == true && r["set"].is_string())
+        .cloned()
+        .or_else(|| patch_runtime_info(image))
+}
+
+/// The runtime report of a load. A report this load built (`patched: true`) is the answer. Otherwise the report kept for the same installed image (a restart) stays: an input that
+/// already has a patch record reports `patched: false` without a set, which would replace the kept report with less.
+fn load_runtime_report(requested: Option<Value>, kept: Option<Value>) -> Option<Value> {
+    match requested {
+        Some(r) if r["patched"] == true => Some(r),
+        other => kept.or(other),
+    }
 }
 
 struct Loaded {
@@ -575,6 +609,8 @@ struct Loaded {
     base_sha: String,
     /// The firmware as running now (the base plus injected changes).
     current: Vec<u8>,
+    /// The patch report belongs to these installed bytes, never to a load still in progress.
+    runtime_info: Option<Value>,
     card: Option<PathBuf>,
     base_analysis: Option<Analysis>,
     current_analysis: Option<Analysis>,
@@ -585,6 +621,7 @@ impl Loaded {
         Self {
             base_sha: firmware::sha256_hex(&bytes),
             base: Some(bytes.clone()),
+            runtime_info: patch_runtime_info(&bytes),
             current: bytes,
             card,
             base_analysis: None,
@@ -755,10 +792,12 @@ struct Actor {
     sharc_profile_base: (u64, u64, u64),
     /// `cf.profile` and `sharc.profile` were switched on and not off since: a new runtime (firmware load, restart) starts them again.
     cf_profile_wanted: bool,
+    cf_profile_peer_wanted: bool,
     sharc_profile_wanted: bool,
     /// How many times a new runtime re-armed each profile since the last explicit `enable` of that profile: the counters of a
     /// read restarted that many times, and the reader can tell its recording has a gap.
     cf_profile_restarts: u64,
+    cf_profile_peer_restarts: u64,
     sharc_profile_restarts: u64,
     /// The session id the webview protocol checks.
     session: u64,
@@ -805,6 +844,8 @@ struct Actor {
     /// `firmware.load {auto_no}`: press NO once the runtime it installs is ready.
     want_auto_no: bool,
     remember_card: bool,
+    /// `Config::playback`.
+    host_playback: bool,
     /// `Config::pace_free`.
     pace_free: bool,
     /// The wall clock and the emulated instruction count at the start of the current paced stretch (see `must_wait_for_clock`).
@@ -812,8 +853,6 @@ struct Actor {
     /// Taken by the first load that mounts a card image.
     startup_card_folder: Option<CardSource>,
     repo_root: Option<PathBuf>,
-    /// The patch report for the image now running (`status.firmware.runtime`), or null.
-    runtime_info: Option<Value>,
     /// The last guest flash that installed the current image. Explicit loads drop the receipt.
     flash_boot: Option<FlashBoot>,
     /// The ready state `dev.reload` restores before it writes module code (see `rpc_dev_reload`).
@@ -862,6 +901,39 @@ fn no_firmware<T>() -> Result<T, RpcError> {
     Err(RpcError::no_firmware())
 }
 
+/// The ColdFire core a `cf.profile` call addresses.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(feature = "cf-profile"), allow(dead_code))]
+enum CfCore {
+    Main,
+    Peer,
+}
+
+#[cfg_attr(not(feature = "cf-profile"), allow(dead_code))]
+impl CfCore {
+    fn parse(core: Option<&str>) -> Result<Self, RpcError> {
+        match core {
+            None | Some("main") => Ok(Self::Main),
+            Some("peer") => Ok(Self::Peer),
+            Some(other) => Err(RpcError::bad_params(format!(
+                "core is \"main\" or \"peer\", not \"{other}\""
+            ))),
+        }
+    }
+}
+
+/// The peer profile needs a peer core in the runtime (its presence comes from the device profile).
+#[cfg_attr(not(feature = "cf-profile"), allow(dead_code))]
+fn require_peer(has_peer_cpu: bool) -> Result<(), RpcError> {
+    if has_peer_cpu {
+        Ok(())
+    } else {
+        Err(RpcError::bad_params(
+            "no peer CPU in this runtime (the device has none, or it runs the mailbox responder)",
+        ))
+    }
+}
+
 #[cfg(feature = "sharc")]
 fn frames(runtime: &Runtime) -> u64 {
     runtime.frames_sent()
@@ -903,8 +975,10 @@ impl Actor {
             pcm_source: config.pcm_source,
             sharc_profile_base: (0, 0, 0),
             cf_profile_wanted: false,
+            cf_profile_peer_wanted: false,
             sharc_profile_wanted: false,
             cf_profile_restarts: 0,
+            cf_profile_peer_restarts: 0,
             sharc_profile_restarts: 0,
             session: 0,
             epoch: 0,
@@ -945,11 +1019,11 @@ impl Actor {
             auto_no: false,
             want_auto_no: false,
             remember_card: config.remember_card,
+            host_playback: config.playback,
             pace_free: config.pace_free,
             pace_anchor: None,
             startup_card_folder: config.card_folder,
             repo_root: config.repo_root,
-            runtime_info: None,
             flash_boot: None,
             reload: None,
             maps_cache: None,
@@ -1056,6 +1130,8 @@ impl Actor {
             }
         };
         let loaded = self.loaded.as_ref().expect("checked above");
+        let same_image = flashed_image.is_none();
+        let runtime_info = same_image.then(|| loaded.runtime_info.clone()).flatten();
         let (bytes, card, base_sha, base_bytes) = (
             flashed_image.unwrap_or_else(|| loaded.current.clone()),
             loaded.card.clone(),
@@ -1073,6 +1149,12 @@ impl Actor {
         let mut report = boot
             .as_ref()
             .map_or_else(|| json!({}), |job| job.partial.clone());
+        if let Some(fields) = report.as_object_mut() {
+            fields.remove("runtime");
+        }
+        if let Some(runtime) = runtime_info {
+            report["runtime"] = runtime;
+        }
         match self.load_patched(
             bytes,
             card,
@@ -1122,7 +1204,6 @@ impl Actor {
         if let (Some(boot), Some(loaded)) = (boot, &self.loaded)
             && boot.syx_sha256 == firmware::sha256_hex(&loaded.current)
         {
-            self.runtime_info = boot.runtime_info.clone();
             self.flash_boot = Some(boot);
         }
     }
@@ -1333,7 +1414,7 @@ impl Actor {
         let (icount, elapsed) = self
             .runtime
             .as_ref()
-            .map_or((0, 0), |r| (r.icount(), r.elapsed_instructions()));
+            .map_or((0, 0), |r| (r.icount(), r.elapsed_emulated()));
         let mut event = json!({
             "kind": kind, "session": self.session, "epoch": self.epoch,
             "icount": icount, "elapsed": elapsed,
@@ -1350,7 +1431,7 @@ impl Actor {
         let (icount, elapsed) = self
             .runtime
             .as_ref()
-            .map_or((0, 0), |r| (r.icount(), r.elapsed_instructions()));
+            .map_or((0, 0), |r| (r.icount(), r.elapsed_emulated()));
         if !result.is_object() {
             result = json!({ "value": result });
         }
@@ -1400,6 +1481,10 @@ impl Actor {
         if self.cf_profile_wanted {
             runtime.set_cf_profile(true);
             self.cf_profile_restarts += 1;
+        }
+        #[cfg(feature = "cf-profile")]
+        if self.cf_profile_peer_wanted && runtime.set_peer_profile(true) {
+            self.cf_profile_peer_restarts += 1;
         }
         // A runtime without a DSP session answers false: it does not count and does not fail the install.
         #[cfg(feature = "sharc-profile")]
@@ -1588,7 +1673,13 @@ impl Actor {
                     audio.state = paths.dsp_state();
                 }
                 let synced = self.card_synced(Some(&paths.image));
-                match runtime_from(&bytes, Some(paths.image.clone()), audio.as_ref(), synced) {
+                match runtime_from(
+                    &bytes,
+                    Some(paths.image.clone()),
+                    audio.as_ref(),
+                    self.host_playback,
+                    synced,
+                ) {
                     Ok((runtime, error)) => {
                         self.audio = audio;
                         self.card_last = json!({
@@ -1601,8 +1692,13 @@ impl Actor {
                     }
                     // A cache that no longer boots: start without a card.
                     Err(_) => {
-                        let (runtime, error) =
-                            runtime_from(&bytes, None, self.audio.as_ref(), false)?;
+                        let (runtime, error) = runtime_from(
+                            &bytes,
+                            None,
+                            self.audio.as_ref(),
+                            self.host_playback,
+                            false,
+                        )?;
                         (runtime, error, None)
                     }
                 }
@@ -1612,6 +1708,7 @@ impl Actor {
                     &bytes,
                     image.clone(),
                     self.audio.as_ref(),
+                    self.host_playback,
                     self.card_synced(image.as_deref()),
                 )?;
                 (runtime, error, image)
@@ -1802,12 +1899,18 @@ impl Actor {
         );
         let image_changed = loaded.current != bytes;
         let synced = self.card_synced(image.as_deref());
-        let (runtime, error) = runtime_from(&bytes, image, self.audio.as_ref(), synced)?;
-        if image_changed {
-            self.runtime_info = patch_runtime_info(&bytes);
-        }
+        let (runtime, error) = runtime_from(
+            &bytes,
+            image,
+            self.audio.as_ref(),
+            self.host_playback,
+            synced,
+        )?;
         self.session = next_session;
         self.loaded = self.loaded.take().map(|mut l| {
+            if image_changed {
+                l.runtime_info = patch_runtime_info(&bytes);
+            }
             l.current = bytes;
             l.current_analysis = None;
             l
@@ -1964,10 +2067,7 @@ impl Actor {
     fn fire_due(&mut self) -> Result<(), RpcError> {
         if self.auto_no && self.runtime.as_mut().is_some_and(|r| r.status().ready) {
             self.auto_no = false;
-            let elapsed = self
-                .runtime
-                .as_ref()
-                .map_or(0, Runtime::elapsed_instructions);
+            let elapsed = self.runtime.as_ref().map_or(0, Runtime::elapsed_emulated);
             self.place_input(
                 None,
                 Action::Button {
@@ -1986,7 +2086,7 @@ impl Actor {
         let Some(runtime) = self.runtime.as_mut() else {
             return Ok(());
         };
-        let elapsed = runtime.elapsed_instructions();
+        let elapsed = runtime.elapsed_emulated();
         while self.schedule.first().is_some_and(|s| s.at <= elapsed) {
             let due = self.schedule.remove(0);
             scenario::fire(runtime, due.action).map_err(RpcError::bad_params)?;
@@ -2007,19 +2107,19 @@ impl Actor {
         let Some(runtime) = self.runtime.as_mut() else {
             return;
         };
-        let (icount, elapsed) = (runtime.icount(), runtime.elapsed_instructions());
+        let icount = runtime.icount();
         let mut budget = u64::from(STEP_CHUNK);
         if let Some(job) = &self.job {
             budget = budget.min(match &job.kind {
                 JobKind::Steps { end } => end.saturating_sub(icount),
-                JobKind::Until(Until::Elapsed(n)) => n.saturating_sub(elapsed),
+                JobKind::Until(Until::Elapsed(n)) => runtime.instructions_until(*n),
                 JobKind::Until(Until::Icount(n)) => n.saturating_sub(icount),
                 JobKind::Until(Until::Frames(_)) => budget,
                 JobKind::Boot { limit, .. } => limit.saturating_sub(icount),
             });
         }
         if let Some(next) = self.schedule.first() {
-            budget = budget.min(next.at.saturating_sub(elapsed));
+            budget = budget.min(runtime.instructions_until(next.at));
         }
         let snapshot = runtime.step_chunk(budget.max(1) as u32);
         self.watch(&snapshot.status);
@@ -2048,7 +2148,7 @@ impl Actor {
     fn job_progress(&mut self) -> Option<RpcResult> {
         let job = self.job.as_ref()?;
         let runtime = self.runtime.as_mut()?;
-        let (icount, elapsed) = (runtime.icount(), runtime.elapsed_instructions());
+        let icount = runtime.icount();
         if let Some(limit) = job.wall_limit
             && job.started.elapsed().as_secs_f64() > limit
         {
@@ -2056,7 +2156,9 @@ impl Actor {
         }
         match &job.kind {
             JobKind::Steps { end } => (icount >= *end).then(|| Ok(json!({}))),
-            JobKind::Until(Until::Elapsed(n)) => (elapsed >= *n).then(|| Ok(json!({}))),
+            JobKind::Until(Until::Elapsed(n)) => {
+                (runtime.elapsed_emulated() >= *n).then(|| Ok(json!({})))
+            }
             JobKind::Until(Until::Icount(n)) => (icount >= *n).then(|| Ok(json!({}))),
             JobKind::Until(Until::Frames(n)) => (frames(runtime) >= *n).then(|| Ok(json!({}))),
             JobKind::Boot { cache, limit } => {
@@ -2161,6 +2263,7 @@ impl Actor {
             "leds.get" => self.rpc_leds().map(Some),
             "mem.cf.peek" => self.rpc_mem_peek(&p).map(Some),
             "mem.cf.poke" => self.rpc_mem_poke(&p).map(Some),
+            "mem.peer.peek" => self.rpc_mem_peer_peek(&p).map(Some),
             "flash.status" => self.rpc_flash_status().map(Some),
             "flash.read" => self.rpc_flash_read(&p).map(Some),
             "mem.cf.write" => self.rpc_mem_write(&p).map(Some),
@@ -2338,7 +2441,7 @@ impl Actor {
                 "syx_sha256": firmware::sha256_hex(&l.current),
                 "card": l.card,
                 "injected": l.base.as_ref() != Some(&l.current),
-                "runtime": self.runtime_info,
+                "runtime": l.runtime_info,
             })
         });
         // One job: a cold boot, else a card load, else a stepping job.
@@ -2488,6 +2591,23 @@ impl Actor {
             .map_err(|_| RpcError::bad_params("addr is a 32-bit byte address"))?;
         let value = self.with_runtime(|r| Ok(r.peek32(addr)))?;
         Ok(json!({"addr": addr, "value": value}))
+    }
+
+    /// `mem.peer.peek {addr, len}`: bytes of the peer CPU's private memory (its SDRAM or SRAM), read without side effects, as hex.
+    fn rpc_mem_peer_peek(&mut self, p: &Params) -> RpcResult {
+        let addr = u32::try_from(p.u64("addr")?)
+            .map_err(|_| RpcError::bad_params("addr is a 32-bit byte address"))?;
+        let len = usize::try_from(p.u64("len")?).unwrap_or(usize::MAX);
+        if len == 0 || len > 65_536 {
+            return Err(RpcError::bad_params("len is 1 to 65536"));
+        }
+        let bytes = self.with_runtime(|r| {
+            r.peer_private(addr, len).ok_or_else(|| {
+                RpcError::bad_params("no peer CPU running, or addr outside its SDRAM and SRAM")
+            })
+        })?;
+        let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+        Ok(json!({"addr": addr, "len": len, "hex": hex}))
     }
 
     /// `mem.cf.poke {addr, value}`: write one longword of SDRAM (a test aid: break the guest on
@@ -3376,6 +3496,7 @@ impl Actor {
         let write_ms = write_started.elapsed().as_secs_f64() * 1e3;
         let analysis = Analysis::of(&new_syx).map_err(&rejected)?;
         if let Some(l) = self.loaded.as_mut() {
+            l.runtime_info = patch_runtime_info(&new_syx);
             l.current = new_syx.clone();
             l.current_analysis = Some(analysis);
         }
@@ -3471,7 +3592,7 @@ impl Actor {
     /// count the input lands at.
     fn place_input(&mut self, at: Option<u64>, action: Action) -> Result<u64, RpcError> {
         let runtime = self.runtime.as_mut().ok_or_else(RpcError::no_firmware)?;
-        let elapsed = runtime.elapsed_instructions();
+        let elapsed = runtime.elapsed_emulated();
         match at {
             None => {
                 scenario::fire(runtime, action).map_err(RpcError::bad_params)?;
@@ -3583,67 +3704,61 @@ impl Actor {
     }
 
     fn rpc_pcm_tap(&mut self, p: &Params) -> RpcResult {
-        #[cfg(feature = "sharc")]
-        {
-            let action = p.opt_str("action")?.unwrap_or("report");
-            self.with_runtime(|r| {
-                if !r.has_audio() {
-                    return Err(RpcError::new(
-                        code::AUDIO_UNAVAILABLE,
-                        "no DSP audio session",
-                    ));
+        let action = p.opt_str("action")?.unwrap_or("report");
+        self.with_runtime(|r| {
+            if !r.can_capture_pcm() {
+                return Err(RpcError::new(
+                    code::AUDIO_UNAVAILABLE,
+                    "no native audio session",
+                ));
+            }
+            match action {
+                "start" => {
+                    r.observe_pcm(false);
+                    Ok(json!({"started": true}))
                 }
-                match action {
-                    "start" => {
-                        r.observe_pcm(false);
-                        Ok(json!({"started": true}))
-                    }
-                    "report" => {
-                        r.sync_audio();
-                        let tap = r
-                            .pcm_tap()
-                            .ok_or_else(|| RpcError::bad_params("pcm.tap was not started"))?;
-                        Ok(json!({
-                            "samples": tap.count, "seconds": tap.seconds(),
-                            "rms": tap.rms(), "peak": tap.peak,
-                            "nonzero": tap.nonzero, "non_finite": tap.non_finite,
-                            "sha256": tap.sha256_hex(),
-                            "window_rms": tap.window_rms,
-                        }))
-                    }
-                    "capture" => {
-                        let path = p.str("path")?;
-                        r.sync_audio();
-                        r.capture_pcm(Path::new(path))
-                            .map(|()| json!({"capturing": path}))
-                            .map_err(RpcError::io)
-                    }
-                    "capture_stop" => r
-                        .stop_pcm_capture()
-                        .map(|()| json!({"capturing": null}))
-                        .map_err(RpcError::io),
-                    _ => Err(RpcError::bad_params(
-                        "action is start, report, capture or capture_stop",
-                    )),
+                "report" => {
+                    r.sync_audio();
+                    let tap = r
+                        .pcm_tap()
+                        .ok_or_else(|| RpcError::bad_params("pcm.tap was not started"))?;
+                    Ok(json!({
+                        "samples": tap.count, "seconds": tap.seconds(),
+                        "rms": tap.rms(), "peak": tap.peak,
+                        "nonzero": tap.nonzero, "non_finite": tap.non_finite,
+                        "sha256": tap.sha256_hex(),
+                        "window_rms": tap.window_rms,
+                    }))
                 }
-            })
-        }
-        #[cfg(not(feature = "sharc"))]
-        {
-            let _ = p;
-            Err(RpcError::new(
-                code::AUDIO_UNAVAILABLE,
-                "this build has no coupled audio",
-            ))
-        }
+                "capture" => {
+                    let path = p.str("path")?;
+                    r.sync_audio();
+                    r.capture_pcm(Path::new(path))
+                        .map(|()| json!({"capturing": path}))
+                        .map_err(RpcError::io)
+                }
+                "capture_stop" => r
+                    .stop_pcm_capture()
+                    .map(|()| json!({"capturing": null}))
+                    .map_err(RpcError::io),
+                _ => Err(RpcError::bad_params(
+                    "action is start, report, capture or capture_stop",
+                )),
+            }
+        })
     }
 
-    /// `cf.profile {enable?}`: true starts the ColdFire profile and clears it, false stops and clears, no argument
-    /// reads the counters since the start (like `sharc.profile`).
+    /// `cf.profile {enable?, core?}`: true starts the ColdFire profile of the core and clears it, false stops and clears, no `enable`
+    /// reads the counters since the start (like `sharc.profile`). `core` is `"main"` (default) or `"peer"` (the second ColdFire of a
+    /// two-CPU board; refused where the runtime has none). The cores are independent.
     fn rpc_cf_profile(&mut self, p: &Params) -> RpcResult {
         #[cfg(feature = "cf-profile")]
         {
             let enable = p.opt_bool("enable")?;
+            let core = CfCore::parse(p.opt_str("core")?)?;
+            if core == CfCore::Peer {
+                return self.rpc_cf_profile_peer(enable);
+            }
             let restarts = self.cf_profile_restarts;
             // Set before the runtime call: a stop always clears the flag, a start is kept until a runtime arms it.
             if let Some(on) = enable {
@@ -3653,9 +3768,10 @@ impl Actor {
             self.with_runtime(|r| {
                 if let Some(on) = enable {
                     r.set_cf_profile(on);
-                    return Ok(json!({"enabled": on}));
+                    return Ok(json!({"enabled": on, "core": "main"}));
                 }
                 let mut v = r.cf_profile();
+                v["core"] = "main".into();
                 v["controller_cpu_ns"] = elektron_native_boot::thread_cpu_ns().into();
                 v["restarts"] = restarts.into();
                 Ok(v)
@@ -3669,6 +3785,27 @@ impl Actor {
                 "built without cf-profile",
             ))
         }
+    }
+
+    /// The `core: "peer"` half of `cf.profile`.
+    #[cfg(feature = "cf-profile")]
+    fn rpc_cf_profile_peer(&mut self, enable: Option<bool>) -> RpcResult {
+        let restarts = self.cf_profile_peer_restarts;
+        let runtime = self.runtime.as_mut().ok_or_else(RpcError::no_firmware)?;
+        require_peer(runtime.has_peer_cpu())?;
+        if let Some(on) = enable {
+            self.cf_profile_peer_wanted = on;
+            self.cf_profile_peer_restarts = 0;
+            runtime.set_peer_profile(on);
+            return Ok(json!({"enabled": on, "core": "peer"}));
+        }
+        let mut v = runtime.peer_profile().ok_or_else(|| {
+            RpcError::bad_params(
+                "the peer profile is off: start it with cf.profile {enable: true, core: \"peer\"}",
+            )
+        })?;
+        v["restarts"] = restarts.into();
+        Ok(v)
     }
 
     /// `sharc.profile {enable?}`: DSP instruction counts as raw `dk.profile/1` counters (docs/CONTROL.md). `enable: true` starts (and clears) the
@@ -3938,6 +4075,7 @@ impl Actor {
         // `replace`: load as the first firmware (nothing of the running one is reused, and a different device is fine): the webview's
         // Open and Reload. Without it the image is a variant of the running one (injection).
         let replace = p.opt_bool("replace")?.unwrap_or(false);
+        let restart = p.opt_bool("restart")?.unwrap_or(false);
         // The image's device decides which of the caller's preferences apply (the UI sends its own unconditionally).
         let offers = LoadOffers::of(&bytes);
         let mut dsp_note = None;
@@ -3981,6 +4119,8 @@ impl Actor {
                 runtime_patch::Outcome::Patched(patched) => {
                     runtime_report = Some(json!({
                         "patched": true, "set": patched.set, "cache_hit": patched.cache_hit,
+                        "has_runtime": patched.image_id.is_some(),
+                        "image_id": patched.image_id.map(|id| patchkit::error::hex(&id)),
                         "modules": patched.modules, "base_sha256": patched.base_sha256,
                         "cache_file": patched.cache_file.display().to_string(),
                         "seconds": started.elapsed().as_secs_f64(),
@@ -4022,9 +4162,6 @@ impl Actor {
             "main_changed": false, "sections_changed": [],
             "dsp": null, "audio": false, "cache_hit": false, "snapshot_ok": false,
         });
-        if let Some(r) = runtime_report {
-            report["runtime"] = r;
-        }
         if let Some(note) = dsp_note {
             report["dsp_choice"] = note;
         }
@@ -4034,8 +4171,21 @@ impl Actor {
         // Fields a caller that loads on behalf of another method (`dev.reload`) adds to the report, the cold boot's included.
         if let Some(extra) = p.get("report_extra").and_then(Value::as_object) {
             for (key, value) in extra {
-                report[key.as_str()] = value.clone();
+                if key != "runtime" {
+                    report[key.as_str()] = value.clone();
+                }
             }
+        }
+        let kept = if restart {
+            self.loaded
+                .as_ref()
+                .filter(|l| l.current == bytes)
+                .and_then(|l| l.runtime_info.clone())
+        } else {
+            None
+        };
+        if let Some(r) = load_runtime_report(runtime_report, kept) {
+            report["runtime"] = r;
         }
 
         // Running firmware to compare with.
@@ -4095,10 +4245,6 @@ impl Actor {
             self.read_error = None;
             self.runtime = None;
             self.loaded = None;
-        }
-        // Not an injection: the status keeps what the running image got, a restart keeps it.
-        if !p.opt_bool("restart")?.unwrap_or(false) {
-            self.runtime_info = report.get("runtime").cloned();
         }
         let have_runtime = self.runtime.is_some() && self.loaded.is_some();
         if let (Some(base), Some(loaded)) = (&base_param, &self.loaded)
@@ -4243,6 +4389,7 @@ impl Actor {
             &bytes,
             card.clone(),
             self.audio.as_ref(),
+            self.host_playback,
             self.card_synced(card.as_deref()),
         )
         .map_err(|e| RpcError::new(code::FIRMWARE_REJECTED, e))?;
@@ -4256,6 +4403,12 @@ impl Actor {
         .into();
         self.adopt_card_folder(card.as_ref());
         let mut loaded = Loaded::stock(bytes, card);
+        if let Some(set) = report
+            .get("runtime")
+            .filter(|r| r["patched"] == true && r["set"].is_string())
+        {
+            loaded.runtime_info = Some(set.clone());
+        }
         loaded.base_analysis = Some(new.clone());
         loaded.current_analysis = Some(new);
         self.loaded = Some(loaded);
@@ -4287,6 +4440,7 @@ impl Actor {
             &base_bytes,
             card.clone(),
             self.audio.as_ref(),
+            self.host_playback,
             self.card_synced(card.as_deref()),
         )
         .map_err(|e| RpcError::new(code::FIRMWARE_REJECTED, e))?;
@@ -4303,6 +4457,7 @@ impl Actor {
         self.loaded = Some(Loaded {
             base: Some(base_bytes),
             base_sha,
+            runtime_info: installed_runtime_info(&bytes, report),
             current: bytes.clone(),
             card,
             base_analysis: base_analysis.clone(),
@@ -4361,6 +4516,7 @@ impl Actor {
             if loaded.current != bytes {
                 self.flash_boot = None;
             }
+            loaded.runtime_info = installed_runtime_info(&bytes, report);
             loaded.current = bytes;
             loaded.current_analysis = Some(new);
         }
@@ -4453,7 +4609,12 @@ impl Actor {
                 .map_err(&rejected)?;
         }
         let used_card = saved_overlay_applied(card_obj.as_ref(), self.card_synced(card.as_deref()));
-        let mut runtime = Runtime::new_patched(&bytes, card_obj, &base_sha).map_err(&rejected)?;
+        let playback = self
+            .audio
+            .as_ref()
+            .map_or(self.host_playback, |audio| audio.playback);
+        let mut runtime =
+            Runtime::new_patched(&bytes, card_obj, &base_sha, playback).map_err(&rejected)?;
         if zero {
             runtime.enable_zero_dsp_timing().map_err(&rejected)?;
         }
@@ -4477,6 +4638,10 @@ impl Actor {
             }
             runtime.poke_ram(base, ram).map_err(&rejected)?;
         }
+        // A ready snapshot holds no running peer CPU, and its key (MAIN, card) does not name the peer mode: one saved in
+        // the responder mode, or by an earlier build, would restore a MAIN that already handed its peer program over, and the
+        // peer would never start (0.00x for ever). A running peer boots cold; the responder (DSP off) keeps the cache.
+        let cache = cache.filter(|_| boot_cache_applies(self.dsp, runtime.has_peer_cpu()));
         let cache_hit = start != "cold" && cache.as_ref().is_some_and(|p| p.is_file());
         if cache_hit && let Some(path) = &cache {
             SnapshotStore::used(path);
@@ -4507,8 +4672,8 @@ impl Actor {
                     // A fresh emulator for the cold start: a failed restore
                     // may have changed the state.
                     let (card_obj, new_error) = card_for(card.clone()).map_err(&rejected)?;
-                    runtime =
-                        Runtime::new_patched(&bytes, card_obj, &base_sha).map_err(&rejected)?;
+                    runtime = Runtime::new_patched(&bytes, card_obj, &base_sha, playback)
+                        .map_err(&rejected)?;
                     if zero {
                         runtime.enable_zero_dsp_timing().map_err(&rejected)?;
                     }
@@ -4533,6 +4698,7 @@ impl Actor {
         self.loaded = Some(Loaded {
             base: base_bytes,
             base_sha,
+            runtime_info: installed_runtime_info(&bytes, report),
             current: bytes,
             card,
             base_analysis: None,
@@ -5124,6 +5290,7 @@ impl Actor {
         self.loaded = Some(Loaded {
             base: base_bytes,
             base_sha,
+            runtime_info: installed_runtime_info(&bytes, &report),
             current: bytes,
             card,
             base_analysis: base_analysis.clone(),
@@ -5593,8 +5760,13 @@ impl Actor {
             audio.snapshot = snapshot.clone();
             audio.state = dsp.clone();
         }
-        let (runtime, error) =
-            runtime_from(syx, Some(ready.paths.image.clone()), audio.as_ref(), sync)?;
+        let (runtime, error) = runtime_from(
+            syx,
+            Some(ready.paths.image.clone()),
+            audio.as_ref(),
+            self.host_playback,
+            sync,
+        )?;
         let has_audio = runtime.has_audio();
         if let Some(loaded) = self.loaded.as_mut() {
             loaded.card = Some(ready.paths.image.clone());
@@ -5660,6 +5832,12 @@ fn merge_overlay(
     sectors.into_values().collect()
 }
 
+/// Whether the ready-state snapshot cache of a patched MAIN applies: not to a device whose second CPU will run (the DSP choice
+/// is on and the runtime has a peer CPU), because a snapshot does not carry that CPU.
+fn boot_cache_applies(dsp: bool, has_peer_cpu: bool) -> bool {
+    !(dsp && has_peer_cpu)
+}
+
 /// Save a ready runtime's ColdFire snapshot; the path on success.
 fn save_cache(runtime: &mut Runtime, path: &Path) -> Result<Option<String>, RpcError> {
     let data = runtime
@@ -5713,6 +5891,7 @@ fn summarize_audio(runtime: &mut Runtime) -> Value {
         "halted": report["halted"], "sink_connected": report["sink_connected"],
         "source_audio_seconds": report["source_audio_seconds"],
         "dsp_tiers": report["dsp_tiers"], "dsp_core": report["dsp_core"],
+        "continuity": report["continuity"],
     })
 }
 
@@ -6070,7 +6249,29 @@ mod pace_tests {
 
 #[cfg(all(test, feature = "sharc"))]
 mod tests {
-    use super::patched_pair_key;
+    use super::{CfCore, boot_cache_applies, patched_pair_key, require_peer};
+
+    #[test]
+    fn a_running_peer_cpu_boots_cold_and_the_responder_keeps_the_cache() {
+        assert!(
+            !boot_cache_applies(true, true),
+            "peer CPU with the DSP choice on"
+        );
+        assert!(boot_cache_applies(false, true), "responder");
+        assert!(boot_cache_applies(true, false), "no peer CPU");
+        assert!(boot_cache_applies(false, false));
+    }
+
+    #[test]
+    fn cf_profile_core_defaults_to_main_and_refuses_unknown_and_missing_peer() {
+        assert_eq!(CfCore::parse(None).unwrap(), CfCore::Main);
+        assert_eq!(CfCore::parse(Some("main")).unwrap(), CfCore::Main);
+        assert_eq!(CfCore::parse(Some("peer")).unwrap(), CfCore::Peer);
+        assert!(CfCore::parse(Some("sharc")).is_err());
+        require_peer(true).unwrap();
+        let e = require_peer(false).unwrap_err();
+        assert!(e.to_string().contains("no peer CPU"), "{e}");
+    }
 
     #[test]
     fn the_ready_pair_key_follows_main_dsp_inputs_and_card() {
@@ -6239,10 +6440,6 @@ mod reset_tests {
             let (image, boot) = FlashBoot::read(&flash, &stock, 13).unwrap();
             assert_eq!(image, stock);
             assert_eq!(
-                boot.runtime_info, None,
-                "stock restores clear the patch report"
-            );
-            assert_eq!(
                 boot.receipt(),
                 json!({
                     "from_epoch": 13,
@@ -6256,10 +6453,76 @@ mod reset_tests {
     }
 
     #[test]
+    fn a_same_image_restart_keeps_its_runtime_report() {
+        let built =
+            json!({"patched": true, "set": "emulator", "image_id": "ab", "has_runtime": true});
+        let prepatched = json!({"patched": false, "reason": "the input has a patch record"});
+        let skipped = json!({"patched": false, "skipped": "device has no digikit runtime"});
+        // first load: the report of the load itself, or none for an image without a record
+        assert_eq!(
+            load_runtime_report(Some(built.clone()), None),
+            Some(built.clone())
+        );
+        assert_eq!(
+            load_runtime_report(Some(prepatched.clone()), None),
+            Some(prepatched.clone())
+        );
+        assert_eq!(load_runtime_report(None, None), None);
+        // restart of the installed image with `runtime: true`: the kept report stays
+        assert_eq!(
+            load_runtime_report(Some(prepatched.clone()), Some(built.clone())),
+            Some(built.clone())
+        );
+        assert_eq!(
+            load_runtime_report(None, Some(built.clone())),
+            Some(built.clone())
+        );
+        // a report this load built wins over a kept one (another image has no kept report, so this is a fresh patch of the same bytes)
+        let rebuilt = json!({"patched": true, "set": "emulator", "image_id": "cd"});
+        assert_eq!(
+            load_runtime_report(Some(rebuilt.clone()), Some(built)),
+            Some(rebuilt)
+        );
+        // a load that is not a restart passes no kept report: nothing stale carries over
+        assert_eq!(
+            load_runtime_report(Some(skipped.clone()), None),
+            Some(skipped)
+        );
+    }
+
+    #[test]
+    fn a_patch_record_without_a_build_report_does_not_name_a_recipe() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        // the first stock image in firmware/ that the `device` recipe patches (any device shows the record)
+        let mut files: Vec<PathBuf> = std::fs::read_dir(root.join("firmware"))
+            .map(|d| d.flatten().map(|e| e.path()).collect())
+            .unwrap_or_default();
+        files.sort();
+        let patched = files.iter().find_map(|path| {
+            let stock = std::fs::read(path)
+                .ok()
+                .filter(|_| path.extension().is_some_and(|e| e == "syx"))?;
+            let flash = patchkit::flash::prepare_in_repo(&root, &stock, false, "device").ok()?;
+            flash.ok().then_some((stock, flash))
+        });
+        let Some((stock, flash)) = patched else {
+            eprintln!("SKIP: no stock firmware in firmware/ takes the device recipe");
+            return;
+        };
+        assert_eq!(flash.summary_json()["recipe"], "device");
+
+        let bypassed = json!({"runtime": {"patched": false, "set": "emulator"}});
+        let patched = installed_runtime_info(&flash.image, &bypassed).unwrap();
+        assert_eq!(patched["patched"], false);
+        assert_eq!(patched["has_runtime"], true);
+        assert!(patched.get("set").is_none());
+        assert!(installed_runtime_info(&stock, &bypassed).is_none());
+    }
+
+    #[test]
     fn cold_fire_publishes_a_guest_flash_receipt_only_after_a_successful_boot() {
         let (_commands, rx) = mpsc::channel();
         let mut controller = Actor::new(rx, Config::new(None));
-        controller.runtime_info = Some(json!({"patched": true}));
         let (reply, _result) = mpsc::channel();
         let flashed = b"flashed image";
         for (image, result, publishes) in [
@@ -6288,12 +6551,10 @@ mod reset_tests {
                 from_epoch: 7,
                 container_sha256: "a".repeat(64),
                 syx_sha256: firmware::sha256_hex(flashed),
-                runtime_info: None,
             });
             assert!(controller.flash_boot.is_none());
             controller.finish_job(result);
             assert_eq!(controller.flash_boot.is_some(), publishes);
-            assert_eq!(controller.runtime_info.is_none(), publishes);
         }
     }
 

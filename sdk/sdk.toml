@@ -9,6 +9,7 @@ table = "0.14.0"    # the least version a packed `.dkm` needs: `patchkit pack` w
 service_registration = "0.12.1" # minimum runtime for callback ordering and service-local APIs
 resident_query = "0.12.2" # minimum runtime for the optional resident query facet
 workbench_typed = "0.13.4" # minimum runtime for a version 2 Workbench settings descriptor (integer, boolean and choice settings)
+processor_part = "0.14.1" # minimum runtime for a service file that carries the processor part (PART_PROCESSOR = 9): an older header parser refuses an unknown part tag, so the file must meet a version refusal first
 workbench_queries = "0.13.5" # minimum runtime for a module that declares Workbench queries (dk_workbench_register_queries and the MODULE_UI call verb)
 version = "0.14.1"  # 0.x (stable is 1.0.0): a MINOR may break (an import changed or removed, the module file format, the store format, the SysEx protocol); a PATCH only adds
 # The one-version rule (docs/plans/sdk.md section 5.1): every `[[import]]` has `since`, the runtime version that added it (a string "0.7.0"; S3 is breaking, so every import has 0.7.0).

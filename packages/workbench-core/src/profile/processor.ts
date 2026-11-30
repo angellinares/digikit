@@ -19,7 +19,7 @@ export function processorsOf(device?: Pick<DeviceRecord, 'capabilities' | 'conta
     ...(device?.capabilities.dsp === 'sharc'
       ? [{ role: 'dsp', architecture: 'sharc', addressUnit: 'word' } as const]
       : []),
-    ...(device?.container.cf2 !== undefined
+    ...(device?.capabilities.dsp === 'peer'
       ? [{ role: 'audio-peer', architecture: 'coldfire', addressUnit: 'byte' } as const]
       : []),
   ];

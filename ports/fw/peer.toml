@@ -45,3 +45,34 @@ regs = { in = [], clobbers = ["a2", "ccr"] }   # the displaced `lea ...,A2` writ
 mark = "O"
 users = ["core/peer-image"]
 doc = "The `lea <NOR read>,A2` of the peer thread; the hook loads A2 with the wrapper that has the same stack signature and continues after the site."
+
+# The MAIN-to-peer frame as the peer holds it (docs/findings/173-syntakt-peer-frame-layout.md): MAIN builds 0x1b0 bytes at 0x80002000 and sends them to the link window,
+# the peer's interrupt handler copies them to 0x80008000 (the address is `[adapter.peer_audio] stock_frame` of devices/syntakt.toml). Big-endian halfwords and words.
+# The structs hold layout only, so they have no rule and no per-version value: the layout is that of Syntakt OS 1.42 (the only peer firmware).
+[[struct]]
+name = "cf.peer.struct.PeerVoiceWords"
+size = 0x14
+fields = [
+  { name = "word", off = 0x0, type = "u16[10]" },
+]
+cpu = "cf"
+mark = "D"
+users = ["core/peer-audio"]
+doc = "The ten halfwords of one digital voice in the frame: word 0 is the machine type << 8 (index 17), word 1 the TUNE (index 18, 1/256 semitone around 0x4000), words 2 to 4, 6, 8 and 9 knobs, word 5 a knob that MAIN sends as 0x7f00 minus the value (except for the machine types 0x25 and 0x2c), word 7 the gate. Word k holds table index 17 + k (finding 173 'Knob mapping')."
+
+[[struct]]
+name = "cf.peer.struct.PeerFrame"
+size = 0x1b0
+fields = [
+  { name = "voice", off = 0x0, type = "PeerVoiceWords[8]" },
+  { name = "note", off = 0x150, type = "u32[8]" },
+  { name = "velocity", off = 0x170, type = "u16[8]" },
+  { name = "start", off = 0x180, type = "u8" },
+  { name = "release", off = 0x181, type = "u8" },
+  { name = "kill", off = 0x183, type = "u8" },
+  { name = "kill_mute", off = 0x1a8, type = "u8" },
+]
+cpu = "cf"
+mark = "D"
+users = ["core/peer-audio"]
+doc = "The 0x1b0-byte MAIN-to-peer frame of eight digital voices (bit v of a mask is voice v): `voice` the knob words, `note` the smoothed note << 16 (127 is 0x7f0000; transpose and portamento in, TUNE not), `velocity` the event velocity 1..127 << 8, `start` the voices that trig this tick, `release` the voices that release or are stolen this tick, `kill` the choked voices (the low byte of the halfword at 0x182), `kill_mute` the killed or muted voices. Bytes 0xa0..0x14f (filter and amp words), 0x184..0x1a7 and 0x1a9..0x1af are not read by digikit."

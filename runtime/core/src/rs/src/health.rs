@@ -1,7 +1,7 @@
 //! The health report: the measurements of `core/health` with the arena and DSP area (`dkrt_health`), and the block clock.
 
 use dkrt_abi::platform::Platform;
-use crate::{platform::fw_blocks, platform::has_dsp};
+use crate::platform::has_dsp;
 use crate::platform::st;
 use crate::state::init_once;
 use crate::{arena, store};
@@ -51,16 +51,22 @@ const RAW_BAD: u32 = 8;
 /// The last result of the mailbox command `CMD_HEALTH` (the proof reads it).
 #[no_mangle]
 pub static mut DKRT_HEALTH: DkrtHealth = unsafe { core::mem::zeroed() };
-/// DSP blocks counted since boot (1500 per second; wraps): the firmware's own counter (anchor `cf.link.site.block_isr.counter_lit`), so a clock for
+/// The firmware's audio block counter of `p`, whatever runs the audio: the SHARC link's block interrupt or the MAIN audio tick that feeds the
+/// peer CPU. `None` when the anchor does not point at a counter.
+pub fn block_clock<P: Platform>(p: &P) -> Option<u32> {
+    p.blocks()
+}
+
+/// Audio blocks counted since boot (1500 per second; wraps): the firmware's own counter (anchor `cf.link.site.block_isr.counter_lit`), so a clock for
 /// a UI that refreshes at a bounded rate and for the stable period of safe mode. 0 when the anchor does not point at a counter and the
 /// image has no `core/health` (whose own count is the fallback). Any task; reads one word.
 #[no_mangle]
 pub unsafe extern "C" fn dkrt_blocks() -> u32 {
-    if !has_dsp() {
-        return 0; // the block counter is the DSP's
-    }
-    if let Some(b) = fw_blocks() {
+    if let Some(b) = block_clock(&crate::platform::PLATFORM) {
         return b;
+    }
+    if !has_dsp() {
+        return 0; // the fallback below is core/health's DSP count
     }
     if health_fn(health_read) == 0 {
         return 0;

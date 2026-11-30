@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, test, vi } from 'vitest';
-import type { Device } from '@digi/test-support';
+import { deviceIds, type Device } from '@digi/test-support';
 import { DkSession } from '@digi/dk-session';
 import { withWaitApi } from '../wait-api.ts';
 import { type PatchedSession } from '../test-runtime.ts';
@@ -231,14 +231,16 @@ for (const image of ['routes', 'track', 'track-base', 'plain', 'kit'] as const) 
 }
 
 test('route diagnostic text decodes big endian words and panel chords release on failure', async () => {
-  const { status, step } = fakeClock();
+  const { status, step, runUntil } = fakeClock();
   const session = fakeSession({
     status,
+    options: { device: deviceIds()[0]! },
     client: {
       memPeek: vi.fn(async () => 0x41420000),
       inputButton: vi.fn(async () => {}),
       inputTap: vi.fn().mockRejectedValue(new Error('panel failure')),
       step,
+      runUntil,
     },
   });
   expect(await readTextRows(session, 4096, 2, 4)).toEqual(['AB', 'AB']);

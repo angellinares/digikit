@@ -5,11 +5,12 @@
 name = "cf.param.data.descriptor_table"
 was = ["cf.param.data.t1", "cf.params.t1"]
 cpu = "cf"
-devices = ["dt2", "dn2"]
-rule = { kind = "cf_params_t1" }
+rule.dt2 = { kind = "cf_params_t1" }
+rule.dn2 = { kind = "cf_params_t1" }
+rule.st = { kind = "cf_ptr", hash = "36cc81dd87107acd9d0fb8bf2c451d65", offset = 14, len = 26260 }
 mark = "D"
 users = ["core/rows", "core/services/lfo"]
-doc = "the parameter table (60-byte rows), by the signature of its reader. The lfo service reads its address to name the stock rows of the WAVE parameters (`cf.lfo.data.wave_row.N`) in the RAM copy that `core/rows` makes."
+doc = "The stock parameter table (60-byte rows on Digitakt II and Digitone II, 52 on Syntakt), by its reader. The LFO service reads its address to name stock WAVE rows in the RAM copy."
 
 [[data]]
 name = "cf.param.data.descriptor_table.master_sidechain_filter"
@@ -37,9 +38,37 @@ was = ["cf.param.fn.t2", "cf.params.t2"]
 cpu = "cf"
 rule.dt2 = { kind = "cf_func", hash = "254d9fca9141d9a4f7f2308730fafa3a", offset = 0x0, len = 10 }
 rule.dn2 = { kind = "cf_func", hash = "ad9a012d7c22efe3de4430746f3ad4cf", offset = 0x0, len = 10 }
+rule.st = { kind = "cf_func", hash = "a37144e7d8e5d9412e3ac84a34df4328", offset = 0x0, len = 10 }
 mark = "D"
 users = ["core/rows"]
-doc = "the accessor of the second per-code table (0x44-byte value-class objects built at boot): `move.l 4(sp),D0; cmpi.l #0x113,D0`"
+doc = "Accessor of the second per-code table: value-class objects built at boot. On Syntakt the index is in d1 and the stride is 84 bytes."
+
+[[site]]
+name = "cf.param.site.descriptor.direct.0"
+cpu = "cf"
+devices = ["st"]
+rule = { kind = "cf_func", hash = "36cc81dd87107acd9d0fb8bf2c451d65", offset = 0, len = 18 }
+mark = "D"
+users = ["core/rows"]
+doc = "Parameter code to sound-array slot, using the descriptor word at +4. The compare immediate is at +6 and the table operand at +14."
+
+[[site]]
+name = "cf.param.site.descriptor.direct.1"
+cpu = "cf"
+devices = ["st"]
+rule = { kind = "cf_func", hash = "3b48107fc1353788f302ffa191e7823e", offset = 0, len = 18 }
+mark = "D"
+users = ["core/rows"]
+doc = "Parameter code to owner, using the descriptor word at +0. The compare immediate is at +6 and the table operand at +14."
+
+[[fn]]
+name = "cf.param.fn.descriptor.range"
+cpu = "cf"
+devices = ["st"]
+rule = { kind = "cf_func", hash = "a085de15535bbc544d685005c9a7fcc8", offset = 0, len = 36 }
+mark = "D"
+users = ["core/rows"]
+doc = "Parameter code to a copy of min, max and default. The compare immediate is at +8 and the table +8 operand at +32."
 
 [[sites]]
 name = "cf.param.sites.descriptor_table.bound"
@@ -72,3 +101,128 @@ devices = ["dt2", "dn2"]
 mark = "D"
 users = ["core/rows"]
 doc = "Accessor of the second per-code table `move.l 4(sp),D0; cmpi.l #count,D0`; the hook sits on the compare and maps an added parameter code in d0 to its template's code."
+
+[[hook]]
+name = "cf.param.hook.value_class"
+site = "cf.param.fn.value_class"
+offset = 4
+cpu = "cf"
+mode = "before"
+regs = { in = ["d1"], clobbers = ["d1"] }
+devices = ["st"]
+mark = "D"
+users = ["core/rows"]
+doc = "Value-class accessor compare, with the parameter code in d1. The hook maps a reserved code to its template before the stock compare."
+
+[[site]]
+name = "cf.param.site.syn_table.lt.0"
+cpu = "cf"
+devices = ["st"]
+rule = { kind = "cf_func", hash = "40b0aff937851b7a232e92daea86697f", offset = 0xce, len = 14 }
+mark = "D"
+users = ["core/rows"]
+doc = "Stock parameter-page draw fallback label lookup, by parameter code. The exclusive bound is at +2 and the descriptor-table operand at +10."
+
+[[site]]
+name = "cf.param.site.syn_table.lt.1"
+cpu = "cf"
+devices = ["st"]
+rule = { kind = "cf_func", hash = "f08a9922384f8eb58e8334c4c5ce680c", offset = 0x4, len = 14 }
+mark = "D"
+users = ["core/rows"]
+doc = "Stock knob renderer short label lookup, by parameter code. The exclusive bound is at +2 and the descriptor-table operand at +10."
+
+[[site]]
+name = "cf.param.site.syn_table.lt.2"
+cpu = "cf"
+devices = ["st"]
+rule = { kind = "cf_func", hash = "ee5d69008dded25aeffea4ec29b5cac8", offset = 0x4, len = 14 }
+mark = "D"
+users = ["core/rows"]
+doc = "Recognizes sound owners up through the last stock machine. The exclusive bound is at +2 and the descriptor-table operand at +10."
+
+[[site]]
+name = "cf.param.site.syn_table.lt.3"
+cpu = "cf"
+devices = ["st"]
+rule = { kind = "cf_func", hash = "68ac3356e2437034ef10ab0e4c0f76c4", offset = 0x4, len = 14 }
+mark = "D"
+users = ["core/rows"]
+doc = "Selects the machine parameter object for a sound parameter. The exclusive bound is at +2 and the descriptor-table operand at +10."
+
+[[site]]
+name = "cf.param.site.syn_table.lt.4"
+cpu = "cf"
+devices = ["st"]
+rule = { kind = "cf_func", hash = "08e30b634692be1a7b49224b90f9e6db", offset = 0x4, len = 14 }
+mark = "D"
+users = ["core/rows"]
+doc = "Selects the track parameter object, before checking sound owners. The exclusive bound is at +2 and the descriptor-table operand at +10."
+
+[[site]]
+name = "cf.param.site.syn_table.lt.5"
+cpu = "cf"
+devices = ["st"]
+rule = { kind = "cf_func", hash = "c6e3787f5f0e98b47d2b3c06905608f1", offset = 0x4, len = 14 }
+mark = "D"
+users = ["core/rows"]
+doc = "Selects the project parameter object, after checking sound owners. The exclusive bound is at +2 and the descriptor-table operand at +10."
+
+[[site]]
+name = "cf.param.site.syn_table.le.browser_sound_owner"
+cpu = "cf"
+devices = ["st"]
+rule = { kind = "cf_func", hash = "07272125f8a2f0b7838ed1d7e2cd27c6", offset = 6, len = 26 }
+mark = "D"
+users = ["core/rows"]
+doc = "Tests whether a code is backed by sound storage. The inclusive clamp is at +2 and the descriptor-table operand at +22."
+
+# ---- Syntakt 1.42: the whole descriptor table is relocated (core/rows), and the readers by code and the per-code table of the UI follow ----
+
+[[fn]]
+name = "cf.param.fn.value_class_b"
+cpu = "cf"
+devices = ["st"]
+rule = { kind = "cf_func", hash = "3aee6f8d83176002d789e3a9bc5c379a", offset = 0, len = 10 }
+mark = "D"
+users = ["core/rows"]
+doc = "FUN_4007bbe2(code): the second reader of the per-code value-class table (row +0x14, 0x54 bytes per code); it clamps the code with the same `cmpi.l #0x1f9,D1` at +4."
+
+[[hook]]
+name = "cf.param.hook.value_class_b"
+site = "cf.param.fn.value_class_b"
+offset = 4
+cpu = "cf"
+mode = "before"
+regs = { in = ["d1"], clobbers = ["d1"] }
+devices = ["st"]
+mark = "D"
+users = ["core/rows"]
+doc = "The clamp of the second value-class reader, with the parameter code in d1. The hook maps a reserved code to its template, as cf.param.hook.value_class does."
+
+[[sites]]
+name = "cf.param.sites.descriptor_table.ref"
+cpu = "cf"
+devices = ["st"]
+rule = { kind = "cf_params_refs", table = "cf.param.data.descriptor_table", row = 52, first_rows = 1, operands_only = true, exclude_anchors = [
+  "cf.param.site.descriptor.direct.0", "cf.param.site.descriptor.direct.1", "cf.param.fn.descriptor.range",
+  "cf.param.site.syn_table.lt.0", "cf.param.site.syn_table.lt.1", "cf.param.site.syn_table.lt.2", "cf.param.site.syn_table.lt.3", "cf.param.site.syn_table.lt.4", "cf.param.site.syn_table.lt.5",
+  "cf.param.site.syn_table.le.browser_sound_owner",
+] }
+mark = "D"
+users = ["core/rows"]
+doc = "Every absolute reference of the code into the first row of the descriptor table (the table start, or a field of row 0), in address order, except those inside the sites above, which have write ops of their own. The nine references that fix a later stock row stay on the original table."
+
+[[sites]]
+name = "cf.param.sites.descriptor_table.bound"
+cpu = "cf"
+devices = ["st"]
+rule = { kind = "cf_params_bounds", table = "cf.param.data.descriptor_table", row = 52, operands_only = true, exclude_anchors = [
+  "cf.param.fn.value_class", "cf.param.fn.value_class_b",
+  "cf.param.site.descriptor.direct.0", "cf.param.site.descriptor.direct.1", "cf.param.fn.descriptor.range",
+  "cf.param.site.syn_table.lt.0", "cf.param.site.syn_table.lt.1", "cf.param.site.syn_table.lt.2", "cf.param.site.syn_table.lt.3", "cf.param.site.syn_table.lt.4", "cf.param.site.syn_table.lt.5",
+  "cf.param.site.syn_table.le.browser_sound_owner",
+] }
+mark = "D"
+users = ["core/rows"]
+doc = "Every clamp bound of the descriptor table's readers (a 7-byte `cmpi.l`/`cmpa.l #count` or `#count - 1`, followed by scs, scc, bhi or bls), except those inside the sites above. The compares that end a loop over the stock rows (bne) are no clamp and stay."

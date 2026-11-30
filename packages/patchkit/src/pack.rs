@@ -2,6 +2,7 @@
 
 use crate::error::*;
 use crate::module::{Library, Module, ModuleKind};
+use crate::peer_voice;
 
 /// What `pack_module` takes besides the library and the module id.
 #[derive(Debug, Default, Clone)]
@@ -207,6 +208,30 @@ pub fn firmware_imports(
     Ok(out)
 }
 
+/// Scope entries to the selected ColdFire object. The common object still
+/// carries every entry shared by its targets, so those packs remain identical.
+fn scope_cf_entries(
+    service: &mut crate::dkm::Provided,
+    selected: Option<&str>,
+    overrides: impl Fn(&str) -> bool,
+) {
+    let applies = |devices: &[String]| {
+        devices.is_empty()
+            || match selected {
+                Some(device) => devices.iter().any(|d| d == device),
+                None => devices.iter().any(|d| !overrides(d)),
+            }
+    };
+    service.hooks.retain(|(_, _, d)| applies(d));
+    service.fills.retain(|(_, _, d)| applies(d));
+    service.patches.retain(|(_, d)| applies(d));
+}
+
+/// An object placed in the peer CPU's processor section: a machine voice.
+fn is_peer_place(place: &str) -> bool {
+    place == peer_voice::PLACE
+}
+
 /// The runtime that Workbench queries need: a module with a `workbench/*.proto` declares queries.
 fn queries_floor(dir: &std::path::Path) -> u32 {
     let declares = std::fs::read_dir(dir.join("workbench")).is_ok_and(|entries| {
@@ -226,13 +251,35 @@ pub fn pack_module(lib: &Library, id: &str, o: &PackOptions) -> Result<Packed> {
     let m = lib
         .get(id)
         .ok_or_else(|| Error(format!("no module {id}")))?;
-    let cf: Vec<_> = m
-        .objects
-        .iter()
-        .zip(&m.manifest.object)
-        .filter(|(o, _)| o.arch == "cf")
-        .collect();
+    let objects = || m.objects.iter().zip(&m.manifest.object);
     let dynamic = m.manifest.module.dynamic;
+    if !dynamic && objects().any(|(_, r)| is_peer_place(&r.place)) {
+        return Err(err!(
+            "{id}: a peer renderer or voice belongs to a run-time machine"
+        ));
+    }
+    let service = m.manifest.module.service.is_some();
+    let has_override = |device: &str| {
+        objects().any(|(obj, r)| obj.arch == "cf" && r.devices.iter().any(|d| d == device))
+    };
+    let override_cf = service && o.device.as_deref().is_some_and(has_override);
+    let cf: Vec<_> = objects()
+        .filter(|(obj, r)| {
+            obj.arch == "cf"
+                && !is_peer_place(&r.place)
+                && if service {
+                    if override_cf {
+                        o.device.as_ref().is_some_and(|dev| r.devices.contains(dev))
+                    } else {
+                        r.devices.is_empty()
+                    }
+                } else {
+                    o.device
+                        .as_ref()
+                        .is_none_or(|dev| r.devices.is_empty() || r.devices.contains(dev))
+                }
+        })
+        .collect();
     if cf.len() > 1 || (cf.is_empty() && !dynamic) {
         return Err(Error(format!(
             "{id} has {} ColdFire objects; a .dkm packs exactly one",
@@ -249,9 +296,14 @@ pub fn pack_module(lib: &Library, id: &str, o: &PackOptions) -> Result<Packed> {
         payloads: m.payloads.clone(),
     };
     // a DSP fill is built from the DSP object of this device and is left out of the file of the others; a ColdFire fill keeps its device mask
-    if let Some(dev) = &o.device {
-        opts.service = opts.service.take().map(|s| s.for_device(dev));
-    }
+    opts.service = opts.service.take().map(|mut service| {
+        let selected = o.device.as_deref().filter(|_| override_cf);
+        scope_cf_entries(&mut service, selected, has_override);
+        match &o.device {
+            Some(dev) => service.for_device(dev),
+            None => service,
+        }
+    });
     if let Some(s) = &opts.service {
         let target_ids: Vec<String> = m
             .manifest
@@ -263,6 +315,7 @@ pub fn pack_module(lib: &Library, id: &str, o: &PackOptions) -> Result<Packed> {
         let devices = crate::port::target_devices(target_ids.iter().map(String::as_str));
         check_hook_sites(id, s, &devices, &target_ids, o.ports.as_ref())?;
     }
+
     // a run-time module declares in `init`: `[[machine]]`/`[[fx]]` in module.toml; the table at 0x90 is the keys table
     let mut dsp: Vec<u8> = vec![];
     let mut dsp_obj = None;
@@ -280,13 +333,13 @@ pub fn pack_module(lib: &Library, id: &str, o: &PackOptions) -> Result<Packed> {
                 ports.join(", ")
             )));
         }
-        let sharc: Vec<_> = m
-            .objects
-            .iter()
-            .zip(&m.manifest.object)
-            .filter(|(o, r)| {
-                o.arch == "sharc" && (r.devices.is_empty() || r.devices.iter().any(|d| *d == dev))
-            })
+        let selected =
+            || objects().filter(|(_, r)| r.devices.is_empty() || r.devices.contains(&dev));
+        let peer: Vec<_> = selected()
+            .filter(|(_, r)| is_peer_place(&r.place))
+            .collect();
+        let sharc: Vec<_> = selected()
+            .filter(|(o, r)| o.arch == "sharc" && !is_peer_place(&r.place))
             .collect();
         if sharc.len() > 1 {
             return Err(Error(format!(
@@ -294,8 +347,20 @@ pub fn pack_module(lib: &Library, id: &str, o: &PackOptions) -> Result<Packed> {
                 sharc.len()
             )));
         }
-        let s = crate::major3::sections(m, &opts.name, &dev, sharc.first().map(|(o, _)| *o))?;
-        dsp_obj = sharc.first().map(|(o, _)| (*o).clone());
+        if peer.len() > 1 || (!peer.is_empty() && !sharc.is_empty()) {
+            return Err(err!("{id}: {dev} needs exactly one renderer backend"));
+        }
+        let s = if let Some((obj, r)) = peer.first() {
+            if r.devices.is_empty() || cf.len() != 1 {
+                return Err(err!(
+                    "{id}: a peer renderer needs explicit devices and one MAIN ColdFire object"
+                ));
+            }
+            peer_voice::sections(m, &opts.name, &dev, obj)?
+        } else {
+            dsp_obj = sharc.first().map(|(o, _)| (*o).clone());
+            crate::major3::sections(m, &opts.name, &dev, sharc.first().map(|(o, _)| *o))?
+        };
         opts.stereo = s.stereo;
         opts.gate = s.gate;
         dsp = s.dsp;
@@ -492,6 +557,38 @@ mod tests {
     use super::*;
     use crate::dko::{Dko, FORMAT};
 
+    #[test]
+    fn shared_service_keeps_shared_hooks_but_not_hooks_exclusive_to_an_override() {
+        let hook = |name: &str, dev: &[&str]| {
+            (
+                name.into(),
+                name.into(),
+                dev.iter().map(|s| (*s).into()).collect(),
+            )
+        };
+        let source = crate::dkm::Provided {
+            service: "svc".into(),
+            callback_order: None,
+            exports: vec![],
+            optional_hooks: vec![],
+            hooks: vec![
+                hook("all", &[]),
+                hook("common", &["first", "second"]),
+                hook("override", &["third"]),
+            ],
+            fills: vec![],
+            dsp_fills: vec![],
+            patches: vec![],
+        };
+        let names = |s: crate::dkm::Provided| s.hooks.into_iter().map(|h| h.0).collect::<Vec<_>>();
+        let mut default = source.clone();
+        scope_cf_entries(&mut default, None, |d| d == "third");
+        assert_eq!(names(default), ["all", "common"]);
+        let mut specialized = source;
+        scope_cf_entries(&mut specialized, Some("third"), |d| d == "third");
+        assert_eq!(names(specialized), ["all", "override"]);
+    }
+
     const HEAD: &str = "[module]\nid = \"test/pk\"\nversion = \"0.1.0\"\nname = \"PK\"\ncategory = \"test\"\ntype = \"raw\"\nauthor = \"digikit\"\nstatus = \"experimental\"\nsummary = \"s\"\n";
 
     /// An object of `arch` with no code: `pack_module` looks at the architecture before it reads anything else.
@@ -573,6 +670,53 @@ mod tests {
         assert!(refused(&lib, Some("dt2")).contains("2 DSP objects for dt2"));
     }
 
+    /// A dynamic module of one ColdFire object and the DSP-side objects `(arch, place, requires)`, each with its own `requires` line.
+    fn requiring(objects: &[(&str, &str, &str)]) -> Library {
+        let mut text = format!("{HEAD}dynamic = true\n");
+        text.push_str("[[object]]\npath = \"cf.dko.json\"\nplace = \"cf.expansion\"\n");
+        for (i, (_, place, requires)) in objects.iter().enumerate() {
+            text.push_str(&format!(
+                "[[object]]\npath = \"d{i}.dko.json\"\nplace = \"{place}\"\nrequires = {requires}\n"
+            ));
+        }
+        let arch_of = |path: &str| match path {
+            "cf.dko.json" => "cf",
+            p => objects[p[1..p.find('.').unwrap()].parse::<usize>().unwrap()].0,
+        };
+        let m = Module::from_parts(&text, &|p| Ok(dko(arch_of(p)))).unwrap();
+        Library { modules: vec![m] }
+    }
+
+    #[test]
+    fn an_object_that_requires_a_dsp_is_packed_only_for_the_devices_that_have_it() {
+        let having = |dsp: &str| {
+            crate::devdata::all()
+                .iter()
+                .find(|d| d.identity.capabilities.dsp == dsp)
+                .map(|d| d.short.clone())
+                .unwrap()
+        };
+        let (sharc, peer) = (having("sharc"), having("peer"));
+        // both objects require the SHARC: a SHARC device has two DSP objects
+        let both = requiring(&[
+            ("sharc", "dsp.l2", "{ dsp = \"sharc\" }"),
+            ("sharc", "dsp.l2", "{ dsp = \"sharc\" }"),
+        ]);
+        assert!(refused(&both, Some(&sharc)).contains(&format!("2 DSP objects for {sharc}")));
+        // a SHARC object and a peer voice: each device selects one of them (its pack fails later, on the empty object, not on the selection)
+        let split = requiring(&[
+            ("sharc", "dsp.l2", "{ dsp = \"sharc\" }"),
+            ("cf", "peer.voice", "{ dsp = \"peer\" }"),
+        ]);
+        for device in [sharc, peer] {
+            let e = refused(&split, Some(&device));
+            assert!(
+                !e.contains("DSP objects") && !e.contains("renderer backend"),
+                "{device}: {e}"
+            );
+        }
+    }
+
     #[test]
     fn an_unknown_module_id_is_an_error_of_pack_module_and_an_error_entry_of_pack_all() {
         let e = match pack_module(&Library::default(), "test/nope", &PackOptions::default()) {
@@ -617,6 +761,20 @@ mod tests {
         let e = refused(&build(HEAD), None);
         assert!(
             e.contains("protected window") && e.contains("0xfc05c034"),
+            "{e}"
+        );
+        // MAIN-side code holding the FlexBus window address is refused too (a peer voice may hold it: see peer_voice tests)
+        let flexbus = [0x20u8, 0x7c, 0x10, 0x00, 0x00, 0x00];
+        let mut o2: Dko = serde_json::from_str(&json).unwrap();
+        o2.sections[0].hex = crate::error::hex(&flexbus);
+        let json2 = serde_json::to_string(&o2).unwrap();
+        let text2 = format!("{HEAD}[[object]]\npath = \"a.dko.json\"\nplace = \"cf.expansion\"\n");
+        let lib2 = Library {
+            modules: vec![Module::from_parts(&text2, &|_| Ok(json2.clone())).unwrap()],
+        };
+        let e = refused(&lib2, None);
+        assert!(
+            e.contains("protected window") && e.contains("0x10000000"),
             "{e}"
         );
         // category "core": not checked here, so the next refusal is the ISA record

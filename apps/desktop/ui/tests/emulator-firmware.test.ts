@@ -1,3 +1,4 @@
+import { firmwarePatchSetLabel } from '@digi/workbench-core/firmware/firmware-image.ts';
 import { DkError, fileHashHex, wallClock, type DkInfoFull, type Quick } from '@digi/dk-session';
 import { CAP } from '@digi/dk-session/gen_proto';
 import { registry } from '@digi/workbench-core/data/device-profiles.ts';
@@ -288,52 +289,87 @@ test('the reload action only reaches the shell registered in its own window', ()
   expect(otherWindow).toHaveBeenCalledTimes(1);
 });
 
-test('stock patched in Workbench activates the emulator package before defaults with a MIDI target selected', async () => {
-  const runtimeVersion = 0x001f00;
-  const bytes = Uint8Array.of(1, 2, 3);
-  let ready = false;
-  const session = {
-    clock: wallClock,
-    probe: <T>(read: (quick: Quick) => Promise<T>, quick: Quick = true) => read(quick),
-    info: vi.fn(
-      async () =>
-        ({
-          port: device,
-          runtime: runtimeVersion,
-          caps: 1 << CAP.MODULES,
-          safe_mode: !ready,
-          image_id: 'fixture',
-          card_read_only: false,
-        }) as DkInfoFull,
-    ),
-    modules: vi.fn(async () => {
-      if (!ready) throw new DkError({ error: 'Package hook unavailable', kind: 'device', status: 'E_PROTO' });
-      return [];
-    }),
-    list: vi.fn(async () => []),
-    put: vi.fn(async () => {}),
-    verify: vi.fn(async () => fileHashHex(bytes)),
-    retry: vi.fn(async () => {}),
-    restart: vi.fn(async () => void (ready = true)),
-    waitForBoot: vi.fn(async () => {}),
-  };
-  const plan = vi.fn(async () => ['put', 'verify', 'restart', 'confirm_support'] as const);
-  const systemPackage = {
-    read: vi.fn(async () => ({ runtime: runtimeVersion, bytes, plan })),
-    session: vi.fn(async () => session),
-  };
-  const { firmware, runtime, defaults, jobs } = mountFirmware({}, { kind: 'midi', port: 'USB' }, systemPackage);
-  defaults.tickedFor.mockReturnValue(['test/module']);
-  session.put.mockImplementation(async () => {
-    expect(jobs.busy('target')).toBe(true);
-    expect(jobs.busy('emulator')).toBe(true);
+test.each([
+  { imageId: 'fixture', matches: true },
+  { imageId: 'different', matches: false },
+])(
+  'the direct boot verifies the image before package writes and defaults (matches: $matches)',
+  async ({ imageId, matches }) => {
+    const runtimeVersion = 0x001f00;
+    const bytes = Uint8Array.of(1, 2, 3);
+    let ready = false;
+    const session = {
+      clock: wallClock,
+      probe: <T>(read: (quick: Quick) => Promise<T>, quick: Quick = true) => read(quick),
+      info: vi.fn(
+        async () =>
+          ({
+            port: device,
+            runtime: runtimeVersion,
+            caps: 1 << CAP.MODULES,
+            safe_mode: !ready,
+            image_id: 'fixture',
+            card_read_only: false,
+          }) as DkInfoFull,
+      ),
+      modules: vi.fn(async () => {
+        if (!ready) throw new DkError({ error: 'Package hook unavailable', kind: 'device', status: 'E_PROTO' });
+        return [];
+      }),
+      list: vi.fn(async () => []),
+      put: vi.fn(async () => {}),
+      verify: vi.fn(async () => fileHashHex(bytes)),
+      retry: vi.fn(async () => {}),
+      restart: vi.fn(async () => void (ready = true)),
+      waitForBoot: vi.fn(async () => {}),
+    };
+    const plan = vi.fn(async () => ['put', 'verify', 'restart', 'confirm_support'] as const);
+    const systemPackage = {
+      read: vi.fn(async () => ({ runtime: runtimeVersion, bytes, plan })),
+      session: vi.fn(async () => session),
+    };
+    const { firmware, runtime, defaults, jobs, callbacks } = mountFirmware(
+      {},
+      { kind: 'midi', port: 'USB' },
+      systemPackage,
+    );
+    runtime.firmwareInfo.mockResolvedValue({ runtime: { patched: true, set: 'emulator', image_id: imageId } });
+    defaults.tickedFor.mockReturnValue(['test/module']);
+    session.put.mockImplementation(async () => {
+      expect(jobs.busy('target')).toBe(true);
+      expect(jobs.busy('emulator')).toBe(true);
+    });
+    await firmware.bootPath('/tmp/stock.syx', 'Loaded at');
+    if (!matches) {
+      expect(callbacks.setReloadNote).toHaveBeenLastCalledWith(expect.stringContaining('The target firmware changed.'));
+      expect(session.put).not.toHaveBeenCalled();
+      expect(defaults.install).not.toHaveBeenCalled();
+      return;
+    }
+    await vi.waitFor(() => expect(defaults.install).toHaveBeenCalledOnce());
+    expect(runtime.loadPath).toHaveBeenCalledBefore(systemPackage.read);
+    expect(session.verify).toHaveBeenCalledBefore(session.restart);
+    expect(session.restart).toHaveBeenCalledBefore(defaults.install);
+    expect(session.modules).toHaveBeenCalledTimes(2);
+  },
+);
+
+test('a patched boot without an image id writes no system package', async () => {
+  const session = vi.fn(async () => {
+    throw new Error('unexpected session');
   });
+  const read = vi.fn(async () => ({ runtime: 1, bytes: new Uint8Array(), plan: vi.fn(async () => []) }));
+  const { firmware, runtime, defaults, callbacks } = mountFirmware(
+    {},
+    { kind: 'midi', port: 'USB' },
+    { read, session },
+  );
+  runtime.firmwareInfo.mockResolvedValue({ runtime: { patched: true, set: 'emulator' } });
+  defaults.tickedFor.mockReturnValue(['test/module']);
   await firmware.bootPath('/tmp/stock.syx', 'Loaded at');
-  await vi.waitFor(() => expect(defaults.install).toHaveBeenCalledOnce());
-  expect(runtime.loadPath).toHaveBeenCalledBefore(systemPackage.read);
-  expect(session.verify).toHaveBeenCalledBefore(session.restart);
-  expect(session.restart).toHaveBeenCalledBefore(defaults.install);
-  expect(session.modules).toHaveBeenCalledTimes(2);
+  expect(callbacks.setReloadNote).toHaveBeenLastCalledWith(expect.stringContaining('reported no image id'));
+  expect(session).not.toHaveBeenCalled();
+  expect(defaults.install).not.toHaveBeenCalled();
 });
 
 test('an imported patched emulator image is left alone', async () => {
@@ -367,4 +403,50 @@ test('reset holds the emulator job group until the restart finishes', async () =
   finish(snapshot);
   await reset;
   expect(jobs.busy('emulator')).toBe(false);
+});
+
+test('the active patch set stays available for diagnostics while a Runtime change waits for Reload', async () => {
+  const { firmware, runtime, defaults } = mountFirmware();
+  runtime.firmwareInfo.mockResolvedValue({ runtime: { patched: true, set: 'emulator', cache_hit: true } });
+  await firmware.bootPath('/tmp/stock.syx', 'Loaded at');
+  firmware.chooseRuntime(false);
+
+  expect(firmware.runtimePending()).toBe(true);
+  expect(firmwarePatchSetLabel(firmware.info()!)).toBe('emulator (cached)');
+  expect(runtime.loadPath).toHaveBeenCalledOnce();
+
+  runtime.firmwareInfo.mockResolvedValue({ runtime: null });
+  await firmware.reload('Reloaded at');
+  expect(firmware.runtimePending()).toBe(false);
+  expect(firmwarePatchSetLabel(firmware.info()!)).toBe('Stock');
+  expect(defaults.install).not.toHaveBeenCalled();
+});
+
+test('requesting Runtime does not relabel a prepatched file or start installs on a no-runtime image', async () => {
+  const { firmware, runtime, defaults } = mountFirmware();
+  defaults.tickedFor.mockReturnValue(['test/module']);
+  runtime.firmwareInfo.mockResolvedValue({ runtime: { patched: false, has_runtime: false } });
+
+  await firmware.bootPath('/tmp/emulator.syx', 'Loaded at');
+  expect(runtime.loadPath.mock.calls[0]?.[1]?.runtime).toBe(true);
+  expect(firmware.runtimePending()).toBe(false);
+  expect(firmwarePatchSetLabel(firmware.info()!)).toBe('Prepatched · patch set unknown');
+  expect(defaults.install).not.toHaveBeenCalled();
+});
+
+test('a verified flash patch set follows the same image through restart but not a direct reload', async () => {
+  const { firmware, runtime } = mountFirmware();
+  const prepatched = { imageSha256: 'a'.repeat(64), runtime: { patched: false, has_runtime: true } };
+  await firmware.bootPath('/tmp/input.syx', 'Loaded at');
+  firmware.refreshAfterFlash({ ...prepatched, flashedRecipe: 'device' });
+  expect(firmwarePatchSetLabel(firmware.info()!)).toBe('device (flashed)');
+  firmware.chooseRuntime(false);
+  expect(firmware.runtimePending()).toBe(true);
+
+  runtime.firmwareInfo.mockResolvedValue(prepatched);
+  await firmware.reset();
+  expect(firmwarePatchSetLabel(firmware.info()!)).toBe('device (flashed)');
+
+  await firmware.reload('Reloaded at');
+  expect(firmwarePatchSetLabel(firmware.info()!)).toBe('Prepatched · patch set unknown');
 });

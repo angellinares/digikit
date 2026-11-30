@@ -76,7 +76,7 @@ pub fn read_segments(main: &[u8], base: u64) -> Result<Vec<(u64, Vec<u8>, u64)>>
 
 /// The `DKPR` record of an image: the first expansion segment of MAIN, or a non-fill block of the DSP
 /// stream (which wins when both exist).
-fn find_record(fw: &Firmware) -> Result<Option<Record>> {
+pub(crate) fn find_record(fw: &Firmware) -> Result<Option<Record>> {
     let mut record = None;
     if let Some(main) = fw.main() {
         let segs = read_segments(&main.data, main.dest as u64)?;

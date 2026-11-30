@@ -10,6 +10,7 @@
 //!   tables `DKRT_SMP_RECORDS` and `DKRT_SMP_CONTROL` stay named statics, because device tests read them by symbol; `Tracks::reserve` is their only writer.
 //! - `writes::Writes`: the table writes over the DSP link (close, publish), one in flight at a time.
 //! - [`pool::Pool`]: the backing adapter (the calls of `dkrt_pool.h` from the adapter's table `sample_pool_info`).
+//! - `backing::Backing`: what holds the PCM, chosen at start: the standard backing (the tracks over `pool::Pool`) or a platform host's SampleStore (`store_pool::StorePool`, the pools of the modules of a device with a peer core).
 //! - `peakwin::PeakWindows`: the peak windows, run on the job queue.
 //!
 //! Modules: `files` (the sample root of the device and the identity of a file), [`dsp`] (check and claim of the track-table record of a DSP section). The C entry points
@@ -17,12 +18,14 @@
 #![no_std]
 #[cfg(test)]
 extern crate std;
+mod backing;
 pub mod dsp;
 pub mod events;
 mod files;
 pub mod peakwin;
 pub mod pool;
 pub mod samples;
+mod store_pool;
 pub mod table;
 mod tracks;
 mod writes;

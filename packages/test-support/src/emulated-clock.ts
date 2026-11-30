@@ -39,14 +39,25 @@ export function waitClock(clock: Clock, ms: number, { hangMs = stuckMs() }: { ha
 }
 
 /**
+ * The `step` of a stepped clock: advances paused time by `runUntil({ elapsed })` in emulated base-rate instructions (the daemon's `elapsed`),
+ * not by raw `step` instructions of the main core.
+ */
+export function elapsedStep(session: Pick<Session, 'status' | 'client'>) {
+  return async (instructions: number, limit: { timeout_wall_s?: number }): Promise<unknown> => {
+    const reported = ((await session.status()) as { elapsed?: unknown }).elapsed;
+    if (reported === undefined || reported === null)
+      throw new Error('steppedClock.pause: the status reply has no `elapsed`');
+    return session.client.runUntil({ elapsed: Number(reported) + instructions, ...limit });
+  };
+}
+
+/**
  * The emulator clock for both run modes: each `pause` reads `status.mode` and steps a paused daemon (dk-session's `steppedClock`) or waits on a
  * running one (`freeClock`). A fixture may switch modes inside a case (free while the device boots, paused for protocol reads).
  */
 export function emulatorClock(session: Pick<Session, 'status' | 'client'>): Clock {
   const free = freeClock(session);
-  const stepped = steppedClock(readStatus(session), (instructions, limit) => session.client.step(instructions, limit), {
-    hangMs: PROGRESS_HANG_S * 1000,
-  });
+  const stepped = steppedClock(readStatus(session), elapsedStep(session), { hangMs: PROGRESS_HANG_S * 1000 });
   return {
     now: () => free.now(),
     pause: async (ms) => {

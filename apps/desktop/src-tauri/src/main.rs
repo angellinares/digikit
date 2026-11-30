@@ -589,6 +589,7 @@ fn main() {
     config.remember_card = startup.scenario.is_none();
     // A ColdFire-only runtime (a DT2 opened in a DN2-audio session) runs at the wall clock, not at the CPU's speed.
     config.pace_free = true;
+    config.playback = startup.playback;
     config.dsp = startup.dsp;
     let run_dir_for_staging = run_dir.clone();
     config.on_quit = Some(Box::new(|| {

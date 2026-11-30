@@ -34,6 +34,8 @@ pub struct Machines {
     pages: PageTable,
     /// The types in the machine list `start` built (`list`).
     listed: u32,
+    #[cfg(feature = "peer-audio")]
+    peer_voices: Option<crate::peer_voices::PeerVoices>,
 }
 
 impl Machines {
@@ -48,6 +50,8 @@ impl Machines {
             applied: Applied::new(),
             pages: PageTable::new(0),
             listed: 0,
+            #[cfg(feature = "peer-audio")]
+            peer_voices: None,
         }
     }
 
@@ -220,7 +224,16 @@ impl<C: CoreApi> Provider<C> for Machines {
     fn start_in(core: &C, slot: &mut MaybeUninit<Machines>) -> Result<(), Status> {
         // SAFETY: as in `start_in`
         status(unsafe { info::bind(core) })?;
+        #[cfg(not(feature = "peer-audio"))]
         let listed = unsafe { info::build_list(core) }.ok_or(E_NO_REGISTRY)? as u32;
+        #[cfg(feature = "peer-audio")]
+        let (listed, voices) = (
+            0,
+            // SAFETY: as in `start_in`
+            unsafe { crate::peer_voices::voices(core.info(dkrt_sdk::dsp_host::NAME_HASH).cast()) }
+                .map(crate::peer_voices::PeerVoices::new)
+                .ok_or(dkrt_sdk::E_NO_DSP)?,
+        );
         let at = slot.as_mut_ptr();
         // SAFETY: every field of `Machines` is valid as zero bytes (integers, `None`, closed flags) once `init` has written the words that are not zero
         unsafe {
@@ -228,6 +241,8 @@ impl<C: CoreApi> Provider<C> for Machines {
             Builder::init(core::ptr::addr_of_mut!((*at).builder));
             core::ptr::addr_of_mut!((*at).clicks).write(Slots::new());
             (*at).listed = listed;
+            #[cfg(feature = "peer-audio")]
+            core::ptr::addr_of_mut!((*at).peer_voices).write(Some(voices));
             (*at).pages.set_first(first_reserved(core));
             // no module has filled a row yet
             crate::pagerows::init(core, &mut (*at).reg);
@@ -330,6 +345,11 @@ impl<C: CoreApi> Provider<C> for Machines {
 impl<C: CoreApi> Ticker<C> for Machines {
     fn tick(&mut self, core: &C, phase: u32) {
         if phase == tick_phase::LAST {
+            // the peer's voices need no placeholder rows: the host plays silence for the machine type of a retired voice
+            #[cfg(feature = "peer-audio")]
+            if self.peer_voices.is_some() {
+                return;
+            }
             // SAFETY: the UI task runs the tick (the queued click is taken by the file's tick, outside the owner)
             unsafe {
                 self.parking.park_absent(core, &mut self.reg);
@@ -367,5 +387,46 @@ impl<C: CoreApi> Describe<C> for Machines {
     /// The five words of the MODULES reply for module record `who` - 1 (`modules::describe`); none for a module with no voice row, no machine type and no guard count.
     fn describe(core: &C, who: ConsumerId, out: &mut WordSink) {
         crate::modules::describe(core, who.get(), out)
+    }
+}
+
+#[cfg(feature = "peer-audio")]
+impl<C: CoreApi> dkrt_abi::provider::ProcessorPart<C> for Machines {
+    const KIND: u32 = dkneeds::peer_voice::MAGIC;
+
+    fn check_processor(&self, _: &C, bytes: u32) -> Result<(), Status> {
+        self.peer_voices
+            .as_ref()
+            .ok_or(dkrt_sdk::E_NO_DSP)?
+            .check(bytes as usize)
+    }
+
+    /// The voice is installed for the machine type the module's machine has in the tables (`key` is its machine key): the host plays it
+    /// on every track whose machine type is that number.
+    fn stage_processor(
+        &mut self,
+        core: &C,
+        owner: ConsumerId,
+        key: u32,
+        bytes: &[u8],
+    ) -> Result<(), Status> {
+        let ty = crate::peer_voices::machine_type(core, key)?;
+        self.peer_voices
+            .as_mut()
+            .ok_or(dkrt_sdk::E_NO_DSP)?
+            .stage(owner, key, ty, bytes)
+    }
+
+    fn activate_processor(&mut self, _: &C, owner: ConsumerId) -> Result<bool, Status> {
+        self.peer_voices
+            .as_mut()
+            .ok_or(dkrt_sdk::E_NO_DSP)?
+            .activate(owner)
+    }
+
+    fn retire_processor(&mut self, _: &C, owner: ConsumerId) -> Result<bool, Status> {
+        self.peer_voices
+            .as_mut()
+            .map_or(Ok(true), |voices| voices.retire(owner))
     }
 }

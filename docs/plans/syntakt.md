@@ -150,7 +150,7 @@ read over USB MIDI.
       0.65 of real time on the host).
 - [x] Audio out: MAIN mixes the voices itself; the emulator reads MAIN's converter ring (eDMA ch 54, 24-bit words, 32 frames per audio frame, 48 kHz)
       from device data (`[emulator.peer_audio]`) and feeds the DSP session's output path (`cf_audio`). Analog tracks stay silent. WAV proof:
-      finding 136 "Audio". The launcher builds `cf-audio` for such a device and sets `DIGI_EMU_PEER_AUDIO=1`; the real workbench is not checked yet.
+      finding 136 "Audio". The launcher builds `cf-audio` for such a device; playback follows the same audio option as the SHARC player; the real workbench is not checked yet.
 - [x] Instruction rate per device (`[emulator] instructions_per_second`, default of `DIGI_CF_IPS`) and the frame period derived from it and the
       converter's sample rate and frame size (finding 136 "Peer CPU model"): no frame overrun.
 - [x] Native kernel slice (finding 140): `cfaot` translates the voice oscillator 0x4000290e of the peer program to Rust; a kernel runs when the PC is at its

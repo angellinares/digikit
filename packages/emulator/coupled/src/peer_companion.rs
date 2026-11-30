@@ -42,7 +42,7 @@ impl Companion for PeerCompanion {
     /// Lock step: the peer has run when the ColdFire step returns.
     fn sync(&mut self) {}
     fn poll(&mut self, emulator: &mut Emulator, out: &mut AudioOut) {
-        if !self.audio {
+        if !self.audio && !out.observes_pcm() {
             return;
         }
         let pcm = emulator.take_pcm();
@@ -58,12 +58,28 @@ impl Companion for PeerCompanion {
     fn export_state(&mut self, _: &mut Emulator) -> Result<(Vec<u8>, u64), String> {
         Err("peer CPU has no exported state".into())
     }
-    fn report(&self, _: &Emulator) -> Value {
-        json!({
+    fn report(&self, emulator: &Emulator) -> Value {
+        let peer = emulator.peer_report();
+        let missing = peer.as_ref().map_or(0, |p| {
+            missing_blocks(
+                p.frames_delivered + p.frames_merged + p.frames_dropped,
+                p.blocks_captured,
+            )
+        });
+        let mut report = json!({
             "schema_version": 1, "peer": "coldfire", "sample_rate": SOURCE_RATE,
-            "frames": self.samples / 2 / FRAMES_PER_BLOCK, "missing_blocks": 0, "halted": null,
+            "frames": self.samples / 2 / FRAMES_PER_BLOCK, "missing_blocks": missing, "halted": null,
             "dsp_tiers": null, "dsp_core": null,
-        })
+        });
+        if let Some(p) = peer {
+            report["continuity"] = json!({
+                "frames_due": p.frames_due, "frames_delivered": p.frames_delivered,
+                "frames_merged": p.frames_merged, "frames_dropped": p.frames_dropped,
+                "doorbell_edges": p.doorbell_edges, "edges_skipped": p.edges_skipped,
+                "blocks_failed": p.blocks_failed, "blocks_captured": p.blocks_captured,
+            });
+        }
+        report
     }
     fn as_any(&self) -> &dyn Any {
         self
@@ -73,17 +89,25 @@ impl Companion for PeerCompanion {
     }
 }
 
+/// Blocks lost: the frames whose deadline settled (delivered, merged or dropped) that no block was captured for. The frame that
+/// still waits for MAIN is counted in `frames_due` but is no loss.
+fn missing_blocks(settled_frames: u64, blocks_captured: u64) -> u64 {
+    settled_frames.saturating_sub(blocks_captured)
+}
+
 /// The companion of `emulator`'s second ColdFire and the output it needs, or `None` when the device has none.
-/// With `audio`, a peer CPU that mixes the device's voices gets the player (`DIGI_EMU_PEER_AUDIO`); without it
-/// (patched builds) the peer runs without audio and the output is silent.
+/// With `audio`, a peer CPU that mixes the device's voices gets an output; `playback` (`AudioOptions::playback`, the
+/// setting that governs the SHARC player too) opens the live player on it. Without `audio` the peer runs without audio
+/// and the output is silent.
 pub(crate) fn for_emulator(
     emulator: &Emulator,
     audio: bool,
+    playback: bool,
 ) -> Option<(Box<dyn Companion>, AudioOut)> {
     if emulator.has_peer_cpu() {
         let audio = audio && emulator.has_peer_audio();
         let out = if audio {
-            audio_out_for_peer()
+            audio_out_for_peer(playback)
         } else {
             crate::silent_out()
         };
@@ -95,19 +119,17 @@ pub(crate) fn for_emulator(
     }
 }
 
-/// `DIGI_EMU_PEER_AUDIO=1`: a device whose MAIN mixes its peer's voices plays them on the default output device
-/// (the desktop launcher sets it; the daemon and the tests do not).
-fn peer_audio_playback() -> bool {
-    std::env::var_os("DIGI_EMU_PEER_AUDIO").is_some_and(|v| v != "0")
+/// The output of a peer CPU's audio: a live player that rebuffers after an underrun, when `playback` asks for it.
+fn audio_out_for_peer(playback: bool) -> AudioOut {
+    audio_out_with(playback, open_player, PcmCapture::from_env)
 }
 
-/// The output of a peer CPU's audio: a live player that rebuffers after an underrun, when asked for.
-fn audio_out_for_peer() -> AudioOut {
-    audio_out_with(peer_audio_playback(), PcmCapture::from_env)
-}
-
-fn audio_out_with(playback: bool, capture: impl FnOnce() -> Option<PcmCapture>) -> AudioOut {
-    AudioOut::new(playback, pace_seconds(PACE_SECONDS), open_player, capture)
+pub(crate) fn audio_out_with(
+    playback: bool,
+    open: impl FnOnce() -> Result<Box<dyn crate::audio_out::PcmSink>, String>,
+    capture: impl FnOnce() -> Option<PcmCapture>,
+) -> AudioOut {
+    AudioOut::new(playback, pace_seconds(PACE_SECONDS), open, capture)
 }
 
 #[cfg(feature = "play")]
@@ -129,6 +151,18 @@ mod tests {
     #[test]
     fn pace_target_is_above_the_refill_threshold() {
         assert!(pace_seconds(PACE_SECONDS) > REFILL_SECONDS);
+    }
+
+    #[test]
+    fn a_pending_frame_is_no_missing_block() {
+        // five deadlines passed, one frame still waits for MAIN, the four delivered ones were all captured
+        let (due, pending, captured) = (5u64, 1u64, 4u64);
+        assert_eq!(missing_blocks(due - pending, captured), 0);
+        assert_eq!(
+            missing_blocks(due - pending + 2, captured),
+            2,
+            "a merged and a dropped frame"
+        );
     }
 
     #[test]

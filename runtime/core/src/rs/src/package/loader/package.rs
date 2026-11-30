@@ -233,6 +233,11 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             }
             return Err(E_NOMEM);
         };
+        let processor = self.stage_processor(rec, &f.c);
+        if processor != OK {
+            self.m.free(blk.addr);
+            return Err(processor);
+        }
         f.placed = self.place_image(rec, path, &f.c, blk, image::Pass::Base);
         f.package = Some(id);
         Ok(blk.addr.get())
@@ -343,12 +348,15 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         self.go_live(rec, f.placed.tick);
         #[cfg(not(test))]
         crate::package::invariants::check();
-        Ok(f.c.dsp_size != 0)
+        Ok(f.c.dsp_size != 0 || f.c.processor.is_some())
     }
 
     /// Hand the DSP part of the active package `id` to the DSP loader (it comes over the UI passes: `dsp_step`). The reservation was made by `package_place`.
     pub(crate) unsafe fn package_start_dsp(&mut self, id: PackageId) {
         let rec = record_of(id);
+        if self.start_processor(rec) {
+            return;
+        }
         let idx = if rec < MAX_MODULES {
             self.sel_of(rec) as u32
         } else {
@@ -709,6 +717,9 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     /// are unbound, as a failed load does. `false` when a file or I/O step of the record still runs (`E_BUSY` of a load): nothing is released and the call is repeated.
     pub(crate) unsafe fn package_free(&mut self, id: PackageId) -> bool {
         let rec = record_of(id);
+        if self.retire_processor(rec) != OK {
+            return false;
+        }
         let m: &mut Module = records::module(rec);
         if m.used == 0 {
             return true;
@@ -756,7 +767,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     /// repeatable), and the DSP rows are cleared (`dsp::quiesce`, which `unload_body` repeats). The live job asks before it takes a module down, so that a busy module still gets its tick back.
     pub(crate) unsafe fn package_retire_ready(&mut self, id: PackageId) -> bool {
         let rec = record_of(id);
-        retire_jobs(rec) && dsp::quiesce(rec)
+        retire_jobs(rec) && dsp::quiesce(rec) && self.drain_processor(rec)
     }
 
     /// Number a new operation (a boot or a live job); it runs once it enters.

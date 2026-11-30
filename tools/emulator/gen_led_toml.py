@@ -90,8 +90,8 @@ LED_NAMES = {
 # BANK and arrow keys' LEDs are not known (finding 70, open).
 SYNTAKT_KEYS = {
     **{n: (f"TRIG {n}", f"TRIG{n:02d}", "own", None) for n in range(1, 17)},
-    17: ("FUNC", None, "none", None),
-    18: ("TRK", None, "none", None),
+    17: ("TRK", None, "none", None),
+    18: ("FUNC", None, "none", None),
     19: ("TRIG", "TRIGPAGE", "radio", None),
     20: ("SYN", "SYNPAGE", "radio", None),
     22: ("FLTR", "FLTRPAGE", "radio", None),
@@ -141,6 +141,7 @@ DEVICES = {
         names={},
         extra_leds={},
         indicators=range(41, 49),
+        aliases={"SYN": "SRC"},
     ),
     "digitone-ii": dict(
         short="dn2",
@@ -156,6 +157,7 @@ DEVICES = {
         names={7: "VOICE"},
         extra_leds={49: "ARP", 50: "PLUS", 51: "STACK", 52: "MINUS"},
         indicators=range(41, 49),
+        aliases={"SYN": "SRC"},
     ),
     "syntakt": dict(
         short="st",
@@ -165,6 +167,7 @@ DEVICES = {
         leds=SYNTAKT_LEDS,
         indicators=range(40, 44),
         header="syntakt",
+        aliases={"SRC": "SYN"},
     ),
 }
 
@@ -223,6 +226,15 @@ SYNTAKT_HEADER = """\
 """
 
 
+# Names that tests and tools use for a key besides its label (`[key_aliases]` of the file): alias -> label. The faceplate and the
+# test harness resolve a key name through the file's table (packages/devices/src/panel-keys.ts).
+COMMON_ALIASES = {
+    "PAGE TRIG": "TRIG",
+    **{f"PUSH {c}": f"ENCODER {c} push" for c in "ABCDEFGH"},
+}
+# `aliases` of a device in DEVICES: the machine page key has one code on every device; its label is the firmware's SRC where the faceplate prints SRC and SYN where it prints SYN, and the other name is an alias.
+
+
 def led_index(dev: dict, code: int, led_name: str) -> int:
     if "keys" in dev:
         return next(i for i, n in dev["leds"].items() if n == led_name)
@@ -244,6 +256,10 @@ def main() -> None:
             keys = dict(COMMON)
             keys.update(dev["extra"])
             leds = {**LED_NAMES, **dev["names"], **dev["extra_leds"]}
+        out.append("[key_aliases]")
+        for alias, label in {**COMMON_ALIASES, **dev["aliases"]}.items():
+            out.append(f'"{alias}" = "{label}"')
+        out.append("")
         for code in sorted(keys):
             label, led_name, seen, on = keys[code]
             out.append("[[key]]")

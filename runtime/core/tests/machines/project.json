@@ -4,7 +4,15 @@
   "tags": [
     "test-only"
   ],
-  "implicitDependencies": ["core/services/machines", "core/rows", "core/dsp-voice", "sdk", "core/runtime-package", "dkrt-svc-machines", "dkrt-svc-rows"],
+  "implicitDependencies": [
+    "core/services/machines",
+    "core/rows",
+    "core/dsp-voice",
+    "sdk",
+    "core/runtime-package",
+    "dkrt-svc-machines",
+    "dkrt-svc-rows"
+  ],
   "metadata": {
     "runtimeAcceptance": [
       {
@@ -58,6 +66,32 @@
           "core/services/machines"
         ],
         "plusdrive": true
+      },
+      {
+        "files": [
+          "voice-path.device.test.ts"
+        ],
+        "devices": "all",
+        "dsp": "sharc",
+        "modules": [
+          "test/sine",
+          "digikit/debug",
+          "core/services/machines"
+        ],
+        "patchModules": [
+          "core/peer-audio",
+          "core/health",
+          "core/input",
+          "core/card-guard",
+          "core/rows"
+        ],
+        "plusdrive": true,
+        "incidental": [
+          {
+            "module": "digikit/debug",
+            "reason": "loaded for its log: the machine-type and machine-change events the test waits on; its own behaviour is not asserted here"
+          }
+        ]
       }
     ]
   }

@@ -1483,10 +1483,22 @@ pub fn apply_with(
                 .map(move |i| (m, i))
         })
         .collect();
-    // the entries of the modules, and patchkit's own `fw_id` (the first 8 bytes of the stock image's SHA-256: the port file of this firmware is found by it) in every table that exists
-    let n_modules =
-        slot_defs.iter().map(|(_, d)| d.len()).sum::<usize>() + dsp_slots.len() + info_defs.len();
-    let n_info = n_modules + usize::from(n_modules > 0);
+    // The runtime needs `fw_id` to match its port file even when no adapter declares an entry. Keep the existing owner for tables with adapter entries.
+    let info_owner = slot_defs
+        .first()
+        .map(|(m, _)| *m)
+        .or_else(|| dsp_slots.first().map(|(m, _, _)| *m))
+        .or_else(|| info_defs.first().map(|(m, _)| *m))
+        .or_else(|| {
+            order
+                .iter()
+                .find(|id| *id == "core/runtime")
+                .and_then(|id| lib.get(id))
+        });
+    let n_info = slot_defs.iter().map(|(_, d)| d.len()).sum::<usize>()
+        + dsp_slots.len()
+        + info_defs.len()
+        + usize::from(info_owner.is_some());
     if n_info > dkneeds::INFO_MAX as usize {
         return Err(err!(
             "{n_info} [[slot]] and [[info]] entries (with fw_id) on {dev}, over the {} of `[limits.format] info_max`",
@@ -1508,7 +1520,7 @@ pub fn apply_with(
                     .iter()
                     .map(|(m, i)| (m.id().to_string(), i.name.as_str())),
             )
-            .chain((n_modules > 0).then(|| ("patchkit".to_string(), FW_ID_ENTRY)));
+            .chain(info_owner.map(|_| ("patchkit".to_string(), FW_ID_ENTRY)));
         for (owner, name) in names {
             let h = dkneeds::keys::name_hash(name);
             if let Some((_, other)) = seen.iter().find(|(x, _)| *x == h) {
@@ -1519,9 +1531,6 @@ pub fn apply_with(
             seen.push((h, format!("{owner}: {name}")));
         }
     }
-    let mut info_at: Option<(u64, &'static str)> = None;
-    let mut fw_id_at: Option<(u64, &'static str)> = None;
-
     // Allocate every object first-fit in its region, then link with everyone's exports visible.
     let mut allocs: BTreeMap<String, Alloc> = BTreeMap::new();
     for r in &port.region {
@@ -1653,21 +1662,37 @@ pub fn apply_with(
             }
         }
     }
-    if n_info > 0 {
+    struct InfoTable<'a> {
+        owner: &'a Module,
+        region: String,
+        cpu: &'static str,
+        addr: u64,
+        fw_id_addr: u64,
+    }
+    let info_table = if let Some(owner) = info_owner {
         let region = slot_defs
             .first()
             .map(|(_, d)| slot_place(d[0]))
             .unwrap_or_else(|| "cf.expansion".into());
-        info_at = Some(take_region(
+        let (addr, cpu) = take_region(
             &mut allocs,
             port,
             &region,
             prim::info_table_len(n_info),
             4,
             "the info table",
-        )?);
-        fw_id_at = Some(take_region(&mut allocs, port, &region, 8, 4, "fw_id")?);
-    }
+        )?;
+        let (fw_id_addr, _) = take_region(&mut allocs, port, &region, 8, 4, "fw_id")?;
+        Some(InfoTable {
+            owner,
+            region,
+            cpu,
+            addr,
+            fw_id_addr,
+        })
+    } else {
+        None
+    };
     let mut globals: BTreeMap<String, u64> = BTreeMap::new();
     for p in &placed {
         let l = link::define(&p.dko, p.base)?;
@@ -1721,14 +1746,8 @@ pub fn apply_with(
                 add(sm, format!("slot.{}", d.name), base + 4 * i as u64)?;
             }
         }
-        if let Some((addr, _)) = info_at {
-            // the runtime links it as an optional import: 0 when no adapter declares an entry
-            let owner = slot_defs
-                .first()
-                .map(|(m, _)| *m)
-                .or_else(|| dsp_slots.first().map(|(m, _, _)| *m))
-                .unwrap_or_else(|| info_defs[0].0);
-            add(owner, "dkrt_info_table".to_string(), addr)?;
+        if let Some(table) = &info_table {
+            add(table.owner, "dkrt_info_table".to_string(), table.addr)?;
         }
         for (hi, h) in stg.hooks.iter().enumerate() {
             let ret = if h.cpu == SHARC {
@@ -1932,7 +1951,7 @@ pub fn apply_with(
                 what: format!("slot words of {}", sm.id()),
             });
         }
-        if let Some((addr, cpu)) = info_at {
+        if let Some(table) = &info_table {
             let mut entries: Vec<(u32, u32, u32)> = vec![];
             let mut names: Vec<String> = vec![];
             for (si, (_, defs)) in slot_defs.iter().enumerate() {
@@ -1945,27 +1964,18 @@ pub fn apply_with(
                     names.push(d.name.clone());
                 }
             }
-            if let Some((fw_addr, fw_cpu)) = fw_id_at {
-                // the id of the stock image this image is made from: two words after the info table's own chunk, entered last
-                let sha = unhex(&fw.syx_sha256)?;
-                chunks.push(Chunk {
-                    owner: slot_defs
-                        .first()
-                        .map(|(m, _)| m.tag())
-                        .or_else(|| dsp_slots.first().map(|(m, _, _)| m.tag()))
-                        .unwrap_or_else(|| info_defs[0].0.tag()),
-                    cpu: fw_cpu,
-                    region: slot_defs
-                        .first()
-                        .map(|(_, d)| slot_place(d[0]))
-                        .unwrap_or_else(|| "cf.expansion".into()),
-                    addr: fw_addr,
-                    image: sha[..8].to_vec(),
-                    code: vec![],
-                    bss: 0,
-                    what: "the firmware id (fw_id of the info table)".into(),
-                });
-            }
+            // The id of the stock image: two words after the info table's own chunk, entered last.
+            let sha = unhex(&fw.syx_sha256)?;
+            chunks.push(Chunk {
+                owner: table.owner.tag(),
+                cpu: table.cpu,
+                region: table.region.clone(),
+                addr: table.fw_id_addr,
+                image: sha[..8].to_vec(),
+                code: vec![],
+                bss: 0,
+                what: "the firmware id (fw_id of the info table)".into(),
+            });
             for (_, s, at) in &dsp_slots {
                 entries.push((
                     dkneeds::keys::name_hash(&s.name),
@@ -1988,14 +1998,12 @@ pub fn apply_with(
                 entries.push((dkneeds::keys::name_hash(&inf.name), v, prim::INFO_KIND_DATA));
                 names.push(inf.name.clone());
             }
-            if let Some((fw_addr, _)) = fw_id_at {
-                entries.push((
-                    dkneeds::keys::name_hash(FW_ID_ENTRY),
-                    fw_addr as u32,
-                    prim::INFO_KIND_DATA,
-                ));
-                names.push(FW_ID_ENTRY.to_string());
-            }
+            entries.push((
+                dkneeds::keys::name_hash(FW_ID_ENTRY),
+                table.fw_id_addr as u32,
+                prim::INFO_KIND_DATA,
+            ));
+            names.push(FW_ID_ENTRY.to_string());
             for ((hash, addr, kind), name) in entries.iter().zip(&names) {
                 let words = if *kind == prim::INFO_KIND_DATA {
                     placed_words(&chunks, *addr as u64)
@@ -2010,20 +2018,12 @@ pub fn apply_with(
                     words,
                 });
             }
-            let owner = slot_defs
-                .first()
-                .map(|(m, _)| m.tag())
-                .or_else(|| dsp_slots.first().map(|(m, _, _)| m.tag()))
-                .unwrap_or_else(|| info_defs[0].0.tag());
             chunks.push(Chunk {
-                owner,
-                cpu,
-                region: slot_defs
-                    .first()
-                    .map(|(_, d)| slot_place(d[0]))
-                    .unwrap_or_else(|| "cf.expansion".into()),
-                addr,
-                image: pad(prim::build_info_table(&entries), cpu),
+                owner: table.owner.tag(),
+                cpu: table.cpu,
+                region: table.region.clone(),
+                addr: table.addr,
+                image: pad(prim::build_info_table(&entries), table.cpu),
                 code: vec![],
                 bss: 0,
                 what: "the image's info table (dkrt_info_table)".into(),

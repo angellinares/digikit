@@ -161,6 +161,18 @@ fn a_teardown_that_does_not_end_gives_the_old_module_back_because_unload_answers
     assert!(!s.phase_on);
 }
 
+/// A processor retirement that was sent cannot be undone: the job completes it and ends with the retained code instead of giving the old module its tick back.
+#[test]
+fn a_teardown_that_cannot_end_after_a_processor_retirement_was_sent_keeps_the_retirement() {
+    let mut s = Script::new();
+    s.unload_busy = u32::MAX;
+    s.retains = true;
+    assert_eq!(run(&mut s), (2, E_RELOAD_RETAINED, step::DONE));
+    assert!(
+        s.log.contains(&"retain unload") && !s.log.contains(&"abort") && !s.log.contains(&"load")
+    );
+}
+
 /// The drain lasts many passes: a menu built for the module meanwhile (its settings page opened) ends the job before the teardown, for an unload and a reload, and the old module stays.
 #[test]
 fn a_menu_built_during_the_drain_gives_the_old_module_back() {

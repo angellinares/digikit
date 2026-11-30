@@ -1,5 +1,4 @@
 import type { DkSession } from '@digi/dk-session';
-import type { InitialButton } from '@digi/control-client';
 import type { Device, Session } from '@digi/test-support';
 import type { bootInfo } from './guest-mailbox.ts';
 import type { cardView, storeList } from './card-store.ts';
@@ -50,7 +49,7 @@ export interface CardRigOptions {
   /** Deliver genuine guest CPU exceptions during the initial baseline as well as later boots. */
   deliverExceptions?: boolean;
   /** Queue ordered panel transitions before every cold boot in this baseline, including boot-time resets. */
-  initialButtons?: readonly InitialButton[];
+  initialButtons?: readonly { key: string | number; down: boolean }[];
   /** Stall threshold of the daemon in emulated ms (default 1000): for a scenario whose single guest request blocks the main loop longer. */
   stallMs?: number;
   /** More checks after the daemon has closed. */

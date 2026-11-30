@@ -185,3 +185,28 @@ pub trait Reentry<C: CoreApi> {
     /// Take `event`: runs after the call it arrived in, with the object free again.
     fn apply(&mut self, core: &C, event: Self::Event);
 }
+
+/// A processor program owned by a card provider. Its section tag selects the
+/// provider. The runtime drives it through the package load and teardown steps.
+pub trait ProcessorPart<C: CoreApi>: Sized {
+    const KIND: u32;
+
+    fn check_processor(&self, core: &C, bytes: u32) -> Result<(), Status>;
+
+    /// Copy the checked section during placement. The staged file is reused
+    /// as soon as the loader leaves the placement step.
+    fn stage_processor(
+        &mut self,
+        core: &C,
+        owner: ConsumerId,
+        key: u32,
+        bytes: &[u8],
+    ) -> Result<(), Status>;
+
+    /// One activation step, after the consumer has initialized. The runtime only
+    /// reports the module active when this returns `Ok(true)`.
+    fn activate_processor(&mut self, core: &C, owner: ConsumerId) -> Result<bool, Status>;
+
+    /// One retirement or rollback step. `Ok(true)` permits reclamation.
+    fn retire_processor(&mut self, core: &C, owner: ConsumerId) -> Result<bool, Status>;
+}

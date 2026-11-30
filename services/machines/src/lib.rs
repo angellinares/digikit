@@ -30,11 +30,14 @@ pub mod native_page;
 pub mod pagerows;
 pub mod paramapi;
 pub mod parking;
+#[cfg(any(feature = "peer-audio", test))]
+mod peer_voices;
 pub mod records;
 pub mod registry;
 pub mod rows;
 pub mod selection_view;
 pub mod slots;
+mod type_tables;
 pub mod unload;
 pub mod validate;
 

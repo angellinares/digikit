@@ -36,6 +36,18 @@ pub struct PeerReport {
     pub frames_delivered: u64,
     /// Times the frame deadline was moved to now because it lagged by a period or more (a restore or a long masked stretch).
     pub frame_resyncs: u64,
+    /// Frame deadlines that passed (`frames_delivered + frames_merged + frames_dropped`, plus one while a frame waits).
+    pub frames_due: u64,
+    /// Frames lost because MAIN had not taken the previous one.
+    pub frames_merged: u64,
+    /// Frames a resync skipped.
+    pub frames_dropped: u64,
+    /// Blocks captured (`captured_frames / frame_samples`; 0 without `[emulator.peer_audio]`).
+    pub blocks_captured: u64,
+    /// Doorbell edges the capture ignored as less than half a frame after the last read.
+    pub edges_skipped: u64,
+    /// Doorbell edges whose block could not be read (the audio channel was not set up, or a ring word was unmapped).
+    pub blocks_failed: u64,
     /// The peer CPU (`[emulator] peer = "coldfire"`), once started.
     pub cpu: Option<PeerCpuReport>,
 }
@@ -91,28 +103,36 @@ fn usb_dma_reachable(addr: u32) -> bool {
     matches!(addr, 0x4000_0000..=0x4fff_ffff | 0x8000_0000..=0x8bff_ffff)
 }
 
+/// Doorbell edges the capture did not turn into a block.
+#[derive(Default)]
+struct CaptureLoss {
+    /// Edges with no new delivered frame since the last read.
+    skipped: u64,
+    /// Edges whose block could not be read.
+    failed: u64,
+}
+
 /// Reads one audio frame of MAIN's output (finding 136 "Audio"): the half of the converter ring that the engine tick filled for the frame
 /// that just ended, named by the TCD of the audio channel (`[emulator.peer_audio]`). It runs at the peer's doorbell edge, which MAIN's
-/// frame handler makes once per frame before the next tick starts. Edges less than half a frame apart (a handler that preempted a tick)
-/// are not read twice.
+/// frame handler makes once per frame before the next tick starts. One block is read per delivered frame: an edge in a frame that was
+/// already read (a handler that preempted a tick) is not read twice.
 fn capture_peer_audio(
     board: &mut Board,
     audio: Option<&device_profile::PeerAudio>,
-    now: u64,
-    clock: &mut u64,
+    last_frame: &mut u64,
     pcm: &mut std::collections::VecDeque<f32>,
     frames: &mut u64,
+    loss: &mut CaptureLoss,
 ) {
     let Some(audio) = audio else {
         return;
     };
-    let period = board
-        .peer()
-        .map_or(periph::peer::FRAME_TICKS, |peer| peer.frame_ticks());
-    if *frames != 0 && now.saturating_sub(*clock) < period / 2 {
+    let delivered = board.peer().map_or(0, |peer| peer.frames_delivered);
+    if delivered <= *last_frame {
+        loss.skipped += 1;
         return;
     }
-    *clock = now;
+    *last_frame = delivered;
     let tcd = periph::edma::tcd_offset(usize::from(audio.dma_channel));
     let regs = &board.dma.edma_regs;
     let (ring, words, count) = (
@@ -121,6 +141,7 @@ fn capture_peer_audio(
         u32::from(regs.u16_at(tcd + periph::edma::BITER) & 0x1ff),
     );
     if words == 0 || count < 2 {
+        loss.failed += 1;
         return;
     }
     let half = count / 2;
@@ -130,6 +151,7 @@ fn capture_peer_audio(
         for slot in audio.slots {
             let at = base.wrapping_add((frame * words + u32::from(slot)) * 4);
             let Some(word) = board.peer_ram_word(at) else {
+                loss.failed += 1;
                 return;
             };
             // Right-aligned signed `bits` bits in a 32-bit word.
@@ -527,7 +549,9 @@ pub struct Emulator {
     /// Stereo frames (interleaved, -1..1) captured and not yet taken by `take_pcm`; bounded at `PCM_QUEUE_FRAMES`.
     pcm: std::collections::VecDeque<f32>,
     pcm_frames: u64,
-    pcm_clock: u64,
+    /// The delivered-frame number of the last capture (0 before the first).
+    pcm_last_frame: u64,
+    pcm_loss: CaptureLoss,
     #[cfg(feature = "cf-profile")]
     prof: crate::cfprof::CfProf,
     /// Run-time switch of `prof` (off by default). The recording sites test
@@ -979,7 +1003,8 @@ impl Emulator {
             peer_audio: device.peer_audio,
             pcm: Default::default(),
             pcm_frames: 0,
-            pcm_clock: 0,
+            pcm_last_frame: 0,
+            pcm_loss: CaptureLoss::default(),
             #[cfg(feature = "cf-profile")]
             prof: Default::default(),
             #[cfg(feature = "cf-profile")]
@@ -1018,7 +1043,12 @@ impl Emulator {
                 } else {
                     0
                 };
-                let count = self.advance_ram_clear(budget - iterations);
+                let ram_clear_budget = if self.peer_cpu.is_some() {
+                    (budget - iterations).min(self.peer_slice_limit())
+                } else {
+                    budget - iterations
+                };
+                let count = self.advance_ram_clear(ram_clear_budget);
                 #[cfg(feature = "cf-profile")]
                 if prof_on && count != 0 {
                     self.prof
@@ -1161,6 +1191,15 @@ impl Emulator {
             irq4_delivered: peer.irq4_delivered,
             frames_delivered: peer.frames_delivered,
             frame_resyncs: peer.frame_resyncs,
+            frames_due: peer.frames_due,
+            frames_merged: peer.frames_merged,
+            frames_dropped: peer.frames_dropped,
+            blocks_captured: self
+                .peer_audio
+                .as_ref()
+                .map_or(0, |a| self.pcm_frames / u64::from(a.frame_samples.max(1))),
+            edges_skipped: self.pcm_loss.skipped,
+            blocks_failed: self.pcm_loss.failed,
             cpu: self
                 .peer_cpu
                 .as_ref()
@@ -1281,6 +1320,16 @@ impl Emulator {
         }
     }
 
+    /// The asserted converter IRQ is separate from the next converter deadline and the timer cache.
+    fn pending_peer_frame_level(&self) -> u8 {
+        self.bus
+            .board
+            .peer()
+            .and_then(|peer| peer.pending_frame_vector())
+            .and_then(|vector| self.bus.board.time()?.interrupt_level(vector))
+            .unwrap_or(0)
+    }
+
     /// Runs the peer CPU up to MAIN's current tick: first the doorbell edges MAIN made (the first one after the program arrived is what the
     /// stage-1 loader waits for; later ones are DTIM0 capture events, the frame tick), then the instructions MAIN ran since the last slice.
     /// The peer's output pin changes become IRQ4 for MAIN.
@@ -1311,10 +1360,10 @@ impl Emulator {
                 capture_peer_audio(
                     board,
                     self.peer_audio.as_ref(),
-                    now,
-                    &mut self.pcm_clock,
+                    &mut self.pcm_last_frame,
                     &mut self.pcm,
                     &mut self.pcm_frames,
+                    &mut self.pcm_loss,
                 );
                 peer.frame_tick(board);
             } else if let Some(program) = board.peer().and_then(|m| m.program()) {
@@ -1913,6 +1962,24 @@ impl Emulator {
         self.prof.report()
     }
 
+    /// Starts or stops the profile of the peer CPU (`cf.profile {core: "peer"}`) and clears it. `false` when this runtime has no peer core.
+    #[cfg(feature = "cf-profile")]
+    pub fn set_peer_profile(&mut self, on: bool) -> bool {
+        match self.peer_cpu.as_mut() {
+            Some(peer) => {
+                peer.set_profile(on);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// The peer core's profile since `set_peer_profile(true)`; `None` without a peer core or while it is off.
+    #[cfg(feature = "cf-profile")]
+    pub fn peer_profile(&self) -> Option<serde_json::Value> {
+        self.peer_cpu.as_ref()?.profile()
+    }
+
     pub fn icount(&self) -> u64 {
         self.cpu.icount
     }
@@ -2247,6 +2314,14 @@ impl Emulator {
         let Ok(now) = self.oracle_ticks() else {
             return 0;
         };
+        // Neither recognized idle loop can change IPL. Only skip while the pending IRQ is masked.
+        if ((self.cpu.sr >> 8) & 7) < u16::from(self.pending_peer_frame_level()) {
+            return 0;
+        }
+        // A frame deadline that passed but has not fired: skipping now would run the frame a chunk late.
+        if self.bus.board.peer().is_some_and(|m| m.frame_due(now)) {
+            return 0;
+        }
         let ssi_deadline = self.bus.board.ssi_deadline(now);
         let Some(time) = self.bus.board.time_mut() else {
             return 0;
@@ -2485,6 +2560,12 @@ impl Emulator {
         else {
             return 0;
         };
+        let peer_level = self.pending_peer_frame_level();
+        if ((self.cpu.sr >> 8) & 7) < u16::from(peer_level) {
+            return 0;
+        }
+        // A masked peer IRQ doesn't prevent batching, but the instruction that unmasks it ends the batch.
+        level = level.max(peer_level);
         let Some(ssi_limit) = self.bus.board.ssi_batch_limit() else {
             return 0;
         };
@@ -4984,6 +5065,14 @@ impl Emulator {
         w.u32(t.seen_pixels);
         snap_opt3(&mut w, t.pending);
         snap_opt_bytes(&mut w, &t.latest);
+        if self.bus.board.peer().is_some() {
+            // the capture counters that go with the peer's frame counters
+            w.tag("PCMC");
+            w.u64(self.pcm_frames);
+            w.u64(self.pcm_last_frame);
+            w.u64(self.pcm_loss.skipped);
+            w.u64(self.pcm_loss.failed);
+        }
         w.tag("END_");
         Ok(w.buf)
     }
@@ -5205,6 +5294,12 @@ impl Emulator {
         t.seen_pixels = r.u32()?;
         t.pending = load_opt3(&mut r)?;
         t.latest = load_opt_bytes(&mut r)?;
+        if r.tag_if("PCMC") {
+            self.pcm_frames = r.u64()?;
+            self.pcm_last_frame = r.u64()?;
+            self.pcm_loss.skipped = r.u64()?;
+            self.pcm_loss.failed = r.u64()?;
+        }
         r.tag("END_")?;
         if !r.is_empty() {
             return Err("snapshot has trailing bytes".into());
@@ -5414,7 +5509,7 @@ mod tests {
     use machine::SemaphoreAddresses;
 
     /// MAIN's output ring as `[emulator.peer_audio]` describes it: the TCD of the audio channel names the ring, the second half is read, the
-    /// words are 24-bit signed in 32-bit words, left and right come from the named words, and an edge soon after the last read adds nothing.
+    /// words are 24-bit signed in 32-bit words, left and right come from the named words, and a second edge within the same delivered frame adds nothing.
     #[test]
     fn peer_audio_reads_the_second_half_of_the_ring_the_tcd_names() {
         let mut board = Board::new(
@@ -5452,14 +5547,17 @@ mod tests {
             sample_rate: 48_000,
             frame_samples: 32,
         };
-        let (mut clock, mut pcm, mut frames) = (0u64, std::collections::VecDeque::new(), 0u64);
+        board.enable_peer(true).unwrap();
+        board.peer_mut().unwrap().frames_delivered = 1;
+        let (mut last, mut pcm, mut frames) = (0u64, std::collections::VecDeque::new(), 0u64);
+        let mut loss = CaptureLoss::default();
         capture_peer_audio(
             &mut board,
             Some(&audio),
-            1000,
-            &mut clock,
+            &mut last,
             &mut pcm,
             &mut frames,
+            &mut loss,
         );
         assert_eq!(frames, 32);
         assert_eq!(pcm.len(), 64);
@@ -5469,28 +5567,30 @@ mod tests {
         capture_peer_audio(
             &mut board,
             Some(&audio),
-            1000 + periph::peer::FRAME_TICKS / 4,
-            &mut clock,
+            &mut last,
             &mut pcm,
             &mut frames,
+            &mut loss,
         );
-        assert_eq!(frames, 32, "an edge within half a frame is the same frame");
+        assert_eq!(frames, 32, "a second edge in the same delivered frame");
+        assert_eq!(loss.skipped, 1);
+        board.peer_mut().unwrap().frames_delivered = 2;
         capture_peer_audio(
             &mut board,
             Some(&audio),
-            1000 + periph::peer::FRAME_TICKS,
-            &mut clock,
+            &mut last,
             &mut pcm,
             &mut frames,
+            &mut loss,
         );
         assert_eq!(frames, 64);
         capture_peer_audio(
             &mut board,
             None,
-            9_999_999,
-            &mut clock,
+            &mut last,
             &mut pcm,
             &mut frames,
+            &mut loss,
         );
         assert_eq!(frames, 64, "no peer_audio, no capture");
     }
@@ -5593,6 +5693,57 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(profile.version, "1.12");
+    }
+
+    /// Boot a stock image until the firmware has armed the panel UART's receive channel (TCD34 names the UART data register).
+    fn booted_until_panel_rx(file: &std::path::Path) -> Option<Emulator> {
+        let syx = std::fs::read(file).ok()?;
+        let mut runtime = Emulator::new(&syx, None).ok()?;
+        for _ in 0..4000 {
+            runtime.step_chunk(CHUNK_MAX);
+            if runtime.bus.board.read32(TCD34_BASE).ok() == Some(0xec07_000c) {
+                break;
+            }
+        }
+        Some(runtime)
+    }
+
+    /// The panel receive path the emulator drives (the UART's eDMA ring, its vector and ISR) is accepted on every stock image once the firmware has armed it, so queued
+    /// key packets reach the ring and the ISR takes them.
+    #[test]
+    fn input_state_accepts_the_armed_panel_receive_path_of_every_image() {
+        // Every stock image of `firmware/` the emulator supports (an unsupported or absent one is skipped).
+        let mut files: Vec<_> = std::fs::read_dir("../../../firmware")
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|entry| entry.path())
+            .filter(|path| path.extension().is_some_and(|ext| ext == "syx"))
+            .collect();
+        files.sort();
+        for file in files {
+            let Some(mut runtime) = booted_until_panel_rx(&file) else {
+                continue;
+            };
+            let file = file.display();
+            runtime.step_chunk(CHUNK_MAX);
+            assert!(runtime.input_state().is_some(), "{file}: input_state");
+            runtime.queue_packet(0x20, 3).unwrap();
+            runtime.queue_packet(0x20, 0x83).unwrap();
+            let mut chunks = 0;
+            while runtime.input_irqs == 0 && chunks < 50 {
+                runtime.step_chunk(CHUNK_MAX);
+                chunks += 1;
+            }
+            assert!(
+                runtime.input_irqs > 0,
+                "{file}: the RX interrupt of the delivered packets is taken"
+            );
+            assert!(
+                runtime.input_packets.is_empty(),
+                "{file}: packets delivered"
+            );
+        }
     }
 
     #[test]
@@ -6631,6 +6782,63 @@ mod tests {
             idle_advance_limit(250_000, 1, now, earliest(Some(now + 50), None)),
             49
         );
+    }
+
+    #[test]
+    fn a_due_peer_frame_interrupt_precedes_batched_main_instructions() {
+        let Some(syx) = listed_images()
+            .into_iter()
+            .filter(|(device, _, release)| {
+                device.peer == Some(device_profile::PeerModel::Coldfire) && release.boot.is_some()
+            })
+            .find_map(|(_, file, _)| std::fs::read(format!("../../../firmware/{file}")).ok())
+        else {
+            return;
+        };
+        let mut emu = Emulator::new(&syx, None).unwrap();
+        let pc = MAIN_LOAD + 0x10000;
+        let handler = pc + 0x100;
+        emu.cpu.pc = pc;
+        emu.cpu.sr = 0x2400;
+        emu.cpu.ctrl.vbr = MAIN_LOAD;
+        emu.cpu.a[7] = STACK + 0x100;
+        let board = &mut emu.bus.board;
+        board.write16(pc, 0x46fc).unwrap(); // move.w #$2000,SR
+        board.write16(pc + 2, 0x2000).unwrap();
+        board.write16(pc + 4, 0x60fe).unwrap(); // bra.s *
+        let vector = board.peer().unwrap().frame_vector;
+        board
+            .write32(MAIN_LOAD + u32::from(vector) * 4, handler)
+            .unwrap();
+        board.attach_time(Time::new(TimerPolicy::Oracle, vec![0], 132_000_000.0));
+        board.write8(0xfc04_c040 + 46, 4).unwrap(); // INTC1 source 46
+        assert_eq!(board.time().unwrap().interrupt_level(vector), Some(4));
+        assert_eq!(
+            service_timers(
+                &mut emu.bus,
+                &mut emu.cpu,
+                0,
+                &mut emu.deliveries,
+                &mut emu.delivery_counts,
+                &mut emu.delivery_dropped,
+            )
+            .unwrap(),
+            0
+        );
+        assert!(emu.bus.board.time_mut().unwrap().idle_window().is_some());
+        emu.bus.board.peer_mut().unwrap().frame_source(0);
+
+        assert_eq!(emu.run_fast(16), 1, "the unmask ends the batch");
+        assert_eq!(emu.cpu.pc, pc + 4);
+        emu.idle_spins.insert(pc + 4);
+        assert_eq!(
+            emu.advance_idle(pc + 4, 16),
+            0,
+            "idle must offer the frame too"
+        );
+        emu.step_chunk(1);
+        assert_eq!(emu.cpu.pc, handler);
+        assert_eq!(emu.bus.board.peer().unwrap().frames_delivered, 1);
     }
 
     /// Code in DDR (outside MAIN), written at run time and rewritten by the

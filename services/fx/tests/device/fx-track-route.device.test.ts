@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { button, encoder, word } from '@digi/test-support';
+import { encoder, word } from '@digi/test-support';
 import { expect, test } from 'vitest';
 import { addedFactorOf, compare } from '@digi/regression/runtime/pcm-files.ts';
 import { bounded, rpc } from '@digi/regression/runtime/guest-access.ts';
@@ -196,15 +196,15 @@ trackRouteSuite('route', { initial: 'sine', presets: ['sine', 'master', 'send', 
           await kitSlotOne(runtime);
           const seen: [number, number][] = [];
           try {
-            await bounded(() => session.client.inputButton(button('YES'), true));
+            await bounded(() => session.client.inputButton(session.key('YES'), true));
             for (let ms = 0; ms < 700; ms += 2) {
               await runtime.ui.wait({ ms: 2, why: SETTLE });
               const value = (await chain(runtime))[0]![19]!;
               if (!seen.length || seen.at(-1)![1] !== value) seen.push([ms, value]);
-              if (ms === 60) await bounded(() => session.client.inputButton(button('YES'), false));
+              if (ms === 60) await bounded(() => session.client.inputButton(session.key('YES'), false));
             }
           } finally {
-            await bounded(() => session.client.inputButton(button('YES'), false));
+            await bounded(() => session.client.inputButton(session.key('YES'), false));
           }
           await runtime.ui.wait({ ms: 500, why: SETTLE });
           expect(await word(session, sym('fxp_nload'))).not.toBe(nload);
@@ -267,7 +267,7 @@ trackRouteSuite('route', { initial: 'sine', presets: ['sine', 'master', 'send', 
               if (held) {
                 await runtime.ui.tap('RECORD', { until: { ms: 200, why: REDRAW } });
                 await runtime.ui.tap('TRIG 1', { until: { ms: 200, why: REDRAW } });
-                await bounded(() => session.client.inputButton(button('TRIG 1'), true));
+                await bounded(() => session.client.inputButton(session.key('TRIG 1'), true));
                 await runtime.ui.wait({ ms: 100, why: SETTLE });
               }
               await rpc(session, 'midi.out');
@@ -280,7 +280,7 @@ trackRouteSuite('route', { initial: 'sine', presets: ['sine', 'master', 'send', 
               await shot(session, artifacts, `lock-${turn}-turned`);
               cc = await rpc<{ hex: string }>(session, 'midi.out');
             } finally {
-              if (held) await bounded(() => session.client.inputButton(button('TRIG 1'), false));
+              if (held) await bounded(() => session.client.inputButton(session.key('TRIG 1'), false));
             }
             if (held) {
               await runtime.ui.wait({ ms: 300, why: SETTLE });

@@ -80,76 +80,6 @@
    "type": "cf.32"
   },
   {
-   "addend": 68,
-   "offset": 2,
-   "section": ".text.ep2_lists_clear",
-   "symbol": "usb_qh_ep1_in",
-   "type": "cf.32"
-  },
-  {
-   "addend": 72,
-   "offset": 14,
-   "section": ".text.ep2_lists_clear",
-   "symbol": "usb_qh_ep1_in",
-   "type": "cf.32"
-  },
-  {
-   "addend": 76,
-   "offset": 20,
-   "section": ".text.ep2_lists_clear",
-   "symbol": "usb_qh_ep1_in",
-   "type": "cf.32"
-  },
-  {
-   "addend": 112,
-   "offset": 26,
-   "section": ".text.ep2_lists_clear",
-   "symbol": "usb_qh_ep1_in",
-   "type": "cf.32"
-  },
-  {
-   "addend": 116,
-   "offset": 32,
-   "section": ".text.ep2_lists_clear",
-   "symbol": "usb_qh_ep1_in",
-   "type": "cf.32"
-  },
-  {
-   "addend": 132,
-   "offset": 44,
-   "section": ".text.ep2_lists_clear",
-   "symbol": "usb_qh_ep1_in",
-   "type": "cf.32"
-  },
-  {
-   "addend": 136,
-   "offset": 50,
-   "section": ".text.ep2_lists_clear",
-   "symbol": "usb_qh_ep1_in",
-   "type": "cf.32"
-  },
-  {
-   "addend": 140,
-   "offset": 56,
-   "section": ".text.ep2_lists_clear",
-   "symbol": "usb_qh_ep1_in",
-   "type": "cf.32"
-  },
-  {
-   "addend": 176,
-   "offset": 62,
-   "section": ".text.ep2_lists_clear",
-   "symbol": "usb_qh_ep1_in",
-   "type": "cf.32"
-  },
-  {
-   "addend": 180,
-   "offset": 68,
-   "section": ".text.ep2_lists_clear",
-   "symbol": "usb_qh_ep1_in",
-   "type": "cf.32"
-  },
-  {
    "addend": 0,
    "offset": 2,
    "section": ".text.wake",
@@ -696,20 +626,6 @@
    "type": "cf.32"
   },
   {
-   "addend": 64,
-   "offset": 36,
-   "section": ".text.usb_bulk_connect",
-   "symbol": "usb_qh_ep1_in",
-   "type": "cf.32"
-  },
-  {
-   "addend": 128,
-   "offset": 48,
-   "section": ".text.usb_bulk_connect",
-   "symbol": "usb_qh_ep1_in",
-   "type": "cf.32"
-  },
-  {
    "addend": 0,
    "offset": 96,
    "section": ".text.usb_bulk_connect",
@@ -1204,13 +1120,6 @@
    "offset": 4,
    "section": ".text.usb_bulk_port5_attach",
    "symbol": ".sec..bss.p5_attached",
-   "type": "cf.32"
-  },
-  {
-   "addend": 64,
-   "offset": 26,
-   "section": ".text.usb_bulk_port5_connect",
-   "symbol": "usb_qh_ep1_in",
    "type": "cf.32"
   },
   {
@@ -2351,17 +2260,17 @@
   },
   {
    "align": 2,
-   "hex": "42b900000000203cdead000123c00000000042b90000000042b90000000042b9000000004aaf0004661e42b90000000023c00000000042b90000000042b90000000042b9000000004e75",
-   "kind": "text",
-   "name": ".text.ep2_lists_clear",
-   "size": 74
-  },
-  {
-   "align": 2,
    "hex": "2039000000004a806f0a2f004eb900000000588f4e75",
    "kind": "text",
    "name": ".text.wake",
    "size": 22
+  },
+  {
+   "align": 2,
+   "hex": "42b980000104203cdead000123c08000010842b98000010c42b98000013042b9800001344aaf0004661e42b98000014423c08000014842b98000014c42b98000017042b9800001744e75",
+   "kind": "text",
+   "name": ".text.ep2_lists_clear",
+   "size": 74
   },
   {
    "align": 2,
@@ -2414,7 +2323,7 @@
   },
   {
    "align": 2,
-   "hex": "2f0240c246fc270042a74eb900000000487800012079000000004e90203c2200000023c000000000203c2040000023c0000000002039fc0b01b8028000040004508f4a80670a42a74eb900000000588f203c00c800c823c0fc0b01c8700123c00000000042b9000000004eb90000000046c2241f4e75",
+   "hex": "2f0240c246fc270042a74eb900000000487800012079000000004e90203c2200000023c080000100203c2040000023c0800001402039fc0b01b8028000040004508f4a80670a42a74eb900000000588f203c00c800c823c0fc0b01c8700123c00000000042b9000000004eb90000000046c2241f4e75",
    "kind": "text",
    "name": ".text.usb_bulk_connect",
    "size": 118
@@ -2456,7 +2365,7 @@
   },
   {
    "align": 2,
-   "hex": "2f0240c246fc2700487800014eb900000000203c2200000023c0000000002039fc0b01b8588f44c0660c487800014eb900000000588f2039fc0b01c80080000000c823c0fc0b01c8700123c00000000023c0000000004eb90000000046c2241f4e75",
+   "hex": "2f0240c246fc2700487800014eb900000000203c2200000023c0800001002039fc0b01b8588f44c0660c487800014eb900000000588f2039fc0b01c80080000000c823c0fc0b01c8700123c00000000023c0000000004eb90000000046c2241f4e75",
    "kind": "text",
    "name": ".text.usb_bulk_port5_connect",
    "size": 98
@@ -2875,7 +2784,7 @@
    "size": 101
   }
  ],
- "source_sha256": "e8793266f62ff913f9bdb84abf4edc97d2db143b4726dfef2571f8245983d036",
+ "source_sha256": "817a757c5fcffe42248e8563f9eaaa3afb238d0d5098a5a8c2c9146307b9d815",
  "symbols": [
   {
    "global": false,
@@ -3827,12 +3736,6 @@
   },
   {
    "global": true,
-   "name": "usb_qh_ep1_in",
-   "section": null,
-   "value": 0
-  },
-  {
-   "global": true,
    "name": "usb_restart_delay",
    "section": null,
    "value": 0
@@ -3849,7 +3752,7 @@
   "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
   "gcc": "m68k-elf-gcc (GCC) 16.2.0",
   "instructions_redecoded": "1384",
-  "isa_check": "83e87d12a8ed5c432bf4090cacb3d81ac14799c726cf8886c8039c6d940e7154",
+  "isa_check": "8b52a587af1297f79b040f720d72736e8b504e5a4455013855ebbb54dd8f590a",
   "ld": "GNU ld (GNU Binutils) 2.47.20260726"
  }
 }

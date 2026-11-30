@@ -54,7 +54,7 @@ def store_devices() -> list[str]:
 
 def dsp_devices() -> list[str]:
     """The `store_devices` that have a DSP (`[capabilities] dsp`): the targets of the run-time machine, effect and DSP tools and tests."""
-    return [s for s in store_devices() if load(s)["capabilities"]["dsp"] != "none"]
+    return [s for s in store_devices() if load(s)["capabilities"]["dsp"] == "sharc"]
 
 
 @dataclass(frozen=True)

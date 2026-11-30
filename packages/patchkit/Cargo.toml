@@ -75,4 +75,5 @@ dkrt-svc-machines = { path = "../../services/machines", optional = true }
 record-rules = ["dep:dkrt-svc-lfo", "dep:dkrt-svc-shortcuts", "dep:dkrt-svc-fx", "dep:dkrt-svc-machines"]
 
 [dev-dependencies]
+dkrt-svc-rows = { path = "../../services/rows" }
 machine = { path = "../emulator/machine" }

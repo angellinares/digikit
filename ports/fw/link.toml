@@ -32,9 +32,10 @@ bind = "static"
 cpu = "cf"
 rule.dt2 = { kind = "cf_func", hash = "e17112316e2cef97a3ebdd4ec57cc849", offset = 0x1654, len = 4 }
 rule.dn2 = { kind = "cf_func", hash = "f44b8037b4b199d47efc3899eb659b74", offset = 0x1d4e, len = 4 }
+rule.st = { kind = "cf_func", hash = "749c5b8e082220f0a94616073156f147", offset = 0x1c0c, len = 4 }
 mark = "D"
 users = ["core/runtime"]
-doc = "The 4-byte address literal of `addq.l #1,<counter>` in the block interrupt handler's tail: the firmware's DSP block counter, 1500 per second from boot. core/runtime reads it."
+doc = "The 4-byte address literal of `addq.l #1,<counter>` in the block interrupt handler's tail: the firmware's DSP block counter, 1500 per second from boot. core/runtime reads it. On the Syntakt the same tail is the MAIN audio tick `vector_191_handler` (st-1.42 0x400a38ce, finding 173): `addq.l #1,0x43bdd834` at 0x400a54d8, the word's only writer, one frame (32 samples at 48 kHz) per count."
 
 # ColdFire anchors. The block-frame sender is an interrupt handler (finding 04: vector 191; DT2 vector_191_handler, DN2 the
 # handler at 0x40025e36 in 1.11 and 1.12). It calls the stock driver with `jsr abs.l` at 104 bytes into the handler, in all

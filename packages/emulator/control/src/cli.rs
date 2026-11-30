@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use digi_coupled::{AudioMode, AudioOptions};
 
-pub const USAGE: &str = "usage: digiemu [SYX] [--card-image FILE [--card-folder DIR [--no-card-sync]]] [--mirror-dir DIR] [--device-folders] [--control|--no-control] [--runtime|--no-runtime] [--dsp-on|--no-dsp] [--paused] [--run-dir DIR] [--coupled|--auto-coupled --dsp-image FILE --dsp-state FILE --cf-snapshot FILE [--dsp-patch FILE] [--audio-buffer SECONDS] [--audio-mode rebuffer|stretch|gap] [--also-coupled DSP_IMAGE DSP_STATE CF_SNAPSHOT SYX]... [--scenario NAME_OR_FILE] [--report PATH] [--no-audio]] [--dsp zero --cf-snapshot FILE]";
+pub const USAGE: &str = "usage: digiemu [SYX] [--card-image FILE [--card-folder DIR [--no-card-sync]]] [--mirror-dir DIR] [--device-folders] [--control|--no-control] [--runtime|--no-runtime] [--dsp-on|--no-dsp] [--paused] [--run-dir DIR] [--coupled|--auto-coupled --dsp-image FILE --dsp-state FILE --cf-snapshot FILE [--dsp-patch FILE] [--audio-buffer SECONDS] [--audio-mode rebuffer|stretch|gap] [--also-coupled DSP_IMAGE DSP_STATE CF_SNAPSHOT SYX]... [--scenario NAME_OR_FILE] [--report PATH]] [--no-audio] [--dsp zero --cf-snapshot FILE]";
 
 #[derive(Clone, Debug, Default)]
 pub struct StartupArgs {
@@ -37,6 +37,9 @@ pub struct StartupArgs {
     /// `--no-dsp` / `--dsp-on`: start without the DSP (ColdFire only; a peer CPU is replaced by the mailbox responder) or with it;
     /// None leaves the host's default (on). `firmware.load {dsp}` changes it later.
     pub dsp: Option<bool>,
+    /// False with `--no-audio`. The desktop plays live audio when set: the same setting opens the SHARC+ player (`audio`'s
+    /// `playback`) and a peer CPU's player (`Config::playback`); the daemon ignores it.
+    pub playback: bool,
 }
 
 pub fn parse_values(
@@ -243,6 +246,7 @@ pub fn parse_values(
         _ => return Err("--also-coupled needs --coupled or --auto-coupled".into()),
     };
     Ok(StartupArgs {
+        playback: !no_audio,
         syx,
         card_image,
         card_folder,

@@ -549,6 +549,13 @@ pub struct PeerCpu {
     native: NativeMode,
     /// Kernel runs the check compared, and instructions in them.
     pub native_checked: (u64, u64),
+    /// The ColdFire profile of this core (`cf.profile {core: "peer"}`, feature `cf-profile`, like MAIN's); a build without the feature has
+    /// no field and no test in the step loop. While it is set the kernels are off: they run many instructions at once and could not be sampled.
+    #[cfg(feature = "cf-profile")]
+    prof: Option<Box<crate::cfprof::CfProf>>,
+    /// `icount`, `frames_raised`, `frames_taken` and `isr_instructions` when the profile started: the report counts from there.
+    #[cfg(feature = "cf-profile")]
+    prof_base: [u64; 4],
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -587,6 +594,50 @@ impl PeerCpu {
             isr_profile: Self::profile_requested().then(BTreeMap::new),
             native: Self::native_mode(),
             native_checked: (0, 0),
+            #[cfg(feature = "cf-profile")]
+            prof: None,
+            #[cfg(feature = "cf-profile")]
+            prof_base: [0; 4],
+        }
+    }
+
+    /// Starts (`true`) or stops (`false`) the profile and clears its counters. Every instruction is sampled once, so the counts are exact.
+    #[cfg(feature = "cf-profile")]
+    pub fn set_profile(&mut self, on: bool) {
+        self.prof = on.then(Default::default);
+        self.prof_base = [
+            self.cpu.icount,
+            self.frames_raised,
+            self.frames_taken,
+            self.isr_instructions,
+        ];
+    }
+
+    /// The profile since `set_profile(true)` in the shape of `CfProf::report`, plus this core's own counters over the same window (`icount`,
+    /// the frame handler's entries and instructions; `isr_max` is the largest handler run since the core started); `None` while it is off.
+    #[cfg(feature = "cf-profile")]
+    pub fn profile(&self) -> Option<serde_json::Value> {
+        let mut v = self.prof.as_ref()?.report();
+        v["core"] = "peer".into();
+        let base = self.prof_base;
+        v["icount"] = (self.cpu.icount - base[0]).into();
+        v["frames_raised"] = (self.frames_raised - base[1]).into();
+        v["frames_taken"] = (self.frames_taken - base[2]).into();
+        v["isr_instructions"] = (self.isr_instructions - base[3]).into();
+        v["isr_max"] = self.isr_max.into();
+        Some(v)
+    }
+
+    /// Whether the profile is recording (always `false` without the feature).
+    #[inline(always)]
+    fn profiling(&self) -> bool {
+        #[cfg(feature = "cf-profile")]
+        {
+            self.prof.is_some()
+        }
+        #[cfg(not(feature = "cf-profile"))]
+        {
+            false
         }
     }
 
@@ -696,7 +747,7 @@ impl PeerCpu {
             }
             self.mem.pc = self.cpu.pc;
             self.mem.icount = self.cpu.icount;
-            if self.cpu.native_wants() {
+            if !self.profiling() && self.cpu.native_wants() {
                 let mut bus = PeerBus {
                     mem: &mut self.mem,
                     window,
@@ -731,6 +782,11 @@ impl PeerCpu {
                 && let Some(profile) = self.isr_profile.as_mut()
             {
                 *profile.entry(self.cpu.pc & !0x3f).or_default() += 1;
+            }
+            #[cfg(feature = "cf-profile")]
+            if let Some(prof) = self.prof.as_mut() {
+                prof.add(2, 0, 1);
+                prof.sample(self.cpu.pc, 1);
             }
             let mut bus = PeerBus {
                 mem: &mut self.mem,
@@ -778,6 +834,10 @@ impl PeerCpu {
         }
         self.cpu.a[0] = a0 + k as u32;
         self.cpu.icount += 3 * k;
+        #[cfg(feature = "cf-profile")]
+        if let Some(prof) = self.prof.as_mut() {
+            prof.add(0, 0, 3 * k);
+        }
         true
     }
 }
@@ -846,6 +906,32 @@ mod tests {
         );
         let spin = PROGRAM_BASE + 4 + 6 + 6 + 6;
         assert_eq!(peer.cpu.pc, spin);
+    }
+
+    #[cfg(feature = "cf-profile")]
+    #[test]
+    fn the_profile_is_off_until_started_and_counts_every_instruction_by_pc() {
+        let code = [0x60, 0xfe]; // bra.b .
+        let mut peer = PeerCpu::new();
+        peer.start(&image(&code)).unwrap();
+        let mut window = vec![0u8; WINDOW_BYTES as usize];
+        assert!(peer.profile().is_none(), "off by default");
+        peer.run(&mut window, 10).unwrap();
+        peer.set_profile(true);
+        peer.run(&mut window, 100).unwrap();
+        let v = peer.profile().unwrap();
+        assert_eq!(v["core"], "peer");
+        let pc = format!("{:#x}", PROGRAM_BASE + 4);
+        assert_eq!(v["pc_samples"][0], serde_json::json!([pc, 100]));
+        let step = v["paths"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["path"] == "step_once")
+            .unwrap();
+        assert_eq!(step["instructions"], 100);
+        peer.set_profile(false);
+        assert!(peer.profile().is_none());
     }
 
     #[test]

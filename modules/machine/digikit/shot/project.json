@@ -1,7 +1,21 @@
 {
   "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
   "name": "digikit/shot",
-  "implicitDependencies": ["core/services/machines", "core/services/samples", "core/services/fx", "core/ui", "digikit/remote", "dkrt-svc-machines", "dkrt-svc-samples", "dkrt-svc-fx"],
+  "implicitDependencies": ["core/services/machines", "core/services/samples", "core/services/fx", "core/ui", "digikit/remote", "core/peer-audio", "dkrt-svc-machines", "dkrt-svc-samples", "dkrt-svc-fx"],
+  "targets": {
+    "test-host-integration": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "description": "Level integration: the host test that reads the real packed SHOT (dist/modules/st/shot.dkm); the pack needs the ColdFire toolchain, which the `test` level has not.",
+      "dependsOn": ["pack"],
+      "inputs": ["hostTests", "{workspaceRoot}/vitest.host/module-pack-tests.json", { "dependentTasksOutputFiles": "dist/modules/st/shot.dkm", "transitive": false }],
+      "options": {
+        "forwardAllArgs": false,
+        "command": "pnpm exec vitest run --config vitest.host.config.ts --project module-pack-tests modules/machine/digikit/shot/",
+        "cwd": "."
+      }
+    }
+  },
   "metadata": {
     "runtimeAcceptance": [
       {

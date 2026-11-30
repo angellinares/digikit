@@ -1,6 +1,7 @@
-/* The machine of digikit/shot, declared by builder calls in init: one stereo machine `shot` that plays a sample of its pool, with five
-   parameters shown through a knob page and two canvas pages.
-   The DSP symbols are in src/dsp/shot.s; the parameter words (src/shot_params.h) are shared with it.
+/* The machine of digikit/shot, declared by builder calls in init, the same on every device: the machine `shot` plays a sample of its pool, with five
+   parameters shown through a knob page and two canvas pages. The voice is chosen by the capability of the device when the module is packed: the
+   SHARC voice (src/voice/dsp/shot.s, stereo) or the peer voice (src/voice/peer/shot.c, mono); src/voice/shot_voice.h is what they share.
+   The parameter words (src/shot_params.h) are shared with both.
    src/pages.c draws the two canvas pages; src/sample_view.c reads the pool slot they show.
    The pool (16 entries) is the runtime's per-module table (<dk/sample/pool.h>); SMP picks the entry of a note. The module only plays;
    files are loaded into pool slots by the picker (the SMP click list) through the runtime. */
@@ -42,22 +43,22 @@ static int32_t init(dk_module_ctx *ctx)
     int32_t r;
 
     dk_machine *m = dk_module_ctx_add_machine(ctx, DK_MACHINE_ID_SHOT, "SHOT", "SHT");
-    /* SMP: the pool entry that plays, 0 .. 15 (turn: steps through the pool; p-lockable; an empty entry is silent).
+    /* SMP: the pool entry that plays, 0 .. 15 (turn: steps through the pool; p-lockable; a modulated word above 15 selects 15; an empty entry plays the nearest published one below it, else above).
        START and END: 0 .. 127 spread over the whole sample (127 is its last frame boundary). PLAY: 0 REV, 1 REV.L, 2 FWD.L, 3 FWD (default); .L loops
        START .. END (the glyph is the stock PLAY knob on the Digitakt II).
        PITCH: 64 is the played note unchanged, each unit is 0.375 semitones, so 0 .. 127 is -24 .. +23.6 semitones.
        The words are in the order of SHOT_P_*: SMP, START, END, PLAY, PITCH. */
     dk_page *knobs = dk_machine_add_page(m, "SHOT", "SHT");
-    dk_param *smp = dk_page_add_param(knobs, "Sample", "SMP", 0);
+    dk_param *smp = dk_page_add_param(knobs, "Sample", "SMP", SHOT_D_SMP);
     dk_param_range(smp, 0, 15);
     dk_param_latched(smp);
     dk_param_on_click(smp, shot_smp_click, 0);
-    dk_param *start = dk_page_add_param(knobs, "Start", "START", 0);
-    dk_param *end = dk_page_add_param(knobs, "End", "END", 127);
-    dk_param *play = dk_page_add_param(knobs, "Play", "PLAY", 3);
+    dk_param *start = dk_page_add_param(knobs, "Start", "START", SHOT_D_START);
+    dk_param *end = dk_page_add_param(knobs, "End", "END", SHOT_D_END);
+    dk_param *play = dk_page_add_param(knobs, "Play", "PLAY", SHOT_D_PLAY);
     dk_param_range(play, 0, 3);
     dk_param_glyph(play, DK_GLYPH_PLAY);
-    dk_param *pitch = dk_page_add_param(knobs, "Pitch", "TUNE", 64);
+    dk_param *pitch = dk_page_add_param(knobs, "Pitch", "TUNE", SHOT_D_PITCH);
 
     dk_page *controls = dk_machine_add_page(m, "SHOT", "SHT");
     dk_page_canvas(controls, DK_PAGE_STOCK_OVERLAY, controls_draw, range_event, 0);

@@ -1,6 +1,6 @@
 # samples service
 
-A service of the digikit runtime that gives a module its sample pool: the nine `dk_sample_pool_*` calls (`sdk/include/dk/platform/`), per-track stereo samples bound to a
+A service of the digikit runtime that gives a module its sample pool: the nine `dk_sample_pool_*` calls (`sdk/include/dk/sample/pool.h`), per-track stereo samples bound to a
 backing adapter (`runtime/platform/sample-pool`) and bounded peak windows for a picker. A module that has a track table in its DSP section (version 5, record kind 2) owns
 one client slot; its tracks are published to the DSP by queued link writes. It follows the template of [services/shortcuts](../shortcuts/README.md): one owner object, its
 concepts beside it. It differs from it in having no record kind (so no `Records` part) and a `DspPart`.
@@ -11,6 +11,8 @@ src/table.rs     `PoolTable` in the cell `POOL_TABLE` (outside the owner): what 
 src/tracks.rs    `Tracks`: the clients' slots and their state machine (`dkrt_sdk::sample_tracks`), bound to the adapter and to the table writes (`Device` is its environment)
 src/writes.rs    `Writes`: the queued table writes over the DSP link (close, publish), one in flight at a time, and when a client's table may be written
 src/pool.rs      `Pool`: the adapter's calls, found through its table `sample_pool_info` (`Pool::from_info`) or given by a host test
+src/backing.rs   `Backing`: what holds the PCM, chosen once at `start` (the standard backing or a SampleStore); `Samples` has no test of which
+src/store_pool.rs `StorePool`: the module pools on a platform host's SampleStore, per (owner, index); `store_pool/load.rs` is one load (clear, reserve, write chunks, publish)
 src/peakwin.rs   `PeakWindows`: one window per client (state, in the owner); `PeakJobs`: the jobs' data, one cell per client, outside the owner
 src/files.rs     the sample root of the device and the identity of a file (`probe`)
 src/dsp/mod.rs   check, admit and claim of the track-table record of a DSP section
@@ -19,6 +21,8 @@ dks/             the service file: `lib.rs` (the `service!` call), `glue.rs` (th
 tests/           host tests over `FakeCore`: `dsp.rs` (admit, claim, loaded, release, tick, the owner made in a dirty slot), `contract.rs` (the shared suite on both profiles),
                  `file.rs` (the service file's own code over the cell), `stubs/` (the `dkc_*` imports as host functions). Unit tests sit beside the code in `src/*/tests.rs`.
 ```
+
+On a device with a peer core the image has a SampleStore (`sdk/include/dk/host/sample_store.h`) and the service uses it as its backing: each module that opens a pool gets its own pool of the store's entries, named to the store by the module's consumer id (its owner). A request for index `i` becomes `reserve`, `write` chunks in order (stereo goes unfolded; the host folds it) and `publish` for (owner, `i`), one store call for each tick, through a store lease of the file; a replaced entry is cleared first and gets a new token, a cleared or released entry is cleared in the host, and `READY` is reported after the host confirmed publication. A store without room is `E_TOO_BIG`; a refused chunk is `E_FORMAT` at publish. The pool keeps one peak overview, of the sample loaded last. This does not change the SHARC path of the other devices or enable the peer transport in hardware images. Assigning the published sample to a machine and triggering it are separate from loading it.
 
 What goes where:
 
@@ -34,7 +38,7 @@ What goes where:
   (UI task only). The table is not a field of `Samples` (it holds a reference to the static); a host test gives its own cell.
   Longest sections: `add` scans 16 entries by 32-bit key and compares the bytes of at most one stored path (one of 255 bytes at most, where keys are equal), then copies the path in (16 compares, one 255-byte compare, one 255-byte copy: bounded by that count
   of steps, about a thousand ColdFire cycles at most, a few microseconds; an estimate, not timed on the device). The old code held the mask over the byte compare of every entry of equal length (up to 16 x 255
-  bytes). `publish` stores 32 entries (copied outside the section), `take_request` scans 32 entries and copies one path.
+  bytes). `publish` stores 32 entries (copied outside the section), `take_request` scans one entry for each client slot and copies one path.
 - Named statics stay only where something reads them by symbol: `DKRT_SMP_RECORDS` and `DKRT_SMP_CONTROL` (the L2 addresses of the 16 records and 16 control sets of each client;
   read by the device tests of the shot machine). `Tracks::reserve` is the only writer; the logic reads the copies in `Writes`.
 - `Ticker::tick` runs in the early phase only. The adapter's `dkpool_tick` is the part's pre-tick step (`Ticker::pre_tick`): the table's tick function runs it first, before the owner

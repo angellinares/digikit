@@ -8,6 +8,7 @@ import { runEffectTargetTest, type EffectTargetTestResult } from './effect-targe
 import { defaultSendScenario, defaultTargetChecks, type TargetScenario, type TargetTake } from './target-scenario.ts';
 import type { FixturePanel } from './fixture-panel.ts';
 import { endEvent, projectPanelFor, slotOf } from './project-panel.ts';
+import { fileBackedSamples } from './sample-pool.ts';
 import { stimulusPlayer, type StimulusPlayer } from './stimulus.ts';
 import {
   memoryJournal,
@@ -265,8 +266,7 @@ export async function runPreparedFixture(options: PreparedFixtureOptions): Promi
           takes.dry = await take('dry');
           await step('select-machine', () => setMachine(session, module));
           if (samplePool) {
-            const storage = profile.storage?.samples;
-            if (storage !== 'stock-rpc' && storage !== 'digikit') throw new Error('No compatible sample pool backend.');
+            if (!fileBackedSamples(profile.storage?.samples)) throw new Error('No compatible sample pool backend.');
             if (!stageSamplePool) throw new Error('No sample pool fixture is available.');
             await step('prepare-sample-pool', () => stageSamplePool(session));
           }

@@ -38,6 +38,7 @@ fn new_boot() {
     unsafe {
         *info() = core::mem::zeroed();
         UI_PASSES = 0;
+        MAIN_CLOCK = None;
         DKRT_UI_START.0 = 0;
         LATE_FLOOR = 0;
         KEEP_COUNTER = false;
@@ -701,5 +702,34 @@ fn the_boot_counter_writes_one_record_per_step_and_the_clear_takes_the_next_sequ
         new_boot();
         clear_counter_with(&f, 0, false);
         assert_eq!(f.writes.borrow().len(), 2);
+    }
+}
+
+#[test]
+fn a_boot_without_a_block_counter_clears_at_the_timer_deadline_even_across_wrap() {
+    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    unsafe {
+        let f = fresh_card();
+        f.clock.set(None);
+        boot(&f, End::Early);
+        let start = u32::MAX - 100;
+        let timer = core::cell::Cell::new(start);
+        let pass = || ui_pass_with_clock(&f, |period| Clock::start(timer.as_ptr(), 150_000_000, period));
+        pass();
+
+        // UI traffic alone must not clear the guard while the configured clock is stalled.
+        for _ in 0..DEAD_CLOCK_PASSES {
+            pass();
+        }
+        assert_eq!((info().stable, counter(&f)), (0, 1));
+        timer.set(start.wrapping_add(3_000_000_000));
+        pass();
+        assert_eq!((info().stable, counter(&f)), (0, 1));
+        timer.set(start.wrapping_add(4_499_999_999u64 as u32));
+        pass();
+        assert_eq!((info().stable, counter(&f)), (0, 1));
+        timer.set(start.wrapping_add(4_500_000_000u64 as u32));
+        pass();
+        assert_eq!((info().stable, counter(&f)), (1, 0));
     }
 }

@@ -198,7 +198,7 @@ def _read(path):
 
 # The closed sets of `[capabilities]` (the same as packages/devices/src/parse.ts).
 CAPABILITY_VALUES = {
-    "dsp": ("sharc", "none"),
+    "dsp": ("sharc", "peer", "none"),
     "seal": ("hmac", "none"),
     "sample_pool": ("stock", "ddr", "none"),
     "card": ("path-fs", "slots", "none", "unknown"),

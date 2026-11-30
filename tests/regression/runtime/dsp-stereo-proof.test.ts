@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { button, encoder, repoRoot, resolveInputs } from '@digi/test-support';
+import { encoder, repoRoot, resolveInputs } from '@digi/test-support';
 import { describe, expect, test } from 'vitest';
 import { withSession } from '../session-handle.ts';
 import { planSymbol, type RuntimePlan } from './runtime-plan.ts';
@@ -162,13 +162,13 @@ describe.skipIf(!enabled).each([
       expect(Number.isSafeInteger(before.elapsed)).toBe(true);
       const file = path.join(runDir, `${name}.wav`);
       const relativeEvents = [
-        { at_instr: 132_000, button: button('TRIG 1'), down: true },
+        { at_instr: 132_000, button: session.key('TRIG 1'), down: true },
         ...(routeSwitch
           ? [
-              { at_instr: 13_200_000, button: button('FLTR'), down: true },
-              { at_instr: 15_840_000, button: button('FLTR'), down: false },
-              { at_instr: 19_800_000, button: button('FLTR'), down: true },
-              { at_instr: 22_440_000, button: button('FLTR'), down: false },
+              { at_instr: 13_200_000, button: session.key('FLTR'), down: true },
+              { at_instr: 15_840_000, button: session.key('FLTR'), down: false },
+              { at_instr: 19_800_000, button: session.key('FLTR'), down: true },
+              { at_instr: 22_440_000, button: session.key('FLTR'), down: false },
               { at_instr: 26_400_000, turn: encoder('ENC G'), detents: 1 },
               { at_instr: 39_600_000, turn: encoder('ENC G'), detents: 8 },
               { at_instr: 52_800_000, turn: encoder('ENC G'), detents: 32 },
@@ -256,7 +256,7 @@ describe.skipIf(!enabled).each([
         }
         await rpc('run.mode', { mode: 'paused' });
       } finally {
-        await rpc('input.button', { code: button('TRIG 1'), down: false });
+        await rpc('input.button', { code: session.key('TRIG 1'), down: false });
         await rpc('pcm.tap', { action: 'capture_stop' });
       }
       await bounded(session.expectNoFault(name), 5000, `${name} health`);

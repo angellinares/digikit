@@ -1057,6 +1057,69 @@ fn a_service_reload_that_is_refused_before_the_take_down_leaves_both_up_and_a_me
     }
 }
 
+/// A closure reload has no step that retires a processor: while a member holds one the refusal is `E_BOOT_ONLY` and nothing is taken down.
+#[test]
+fn a_service_reload_is_refused_while_a_member_of_the_closure_holds_a_processor() {
+    let _g = clean();
+    for dev in DEVICES.iter().copied().filter(Dev::has_firmware) {
+        let image = Image::read(dev, "emulator");
+        unsafe {
+            let (mut l, _plan) = planned(dev, &image, &[], &[&LOCAL_PING_USER], &[LOCAL_PING]);
+            let rec = boot_record(&[LOCAL_PING_USER.leaf]);
+            let mut rt = Rt::new(&mut l as *mut _);
+            rt.boot_with(&rec, &capacity(&l.p));
+            assert_eq!(rt.closure_refusal(MAX_MODULES), None, "{}", dev.name);
+            l.hold_processor_for_test(0);
+            assert_eq!(
+                rt.closure_refusal(MAX_MODULES),
+                Some(dkrt_sdk::E_BOOT_ONLY),
+                "{}",
+                dev.name
+            );
+            let m = rt.manager().unwrap();
+            assert!(
+                m.live().contains(id(0)) && m.live().contains(id(MAX_MODULES)),
+                "{}: nothing went down",
+                dev.name
+            );
+            l.processor_reclaimed(0);
+            assert_eq!(rt.closure_refusal(MAX_MODULES), None, "{}", dev.name);
+        }
+        clean_state();
+    }
+}
+
+/// A consumer that goes down with its service (the take-down of the service's failed DSP part) keeps its processor job until the provider acknowledges the retirement.
+#[test]
+fn a_consumer_taken_down_with_its_service_keeps_its_processor_job_until_acknowledged() {
+    let _g = clean();
+    for dev in DEVICES.iter().copied().filter(Dev::has_firmware) {
+        let image = Image::read(dev, "emulator");
+        unsafe {
+            let (mut l, _plan) = planned(dev, &image, &[], &[&LOCAL_PING_USER], &[LOCAL_PING]);
+            let rec = boot_record(&[LOCAL_PING_USER.leaf]);
+            let mut rt = Rt::new(&mut l as *mut _);
+            rt.boot_with(&rec, &capacity(&l.p));
+            l.hold_processor_for_test(0);
+            crate::package::dsp::ds().nwait = 1;
+            crate::package::dsp::ds().waiting[0].rec = MAX_MODULES as u32;
+            assert!(
+                rt.cancel_dsp(MAX_MODULES, dkrt_sdk::E_DSP_XFER),
+                "{}",
+                dev.name
+            );
+            assert!(rt.manager().unwrap().live().is_empty(), "{}", dev.name);
+            // the test job has no provider to acknowledge the retirement, so it stays held
+            assert!(
+                l.processor_held(0),
+                "{}: the job stays until the provider acknowledges",
+                dev.name
+            );
+        }
+        clean_state();
+    }
+}
+
 #[test]
 fn a_service_reload_that_leaves_the_consumer_down_says_so_in_the_boot_record() {
     let _g = clean();

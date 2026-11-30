@@ -6,17 +6,18 @@ category = "test"
 type = "machine"
 author = "digikit"
 status = "experimental"
-summary = "Test machine and template: a pitched sine of the SDK contract with one level parameter, one DSP body for both devices, loaded at run time."
+summary = "Test machine and template: a pitched sine of the SDK contract with one level parameter, the SHARC voice on the SHARC devices, a peer voice on the peer-CPU device, loaded at run time."
 dynamic = true
-ports = ["dt2-1.17", "dn2-1.12"]
+ports = ["dt2-1.17", "dn2-1.12", "st-1.42"]
 requires = []
 conflicts = []
 
 [targets]
 "dt2-1.17" = "experimental"
 "dn2-1.12" = "experimental"
+"st-1.42" = "experimental"
 
-# `patchkit pack test/sine --device dt2|dn2 -o sine.dkm` makes the .dkm; the digikit runtime sends the DSP object to the DSP and
+# `patchkit pack test/sine --device ID -o sine.dkm` makes the .dkm; the digikit runtime sends the DSP object to the DSP and
 # publishes the voice row and the machine row.
 # The machine is declared by builder calls in init (src/module.c). The id `sine` is what the keys hash; the DSP symbols of src/dsp/sine.s start with `sn`
 # (shared with other fixtures), so `dsp` names the prefix. `[uses.<device>]` is written by `mise run module:check`.
@@ -29,12 +30,14 @@ machine_rows = 1
 param_rows = 1
 page_rows = 0
 record_bytes = 204
+dsp_cost_voice = 1798
 
 [uses.dn2]
 machine_rows = 1
 param_rows = 1
 page_rows = 1
 record_bytes = 300
+dsp_cost_voice = 1964
 
 [[object]]
 path = "build/sine-cf.dko.json"
@@ -45,3 +48,16 @@ place = "cf.expansion"
 path = "build/sine-dsp.dko.json"
 sources = ["src/dsp/sine.s"]
 place = "dsp.l2"
+requires = { dsp = "sharc" }
+
+[[object]]
+path = "build/sine-peer.dko.json"
+sources = ["src/voice/peer.c"]
+place = "peer.voice"
+requires = { dsp = "peer" }
+
+[uses.st]
+machine_rows = 1
+param_rows = 1
+page_rows = 0
+record_bytes = 204

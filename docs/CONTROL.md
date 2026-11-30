@@ -92,7 +92,7 @@ Wrapper is the `Emu` method in `tools/control/digi_client.py`. `hello` reports a
 | `state.digest {arch?}` | `state_digest` | `call` |
 | `state.save {path}`, `state.load {path}` | `state_save`, `state_load` | `call` |
 | `pcm.tap` (`start`, `report`, `capture`, `capture_stop`) | `pcm_start`, `pcm_report` | `call` |
-| `cf.profile {enable?}` | | `call`; only with the `cf-profile` feature (the workbench daemons have it) |
+| `cf.profile {enable?, core?}` | | `call`; only with the `cf-profile` feature (the workbench daemons have it) |
 | `sharc.profile {enable?}` | | `call`; only with the `sharc-profile` feature |
 | `dsp.peek` | `dsp_peek` | `call` |
 | `dsp.patch` | `patch` | `call` |
@@ -101,7 +101,7 @@ Wrapper is the `Emu` method in `tools/control/digi_client.py`. `hello` reports a
 | `events.subscribe` | `events`, `subscribe`, `drain_events` | `events` |
 | `quit` | `quit` | `quit` |
 
-`cf.profile`: host time and PC samples of the ColdFire execution paths. The recording is off until asked: `{enable: true}` starts it and clears the counters, `{enable: false}` stops and clears, without `enable` the call reads the counters since the start (all zero while it was never started). While off, the emulator does no timing and no sampling. The read has `restarts`: how many times a new runtime (firmware load, restart) re-armed this profile since the last `enable` call of `cf.profile`. The count is per profile. The new runtime counts from zero, so a count above 0 means the counters cover only the time since the last reload. A daemon built without the feature answers "built without cf-profile".
+`cf.profile`: host time and PC samples of the ColdFire execution paths. `core` is `"main"` (default) or `"peer"`, the second ColdFire of a two-CPU board (Syntakt); `"peer"` is refused with "no peer CPU" where the runtime has none (decided by the device profile's `peer`), the cores are independent, and every answer names its `core`. The peer profile samples every instruction (exact counts, native kernels off while it runs; `host_ns` is 0) and adds `icount` (instructions since the profile started), `frames_raised`, `frames_taken`, `isr_instructions` and `isr_max` (frame handler entries and instructions since the profile started; `isr_max`, the largest run, since the core started), so wait time is the stepped instructions (the sum of the `paths` instructions) minus `isr_instructions` over the same window; `icount` is the core's own counter and is not that sum; `idle_pc` and `exit_pcs` stay empty. The recording is off until asked: `{enable: true}` starts it and clears the counters, `{enable: false}` stops and clears, without `enable` the call reads the counters since the start (all zero while it was never started). While off, the emulator does no timing and no sampling. The read has `restarts`: how many times a new runtime (firmware load, restart) re-armed this profile since the last `enable` call of `cf.profile`. The count is per profile. The new runtime counts from zero, so a count above 0 means the counters cover only the time since the last reload. A daemon built without the feature answers "built without cf-profile".
 
 `sharc.profile`: DSP execution counts as raw counters of the profile artifact `dk.profile/1` ([INSTRUMENTATION.md](INSTRUMENTATION.md#profiles)). `{enable: true}` starts counting and clears the counts; `{enable: false}` stops and clears; without `enable` the call reads the counts since the start (an error says so when the counting is off). The answer: `clock` (`emu.sharc.insn`, unit `insn`, the sampling text), `blocks` (DSP blocks since the start), `icount` and `idle_skipped` (instructions executed and replayed by the idle skip since the start), `counted` (`fast`, `block`, `interpreted`: instructions each source counted), `engine_tiers` (the engine's own tier totals since the DSP worker started, not since the profile started: `fast`, `block` without the fast tier's, `interpreted`, `idle_skipped`, `traps`; all zero means the DSP ran nothing, a non-zero `traps` with a zero `counted` means it trapped) and `raw`, a list of `{cpu: "sharc", addr, count, series: "pc"}` sorted by software PC. Two sources are added by PC: the dispatch profile of the fast and block tiers (a dispatch is credited whole to its entry PC, so a count at an entry PC covers the region that starts there) and the interpreter's per-PC counts (each instruction at its own PC). [O] `icount` and `idle_skipped` are engine totals; in the first DN2 run they did not reconcile with the sum of `counted` (a dispatch may be counted in two sources, and a chained dispatch is not counted), so read the per-PC counts as a ranking and per-block estimate, not as an exact total. It reads no EMUCLK or TCOUNT. The read has its own `restarts`: how many times a new runtime with a DSP session re-armed this profile after a firmware reload since the last `enable` call of `sharc.profile`. A daemon built without the feature answers "built without sharc-profile"; it implies the features `sharc` and `play` (a DSP and its audio output): `cargo build --release -p digi-control --bin digi-emud --features sharc-profile`.
 
@@ -123,9 +123,11 @@ cached in `out/runtime-cache/<stock sha256>-<set>-<key>.syx`; the key hashes the
 and port files and the patchkit sources, so any change to them patches again. The module library and the device files come from the
 repository root (`Config.repo_root`, else `$DIGI_REPO_ROOT`, else the repository of the working directory); a build outside a checkout
 answers `FIRMWARE_REJECTED` with that reason until a shipped bundle exists. The reply gets `runtime`:
-`{patched, set, modules, cache_hit, base_sha256, cache_file, seconds}` (`cache_hit` is the patched image; the snapshot cache keeps
+`{patched, has_runtime, image_id, set, modules, cache_hit, base_sha256, cache_file, seconds}` (`cache_hit` is the patched image; the snapshot cache keeps
 its own `cache_hit` at the top level), or `{patched: false, reason}` for an input with a record. `patch_set` without `runtime` is refused.
-`status.firmware.runtime` keeps that report for the running image (null when no runtime was requested; a `restart` keeps it).
+`status.firmware.runtime` reports the installed image. For an image built by this load it keeps the report with the named set.
+An image with a patch record that was loaded as-is or installed by the guest updater has `patched: false`, its recorded modules and
+`has_runtime`, but no set. Stock is null. Restarting the same image keeps its report.
 
 `firmware.load {replace: true}` loads the file as the first firmware of the controller: nothing of the running one is reused, and the file
 may be another device or version (without `replace` an image is a variant of the running one and is injected). The desktop console's Open
@@ -272,7 +274,7 @@ before the flash reboot), `container_sha256` (the sealed flash container) and `s
 boot image). An explicit firmware load clears the receipt. Desktop Workbench checks the receipt, the new boot
 epoch and firmware readiness when flashing or restoring the Emulator target. See [Patching](PATCHING.md#flash-the-desktop-emulator).
 
-`pcm.tap` needs the sharc build and a DSP session. `capture` and `capture_stop` have no wrapper.
+`pcm.tap` needs an active native audio path. It works with a coupled SHARC session or the ColdFire peer audio path, including a headless peer session. `capture` and `capture_stop` have no wrapper.
 
 ## Profiling capabilities (`profile.capabilities`)
 

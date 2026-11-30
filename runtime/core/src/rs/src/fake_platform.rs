@@ -902,6 +902,26 @@ fn the_block_clock_wraps_and_reports_none_without_a_counter() {
 }
 
 #[test]
+fn a_peer_dsp_device_reads_its_block_clock_like_a_sharc_device() {
+    for profile in profiles::ALL {
+        let f = FakePlatform::new(profile);
+        assert_eq!(crate::health::block_clock(&f), Some(0));
+        f.tick(1500);
+        assert_eq!(
+            crate::health::block_clock(&f),
+            Some(1500),
+            "one second of blocks"
+        );
+        f.clock.set(None);
+        assert_eq!(crate::health::block_clock(&f), None);
+    }
+    assert!(
+        profiles::ALL.iter().any(|p| !p.has_dsp),
+        "a device whose DSP is the peer CPU is among them"
+    );
+}
+
+#[test]
 fn interrupt_masks_nest_and_restore_the_caller_state() {
     let f = FakePlatform::new(profiles::DT2);
     let r = locked(&f, || {

@@ -7,6 +7,7 @@ type = "raw"
 author = "digikit"
 status = "experimental"
 summary = "Test fixture: calls the stock DT2 sample loader, reload and purge directly, from the command task or the sample loader worker"
+ports = ["dt2-1.17"]
 requires = []
 conflicts = []
 

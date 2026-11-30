@@ -254,13 +254,10 @@ impl Platform for RealPlatform {
         [0; 8]
     }
 
-    /// The firmware's DSP block counter (1500 per second, from boot; wraps), `None` on a device without a DSP and when the anchor does not point at a DDR word.
+    /// The firmware's audio block counter (1500 per second, from boot; wraps), `None` when the anchor does not point at a DDR word (a device whose image has none).
     /// `BLOCK_ISR_COUNTER_LIT` is the 4-byte address literal in the firmware's code, whose value is the address of the word.
     #[cfg(not(test))]
     fn blocks(&self) -> Option<u32> {
-        if !dev::has_dsp() {
-            return None; // the counter is the DSP block interrupt's: a device without a DSP has none
-        }
         unsafe { word_at_literal(addr_of!(dkfw::link::BLOCK_ISR_COUNTER_LIT) as *const u32) }
     }
     #[cfg(test)]

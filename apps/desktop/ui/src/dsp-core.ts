@@ -16,8 +16,13 @@ export interface DspState {
 export const hasDspChoice = (d: Pick<DeviceRecord, 'capabilities' | 'container'>): boolean =>
   processorsOf(d).some(({ role }) => role !== 'main');
 
-export const audioProcessorLabel = (d?: Pick<DeviceRecord, 'capabilities' | 'container'>): string =>
-  processorLabels[processorsOf(d).find(({ role }) => role !== 'main')?.role ?? 'dsp'];
+/** The tick and the Metrics line say "DSP" on every device: one controller flag, one name. */
+export const audioProcessorLabel = (_d?: Pick<DeviceRecord, 'capabilities' | 'container'>): string =>
+  processorLabels.dsp;
+
+/** What the flag runs on this device, for the tooltip: the SHARC DSP, or the peer CPU that mixes the voices. */
+export const audioProcessorKind = (d?: Pick<DeviceRecord, 'capabilities' | 'container'>): string =>
+  processorsOf(d).some(({ role }) => role === 'audio-peer') ? 'peer CPU (ColdFire)' : 'SHARC DSP';
 
 /** The tick differs from the running image: it applies at the next Reload or Open. */
 export const dspPending = (tick: boolean, running: DspState | undefined): boolean =>

@@ -1,0 +1,34 @@
+[module]
+id = "core/peer-audio"
+version = "0.1.0"
+name = "Peer audio"
+category = "core"
+role = "adapter"
+type = "framework"
+author = "digikit"
+status = "experimental"
+summary = "Opt-in audio peer mailbox and resident PCM receiver"
+ports = ["st-1.42"]
+requires = ["core/peer-image", "core/runtime", "core/ui"]
+conflicts = ["test/peer-sample"]
+
+[[gen]]
+kind = "gas-peer-audio"
+path = "build/gen/layout.inc"
+
+[[gen]]
+kind = "header-peer-audio"
+path = "build/gen/layout.h"
+
+[[object]]
+path = "build/peer-audio.dko.json"
+sources = ["src/peer/entry.s", "src/peer/frame.c", "src/peer/end.s", "src/main/image.c", "src/main/transport.c", "src/main/voice_host.c", "src/main/dsp_host.c", "src/main/owner_map.c", "src/main/sample_store.c", "src/main/store_reader.c"]
+place = "cf.expansion"
+
+[[info]]
+name = "dsp_host"
+symbol = "dsp_host_info"
+
+[[info]]
+name = "store_reader_info"
+symbol = "store_reader_info"

@@ -12,6 +12,18 @@
 # press, from the ready state): the five page keys (radio group, SYN is lit on the main screen), RECORD (red) and PLAY (green). The
 # other keys' LED changes are several LEDs at once (a view or a mode) or none: open.
 
+[key_aliases]
+"PAGE TRIG" = "TRIG"
+"PUSH A" = "ENCODER A push"
+"PUSH B" = "ENCODER B push"
+"PUSH C" = "ENCODER C push"
+"PUSH D" = "ENCODER D push"
+"PUSH E" = "ENCODER E push"
+"PUSH F" = "ENCODER F push"
+"PUSH G" = "ENCODER G push"
+"PUSH H" = "ENCODER H push"
+"SRC" = "SYN"
+
 [[key]]
 code = 1
 label = "TRIG 1"
@@ -126,12 +138,12 @@ seen = "own"
 
 [[key]]
 code = 17
-label = "FUNC"
+label = "TRK"
 seen = "none"
 
 [[key]]
 code = 18
-label = "TRK"
+label = "FUNC"
 seen = "none"
 
 [[key]]

@@ -22,7 +22,7 @@ pub struct DeviceInfo {
     /// `[capabilities]`, `[container]` and `[acceptance]` (see [`Identity`]).
     pub identity: Identity,
     /// `[patch]`: container and section limits of a port (a default for an image with no port). The `dsp_*` limits are 0 on a
-    /// device without a DSP (`[capabilities] dsp = "none"`).
+    /// device without a SHARC DSP (`[capabilities] dsp` is not `sharc`).
     pub container_max: u64,
     pub dsp_stored_max: u64,
     pub dsp_depacked_max: u64,
@@ -50,6 +50,8 @@ pub struct DeviceInfo {
     pub dsp_blocks_per_second: Option<u64>,
     /// `[adapter.machine] voices`: voices of the machine adapter.
     pub machine_voices: Option<u64>,
+    /// `[adapter.peer_audio] pool_entries`: sample pool entries of each voice type of a peer device.
+    pub peer_pool_entries: Option<u64>,
     /// `[protect] windows`: address windows `[lo, hi)` that only the firmware and `core/*` drive (flash, FPGA and peer buses, flash controller
     /// registers). The packer refuses a content module that holds an address in one of them (`crate::protect`).
     pub protect: Vec<[u64; 2]>,
@@ -104,7 +106,7 @@ pub struct Identity {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Capabilities {
-    /// `sharc` (a SHARC+ DSP runs the audio) or `none`.
+    /// `sharc` (a SHARC+ DSP runs the audio), `peer` (PCM renderer code runs on the secondary ColdFire CPU) or `none`.
     pub dsp: String,
     /// `hmac` (the container is sealed, key in `SEALS` of `syx.rs`) or `none`.
     pub seal: String,
@@ -190,6 +192,8 @@ pub const LIMIT_NAMES: [&str; 1] = ["fx_slots"];
 struct RowsBlocksDoc {
     #[serde(default)]
     block: Vec<RowsBlockSize>,
+    #[serde(default)]
+    reservation: BTreeMap<String, u64>,
 }
 #[derive(Deserialize)]
 struct RowsBlockSize {
@@ -233,6 +237,11 @@ struct CardDoc {
 struct AdapterDoc {
     machine: Option<MachineDoc>,
     sample_pool: Option<SamplePoolDoc>,
+    peer_audio: Option<PeerAudioDoc>,
+}
+#[derive(Deserialize)]
+struct PeerAudioDoc {
+    pool_entries: Option<u64>,
 }
 #[derive(Deserialize)]
 struct MachineDoc {
@@ -298,7 +307,7 @@ struct Patch {
 }
 
 /// Words each capability may take.
-const DSP_WORDS: [&str; 2] = ["sharc", "none"];
+const DSP_WORDS: [&str; 3] = ["sharc", "peer", "none"];
 const SEAL_WORDS: [&str; 2] = ["hmac", "none"];
 const SAMPLE_POOL_WORDS: [&str; 3] = ["stock", "ddr", "none"];
 const CARD_WORDS: [&str; 4] = ["path-fs", "slots", "none", "unknown"];
@@ -323,6 +332,9 @@ fn validate(n: &str, f: &File, caps: &Capabilities, c: &Container, short: &str) 
     word(n, "card", &caps.card, &CARD_WORDS)?;
     let bad = |m: String| Err(err!("devices/{n}: {m}"));
     let has_dsp = caps.dsp == "sharc";
+    if caps.dsp == "peer" && c.cf2.is_none() {
+        return bad("[capabilities] dsp = \"peer\" needs [container] cf2".into());
+    }
     if !has_dsp {
         let dsp_limits = f
             .patch
@@ -335,7 +347,7 @@ fn validate(n: &str, f: &File, caps: &Capabilities, c: &Container, short: &str) 
                 .as_ref()
                 .is_some_and(|k| k.dsp_area_bytes.is_some());
         if f.firmware.iter().any(|w| w.dsp.is_some()) || dsp_limits || c.dsp.is_some() {
-            return bad("[capabilities] dsp = \"none\" forbids [[firmware]] dsp, dsp_* limits and [container] dsp".into());
+            return bad("[capabilities] a device without a SHARC (dsp = \"none\" or \"peer\") forbids [[firmware]] dsp, dsp_* limits and [container] dsp".into());
         }
     } else if c.dsp.is_none() {
         return bad("[capabilities] dsp = \"sharc\" needs [container] dsp".into());
@@ -500,6 +512,15 @@ fn parse_all(files: &[(&str, &str)]) -> Result<(Vec<Identity>, Vec<DeviceInfo>)>
             fx_slots: f.limits.as_ref().and_then(|l| l.0.get("fx_slots").copied()),
             limits: {
                 let mut limits = f.limits.map(|l| l.0).unwrap_or_default();
+                let reservation = f.rows.as_ref().map(|r| &r.reservation);
+                for (key, value) in reservation.into_iter().flatten() {
+                    if !limits.contains_key(key) {
+                        return Err(err!(
+                            "devices/{n}: [rows] reservation names unknown limit {key:?}"
+                        ));
+                    }
+                    limits.insert(format!("rows_limit_{key}"), *value);
+                }
                 for (i, b) in f.rows.iter().flat_map(|r| &r.block).enumerate() {
                     let base = limits.get(&b.limit).copied().ok_or_else(|| {
                         err!(
@@ -507,14 +528,27 @@ fn parse_all(files: &[(&str, &str)]) -> Result<(Vec<Identity>, Vec<DeviceInfo>)>
                             b.limit
                         )
                     })?;
-                    limits.insert(format!("rows_b{}", i + 1), b.per * base);
+                    let cap = reservation
+                        .and_then(|r| r.get(&b.limit))
+                        .copied()
+                        .unwrap_or(base);
+                    limits.insert(format!("rows_b{}", i + 1), b.per * cap);
                 }
                 limits
             },
             patch_sets: f.patch_sets,
             dsp_clock_hz: f.board.as_ref().and_then(|b| b.dsp_clock_hz),
             dsp_blocks_per_second: f.board.as_ref().and_then(|b| b.dsp_blocks_per_second),
-            machine_voices: f.adapter.and_then(|a| a.machine).and_then(|m| m.voices),
+            machine_voices: f
+                .adapter
+                .as_ref()
+                .and_then(|a| a.machine.as_ref())
+                .and_then(|m| m.voices),
+            peer_pool_entries: f
+                .adapter
+                .as_ref()
+                .and_then(|a| a.peer_audio.as_ref())
+                .and_then(|p| p.pool_entries),
             protect: f.protect.map(|p| p.windows).unwrap_or_default(),
             switches: bool_switches(&raw),
             runtime_heap: raw
@@ -730,6 +764,17 @@ mod tests {
             dev.limit_of("fx_slots").map(|n| 8 * n)
         );
         assert_eq!(dev.limit_of("rows_b3"), dev.limit_of("send_rows"));
+        // An opt-in image reservation does not change the resident device limits.
+        let text = edit(
+            dev_file,
+            "[rows]",
+            "[rows]\nreservation = { param_rows = 3 }",
+        );
+        let reserved = parse(&[("reserved.toml", text.as_str())])
+            .unwrap()
+            .remove(0);
+        assert_eq!(reserved.limit_of("param_rows"), dev.limit_of("param_rows"));
+        assert_eq!(reserved.limit_of("rows_b1"), Some(3));
         // a device file without `[rows]` parses and has no block sizes
         let text = dev_file
             .replace("[rows]", "[rows_gone]")

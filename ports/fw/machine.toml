@@ -17,9 +17,10 @@ was = ["cf.machine.data.names_table", "cf.machines.tab.names"]
 cpu = "cf"
 rule.dt2 = { kind = "cf_ptr", hash = "5fd4ff30eda1da21d9c57e4c68b890fe", offset = 0x12, len = 84 }
 rule.dn2 = { kind = "cf_ptr", hash = "feed4ccea8848444496f10f25c10b1bc", offset = 0x12, len = 60 }
+rule.st = { kind = "cf_ptr", hash = "0df78355b9a442a93249c58065118142", offset = 0xe, len = 360 }
 mark = "D"
 users = ["core/rows"]
-doc = "Display-name table of the machines, 12 bytes per type (long name, short name, header hint); the anchor is the pointer operand at +0x12 of the long-name accessor."
+doc = "Display-name table of the machines, 12 bytes per type (long name, short name, header hint); the anchor is the pointer operand at +0x12 of the long-name accessor. Syntakt 1.42: 8 bytes per type (long name, short name; no hint), 45 types, the operand at +0xe."
 
 [[data]]
 name = "cf.machine.data.permit.table"
@@ -27,19 +28,29 @@ was = ["cf.machine.data.permit_table", "cf.machines.tab.permit"]
 cpu = "cf"
 rule.dt2 = { kind = "cf_ptr", hash = "33592e80678e363e0e66fad4f5d07083", offset = 0x1a, len = 28 }
 rule.dn2 = { kind = "cf_ptr", hash = "36780fb9834dbd3942e3c1be04ae5e07", offset = 0x1a, len = 20 }
+rule.st = { kind = "cf_words", words = [0x00000ff0, 0x01000ff0, 0x02000ff0, 0x03000ff0, 0x04000ff0, 0x05000ff0] }
 mark = "D"
 users = ["core/rows"]
-doc = "Table of permission longs, one per machine type (7 on DT2, 5 on DN2); the anchor is the pointer operand of the permit function's lea at +0x1a."
+doc = "Table of permission longs, one per machine type (7 on DT2, 5 on DN2); the anchor is the pointer operand of the permit function's lea at +0x1a. Syntakt 1.42: 45 longs found by their first six words; the second halfword is the track-class mask (0xff0: digital tracks 0 to 7), and two readers address the table at +2."
 
 [[data]]
 name = "cf.machine.data.pertype.table"
 was = ["cf.machine.data.pertype_table", "cf.machines.tab.pertype"]
 cpu = "cf"
-devices = ["dt2"]
-rule = { kind = "cf_ptr", hash = "d5ac854dcaa12d112a91bb9bac8650c5", offset = 0x4c, len = 7 }
+rule.dt2 = { kind = "cf_ptr", hash = "d5ac854dcaa12d112a91bb9bac8650c5", offset = 0x4c, len = 7 }
+rule.st = { kind = "cf_ptr", hash = "ac1a2e6566bcfea2dc7b502aab223cfd", offset = 0xc, len = 45 }
 mark = "D"
 users = ["core/rows"]
-doc = "DT2 only: a 7-byte per-type byte table (cd d6 df e8 f1 00 fb) read behind a type bound by six firmware functions; what the bytes mean is not known."
+doc = "DT2: a 7-byte per-type byte table (cd d6 df e8 f1 00 fb) read behind a type bound by six firmware functions; what the bytes mean is not known. Syntakt 1.42: a 45-byte table read by one function (FUN_4002eeb4); the operand is at +0xc."
+
+[[data]]
+name = "cf.machine.data.pagemap.table"
+cpu = "cf"
+devices = ["st"]
+rule = { kind = "cf_ptr", hash = "791616ba26228e5d9294ade1a198208e", offset = 0x22, len = 5940 }
+mark = "V"
+users = ["core/rows"]
+doc = "Syntakt 1.42: the page map, 132 bytes (33 words) per machine type, 45 types (row 34, the template of the added rows, is all 0x13); the anchor is the `addi.l #table,D0` operand of FUN_400a6598 at +0x22. A pseudo type 45 (track 12) is read through the same function and is not a row."
 
 [[fn]]
 name = "cf.machine.fn.current_track_type"
@@ -58,9 +69,10 @@ cpu = "cf"
 sig = "i32 (u32 kit, i32 track, i32 ty, i32 flag4, i32 flag5)"
 rule.dt2 = { kind = "cf_func", hash = "32441e7a8a2c46c0561dcb6063bdac45", offset = 0x0, len = 4 }
 rule.dn2 = { kind = "cf_func", hash = "42f12722dd5b838c1c8d8563e44870a3", offset = 0x0, len = 4 }
+rule.st = { kind = "cf_func", hash = "6d4f976da827d1dae4e7f95031efe04e", offset = 0x0, len = 4 }
 mark = "D"
 users = ["core/runtime"]
-doc = "The KitActive set-machine wrapper the machine chooser commits through: `(KitActive *, track, type, 1, 1)`. It clamps the track to 0..15, calls the machine setter on the track object (k + 0x6c + track * 0x3c0; the setter checks the permit and sends the change), and updates the mask of tracks that hold the special type. DT2 0x40036798, DN2 0x40031880. Finding 150. The debug module's SETUP command calls it from the UI task."
+doc = "The KitActive set-machine wrapper the machine chooser commits through: `(KitActive *, track, type, 1, 1)`. It clamps the track to 0..15, calls the machine setter on the track object (k + 0x6c + track * 0x3c0; the setter checks the permit and sends the change), and updates the mask of tracks that hold the special type. DT2 0x40036798, DN2 0x40031880, ST 0x4000f7be (12 tracks, special type 0x23; finding 175). Finding 150. The debug module's SETUP command calls it from the UI task."
 
 # ---- anchor rules ---------------------------------------------------------------------------------------------------
 # Digitone II: the same framework with the sites of c4d86e4e:tools/patchkit/pk_machine_rules_dn2.py (finding 02, "core.machines on Digitone II")
@@ -70,6 +82,7 @@ was = ["cf.machines.dispatch"]
 cpu = "cf"
 rule.dt2 = { kind = "cf_func", hash = "23bd854acb5ba6bf224522cb9c0e6063", offset = 0x0, len = 6 }
 rule.dn2 = { kind = "cf_func", hash = "b3931880ae258f0623f20d8045645f98", offset = 0x0, len = 6 }
+rule.st = { kind = "cf_func", hash = "5054606717a1b3419e5123c92b49c5c4", offset = 0x0, len = 6 }
 mark = "D"
 users = ["core/rows"]
 doc = "Machine descriptor lookup (type at 4(sp)); byte 1 of the entry holds the highest stock type (moveq #6 on DT2). The hook at its entry answers added types."
@@ -503,7 +516,7 @@ site = "cf.machine.fn.dispatch"
 cpu = "cf"
 mode = "before"
 regs = { in = [], clobbers = ["d0", "ccr"] }   # type at 4(sp); d1 is written only on the rts path
-devices = ["dt2", "dn2"]
+devices = ["dt2", "dn2", "st"]
 mark = "D"
 users = ["core/rows"]
 doc = "Entry of the machine descriptor lookup (type at 4(sp), d0 and d1 free); the hook answers added types from the registry."
@@ -747,3 +760,357 @@ mark = "D"
 context = "task"   # [O] not traced to one task: the safe class
 users = ["core/services/machines"]
 doc = "Patch: the address operand in the list builder of the start of the buffer it copies from: the service's list buffer."
+
+# Native machine list on the MAIN CPU of the peer-audio port.
+
+[[struct]]
+name = "cf.machine.struct.PeerMachineList"
+size = 0x204
+fields = [
+  { name = "menu", off = 0x4c, type = "u8" },
+  { name = "items_begin", off = 0x50, type = "ptr" },
+  { name = "items_end", off = 0x54, type = "ptr" },
+  { name = "items_capacity", off = 0x58, type = "ptr" },
+  { name = "selected", off = 0x5c, type = "u32" },
+  { name = "stock_type", off = 0x1cc, type = "u32" },
+  { name = "move_callback", off = 0x1ec, type = "u8" },
+  { name = "track", off = 0x200, type = "u32" },
+]
+mark = "D"
+users = ["core/peer-audio"]
+doc = "The first 0x204 bytes of Syntakt's MachineListView. The constructor stores the zero-based track, Menu and stock type. The movement callback is invoked with the address of its std::function storage in the view."
+
+# ---- Syntakt 1.42: the sites that bound and address the machine tables (core/rows relocates the tables and raises the bounds) ----
+
+[[site]]
+name = "cf.machine.site.bound_last.0"
+cpu = "cf"
+devices = ["st"]
+rule = { kind = "cf_func", hash = "0680d5af897e7e087d3def20f0be6884", offset = 0x2, len = 2 }
+mark = "V"
+users = ["core/rows"]
+doc = "Syntakt: `moveq #0x2c,Dn` (the last stock type, 44) of the permit lookup (FUN_400a64f2); core/rows raises the immediate at +1 to the last row."
+
+[[site]]
+name = "cf.machine.site.bound_last.1"
+cpu = "cf"
+devices = ["st"]
+rule = { kind = "cf_func", hash = "0df78355b9a442a93249c58065118142", offset = 0x0, len = 2 }
+mark = "V"
+users = ["core/rows"]
+doc = "Syntakt: `moveq #0x2c,Dn` (the last stock type, 44) of the long-name accessor; core/rows raises the immediate at +1 to the last row."
+
+[[site]]
+name = "cf.machine.site.bound_last.2"
+cpu = "cf"
+devices = ["st"]
+rule = { kind = "cf_words", as = "code", words = [0x722c202f, 0x0004b280, 0x650ee788, 0x06804022, 0xb22c2040], offset = 0x0, len = 2 }
+mark = "V"
+users = ["core/rows"]
+doc = "Syntakt: `moveq #0x2c,Dn` (the last stock type, 44) of the short-name accessor; core/rows raises the immediate at +1 to the last row."
+
+[[site]]
+name = "cf.machine.site.bound_last.3"
+cpu = "cf"
+devices = ["st"]
+rule = { kind = "cf_func", hash = "ac1a2e6566bcfea2dc7b502aab223cfd", offset = 0x0, len = 2 }
+mark = "V"
+users = ["core/rows"]
+doc = "Syntakt: `moveq #0x2c,Dn` (the last stock type, 44) of the per-type byte reader; core/rows raises the immediate at +1 to the last row."
+
+[[site]]
+name = "cf.machine.site.bound_last.4"
+cpu = "cf"
+devices = ["st"]
+rule = { kind = "cf_words", as = "code", words = [0x4e75722c, 0x202f0004, 0xb280650c, 0x41f94022, 0xcbd87130], offset = 0x2, len = 2 }
+mark = "V"
+users = ["core/rows"]
+doc = "Syntakt: `moveq #0x2c,Dn` (the last stock type, 44) of the hw0 permit reader; core/rows raises the immediate at +1 to the last row."
+
+[[site]]
+name = "cf.machine.site.bound_last.5"
+cpu = "cf"
+devices = ["st"]
+rule = { kind = "cf_func", hash = "90685121cfcb721980420968046861da", offset = 0x36, len = 2 }
+mark = "V"
+users = ["core/rows"]
+doc = "Syntakt: `moveq #0x2c,Dn` (the last stock type, 44) of a permit reader (FUN_400a6464); core/rows raises the immediate at +1 to the last row."
+
+[[site]]
+name = "cf.machine.site.bound_last.6"
+cpu = "cf"
+devices = ["st"]
+rule = { kind = "cf_func", hash = "a90881135998b50b9cf0a13807c3423b", offset = 0x3c, len = 2 }
+mark = "V"
+users = ["core/rows"]
+doc = "Syntakt: `moveq #0x2c,Dn` (the last stock type, 44) of a permit reader (FUN_400a6796); core/rows raises the immediate at +1 to the last row."
+
+[[site]]
+name = "cf.machine.site.bound_last.7"
+cpu = "cf"
+devices = ["st"]
+rule = { kind = "cf_func", hash = "54a11a53f4f7b65a0b8edea26cdebd08", offset = 0x2a, len = 2 }
+mark = "V"
+users = ["core/rows"]
+doc = "Syntakt: `moveq #0x2c,Dn` (the last stock type, 44) of a permit reader (FUN_400a6816); core/rows raises the immediate at +1 to the last row."
+
+[[site]]
+name = "cf.machine.site.bound_last.8"
+cpu = "cf"
+devices = ["st"]
+rule = { kind = "cf_func", hash = "791616ba26228e5d9294ade1a198208e", offset = 0x2, len = 2 }
+mark = "V"
+users = ["core/rows"]
+doc = "Syntakt: `moveq #0x2c,Dn` (the last stock type, 44) of the page map reader (FUN_400a6598); core/rows raises the immediate at +1 to the last row."
+
+[[site]]
+name = "cf.machine.site.bound_count.0"
+cpu = "cf"
+devices = ["st"]
+rule = { kind = "cf_func", hash = "c94375116ddd2146adc3fddc0c0f5c3e", offset = 0xa0, len = 2 }
+mark = "V"
+users = ["core/rows"]
+doc = "Syntakt: `moveq #0x2d,Dn` (the stock type count, 45) of the machine list builder's loop; core/rows raises the immediate at +1 to the row count."
+
+[[site]]
+name = "cf.machine.site.bound_count.1"
+cpu = "cf"
+devices = ["st"]
+rule = { kind = "cf_func", hash = "b6b2a046fca9bbef5ec4dcf16a5594bd", offset = 0x34a, len = 2 }
+mark = "V"
+users = ["core/rows"]
+doc = "Syntakt: `moveq #0x2d,Dn` (the stock type count, 45) of the MachineListView constructor; core/rows raises the immediate at +1 to the row count."
+
+[[site]]
+name = "cf.machine.site.bound_count.2"
+cpu = "cf"
+devices = ["st"]
+rule = { kind = "cf_func", hash = "f20f94d586491a5cd0d03e36e454a5b9", offset = 0x4, len = 2 }
+mark = "V"
+users = ["core/rows"]
+doc = "Syntakt: `moveq #0x2d,Dn` (the stock type count, 45) of FUN_4002f2ae; core/rows raises the immediate at +1 to the row count."
+
+[[site]]
+name = "cf.machine.site.bound_over.0"
+cpu = "cf"
+devices = ["st"]
+rule = { kind = "cf_func", hash = "e53c36dfb670731d0aa93becfa6076fd", offset = 0x9a, len = 2 }
+mark = "V"
+users = ["core/rows"]
+doc = "Syntakt: `moveq #0x2e,Dn` (the stock type count + 1) of the project load's type check; core/rows raises the immediate at +1 to the row count + 1."
+
+[[site]]
+name = "cf.machine.site.bound_pagemap"
+cpu = "cf"
+devices = ["st"]
+rule = { kind = "cf_func", hash = "90a0d9f8fef913602e136499261b09fb", offset = 0x16, len = 4 }
+mark = "V"
+users = ["core/rows"]
+doc = "Syntakt: `move.b #0x2d,D2b` (the stock type count) of the page map's type check; core/rows raises the byte at +3 to the row count."
+
+[[site]]
+name = "cf.machine.site.list_alloc.0"
+cpu = "cf"
+devices = ["st"]
+rule = { kind = "cf_func", hash = "c94375116ddd2146adc3fddc0c0f5c3e", offset = 0x16, len = 2 }
+mark = "V"
+users = ["core/rows"]
+doc = "Syntakt: `pea (0xb4).w`, the machine list builder's buffer size (45 longs); core/rows writes the word (row count * 4)."
+
+[[site]]
+name = "cf.machine.site.list_alloc.1"
+cpu = "cf"
+devices = ["st"]
+rule = { kind = "cf_func", hash = "c94375116ddd2146adc3fddc0c0f5c3e", offset = 0x54, len = 4 }
+mark = "V"
+users = ["core/rows"]
+doc = "Syntakt: `addi.l #0xb4,D2` behind that buffer (the end pointer); core/rows writes the long (row count * 4)."
+
+[[site]]
+name = "cf.machine.site.ref_names.0"
+cpu = "cf"
+devices = ["st"]
+rule = { kind = "cf_func", hash = "0df78355b9a442a93249c58065118142", offset = 0xe, len = 4 }
+mark = "V"
+users = ["core/rows"]
+doc = "Syntakt: absolute operand that points into the machine name table (+0 long name, +4 short name); core/rows points it at the copy."
+
+[[site]]
+name = "cf.machine.site.ref_names.1"
+cpu = "cf"
+devices = ["st"]
+rule = { kind = "cf_words", as = "code", words = [0x722c202f, 0x0004b280, 0x650ee788, 0x06804022, 0xb22c2040], offset = 0xe, len = 4 }
+mark = "V"
+users = ["core/rows"]
+doc = "Syntakt: absolute operand that points into the machine name table (+0 long name, +4 short name); core/rows points it at the copy."
+
+[[site]]
+name = "cf.machine.site.ref_permit.0"
+cpu = "cf"
+devices = ["st"]
+rule = { kind = "cf_words", as = "code", words = [0x4e75722c, 0x202f0004, 0xb280650c, 0x41f94022, 0xcbd87130], offset = 0xe, len = 4 }
+mark = "V"
+users = ["core/rows"]
+doc = "Syntakt: absolute operand that points into the permit table (+0 or +2, the track-class halfword); core/rows points it at the copy, same offset."
+
+[[site]]
+name = "cf.machine.site.ref_permit.1"
+cpu = "cf"
+devices = ["st"]
+rule = { kind = "cf_func", hash = "964fe6de974862a5cf77a276f429e3a6", offset = 0xc, len = 4 }
+mark = "V"
+users = ["core/rows"]
+doc = "Syntakt: absolute operand that points into the permit table (+0 or +2, the track-class halfword); core/rows points it at the copy, same offset."
+
+[[site]]
+name = "cf.machine.site.ref_permit.2"
+cpu = "cf"
+devices = ["st"]
+rule = { kind = "cf_func", hash = "0680d5af897e7e087d3def20f0be6884", offset = 0x1a, len = 4 }
+mark = "V"
+users = ["core/rows"]
+doc = "Syntakt: absolute operand that points into the permit table (+0 or +2, the track-class halfword); core/rows points it at the copy, same offset."
+
+[[site]]
+name = "cf.machine.site.ref_pertype.0"
+cpu = "cf"
+devices = ["st"]
+rule = { kind = "cf_func", hash = "ac1a2e6566bcfea2dc7b502aab223cfd", offset = 0xc, len = 4 }
+mark = "V"
+users = ["core/rows"]
+doc = "Syntakt: absolute operand of the per-type byte table; core/rows points it at the copy."
+
+[[site]]
+name = "cf.machine.site.ref_pagemap.0"
+cpu = "cf"
+devices = ["st"]
+rule = { kind = "cf_func", hash = "791616ba26228e5d9294ade1a198208e", offset = 0x22, len = 4 }
+mark = "V"
+users = ["core/rows"]
+doc = "Syntakt: absolute operand of the page map (132 bytes per type); core/rows points it at the copy."
+
+[[site]]
+name = "cf.machine.site.ref_pagemap.1"
+cpu = "cf"
+devices = ["st"]
+rule = { kind = "cf_func", hash = "90a0d9f8fef913602e136499261b09fb", offset = 0x34, len = 4 }
+mark = "V"
+users = ["core/rows"]
+doc = "Syntakt: absolute operand of the page map (132 bytes per type); core/rows points it at the copy."
+
+[[site]]
+name = "cf.machine.site.ref_ram_a.0"
+cpu = "cf"
+devices = ["st"]
+rule = { kind = "cf_func", hash = "06f6d09ab6517bbe49d264867bca5c50", offset = 0x5c, len = 4 }
+mark = "V"
+users = ["core/rows"]
+doc = "Syntakt: absolute operand of boot-built RAM table A (10 longs per type); core/rows points it at the resized copy in the expansion bss."
+
+[[site]]
+name = "cf.machine.site.ref_ram_a.1"
+cpu = "cf"
+devices = ["st"]
+rule = { kind = "cf_func", hash = "06f6d09ab6517bbe49d264867bca5c50", offset = 0xa4, len = 4 }
+mark = "V"
+users = ["core/rows"]
+doc = "Syntakt: absolute operand of boot-built RAM table A (10 longs per type); core/rows points it at the resized copy in the expansion bss."
+
+[[site]]
+name = "cf.machine.site.ref_ram_a.2"
+cpu = "cf"
+devices = ["st"]
+rule = { kind = "cf_func", hash = "90685121cfcb721980420968046861da", offset = 0x5e, len = 4 }
+mark = "V"
+users = ["core/rows"]
+doc = "Syntakt: absolute operand of boot-built RAM table A (10 longs per type); core/rows points it at the resized copy in the expansion bss."
+
+[[site]]
+name = "cf.machine.site.ref_ram_b.0"
+cpu = "cf"
+devices = ["st"]
+rule = { kind = "cf_func", hash = "06f6d09ab6517bbe49d264867bca5c50", offset = 0xbe, len = 4 }
+mark = "V"
+users = ["core/rows"]
+doc = "Syntakt: absolute operand of boot-built RAM table B (10 longs per type); core/rows points it at the resized copy in the expansion bss."
+
+[[site]]
+name = "cf.machine.site.ref_ram_b.1"
+cpu = "cf"
+devices = ["st"]
+rule = { kind = "cf_func", hash = "a90881135998b50b9cf0a13807c3423b", offset = 0x62, len = 4 }
+mark = "V"
+users = ["core/rows"]
+doc = "Syntakt: absolute operand of boot-built RAM table B (10 longs per type); core/rows points it at the resized copy in the expansion bss."
+
+[[site]]
+name = "cf.machine.site.ref_ram_c.0"
+cpu = "cf"
+devices = ["st"]
+rule = { kind = "cf_func", hash = "06f6d09ab6517bbe49d264867bca5c50", offset = 0xe0, len = 4 }
+mark = "V"
+users = ["core/rows"]
+doc = "Syntakt: absolute operand of boot-built RAM table C (10 longs per type); core/rows points it at the resized copy in the expansion bss."
+
+[[site]]
+name = "cf.machine.site.ref_ram_c.1"
+cpu = "cf"
+devices = ["st"]
+rule = { kind = "cf_func", hash = "54a11a53f4f7b65a0b8edea26cdebd08", offset = 0x50, len = 4 }
+mark = "V"
+users = ["core/rows"]
+doc = "Syntakt: absolute operand of boot-built RAM table C (10 longs per type); core/rows points it at the resized copy in the expansion bss."
+
+[[site]]
+name = "cf.machine.site.ram_clear_size"
+cpu = "cf"
+devices = ["st"]
+rule = { kind = "cf_func", hash = "06f6d09ab6517bbe49d264867bca5c50", offset = 0x58, len = 2 }
+mark = "V"
+users = ["core/rows"]
+doc = "Syntakt: `pea (0x708).w`, the size the boot code clears table A with (45 types * 40 bytes); core/rows writes the word (row count * 40)."
+
+# ---- Syntakt 1.42: the readers that index a table by machine type and have no bound of their own to raise (core/rows hooks them) ----
+
+[[site]]
+name = "cf.machine.site.gain_index"
+cpu = "cf"
+devices = ["st"]
+rule = { kind = "cf_func", hash = "2a14eac2d1fde73fe5ffa022bd7e5e0b", offset = 4, len = 6 }
+mark = "D"
+users = ["core/rows"]
+doc = "Syntakt: `lea (0x401e0b80).l,A0` of FUN_40097b08(id, sample), the per-type gain (45 longs, D0 = id) applied with `msac.l`."
+
+[[hook]]
+name = "cf.machine.hook.gain_index"
+site = "cf.machine.site.gain_index"
+cpu = "cf"
+mode = "before"
+regs = { in = ["d0"], clobbers = ["d0"] }   # d0 := the neutral entry for an id past the table, on purpose
+devices = ["st"]
+mark = "D"
+context = "task"   # [O] not traced to one task: the safe class
+users = ["core/rows"]
+doc = "Before the gain table's address is loaded: an id of 45 or more is read as entry 0 (no stock gain), so the table is never read past its end."
+
+[[site]]
+name = "cf.machine.site.track_type_store"
+cpu = "cf"
+devices = ["st"]
+rule = { kind = "cf_func", hash = "ff329ec5c957756d5cf81e689262d0e7", offset = 0x28, len = 6 }
+mark = "D"
+users = ["core/rows"]
+doc = "Syntakt: `move.b (A1),(0,A0,D2*1)` and `move.l D2,D0` of FUN_400a313c(record, track): the type byte at record + 0xa2 is stored in the track type array at 0x80002f50 (A1 = that byte, A0 = the array, D2 = the track, at most 11)."
+
+[[hook]]
+name = "cf.machine.hook.track_type_store"
+site = "cf.machine.site.track_type_store"
+cpu = "cf"
+mode = "replace"
+exits = ["cf.machine.site.track_type_store + 6"]
+regs = { in = ["a0", "a1", "d2"], clobbers = ["d0", "ccr"] }   # the stock move.l d2,d0 is repeated; continues at site+6
+devices = ["st"]
+mark = "D"
+context = "task"   # [O] not traced to one task: the safe class
+users = ["core/rows"]
+doc = "The store of a track's machine type: the tracks 8 .. 11 take no type of 64 or more (the store is skipped), the digital tracks 0 .. 7 take any."

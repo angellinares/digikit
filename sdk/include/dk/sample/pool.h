@@ -13,6 +13,7 @@
 #define DK_SAMPLE_QUEUED 1
 #define DK_SAMPLE_LOADING 2
 #define DK_SAMPLE_READY 3
+#define DK_SAMPLE_UNAVAILABLE 4 /* the active backing has fewer entries */
 /* The sample errors are the runtime status codes of <dk/core/status.h>. */
 #define DK_SAMPLE_E_NOT_FOUND DK_E_NOT_FOUND
 #define DK_SAMPLE_E_READ DK_E_READ
@@ -27,7 +28,7 @@
 #define DK_SAMPLE_E_SEL_PATH DK_E_SEL_PATH
 #define DK_SAMPLE_E_CONTRACT DK_E_CONTRACT
 
-/* States are DK_SAMPLE_UNUSED/QUEUED/LOADING/READY (0..3); errors are negative.
+/* States are DK_SAMPLE_UNUSED/QUEUED/LOADING/READY/UNAVAILABLE (0..4); errors are negative.
    Reused errors: NOT_FOUND -1, READ -3, FORMAT -5, TOO_BIG -13, CONTRACT -48.
    In this family TOO_BIG means "does not fit the live pool". */
 #define DK_SAMPLE_E_LOST                                                                           \
@@ -38,7 +39,9 @@
 
 /* One record per pool entry in the module's DSP data, eight normal words, the runtime
    writes and the module reads. `ready` is published last. `token` is nonzero,
-   changes on every load and never wraps or repeats. */
+   changes on every load and never wraps or repeats.
+
+   The read rule (a peer voice host, <dk/host/sample_store.h>): A voice that reads sample PCM from its pool table reads `ready` and `token` of its record again before every read of the PCM (once per block at least) and never reads from a base it latched in an earlier block without that check; a record that is not ready, or whose token is not the one the voice started with, ends the voice without a read. The host relies on it: it hides a cleared or replaced entry at once (ready 0, the next epoch's token) and releases or reuses the space without waiting for any voice. (shot.s on SHARC reads the record at every block.) */
 typedef struct dk_sample_pool_entry {
     uint32_t ready; /* 0 or 1 */
     uint32_t token;
@@ -100,7 +103,7 @@ typedef struct dk_sample_peak {
    and capacity is at least columns * 4 bytes. UI task only. */
 
 /* The imports (<dk/platform/samples.h>, <dk/gen/imports.h>): `dk_sample_pool_open(ctx, &pool)` in `init` gives the handle `p` of the module's one pool of
-   DK_SAMPLE_POOL_ENTRIES (16) entries; the entry index is the record index the DSP reads (a machine picks it with a parameter, for example SHOT's SMP):
+   up to DK_SAMPLE_POOL_ENTRIES (16) entries; the entry index is the record index the DSP reads (a machine picks it with a parameter, for example SHOT's SMP):
      int32_t dk_sample_pool_add(p, const char *path);            the pool index 0..15, or a negative error
      int32_t dk_sample_pool_set(p, index, const char *path);     0 or error: load into that index, replacing what was there
      int32_t dk_sample_pool_clear(p, index);                     0 or error; index >= 16: E_CONTRACT

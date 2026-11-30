@@ -21,6 +21,7 @@
     "runtime/core/src/rs/src/{fake_boot_env,fake_platform,fake_storage,host_io,test_lock,gen_abi_check}.rs",
     "runtime/core/src/rs/src/fake_platform/**",
     "runtime/core/abi/src/{fw,fw_id,keys,plan,regcheck,sha256,version}.rs",
+    "runtime/core/sdk/Cargo.toml",
     "runtime/core/sdk/src/{command,result_text,sel,sticky}.rs",
     "runtime/platform/ui/host/**"
   ],
@@ -453,12 +454,24 @@
     },
     "image": {
       "globs": [
-        "runtime/core/{abi,fit,lifecycle,link,sdk,svc-rt}/Cargo.toml",
+        "runtime/core/{abi,fit,lifecycle,link,svc-rt}/Cargo.toml",
         "runtime/core/src/rs/Cargo.*",
         "runtime/core/module.toml"
       ],
       "tests": [
         "@all"
+      ]
+    },
+    "platform-peer-audio": {
+      "globs": [
+        "runtime/platform/peer-audio/**",
+        "runtime/core/sdk/src/{dsp_host,voice_host,sample_store}/**",
+        "runtime/core/sdk/src/info_name.rs",
+        "runtime/core/abi/src/{store_reader,dsp_kind}.rs"
+      ],
+      "tests": [
+        "core/runtime-machines-tests:voice-path.device.test.ts",
+        "digikit/shot-peer-tests:*"
       ]
     }
   }

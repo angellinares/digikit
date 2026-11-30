@@ -127,6 +127,13 @@ pub struct MailboxPeer {
     /// Times the frame deadline lagged by a period or more and was moved to `now + frame_ticks` (a restore, or MAIN masked the frame
     /// interrupt for a long stretch) instead of firing the missed frames back to back.
     pub frame_resyncs: u64,
+    /// Frame deadlines that passed, including those a resync skipped. Always
+    /// `frames_due == frames_delivered + frames_merged + frames_dropped + (frame_pending as u64)`.
+    pub frames_due: u64,
+    /// Deadlines that fired while the previous frame was still pending (MAIN never took it: that frame is lost).
+    pub frames_merged: u64,
+    /// Frames a resync skipped (the whole periods between the old deadline and `now`).
+    pub frames_dropped: u64,
     /// The vector of the audio frame interrupt (INTC1: 120 + the eDMA channel), 174 unless the device names its audio channel.
     pub frame_vector: u16,
     /// MAIN ticks between audio frames ([`FRAME_TICKS`] unless the device sets another).
@@ -260,20 +267,32 @@ impl MailboxPeer {
     /// most one waits). The next deadline moves by one period from the last one, not from `now`: the frame rate does not depend on how
     /// late the caller looked. The run loop stops at `next_deadline` so it never looks late. When the deadline is still due after the
     /// step (the caller looked a period or more late: a snapshot restored at a later tick, a long masked stretch), the missed frames are
-    /// dropped: the deadline moves to `now + frame_ticks` and `frame_resyncs` counts it.
+    /// dropped: the deadline moves to the first point of the original grid after `now` and `frame_resyncs` counts it.
     pub fn frame_source(&mut self, now: u64) {
         if self.cpu_mode && now >= self.next_frame {
+            self.frames_due += 1;
+            if self.frame_pending {
+                self.frames_merged += 1;
+            }
             self.frame_pending = true;
             self.next_frame += self.frame_ticks;
             if now >= self.next_frame {
-                self.next_frame = now + self.frame_ticks;
+                let skipped = (now - self.next_frame) / self.frame_ticks + 1;
+                self.frames_due += skipped;
+                self.frames_dropped += skipped;
+                self.next_frame += skipped * self.frame_ticks;
                 self.frame_resyncs += 1;
             }
         }
     }
 
+    /// Peer CPU mode: the frame deadline has passed but `frame_source` has not fired it yet.
+    pub fn frame_due(&self, now: u64) -> bool {
+        self.cpu_mode && now >= self.next_frame
+    }
+
     /// Peer CPU mode: the MAIN tick after `now` of the next event the run loop must stop at, the frame or the next queued reply.
-    /// A deadline that has passed is not returned: its interrupt waits for MAIN, and stopping again would not move it.
+    /// A deadline that has passed is not returned: its interrupt waits for MAIN. A caller that skips time must check `frame_due` first.
     pub fn next_deadline(&self, now: u64) -> Option<u64> {
         if !self.cpu_mode {
             return None;
@@ -306,6 +325,11 @@ impl MailboxPeer {
         }
     }
 
+    /// The converter interrupt is asserted until MAIN takes it, even after moving the next deadline.
+    pub fn pending_frame_vector(&self) -> Option<u16> {
+        self.frame_pending.then_some(self.frame_vector)
+    }
+
     /// Whether any interrupt is waiting (due or not).
     pub fn pending(&self) -> bool {
         !self.queue.is_empty() || self.frame_pending
@@ -318,6 +342,8 @@ impl MailboxPeer {
         w.u64(self.irq4_delivered);
         w.bool(self.pin_high);
         w.u64(self.next_frame);
+        // The frame counters (section "PEE3", after the image lengths). A frame that waits for MAIN is not restored as pending, so it
+        // is saved as dropped: `frames_due == delivered + merged + dropped + pending` holds after a restore.
         w.u64(self.queue.len() as u64);
         for (at, irq) in &self.queue {
             w.u64(*at);
@@ -331,11 +357,22 @@ impl MailboxPeer {
         for len in &self.image_lens {
             w.u32(*len);
         }
+        w.u64(self.frames_due);
+        w.u64(self.frames_delivered);
+        w.u64(self.frames_merged);
+        w.u64(self.frames_dropped + u64::from(self.frame_pending));
+        w.u64(self.frame_resyncs);
     }
 
     /// Loads the run state. `with_frame` is false for a snapshot of the older `PEER` section, which has no `next_frame`: the deadline
-    /// restarts at 0 and the first `frame_source` call resyncs it.
-    pub fn snap_load(&mut self, r: &mut Reader, with_frame: bool) -> SnapResult<()> {
+    /// restarts at 0 and the first `frame_source` call resyncs it. `with_counters` is false for a `PEE2` section, which has no frame
+    /// counters: they restart at 0.
+    pub fn snap_load(
+        &mut self,
+        r: &mut Reader,
+        with_frame: bool,
+        with_counters: bool,
+    ) -> SnapResult<()> {
         self.stream_bytes = r.u64()?;
         self.doorbell_edges = r.u64()?;
         self.irq4_delivered = r.u64()?;
@@ -356,6 +393,13 @@ impl MailboxPeer {
             .collect::<SnapResult<_>>()?;
         let n = r.len(1 << 8)?;
         self.image_lens = (0..n).map(|_| r.u32()).collect::<SnapResult<_>>()?;
+        if with_counters {
+            self.frames_due = r.u64()?;
+            self.frames_delivered = r.u64()?;
+            self.frames_merged = r.u64()?;
+            self.frames_dropped = r.u64()?;
+            self.frame_resyncs = r.u64()?;
+        }
         self.images.clear();
         self.parser = FrameParser::default();
         self.transfers = self.image_lens.len().min(2) as u32;
@@ -483,10 +527,35 @@ mod tests {
         p.delivered(PeerIrq::Frame);
         assert_eq!(p.next_deadline(0), Some(6 * FRAME_TICKS));
         assert_eq!(p.frame_resyncs, 1);
+        // two deadlines without MAIN taking the first: that frame is merged into the next
+        p.frame_source(6 * FRAME_TICKS);
+        p.frame_source(7 * FRAME_TICKS);
+        assert_eq!(p.frames_merged, 1);
+        p.delivered(PeerIrq::Frame);
+        assert_eq!((p.frames_delivered, p.frames_dropped), (4, 3));
+        assert_eq!(
+            p.frames_due,
+            p.frames_delivered + p.frames_merged + p.frames_dropped + u64::from(p.frame_pending)
+        );
         assert!(
             MailboxPeer::new().next_deadline(0).is_none(),
             "no peer CPU, no deadline"
         );
+    }
+
+    #[test]
+    fn a_frame_is_due_from_its_deadline_until_the_source_fires_it() {
+        let mut p = MailboxPeer::new();
+        assert!(!p.frame_due(10 * FRAME_TICKS), "no peer CPU, no frame");
+        p.cpu_mode = true;
+        p.frame_source(0);
+        assert!(!p.frame_due(FRAME_TICKS - 1));
+        assert!(p.frame_due(FRAME_TICKS));
+        p.frame_source(FRAME_TICKS + 5);
+        assert!(!p.frame_due(FRAME_TICKS + 5));
+        // a late look keeps the grid: the deadline after a gap is the next multiple
+        p.frame_source(5 * FRAME_TICKS + 7);
+        assert!(p.frame_due(6 * FRAME_TICKS) && !p.frame_due(6 * FRAME_TICKS - 1));
     }
 
     #[test]
@@ -498,9 +567,10 @@ mod tests {
         let mut w = Writer::new();
         p.snap_save(&mut w);
         let mut q = MailboxPeer::new();
-        q.snap_load(&mut Reader::new(&w.buf), true).unwrap();
+        q.snap_load(&mut Reader::new(&w.buf), true, true).unwrap();
         assert_eq!(q.doorbell_edges, 1);
         assert_eq!(q.due(5 + REPLY_DELAY), Some(PeerIrq::Eport4));
+        assert_eq!(q.frames_due, 0);
         q.delivered(PeerIrq::Eport4);
         assert_eq!(q.due(6 + REPLY_DELAY), Some(PeerIrq::Edma29));
     }
@@ -515,7 +585,7 @@ mod tests {
         p.snap_save(&mut w);
         let mut q = MailboxPeer::new();
         q.cpu_mode = true;
-        q.snap_load(&mut Reader::new(&w.buf), true).unwrap();
+        q.snap_load(&mut Reader::new(&w.buf), true, true).unwrap();
         let now = 1_000_000 * FRAME_TICKS;
         let mut taken = 0;
         for i in 0..100 {
@@ -526,11 +596,28 @@ mod tests {
             }
         }
         assert_eq!(taken, 1);
-        assert_eq!(q.frame_resyncs, 1);
+        assert_eq!(
+            q.frame_resyncs, 2,
+            "the saved resync and the one after the restore"
+        );
+        // the counters survive, and a frame that was pending is saved as dropped
+        let mut w = Writer::new();
+        p.frame_source(20 * FRAME_TICKS);
+        assert!(p.frame_pending);
+        p.snap_save(&mut w);
+        let mut c = MailboxPeer::new();
+        c.cpu_mode = true;
+        c.snap_load(&mut Reader::new(&w.buf), true, true).unwrap();
+        assert_eq!(
+            c.frames_due,
+            c.frames_delivered + c.frames_merged + c.frames_dropped + u64::from(c.frame_pending)
+        );
+        assert_eq!(c.frames_due, p.frames_due);
         // a snapshot of the older section has no deadline: same result
         let mut old = MailboxPeer::new();
         old.cpu_mode = true;
-        old.snap_load(&mut Reader::new(&legacy(&p)), false).unwrap();
+        old.snap_load(&mut Reader::new(&legacy(&p)), false, false)
+            .unwrap();
         old.frame_source(now);
         old.delivered(PeerIrq::Frame);
         old.frame_source(now + 1);

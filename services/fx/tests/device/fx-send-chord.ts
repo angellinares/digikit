@@ -1,5 +1,4 @@
 import path from 'node:path';
-import { button } from '@digi/test-support';
 import { expect } from 'vitest';
 import { withWaitApi } from '@digi/regression/wait-api.ts';
 import { type PatchedSession } from '@digi/regression/test-runtime.ts';
@@ -33,7 +32,7 @@ async function captureSend(
 ): Promise<number> {
   const { session } = runtime;
   const until = (target: number) => runToFrame(session, target);
-  const trigger = (down: boolean) => bounded(() => session.client.inputButton(button('TRIG 1'), down));
+  const trigger = (down: boolean) => bounded(() => session.client.inputButton(session.key('TRIG 1'), down));
   await rpc(session, 'run.mode', { mode: 'paused' });
   await rpc(session, 'pcm.tap', { action: 'start' });
   await pickSine(withWaitApi(runtime), sineHint);

@@ -1,7 +1,7 @@
 //! The `service!` macro: the glue of a service file (the module record, the ABI word and the panic handler).
 
 /// The glue of a service file: `service!(Shortcuts, "shortcuts", &KINDS_SHORTCUTS, parts = [Records, Tick], hooks = [...], fills = [...], exports = ..., tick = f)` for an owner object
-/// `Shortcuts: Provider<ImportCore>` that also implements the traits of the parts it names. `parts` lists the optional parts the object adopts (`Records`, `Dsp`, `Tick`, `Query`,
+/// `Shortcuts: Provider<ImportCore>` that also implements the traits of the parts it names. `parts` lists the optional parts the object adopts (`Records`, `Dsp`, `Processor`, `Tick`, `Query`,
 /// `Describe`, `State`, `Payloads`; the lifecycle part is always there; `Reentry` has no table: it gives the owner an event queue, see `Reentry`). `kinds` (`&'static [(u32, u32)]`, as `dkrt_sdk::records::KINDS_*`)
 /// need the `Records` part. The macro emits the part tables, the row, the cell `DK_SVC_OWNER` (`Owner<Shortcuts>`: `init` makes the instance with `Provider::start_in` before the declarations,
 /// `fini` stops it), the module record `dk_module`, the data word `dk_svc_abi` and (on the ColdFire) the panic handler; `Query` also declares the resident query entry and points it at the part.
@@ -234,6 +234,10 @@ macro_rules! service {
         static DK_SVC_DSP: $crate::dkrt_abi::provider::DspV1 =
             $crate::dkrt_abi::provider::DspV1::of_in::<$svc, $crate::ImportCore, DkSvcEnter>();
     };
+    (@part_table Processor, $svc:ty, $kinds:expr) => {
+        static DK_SVC_PROCESSOR: $crate::dkrt_abi::provider::ProcessorV1 =
+            $crate::dkrt_abi::provider::ProcessorV1::of_in::<$svc, $crate::ImportCore, DkSvcEnter>();
+    };
     (@part_table Tick, $svc:ty, $kinds:expr) => {
         static DK_SVC_TICK: $crate::dkrt_abi::provider::TickV1 =
             $crate::dkrt_abi::provider::TickV1::of_in::<$svc, $crate::ImportCore, DkSvcEnter>();
@@ -273,6 +277,13 @@ macro_rules! service {
             $crate::dkrt_abi::provider::PART_DSP,
             $crate::dkrt_abi::provider::DSP_NEWEST,
             &DK_SVC_DSP as *const _ as *const (),
+        )
+    };
+    (@part_ref Processor) => {
+        $crate::dkrt_abi::provider::PartRef::new(
+            $crate::dkrt_abi::provider::PART_PROCESSOR,
+            $crate::dkrt_abi::provider::PROCESSOR_NEWEST,
+            &DK_SVC_PROCESSOR as *const _ as *const (),
         )
     };
     (@part_ref Tick) => {

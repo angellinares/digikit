@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { Sample, prepareUpload } from '@digi/dk-session/dksample';
 import { openSamples } from '@digi/dk-session/samples';
-import { button, repoRoot, scheduledTurns, type Session } from '@digi/test-support';
+import { repoRoot, scheduledTurns, type Session } from '@digi/test-support';
 import { expect } from 'vitest';
 import type { PatchedSession, TestRuntime } from '@digi/regression/test-runtime.ts';
 import { liveArtifacts, record } from '@digi/regression/runtime/artifacts.ts';
@@ -160,12 +160,12 @@ async function selectDynamicMachine(runtime: Pick<TestRuntime, "session" | "ui">
   const { session } = runtime;
   const ui = panelKeys(runtime);
   await ui.tap('NO');
-  await session.client.inputButton(button('FUNC'), true);
+  await session.client.inputButton(session.key('FUNC'), true);
   try {
     await ui.settle(5);
     await ui.tap('SRC');
   } finally {
-    await session.client.inputButton(button('FUNC'), false);
+    await session.client.inputButton(session.key('FUNC'), false);
   }
   await ui.settle(205);
   for (let i = 0; i < 16; i++) await ui.tap('UP');
@@ -253,11 +253,11 @@ async function captureNote(
           return windows.length >= 3 && windows.slice(-3).every((v) => v < 1e-4);
         }, (value) => expect(value).toBe(true), { emulatedMs: 40000, intervalMs: 200 });
     pressedAt = await clock();
-    await session.client.inputButton(button('TRIG 1'), true);
+    await session.client.inputButton(session.key('TRIG 1'), true);
     try {
       await during(clock);
     } finally {
-      await session.client.inputButton(button('TRIG 1'), false);
+      await session.client.inputButton(session.key('TRIG 1'), false);
     }
   } finally {
     await session.client.call('pcm.tap', { action: 'capture_stop' });
@@ -517,13 +517,13 @@ runtimeTests(
       };
       const pageNow = (await session.client.framebufferGet({ hash: true, data: false })).sha256;
       log.pitchPage = { srcPageHash, pageNow, same: pageNow === srcPageHash };
-      await session.client.inputButton(button('TRIG 1'), true);
+      await session.client.inputButton(session.key('TRIG 1'), true);
       let turned: Awaited<ReturnType<ReturnType<typeof scheduledTurns>['turnTo']>>;
       try {
         await expectPollEmulated(session, readPitch, (value) => expect(value).toBe(0x4000), { emulatedMs: 10000, intervalMs: 100 });
         turned = await scheduledTurns(session, runtime.clock).turnTo('ENC A', readPitch, PITCH_OCTAVE);
       } finally {
-        await session.client.inputButton(button('TRIG 1'), false);
+        await session.client.inputButton(session.key('TRIG 1'), false);
       }
       log.pitchTurn = { address: pitchAddress, value: turned.value, bursts: turned.bursts, trace: turned.trace };
       // The clock counts from the start of the capture, which can lie seconds before the press (the capture waits for the tail of the turn note to

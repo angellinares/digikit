@@ -56,6 +56,19 @@ impl Fixture {
         self
     }
 
+    pub(crate) fn processor<P: Provider<RealCore> + dkrt_abi::provider::ProcessorPart<RealCore>>(
+        mut self,
+    ) -> Fixture {
+        use dkrt_abi::provider::{ProcessorV1, PART_PROCESSOR, PROCESSOR_NEWEST};
+        let t: &'static ProcessorV1 = Box::leak(Box::new(ProcessorV1::of::<P, RealCore>()));
+        self.parts.push(PartRef::new(
+            PART_PROCESSOR,
+            PROCESSOR_NEWEST,
+            t as *const _ as *const (),
+        ));
+        self
+    }
+
     pub(crate) fn payloads<P: Provider<RealCore> + Payloads<RealCore>>(mut self) -> Fixture {
         let t: &'static PayloadsV1 = Box::leak(Box::new(PayloadsV1::of::<P, RealCore>()));
         self.parts.push(PartRef::new(

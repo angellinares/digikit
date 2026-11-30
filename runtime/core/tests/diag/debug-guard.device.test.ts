@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { runtimeEvent } from '@digi/dk-session';
 import { LOG_KIND } from '@digi/dk-session/gen_proto';
-import { button, encoder } from '@digi/test-support';
+import { encoder } from '@digi/test-support';
 import { expect, test } from 'vitest';
 import { bootInfoLoaded } from '@digi/regression/runtime/guest-mailbox.ts';
 import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
@@ -73,7 +73,7 @@ cardRigs('debug guard', { dsp: 'sharc', full: true, uploads: true, roots: RT, sy
       const wav = path.join(session.runDir, 'guard.wav');
       await rpc(session, 'pcm.tap', { action: 'start' });
       await rpc(session, 'pcm.tap', { action: 'capture', path: wav });
-      if (dt2) await session.client.inputButton(button('TRIG 1'), true); // the sine, held
+      if (dt2) await session.client.inputButton(session.key('TRIG 1'), true); // the sine, held
       await runtime.ui.wait({ ms: 400, why: SETTLE });
       const key = dt2 ? 'TRIG 2' : 'TRIG 1';
       for (let i = 0; i < 10; i++) {
@@ -82,7 +82,7 @@ cardRigs('debug guard', { dsp: 'sharc', full: true, uploads: true, roots: RT, sy
       }
       await runtime.ui.wait({ ms: 1500, why: SETTLE }); // a poll of the guard's words is a second apart
       await rpc(session, 'pcm.tap', { action: 'capture_stop' });
-      if (dt2) await session.client.inputButton(button('TRIG 1'), false);
+      if (dt2) await session.client.inputButton(session.key('TRIG 1'), false);
       await runtime.ui.wait({ ms: 2500, why: SETTLE });
 
       const events = await log();

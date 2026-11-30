@@ -19,6 +19,7 @@ vi.mock('node:timers/promises', () => ({
 }));
 vi.mock('../runtime/patchkit-exec.ts', () => ({ patchkit: fake.exec, patchkitCovered: fake.exec }));
 vi.mock('node:fs', async (original) => ({
+  ...(await original<object>()),
   default: {
     ...(await original<{ default: typeof import('node:fs') }>()).default,
     readFileSync: fake.read,
@@ -218,8 +219,8 @@ for (const stage of ['patch', 'install', 'plan'] as const) {
 
 /** A paused fake daemon whose emulated clock advances 100 ms on every read. */
 const releaseClock = () => {
-  const { status, step } = fakeClock({ msPerRead: 100 });
-  return emulatorClock({ status, client: { step } } as unknown as Pick<Session, 'status' | 'client'>);
+  const { status, step, runUntil } = fakeClock({ msPerRead: 100 });
+  return emulatorClock({ status, client: { step, runUntil } } as unknown as Pick<Session, 'status' | 'client'>);
 };
 
 test('navigation failure releases remote inputs; a hung release has a bounded deadline', async () => {
@@ -459,8 +460,8 @@ test('fresh empty boot is an explicit prerequisite for skipping the pre-install 
 
 /** The wait API over a fake session: the clock steps with `client.step`, inputs are drained at once. */
 function fakeRuntime(client: Record<string, unknown>, dk: Record<string, unknown>) {
-  const { status, step } = fakeClock();
-  const daemon = { ...session, status, client: { step, inputTap: vi.fn().mockResolvedValue({}), ...client } };
+  const { status, step, runUntil } = fakeClock();
+  const daemon = { ...session, status, client: { step, runUntil, inputTap: vi.fn().mockResolvedValue({}), ...client } };
   return withWaitApi({ session: daemon, dk, close: async () => {} } as unknown as PatchedSession);
 }
 
@@ -506,8 +507,8 @@ const lostRequest = <T>(session: Session, ms = 30) =>
   );
 
 test('a never-answering remote state request obeys the readiness deadline', async () => {
-  const { status, step } = fakeClock({ msPerRead: 100, mode: 'free' });
-  const clockSession = fakeSession({ ...session, status, client: { step } });
+  const { status, step, runUntil } = fakeClock({ msPerRead: 100, mode: 'free' });
+  const clockSession = fakeSession({ ...session, status, client: { step, runUntil } });
   const dk = { remoteState: vi.fn(() => lostRequest(clockSession)) } as unknown as DkSession;
   await expect(expectRemoteEnabled(clockSession, dk, 30)).rejects.toThrow('request lost');
   const saved = fake.write.mock.calls.find(([file]) => file.endsWith('remote-readiness.json'));

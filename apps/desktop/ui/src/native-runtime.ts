@@ -283,11 +283,12 @@ export async function createNativeRuntime(
       }),
     async firmwareInfo() {
       const status = await call<{
-        firmware: { runtime?: RuntimePatch | null } | null;
+        firmware: { runtime?: RuntimePatch | null; syx_sha256?: string } | null;
         dsp_enabled?: boolean;
         dsp_flag?: boolean | null;
       }>('status');
       const info: FirmwareInfo = { runtime: status.firmware?.runtime ?? null };
+      if (status.firmware?.syx_sha256) info.imageSha256 = status.firmware.syx_sha256;
       if (status.dsp_enabled !== undefined) info.dsp = { enabled: status.dsp_enabled, flag: status.dsp_flag ?? null };
       return info;
     },

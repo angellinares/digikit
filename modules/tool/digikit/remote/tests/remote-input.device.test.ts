@@ -23,7 +23,7 @@ async function expectRemoteKeys(runtime: TestRuntime): Promise<void> {
     let shots = 0;
     const shot = (name: string) => captureRemoteOled(session, `${String(++shots).padStart(2, '0')}-${name}`);
     // every key is a remote KEY request; the OLED capture follows each (the captures stay an artifact, not a wait)
-    const ui = runtime.ui.with(remoteInput(dk, runtime.clock));
+    const ui = runtime.ui.with(remoteInput(dk, runtime.clock, session.options.device));
     const rt = { ...runtime, ui };
     await shot('start');
     const o = { holdMs: 300, gapMs: 1200 };

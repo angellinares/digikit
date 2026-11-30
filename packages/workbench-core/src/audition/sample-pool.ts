@@ -28,11 +28,18 @@ function samplePoolWav(): Uint8Array {
   return floatWav(samples, rate, channels);
 }
 
+export type FileBackedSamples = 'stock-rpc' | 'digikit';
+
+/** The file-backed sample location of a profile (the first of its locations the fixture can stage into), if any. */
+export function fileBackedSamples(samples: Storage['samples'] | undefined): FileBackedSamples | undefined {
+  return samples?.find((kind): kind is FileBackedSamples => kind === 'stock-rpc' || kind === 'digikit');
+}
+
 export interface SamplePoolStage {
   /** `dksample.wasm`, the sample converter. */
   wasm: BufferSource;
   session: DkSession;
-  storage: Storage['samples'];
+  storage: FileBackedSamples | undefined;
   signal?: AbortSignal;
 }
 

@@ -183,3 +183,73 @@ fn a_set_with_the_runtime_and_without_the_guard_is_refused_by_apply() {
     let (peer, _) = lib.with_requires(&st.patch_sets["device-peer"]).unwrap();
     apply::apply(&raw, &reg, &lib, &peer).unwrap();
 }
+
+#[test]
+fn the_runtime_only_info_entry_matches_the_stock_firmware_port_file() {
+    let Some(raw) = image() else { return };
+    let lib = Library::scan(&root().join("runtime")).unwrap();
+    let reg = registry();
+    let patch = |modules: &[&str]| {
+        let selected: Vec<String> = modules.iter().map(|m| (*m).into()).collect();
+        let (ids, _) = lib.with_requires(&selected).unwrap();
+        apply::apply(&raw, &reg, &lib, &ids).unwrap()
+    };
+
+    let peer = patch(&["core/peer-image"]);
+    assert!(peer.image_id.is_none());
+    assert!(peer.plan.info.is_empty());
+    assert!(
+        !peer
+            .plan
+            .symbols
+            .keys()
+            .any(|name| name.ends_with(":dkrt_info_table"))
+    );
+
+    // This lean runtime selection does not depend on which adapters the device preset picks.
+    let device = patch(&["core/peer-image", "core/runtime", "core/card-guard"]);
+    assert!(device.image_id.is_some());
+    let [fw_id] = device.plan.info.as_slice() else {
+        panic!("the lean runtime selection has exactly one info entry");
+    };
+    assert_eq!(fw_id.name, apply::FW_ID_ENTRY);
+    let table = symbol(
+        &serde_json::to_value(&device.plan).unwrap(),
+        "core/runtime",
+        "dkrt_info_table",
+    );
+    assert_ne!(table, 0);
+
+    let stock_hash = patchkit::error::sha256_hex(&raw);
+    let port = reg.find(&stock_hash).unwrap();
+    let texts = patchkit::fwgen::fw_texts(&root()).unwrap();
+    let decls: Vec<&str> = texts.iter().map(String::as_str).collect();
+    let port_data = patchkit::portfile::build_data(&reg, port, &decls, false).unwrap();
+    let port_file = patchkit::portfile::pack(&port_data).unwrap();
+    let port_id = patchkit::portfile::parse(&port_file).unwrap().fw_id;
+
+    let fw = patchkit::firmware::Firmware::parse(&device.syx).unwrap();
+    let main = fw.main().unwrap();
+    let segs = patchkit::verify::read_segments(&main.data, main.dest as u64).unwrap();
+    let bytes_at = |addr| {
+        segs.iter()
+            .find(|(dest, _, _)| *dest == addr)
+            .map(|(_, bytes, _)| bytes.as_slice())
+            .unwrap()
+    };
+    let words: Vec<_> = bytes_at(table)
+        .chunks_exact(4)
+        .map(|w| u32::from_be_bytes(w.try_into().unwrap()))
+        .collect();
+    assert_eq!(
+        words,
+        [
+            patchkit::prim::INFO_TABLE_MAGIC,
+            1,
+            dkneeds::keys::name_hash(apply::FW_ID_ENTRY),
+            fw_id.addr as u32,
+            patchkit::prim::INFO_KIND_DATA,
+        ]
+    );
+    assert_eq!(bytes_at(fw_id.addr), port_id);
+}

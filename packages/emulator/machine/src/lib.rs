@@ -1,6 +1,7 @@
 //! Firmware-agnostic native board seam: sparse guest RAM, MMIO, and eMMC DMA59.
 
 pub mod board;
+pub mod cfprof;
 mod host_state;
 pub mod peer_cpu;
 pub mod state;

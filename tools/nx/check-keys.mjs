@@ -146,7 +146,7 @@ for (const file of testFiles) {
   const declaredList = recordDevices(declared, root, file);
   const source = readFileSync(join(root, file), 'utf8');
   const pins = pinned(source);
-  // a file whose source pins a device in only some tests, or several devices, is left on both
+  // a file whose source pins a device in only some tests, or several devices, is left on both (or lists several devices)
   const expected = pins.size === 1 && !/describeOn\(\s*\w+\./.test(source) ? [...pins] : undefined;
   // a selector over device data (`where`) names its devices itself: a source that pins none (it walks the selected devices) needs no list
   // while the selection stays a subset; a selector that yields every device is a list on all, as written below

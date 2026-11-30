@@ -27,17 +27,17 @@ What a device file contains decides what the tools do with the device:
 
 `[digikit]` without `[patch]` is an error: a runtime target must be patchable. `[panel]` is optional.
 
-`[capabilities]` says what the device has: `dsp` (`sharc` | `none`), `seal` (`hmac` | `none`), `sample_pool` (`stock` |
+`[capabilities]` says what the device has: `dsp` (`sharc` | `peer` | `none`: the backend that renders the audio; `peer` is the secondary ColdFire CPU and needs `[container] cf2`), `seal` (`hmac` | `none`), `sample_pool` (`stock` |
 `ddr` | `none`) and `card` (`path-fs` | `slots` | `none` | `unknown`). Code branches on these values, not on device names.
 `[container]` names the role of each syx section (`main`, `dsp`, `cf2`, `fpga`) and lists the `readonly` sections that are never
 written; a section may have a role and be read-only, but `main` may not be read-only. `repack` lists roles of read-only sections that a module may store packed
 when it declares that it unpacks them (`[[repack]]` of its `module.toml`, [PATCHING.md](../PATCHING.md) "Repacking a read-only section"); each must be a role with a read-only section. `devdata.rs` `validate` checks that
-the capabilities agree with the other tables (for example `dsp = "none"` forbids a `[[firmware]].dsp` image and `container.dsp`).
+the capabilities agree with the other tables (for example `dsp = "none"` or `"peer"` forbids a `[[firmware]].dsp` image and `container.dsp`).
 `[patch] main_dest`, `main_stage`, `main_margin_min`, `boot_load`: where the bootstrap unpacks MAIN OS to (`main_dest`, 0x40000400), where it first stages the packed MAIN (`main_stage`: 0x40400000
 on the Digitakt II and Digitone II, 0x40200000 on the Syntakt), the least in-place margin an image may have there (`main_margin_min`, bytes of unread stream ahead of the output, default 8192) and the
 address the bootstrap is loaded at (`boot_load`, used by `tools/firmware/aplib_check.py`). patchkit stores MAIN with a literal tail when needed and refuses an image below the floor (finding 152).
 `main_staged_max` is a different bound: the decoded MAIN may not reach the next 4 MiB boundary.
-`[storage]` names the backend of each kind of content (`samples`: `stock-rpc`, `digikit` or `stock-slots`; `modules`: `digikit`); `@digi/devices` reads it, the samples code of the apps and `wb` branch on it, never on a device name. `[storage.slots]` (`stock-slots` only): `path`, `count`, `bytes_max` (audio bytes of one sample), `rate`, `channels`, `bits`, `byte_order`, `apply` (`restart`: the device reads the slots only at start).
+`[storage]` names the backend of each kind of content (`samples`: one of `stock-rpc`, `digikit`, `stock-slots`, or a list of them in display order, as a device with numbered slots and the digikit store has; the Workbench Samples tab opens at a list of these locations when there is more than one, and `wb` takes the first; `modules`: `digikit`); `@digi/devices` reads it, the samples code of the apps and `wb` branch on it, never on a device name. `[storage.slots]` (`stock-slots` only): `path`, `count`, `bytes_max` (audio bytes of one sample), `rate`, `channels`, `bits`, `byte_order`, `apply` (`restart`: the device reads the slots only at start).
 
 Readers: Rust embeds the files (`packages/patchkit/build.rs`, `packages/emulator/device-profile`); TS and Nx use `@digi/devices`
 (`packages/devices`, Node and Vite loaders); Python uses `tools/firmware/device.py`. The four readers do not share one validator:
@@ -57,7 +57,7 @@ each reads the tables it needs and checks those.
 Faceplates and LED maps are not device-file tables. The web app and the workbench pair files by the stem of the device file
 (`devices/<stem>.toml`): the faceplate is `apps/web/src/data/faceplates/<stem>.toml`, the LED map `devices/<stem>-leds.toml`. A
 device has a faceplate when its faceplate file exists; the LED map is optional. The LED maps carry no `[device]` table, so
-readers that scan `devices/` skip them. Which devices the public site offers is not a device fact: `SITE_DEVICES` in `apps/web/src/data/site-devices.mjs` is the one list that its pages, gallery, emulator pick and Transfer library follow.
+readers that scan `devices/` skip them. The LED map's `[[key]] code, label` table and `[key_aliases]` are the one place that names the panel keys: `DeviceRecord.panelKeys` (`@digi/devices`) resolves a name to its wire code, the faceplate names each key (`key = "FUNC"`) and the test harness presses keys by those names (`Session.key`). Which devices the public site offers is not a device fact: `SITE_DEVICES` in `apps/web/src/data/site-devices.mjs` is the one list that its pages, gallery, emulator pick and Transfer library follow.
 
 ## Where each fact lives
 
@@ -100,7 +100,7 @@ Board facts that only the emulator uses. Every key is optional; an unknown key i
 | `board_revision` | The PCB revision byte that MAIN reads from FlexBus CS1 at address 0. An emulator choice (the smallest value that passes the firmware's checks), not read from a unit. |
 | `calibration_record` | What the emulated NOR holds at the calibration record offset. `"synthetic"`: a valid record built from the format alone, tables zero; never data from a unit. |
 | `peer` | The second CPU. `"coldfire"`: its program runs on a second ColdFire core. `"mailbox-responder"`: no peer code; the emulator only answers MAIN's handshake. |
-| `peer_audio` | Sub-table `[emulator.peer_audio]` (`dma_channel` 32..=63, `slots` two words below 16, `bits` 8..=32): MAIN mixes the peer's voices itself and streams them to the converter by eDMA. Needs `peer = "coldfire"`. The launcher builds the audio output (feature `play`, its own cargo target dir) and sets `DIGI_EMU_PEER_AUDIO` only for a device that has it. |
+| `peer_audio` | Sub-table `[emulator.peer_audio]` (`dma_channel` 32..=63, `slots` two words below 16, `bits` 8..=32): MAIN mixes the peer's voices itself and streams them to the converter by eDMA. Needs `peer = "coldfire"`. The launcher builds the audio output (feature `play`, its own cargo target dir); live playback follows the same audio option as the SHARC player (`AudioOptions::playback`). |
 | `led_protocol` | How the panel UART carries LED state: `"indexed"` (default, `b9 idx val` records) or `"packed-states"` (palette records and packed 2-bit states). |
 
 CPU-architecture registers of the MCF5441x itself (the UART status register offset, `RCM.RCR`, the eSDHC `PRSSTAT` offset) are
@@ -118,7 +118,7 @@ files and `types.toml`; `gen --check` fails when one is stale. The kinds (`packa
   file's; each field takes its value from a device constant (`DKDV_VALUE` in `devgen.rs`). `gas-dkdv-offsets`: `.equ DKDV_<FIELD>, offset`
   for assembly that reads the object (`tramp.s`), one file for all devices. The capability bits are derived: `DEV_HAS_DSP` from
   `[capabilities] dsp = "sharc"`, `DEV_HAS_STORE` from `[card.store]`, `DEV_HAS_SDHC` from `[board] esdhc_base`, `DEV_HAS_SAFE_KEY` from
-  `[digikit] safe_key`; the facts of an absent capability are absent from the file (the validator refuses DSP facts when `dsp = "none"`).
+  `[digikit] safe_key`; the facts of an absent capability are absent from the file (the validator refuses SHARC DSP facts unless `dsp = "sharc"`).
 - `gas-card-guard`: `.equ CG_*` lines for `core/card-guard` from `[card.guard]` (the rows after merging touching rows of one class; at most 8), one file per device; only for a device whose switch is on.
 - `gas`: `.equ` lines, one file per device (`path` contains `{dev}`), for the device objects: `.include "device-dt2.inc"`.
 - `sharc`: `#define` lines, one file per device, for DSP sources (`#include "device-dt2.inc"`). Each note is on its own line:
@@ -141,15 +141,16 @@ The runtime object is built once and used on every device, so it has no device v
 (`DeviceProfile::by_id(core.device_id())`, `abi/src/profiles.rs`; the `rust-profiles` kind writes the table from the same facts as the object, so the two
 cannot differ). The sizes of the runtime's static arrays (`ARENA_BYTES`, `STAGE_BYTES`, `MACHINE_ROWS` and the selection's `SEL_MAX`) are constants of
 `abi.toml`; `gen` checks that the device files' `[limits]` agree with them, and the runtime checks at start that the device's machine type count fits
-(`dev::valid`). The parameter rows of the image are device data too: the file's `[rows]` and `[[rows.block]]` (below) reserve them from `[limits]`, and `patchkit gen` writes `rows_info` and the cap words from them (`ROWS_*` in `core/rows` `build/gen/device-<dev>.inc`).
+(`dev::valid`). The parameter rows of the image are device data too: the file's `[rows]` and `[[rows.block]]` (below) reserve them from `[limits]` or an explicit image-only override, and `patchkit gen` writes `rows_info` and the cap words from them (`ROWS_*` in `core/rows` `build/gen/device-<dev>.inc`).
 `[limits] lfo_waves` (absent: 0) is the number of LFO wave numbers added after the stock ones (WAVE 7 to 6 + N); `core/lfo-table` reads it as the gas constant `LFO_WAVES` and as the count of its `lfo_waves` registry, and the lfo service's persisted setting holds that many shapes.
 
-`[rows]` (only a device with a parameter table has it; the Syntakt has none and gets no `ROWS_*` constants):
+`[rows]` describes the native descriptor reservation in images that include `core/rows`. The default Syntakt `emulator` set includes this reservation. The hardware `device` set does not.
 
 | Key | Meaning |
 | --- | --- |
-| `recipe` | 15 words: how a row is made from the template's row (0 to 0x3c copy that word of the template; 0x100 min, 0x101 max, 0x102 default, 0x103 name pointer, 0x104 short pointer; 0x105 to 0x108 computed words) |
-| `caps` | 4 `[limits]` keys whose values are the capacity words the admission reads, in the order of the module's `cap_<kind>` info entries |
+| `recipe` | One entry per native row word, up to 15 entries: how a row is made from the template's row (0 to 0x3c copy that word of the template; 0x100 min, 0x101 max, 0x102 default, 0x103 name pointer, 0x104 short pointer; 0x105 to 0x108 computed words) |
+| `reservation` | Optional overrides of `[limits]` keys for this image reservation only. They do not change runtime profile limits or DSP voice capacity. |
+| `caps` | 4 `[limits]` keys whose effective values are the capacity words the admission reads, in the order of the module's `cap_<kind>` info entries |
 | `[[rows.block]]` | exactly 3 blocks, in order: `owner` (the number the owner is known by), `limit` (a `[limits]` key), `per` (factor, default 1; rows = `per * limit`), `template` (the stock code whose row a free row copies) |
 
 The block sizes have one source: a reservation `count` in a manifest reads them as `rows_b1`, `rows_b2`, `rows_b3` (the same `per * limit`), so the entries and `rows_info` cannot differ. The order is the owners' meaning: block 1 holds the machine parameters, block 2 the effect knobs and block 3 the send knobs. The fx service finds blocks 2 and 3 by the owner numbers that `patchkit gen` writes into its facts table (`knob_block`, `send_block`), not by a constant of its own.

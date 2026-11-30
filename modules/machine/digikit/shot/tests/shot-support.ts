@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { button, emulatorClock, pollUntil, scheduledTurns, waitClock, type Session } from '@digi/test-support';
+import { emulatorClock, pollUntil, scheduledTurns, waitClock, type Session } from '@digi/test-support';
 import { expect } from 'vitest';
 import type { PatchedSession, TestRuntime } from '@digi/regression/test-runtime.ts';
 import { record } from '@digi/regression/runtime/artifacts.ts';
@@ -128,12 +128,12 @@ export async function selectDynamicMachine(runtime: Pick<TestRuntime, "session" 
   const { session } = runtime;
   const ui = panelKeys(runtime);
   await ui.tap('NO');
-  await session.client.inputButton(button('FUNC'), true);
+  await session.client.inputButton(session.key('FUNC'), true);
   try {
     await ui.settle(5);
     await ui.tap('SRC');
   } finally {
-    await session.client.inputButton(button('FUNC'), false);
+    await session.client.inputButton(session.key('FUNC'), false);
   }
   await ui.settle(205);
   for (let i = 0; i < 16; i++) await ui.tap('UP');
@@ -295,7 +295,7 @@ export async function setSmp(
   const events = viaRemote ? await runtime.listen() : null;
   const trace: number[] = [];
   let taken = 0;
-  await session.client.inputButton(button('TRIG 1'), true);
+  await session.client.inputButton(session.key('TRIG 1'), true);
   try {
     await ui.settle(200);
     for (let i = 0; i <= maxTurns; i++) {
@@ -317,7 +317,7 @@ export async function setSmp(
       await ui.settle(60);
     }
   } finally {
-    await session.client.inputButton(button('TRIG 1'), false);
+    await session.client.inputButton(session.key('TRIG 1'), false);
   }
   throw new Error(
     `SMP did not reach ${index} in ${maxTurns} detents, last word ${trace.at(-1)?.toString(16)}: words ${trace.map((w) => w.toString(16))}\n` +
@@ -373,11 +373,11 @@ export async function captureNote(
           return windows.length >= 3 && windows.slice(-3).every((v) => v < 1e-4);
         }, (value) => expect(value).toBe(true), { emulatedMs: 180000, intervalMs: 200 });
     pressedAt = await clock();
-    await session.client.inputButton(button('TRIG 1'), true);
+    await session.client.inputButton(session.key('TRIG 1'), true);
     try {
       await during(clock);
     } finally {
-      await session.client.inputButton(button('TRIG 1'), false);
+      await session.client.inputButton(session.key('TRIG 1'), false);
     }
   } finally {
     await session.client.call('pcm.tap', { action: 'capture_stop' });

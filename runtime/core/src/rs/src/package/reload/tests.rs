@@ -45,6 +45,8 @@ struct Script {
     /// `reload_service` answers `E_BUSY` this many times, then `service_result`.
     service_busy: u32,
     service_result: i32,
+    /// `retain_unload` finds an irreversible processor retirement already sent.
+    retains: bool,
     /// The operation numbers handed out, and the one the job runs as now.
     ops_made: u32,
     op_now: u32,
@@ -80,6 +82,7 @@ impl Script {
             service_result: OK,
             ops_made: 0,
             op_now: 0,
+            retains: false,
         }
     }
 }
@@ -174,6 +177,10 @@ impl Ops for Script {
             self.unload_busy -= 1;
             E_BUSY
         }
+    }
+    unsafe fn retain_unload(&mut self, _: usize) -> bool {
+        self.log.push("retain unload");
+        self.retains
     }
     unsafe fn reload_service(&mut self, _: usize, _: *const u8) -> i32 {
         self.log.push("reload service");

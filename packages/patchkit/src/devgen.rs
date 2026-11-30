@@ -16,6 +16,7 @@
 //! - `gas-sample-pool`: `.equ SP_*` lines for the sample pool adapter's ColdFire assembly, one file per device, from
 //!   `[adapter.sample_pool]` (slot floor and the reserved DDR range; docs/design/sample-api-1.5.md 2.3). Only those names.
 //! - `gas-card-guard`: `.equ CG_*` lines for the card guard's ColdFire assembly, one file per device, from `[card.guard]` (the allow-list rows; docs/plans/card-write-guard.md). Only those names.
+//! - `gas-peer-audio` / `header-peer-audio`: the adapter's shared mailbox and private PCM bank layout.
 //! - `sharc-sample-pool`: `#define SP_DDR_BASE_NW32` and `SP_DDR_PAGES` for the sample pool's SHARC+ receiver, one file per device that owns a
 //!   DDR range (a device that borrows the stock pool gets no file), from the same fields (docs/design/dn2-sample-pool.md 2.7).
 //!
@@ -56,6 +57,8 @@ struct Doc {
 struct RowsDoc {
     recipe: Vec<u64>,
     caps: Vec<String>,
+    #[serde(default)]
+    reservation: BTreeMap<String, u64>,
     block: Vec<RowsBlockDoc>,
 }
 #[derive(Deserialize)]
@@ -168,6 +171,185 @@ struct PanelDoc {
 struct AdapterDoc {
     machine: Option<AdapterMachine>,
     sample_pool: Option<AdapterSamplePool>,
+    peer_audio: Option<AdapterPeerAudio>,
+}
+/// `[adapter.peer_audio]`: the peer memory ranges, the mailbox window and the facts of the voice host (the stock frame address, the voice arena, the
+/// statistics block, the knob words that MAIN inverts). The knob position of a parameter comes from `[modules.frame]` of the same device.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AdapterPeerAudio {
+    renderer_base: u32,
+    receiver_base: u32,
+    state_base: u32,
+    /// The voice arena: `voice_types` slots of `voice_stride` bytes. A slot holds the packed voice (header and at most `voice_code_bytes` of code) and its voice states.
+    voice_base: u32,
+    voice_types: u32,
+    voice_stride: u32,
+    voice_code_bytes: u32,
+    /// The DSP cost the voice host admits for one install (`cost * voices`, instructions per block, as `core.dsp_cost`). Provisional on the peer until the
+    /// voice counters have been read on hardware.
+    voice_budget: u32,
+    pcm_base: u32,
+    /// The SampleStore heap at `pcm_base`, shared by all voice types (it covers the two banks of the old sample commands, `bank_frames`).
+    heap_bytes: u32,
+    /// Sample pool entries of each voice type.
+    pool_entries: u32,
+    ddr_end: u32,
+    peer_mailbox: u32,
+    main_mailbox: u32,
+    /// MAIN's copy of the MAIN-to-peer frame (the peer's copy is `stock_frame`).
+    main_frame: u32,
+    /// The statistics block in the link window (the peer's address and MAIN's address of the same bytes).
+    stats_base: u32,
+    main_stats: u32,
+    /// Where the peer holds its copy of the MAIN-to-peer frame (the layout is `PeerFrame` of ports/fw/peer.toml).
+    stock_frame: u32,
+    /// The peer's free-running counter that the voice counters read.
+    timer: u32,
+    bank_frames: u32,
+    renderer_slot_bytes: u32,
+    digital_tracks: u32,
+    /// The frame halfword that MAIN sends as `knob_invert_top - value`, and the machine types (below 64) for which it sends the value itself.
+    knob_invert_word: u32,
+    knob_invert_top: u32,
+    knob_invert_skip: Vec<u32>,
+    /// Knob position of the stock TUNE: its frame word is folded into the pitch and is no parameter. `tune_center` is that word at rest.
+    tune_slot: u32,
+    tune_center: u32,
+    #[serde(skip)]
+    frame: Option<FrameDoc>,
+    /// `[modules.knobs] param_slots`: the knob position of each digikit parameter (consecutive positions).
+    #[serde(skip)]
+    param_slots: Vec<u64>,
+}
+
+/// The payload header of a peer voice (`dkneeds::peer_voice::HEADER_BYTES`) that precedes the code in a voice slot.
+const PEER_VOICE_HEADER_BYTES: u64 = 56;
+
+impl AdapterPeerAudio {
+    fn constants(&self, device: &str, device_id: u64, dyn_types: (i64, i64)) -> Result<Vec<C>> {
+        let addresses = [
+            self.renderer_base,
+            self.receiver_base,
+            self.state_base,
+            self.voice_base,
+            self.pcm_base,
+            self.ddr_end,
+        ];
+        let renderer_end = u64::from(self.renderer_base) + 2 * u64::from(self.renderer_slot_bytes);
+        let voice_end =
+            u64::from(self.voice_base) + u64::from(self.voice_types) * u64::from(self.voice_stride);
+        let pcm_end = u64::from(self.pcm_base)
+            + u64::from(self.heap_bytes).max(4 * u64::from(self.bank_frames));
+        let slot_used = PEER_VOICE_HEADER_BYTES + u64::from(self.voice_code_bytes);
+        if addresses.iter().any(|a| a % 16 != 0)
+            || addresses.windows(2).any(|r| r[0] >= r[1])
+            || self.renderer_slot_bytes == 0
+            || self.renderer_slot_bytes % 16 != 0
+            || renderer_end > u64::from(self.receiver_base)
+            || self.bank_frames == 0
+            || self.heap_bytes == 0
+            || self.heap_bytes % 16 != 0
+            || !(1..=32).contains(&self.pool_entries)
+            || pcm_end > u64::from(self.ddr_end)
+            || voice_end > u64::from(self.pcm_base)
+            || !(1..=16).contains(&self.voice_types)
+            || self.voice_stride % 16 != 0
+            || self.voice_code_bytes == 0
+            || self.voice_code_bytes % 16 != 0
+            || self.voice_budget == 0
+            || slot_used >= u64::from(self.voice_stride)
+            || self.peer_mailbox % 512 != 0
+            || self.main_mailbox % 512 != 0
+            || self.stats_base % 16 != 0
+            || u64::from(self.main_stats).wrapping_sub(u64::from(self.stats_base))
+                != u64::from(self.main_mailbox).wrapping_sub(u64::from(self.peer_mailbox))
+            || !(1..=32).contains(&self.digital_tracks)
+            || self.stock_frame % 16 != 0
+            || self.main_frame % 16 != 0
+        {
+            return Err(err!(
+                "{device}: [adapter.peer_audio] has overlapping or unaligned reservations"
+            ));
+        }
+        if self.knob_invert_skip.iter().any(|t| *t >= 64) {
+            return Err(err!(
+                "{device}: [adapter.peer_audio] knob_invert_skip lists machine types below 64"
+            ));
+        }
+        let frame = self
+            .frame
+            .as_ref()
+            .ok_or_else(|| err!("{device}: [adapter.peer_audio] needs [modules.frame]"))?;
+        let first = self.param_slots.first().copied().unwrap_or(0);
+        if self.param_slots.is_empty()
+            || self.param_slots.len() > 8
+            || self
+                .param_slots
+                .iter()
+                .enumerate()
+                .any(|(n, p)| *p != first + n as u64)
+            || (first..first + self.param_slots.len() as u64).contains(&u64::from(self.tune_slot))
+            || self.tune_center > 0xffff
+        {
+            return Err(err!(
+                "{device}: [adapter.peer_audio] needs consecutive [modules.knobs] param_slots (at most 8) that leave out tune_slot"
+            ));
+        }
+        let skip = |low: bool| {
+            self.knob_invert_skip
+                .iter()
+                .filter(|t| (**t < 32) == low)
+                .fold(0u64, |mask, t| mask | 1 << (t % 32))
+        };
+        let words = [
+            ("PA_RENDERERS", u64::from(self.renderer_base)),
+            ("PA_RECEIVER", self.receiver_base.into()),
+            ("PA_STATE", self.state_base.into()),
+            (
+                "PA_STATE_BYTES",
+                u64::from(self.voice_base - self.state_base),
+            ),
+            ("PA_VOICE_BASE", self.voice_base.into()),
+            ("PA_VOICE_TYPES", self.voice_types.into()),
+            ("PA_VOICE_STRIDE", self.voice_stride.into()),
+            ("PA_VOICE_CODE_BYTES", self.voice_code_bytes.into()),
+            ("PA_VOICE_BUDGET", self.voice_budget.into()),
+            ("PA_DEVICE_ID", device_id),
+            ("PA_PCM", self.pcm_base.into()),
+            ("PA_PEER_MAILBOX", self.peer_mailbox.into()),
+            ("PA_MAIN_MAILBOX", self.main_mailbox.into()),
+            ("PA_PEER_STATS", self.stats_base.into()),
+            ("PA_MAIN_STATS", self.main_stats.into()),
+            ("PA_STOCK_FRAME", self.stock_frame.into()),
+            ("PA_MAIN_FRAME", self.main_frame.into()),
+            ("PA_TIMER", self.timer.into()),
+            ("PA_BANK_FRAMES", self.bank_frames.into()),
+            ("PA_HEAP_BYTES", self.heap_bytes.into()),
+            ("PA_POOL_ENTRIES", self.pool_entries.into()),
+            ("PA_RENDERER_SLOT_BYTES", self.renderer_slot_bytes.into()),
+            ("PA_DIGITAL_TRACKS", self.digital_tracks.into()),
+            ("PA_KNOB_BASE", frame.base),
+            ("PA_KNOB_STRIDE", frame.stride),
+            ("PA_KNOB_GROUP", frame.group.unwrap_or(0)),
+            ("PA_KNOB_GAP", frame.gap.unwrap_or(0)),
+            ("PA_TUNE_SLOT", self.tune_slot.into()),
+            ("PA_TUNE_CENTER", self.tune_center.into()),
+            ("PA_PARAM_FIRST", first),
+            ("PA_PARAM_COUNT", self.param_slots.len() as u64),
+            ("PA_KNOB_INVERT_WORD", self.knob_invert_word.into()),
+            ("PA_KNOB_INVERT_TOP", self.knob_invert_top.into()),
+            ("PA_KNOB_SKIP_LO", skip(true)),
+            ("PA_KNOB_SKIP_HI", skip(false)),
+            // the run-time machine types (`core/rows` types.toml): a track of one of them plays silence until a voice is installed for it
+            ("PA_DYN_TYPE_FIRST", dyn_types.0 as u64),
+            ("PA_DYN_TYPE_LAST", dyn_types.1 as u64),
+        ];
+        Ok(words
+            .into_iter()
+            .map(|(name, value)| c(name, value, "[adapter.peer_audio]"))
+            .collect())
+    }
 }
 /// `[adapter.sample_pool]`: where the sample pool adapter puts samples. A device borrows the stock pool (a slot floor) or owns a DDR range
 /// (base and bytes); the unused fields are 0.
@@ -203,8 +385,14 @@ struct AdapterMachine {
 #[derive(Deserialize)]
 struct ModulesDoc {
     frame: Option<FrameDoc>,
+    knobs: Option<KnobsDoc>,
 }
 #[derive(Deserialize)]
+struct KnobsDoc {
+    #[serde(default)]
+    param_slots: Vec<u64>,
+}
+#[derive(Clone, Debug, Deserialize)]
 struct FrameDoc {
     base: u64,
     stride: u64,
@@ -242,7 +430,7 @@ struct Board {
     dsp_clock_hz: Option<u64>,
     dsp_blocks_per_second: Option<u64>,
 }
-/// `[capabilities]`: only `dsp` and `card` are read here (the device-registry schema has more keys).
+/// `[capabilities]`: the DSP backend (`sharc`, `peer`, `none`) and the card mode.
 #[derive(Deserialize)]
 struct Capabilities {
     dsp: String,
@@ -349,6 +537,9 @@ struct DeviceTables {
 
 #[derive(Debug)]
 struct Entry {
+    /// The `[capabilities] dsp` word as the generated `DspKind` variant.
+    dsp_kind: &'static str,
+    peer_layout: Option<AdapterPeerAudio>,
     board: BoardF,
     digikit: DigikitF,
     /// `None`: no `[card.store]` (`DEV_HAS_STORE` clear).
@@ -398,6 +589,9 @@ struct ProfileF {
     tune_slot: u64,
     level_code: u64,
     level_knob: u64,
+    /// `[modules.frame]` `mirror_base`, `group`, `gap`: the parameter table index of knob position `j` is `mirror_base + j + (j / group) * gap`
+    /// (all 0 on a device without a frame).
+    mirror: [u64; 3],
     slots: Vec<u64>,
     /// encoder, fader, pan, onoff, tune, play
     templates: [u64; 6],
@@ -415,16 +609,24 @@ fn profile_facts(short: &str, model: Option<&crate::typed::DeviceModel>) -> Resu
     let to_machine = kn.to == "machine";
     if m.param_slots.len() > PROFILE_SLOTS_MAX {
         return Err(err!(
-            "{short}: [adapter.machine] param_slots lists {}, a profile carries at most {PROFILE_SLOTS_MAX}",
+            "{short}: param_slots lists {}, a profile carries at most {PROFILE_SLOTS_MAX}",
             m.param_slots.len()
+        ));
+    }
+    if m.param_slots.iter().enumerate().any(|(i, slot)| {
+        *slot >= kn.count || *slot >= PROFILE_SLOTS_MAX || m.param_slots[..i].contains(slot)
+    }) {
+        return Err(err!(
+            "{short}: param_slots must be distinct positions in the knob layout"
         ));
     }
     let mut templates = [0u64; 6];
     for (t, g) in templates.iter_mut().zip(PROFILE_GLYPHS) {
-        *t = *m
-            .templates
-            .get(g)
-            .ok_or_else(|| err!("{short}: [modules.templates] has no `{g}`"))? as u64;
+        *t = match m.templates.get(g) {
+            Some(code) => *code as u64,
+            None if m.frame.is_none() => 0, // this glyph has no template on the adapter
+            None => return Err(err!("{short}: [modules.templates] has no `{g}`")),
+        };
     }
     Ok(ProfileF {
         knobs: kn.count as u64,
@@ -444,6 +646,9 @@ fn profile_facts(short: &str, model: Option<&crate::typed::DeviceModel>) -> Resu
             0
         },
         level_knob: kn.level_knob.unwrap_or(0) as u64,
+        mirror: m.frame.as_ref().map_or([0; 3], |f| {
+            [f.mirror_base as u64, f.group as u64, f.gap as u64]
+        }),
         slots: m.param_slots.iter().map(|&x| x as u64).collect(),
         templates,
     })
@@ -518,7 +723,7 @@ fn rows_facts(short: &str, rows: Option<RowsDoc>, l: &Limits) -> Result<RowsF> {
     let Some(r) = rows else {
         return Ok(RowsF::default());
     };
-    let limit = |key: &str| -> Result<u64> {
+    let device_limit = |key: &str| -> Result<u64> {
         Ok(match key {
             "modules" => l.modules,
             "machine_rows" => l.machine_rows,
@@ -537,12 +742,19 @@ fn rows_facts(short: &str, rows: Option<RowsDoc>, l: &Limits) -> Result<RowsF> {
             }
         })
     };
+    for key in r.reservation.keys() {
+        device_limit(key)?;
+    }
+    let limit = |key: &str| -> Result<u64> {
+        let base = device_limit(key)?;
+        Ok(r.reservation.get(key).copied().unwrap_or(base))
+    };
     if r.block.len() != ROWS_BLOCKS
-        || r.recipe.len() != ROWS_RECIPE_WORDS
+        || !(7..=ROWS_RECIPE_WORDS).contains(&r.recipe.len())
         || r.caps.len() != ROWS_CAPS
     {
         return Err(err!(
-            "{short}: [rows] holds {ROWS_BLOCKS} [[rows.block]] entries, a recipe of {ROWS_RECIPE_WORDS} words and {ROWS_CAPS} caps (the platform's table has that shape)"
+            "{short}: [rows] holds {ROWS_BLOCKS} [[rows.block]] entries, a recipe of 7 to {ROWS_RECIPE_WORDS} words and {ROWS_CAPS} caps (the platform's table has that shape)"
         ));
     }
     let blocks = r
@@ -737,18 +949,35 @@ impl Facts {
             let input = input_facts(&short, d.input, d.panel, &keys)?;
             let fx = fx_facts(&short, d.fx, l.fx_slots, l.send_slots)?;
             let rows = rows_facts(&short, d.rows, &l)?;
-            let (adapter_machine, sample_pool) = match d.adapter {
-                Some(a) => (a.machine, a.sample_pool),
-                None => (None, None),
+            let (adapter_machine, sample_pool, peer_layout) = match d.adapter {
+                Some(a) => (a.machine, a.sample_pool, a.peer_audio),
+                None => (None, None, None),
             };
             let sample_pool = sample_pool_facts(&short, sample_pool)?;
-            let adapter =
-                adapter_facts(&short, adapter_machine, d.modules.and_then(|m| m.frame), &b)?;
+            let param_slots = d
+                .modules
+                .as_ref()
+                .and_then(|m| m.knobs.as_ref())
+                .map(|k| k.param_slots.clone())
+                .unwrap_or_default();
+            let frame = d.modules.and_then(|m| m.frame);
+            let peer_layout = peer_layout.map(|mut p| {
+                p.frame = frame.clone();
+                p.param_slots = param_slots;
+                p
+            });
+            let adapter = adapter_facts(&short, adapter_machine, frame, &b)?;
             let dsp_headroom = dsp_headroom(&short, &b, adapter.as_ref().map_or(0, |a| a.voices));
             if docs
                 .insert(
                     short.clone(),
                     Entry {
+                        dsp_kind: match cap.dsp.as_str() {
+                            "sharc" => "Sharc",
+                            "peer" => "Peer",
+                            _ => "None",
+                        },
+                        peer_layout,
                         board: BoardF {
                             console_uart_base: b.console_uart_base,
                             ddr_cached_base: b.ddr_cached_base,
@@ -1682,13 +1911,16 @@ pub fn stock_types(lib: &Library, dev: &str) -> Result<i64> {
 /// The constants of one device.
 fn constants(lib: &Library, dev: &str, e: &Entry) -> Result<Vec<C>> {
     let has_dsp = e.caps & DEV_HAS_DSP != 0;
-    // run-time machine types exist only where the DSP does
-    let (first, last) = if has_dsp {
+    // run-time machine types exist where the DSP does, and on a device whose image reserves machine rows (`[rows]`
+    // reservation or limit of `machine_rows`, the first capacity word): the peer-CPU device's rows image
+    let reserved_types = e.rows.caps.first().copied().unwrap_or(0);
+    let has_types = has_dsp || reserved_types > 0;
+    let (first, last) = if has_types {
         dyn_range(lib, dev)?
     } else {
         (0, -1)
     };
-    let stock = if has_dsp { stock_types(lib, dev)? } else { 0 };
+    let stock = if has_types { stock_types(lib, dev)? } else { 0 };
     let (store_first, store_sectors) = match &e.store {
         Some(s) => {
             if s.selection_sectors != 2 {
@@ -1735,10 +1967,15 @@ fn constants(lib: &Library, dev: &str, e: &Entry) -> Result<Vec<C>> {
             abi["MACHINE_ROWS"]
         ));
     }
-    if e.limits.machine_rows != n {
+    // with a DSP the resident limit is the count; a device that only reserves rows in its image says it in `[rows]`
+    let have = if has_dsp {
+        e.limits.machine_rows
+    } else {
+        reserved_types
+    };
+    if have != n {
         return Err(err!(
-            "{dev}: [limits] machine_rows is {}, but core/rows types.toml reserves {n} run-time machine types (dynamic_first ..= last)",
-            e.limits.machine_rows
+            "{dev}: [limits] machine_rows (or the [rows] reservation of a device without a DSP) is {have}, but core/rows types.toml reserves {n} run-time machine types (dynamic_first ..= last)"
         ));
     }
     let name_word = k
@@ -1783,17 +2020,17 @@ fn constants(lib: &Library, dev: &str, e: &Entry) -> Result<Vec<C>> {
         c(
             "STOCK_MACHINE_TYPES",
             stock as u64,
-            "core/rows types.toml stock_types (0: no DSP)",
+            "core/rows types.toml stock_types (0: no run-time machine types)",
         ),
         c(
             "DYN_TYPE_FIRST",
             first as u64,
-            "core/rows types.toml dynamic_first (0: no DSP)",
+            "core/rows types.toml dynamic_first (0: no run-time machine types)",
         ),
         c(
             "DYN_TYPE_LAST",
             last as u64,
-            "core/rows types.toml last (0: no DSP)",
+            "core/rows types.toml last (0: no run-time machine types)",
         ),
         c(
             "DYN_TYPES",
@@ -2107,6 +2344,11 @@ fn constants(lib: &Library, dev: &str, e: &Entry) -> Result<Vec<C>> {
         rw.blocks.iter().map(|b| b[1]).sum(),
         "[rows.block] the rows of all blocks",
     ));
+    v.push(c(
+        "ROWS_PARAM_BYTES",
+        (rw.recipe.len() * 4) as u64,
+        "[rows] parameter row width in bytes",
+    ));
     for (i, name) in ROWS_RECIPE.iter().enumerate() {
         v.push(c(
             name,
@@ -2173,6 +2415,21 @@ fn constants(lib: &Library, dev: &str, e: &Entry) -> Result<Vec<C>> {
             "PROFILE_LEVEL_KNOB",
             pf.level_knob,
             "[modules.knobs] level_knob",
+        ),
+        (
+            "PROFILE_MIRROR_BASE",
+            pf.mirror[0],
+            "[modules.frame] mirror_base (parameter table index of knob position 0)",
+        ),
+        (
+            "PROFILE_MIRROR_GROUP",
+            pf.mirror[1],
+            "[modules.frame] group (knob positions per group; 0: no gap)",
+        ),
+        (
+            "PROFILE_MIRROR_GAP",
+            pf.mirror[2],
+            "[modules.frame] gap (parameter table indices skipped after each group)",
         ),
         (
             "PROFILE_SLOT_COUNT",
@@ -2523,9 +2780,10 @@ const NOTE: &str =
 /// (`device.s`, `dkrt_dev`) and what the host tests' `FakePlatform` and a service (through the device id) take their facts from, so they cannot differ.
 fn rust_profiles(module: &str, lib: &Library, facts: &Facts) -> Result<String> {
     let mut s = format!(
-        "// {module}: {NOTE}.\n// One DeviceProfile for each device file, from the same facts as the device objects' words.\n\nuse crate::platform::{{DeviceProfile, KeyFlagBits}};\n"
+        "// {module}: {NOTE}.\n// One DeviceProfile for each device file, from the same facts as the device objects' words.\n\nuse crate::dsp_kind::DspKind;\nuse crate::platform::{{DeviceProfile, KeyFlagBits}};\n"
     );
     let mut names = vec![];
+    let mut kinds = vec![];
     for (dev, e) in &facts.docs {
         let cs = constants(lib, dev, e)?;
         let v = |name: &str| -> Result<u64> {
@@ -2570,7 +2828,7 @@ fn rust_profiles(module: &str, lib: &Library, facts: &Facts) -> Result<String> {
             v("SAMPLE_PATH_MAX")?,
             v("DSP_HEADROOM")?,
             v("DSP_VOICES")?,
-            e.caps & DEV_HAS_DSP != 0,
+            e.dsp_kind == "Sharc",
             e.caps & DEV_HAS_STORE != 0,
             e.caps & DEV_HAS_SDHC != 0,
             hex(v("DDR_CACHED_BASE")? as i64),
@@ -2588,6 +2846,7 @@ fn rust_profiles(module: &str, lib: &Library, facts: &Facts) -> Result<String> {
             v("KEY_FLAG_REPEAT")?,
             v("KEY_FLAG_RELEASE")?,
         );
+        kinds.push(format!("({}, DspKind::{})", v("DEVICE_ID")?, e.dsp_kind));
         names.push(up);
     }
     let _ = writeln!(
@@ -2595,6 +2854,22 @@ fn rust_profiles(module: &str, lib: &Library, facts: &Facts) -> Result<String> {
         "\n/// Every device file's profile.\npub const ALL: [DeviceProfile; {}] = [{}];",
         names.len(),
         names.join(", ")
+    );
+    let _ = writeln!(
+        s,
+        "\n/// The `[capabilities] dsp` word of each device file, by device id (`DspKind::of`). Kept beside the profiles, outside the service ABI files.\npub const DSP_KINDS: [(u32, DspKind); {}] =\n    [{}];",
+        kinds.len(),
+        kinds.join(", ")
+    );
+    let peer_types = facts
+        .docs
+        .values()
+        .filter_map(|e| e.peer_layout.as_ref().map(|p| p.voice_types))
+        .max()
+        .unwrap_or(0);
+    let _ = writeln!(
+        s,
+        "\n/// The most voice types a peer device's voice host installs (`[adapter.peer_audio] voice_types`, the host table's `types_max`): the sample pools a peer backing has to hold, one for each type.\npub const PEER_VOICE_TYPES_MAX: usize = {peer_types};"
     );
     Ok(s)
 }
@@ -3087,6 +3362,9 @@ pub fn generate(lib: &Library, facts: &Facts, module: &str) -> Result<Vec<GenFil
                 }
                 for dev in &devs {
                     let e = &facts.docs[*dev];
+                    if e.caps & DEV_HAS_DSP == 0 {
+                        continue;
+                    }
                     let a = e
                         .adapter
                         .as_ref()
@@ -3122,6 +3400,24 @@ pub fn generate(lib: &Library, facts: &Facts, module: &str) -> Result<Vec<GenFil
                         gas(module, dev, &sample_pool_constants(p), None),
                     ));
                 }
+            }
+            "gas-peer-audio" | "header-peer-audio" => {
+                let [dev] = devs.as_slice() else {
+                    return Err(err!("{module}: peer audio layout needs one device"));
+                };
+                let entry = &facts.docs[*dev];
+                let layout = entry
+                    .peer_layout
+                    .as_ref()
+                    .filter(|_| entry.dsp_kind == "Peer")
+                    .ok_or_else(|| err!("{module}: {dev} has no peer audio layout"))?;
+                let constants = layout.constants(dev, entry.digikit.id, dyn_range(lib, dev)?)?;
+                let text = if g.kind == "gas-peer-audio" {
+                    gas(module, dev, &constants, None)
+                } else {
+                    sharc(module, dev, &constants, None)
+                };
+                out.push((g.path.clone(), text));
             }
             "gas-card-guard" => {
                 if !g.path.contains("{dev}") {

@@ -1,6 +1,5 @@
 import { be32 } from '@digi/dk-session';
 import { expect, test } from 'vitest';
-import { button } from '@digi/test-support';
 import { currentRecord } from '@digi/regression/runtime/card-record.ts';
 import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
 import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
@@ -18,7 +17,7 @@ cardRigs(
     roots: rootsOf('ib'), // the image with the intro adapter: the safe-mode frame replaces its black intro
     symbols: CARD_SYMBOLS,
     startEmpty: true,
-    initialButtons: [{ code: button('RECORD'), down: true }],
+    initialButtons: [{ key: 'RECORD', down: true }],
     initial: () => ({ modules: [], selection: [] }),
   },
   (h) => {
@@ -46,7 +45,7 @@ cardRigs(
     roots: RT,
     symbols: CARD_SYMBOLS,
     startEmpty: true,
-    initialButtons: [{ code: button('RECORD'), down: true }],
+    initialButtons: [{ key: 'RECORD', down: true }],
     initial: () => ({ modules: [], selection: [] }),
   },
   (h) => {

@@ -59,3 +59,21 @@ dynamic_first = 16
 "core/rows:dyn22" = 22
 "core/rows:dyn23" = 23
 
+# The peer-CPU device (st 1.42): the firmware's machine tables hold 45 types (0..44). The run-time types are 64..71, as eight rows (N = 8), and the
+# rows 45..63 between them are gap rows (permit 0, empty names, never listed), so every relocated table has 72 rows. Types 45 and above
+# are no stock types, and the number 45 is also the pseudo type of track 12 in the page map: it is no row of this registry, so the page
+# map's pseudo type read keeps its bound beyond the 72 rows.
+[st]
+last = 71
+stock_types = 45
+dynamic_first = 64
+
+[st.alloc]
+"core/rows:dyn64" = 64
+"core/rows:dyn65" = 65
+"core/rows:dyn66" = 66
+"core/rows:dyn67" = 67
+"core/rows:dyn68" = 68
+"core/rows:dyn69" = 69
+"core/rows:dyn70" = 70
+"core/rows:dyn71" = 71

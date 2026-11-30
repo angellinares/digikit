@@ -52,6 +52,9 @@ pub struct KnobModel {
     pub level: Option<i64>,
     #[serde(default)]
     pub level_knob: Option<usize>,
+    /// Knob positions for module parameters when there is no DSP frame adapter.
+    #[serde(default)]
+    pub param_slots: Vec<usize>,
     /// Knobs the firmware keeps for itself on a clone of a base machine (`[[modules.knobs.reserved]]`).
     #[serde(default)]
     pub reserved: Vec<ReservedKnobs>,
@@ -102,7 +105,7 @@ pub struct FrameModel {
 #[serde(deny_unknown_fields)]
 pub struct ModulesSection {
     pub knobs: KnobModel,
-    pub frame: FrameModel,
+    pub frame: Option<FrameModel>,
     /// `[modules.templates]`: stock parameter rows a module parameter copies by name.
     #[serde(default)]
     pub templates: BTreeMap<String, i64>,
@@ -112,7 +115,7 @@ pub struct ModulesSection {
 pub struct DeviceModel {
     pub short: String,
     pub knobs: KnobModel,
-    pub frame: FrameModel,
+    pub frame: Option<FrameModel>,
     pub templates: BTreeMap<String, i64>,
     /// Knob position of the stock tune (`[adapter.machine] tune_slot`).
     pub tune_slot: Option<usize>,
@@ -122,14 +125,14 @@ pub struct DeviceModel {
 
 impl DeviceModel {
     /// Halfword offset of knob `j` from knob 0 of the same track.
-    pub fn frame_offset(&self, j: usize) -> i64 {
+    pub fn frame_offset(&self, j: usize) -> Option<i64> {
         let j = j as i64;
-        let f = &self.frame;
-        if f.group > 0 {
+        let f = self.frame.as_ref()?;
+        Some(if f.group > 0 {
             j + (j / f.group) * f.gap
         } else {
             j
-        }
+        })
     }
 }
 
@@ -159,6 +162,14 @@ impl Models {
                 continue;
             };
             let slots = f.adapter.and_then(|a| a.machine).unwrap_or_default();
+            if !m.knobs.param_slots.is_empty() && !slots.param_slots.is_empty() {
+                return Err(err!("{}: param_slots has two sources", d.short));
+            }
+            let param_slots = if m.knobs.param_slots.is_empty() {
+                slots.param_slots
+            } else {
+                m.knobs.param_slots.clone()
+            };
             if by_device
                 .insert(
                     d.short.clone(),
@@ -168,7 +179,7 @@ impl Models {
                         frame: m.frame,
                         templates: m.templates,
                         tune_slot: slots.tune_slot,
-                        param_slots: slots.param_slots,
+                        param_slots,
                     },
                 )
                 .is_some()
@@ -390,8 +401,8 @@ pub struct RParam {
     /// Knob position, slot (`slot_base + knob`), halfword offset in the frame, parameter-table mirror index.
     pub knob: usize,
     pub slot: i64,
-    pub frame_off: i64,
-    pub mirror: i64,
+    pub frame_off: Option<i64>,
+    pub mirror: Option<i64>,
     /// The symbol of the click callback of the knob.
     pub action: Option<String>,
     pub latched_word: Option<u32>,
@@ -628,7 +639,11 @@ pub fn resolve(m: &Manifest, models: &Models) -> Result<Vec<DevResolved>> {
                     knob: at,
                     slot: kn.slot_base + at as i64,
                     frame_off: model.frame_offset(at),
-                    mirror: model.frame.mirror_base + model.frame_offset(at),
+                    mirror: model
+                        .frame
+                        .as_ref()
+                        .zip(model.frame_offset(at))
+                        .map(|(frame, off)| frame.mirror_base + off),
                     action: p.action.clone(),
                     latched_word: p.latched.then_some(p.word),
                 });
@@ -941,10 +956,44 @@ summary = "t."
     }
 
     #[test]
+    fn peer_frame_parameters_land_on_the_digital_knob_indices_not_the_filter() {
+        // the device file's `[modules.frame]` model (the one device that has it): the eight knobs are table indices 18 .. 23, 25, 26
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../devices");
+        let ms = Models::from_dir(&root).unwrap();
+        // the six parameters the least capable device takes go through `resolve`: slot and mirror of each
+        let framed = crate::devdata::all()
+            .iter()
+            .find(|d| d.identity.capabilities.dsp == "peer")
+            .map(|d| d.short.clone())
+            .expect("a device whose DSP backend is the peer CPU");
+        let r = resolve(&manifest(6, &[]), &ms).unwrap();
+        let st = r.iter().find(|x| x.dev == framed).unwrap();
+        assert_eq!(
+            st.params
+                .iter()
+                .map(|q| (q.slot, q.mirror))
+                .collect::<Vec<_>>(),
+            [(1, 19), (2, 20), (3, 21), (4, 22), (5, 23), (6, 25)].map(|(s, m)| (s, Some(m)))
+        );
+        // all seven: knob position -> table index and frame word (word 0 is the machine type, word 1 TUNE, word 7 the gate)
+        let m = &ms.by_device[&framed];
+        assert_eq!(m.param_slots, [1, 2, 3, 4, 5, 6, 7]);
+        let at = |n: usize| m.param_slots[n];
+        let mirror: Vec<i64> = (0..7)
+            .map(|n| m.frame.as_ref().unwrap().mirror_base + m.frame_offset(at(n)).unwrap())
+            .collect();
+        assert_eq!(mirror, [19, 20, 21, 22, 23, 25, 26]);
+        let words: Vec<i64> = (0..7).map(|n| 1 + m.frame_offset(at(n)).unwrap()).collect();
+        assert_eq!(words, [2, 3, 4, 5, 6, 8, 9]);
+        // TUNE (index 18, word 1, `tune_slot` of [adapter.peer_audio]): no parameter lands on it, nor on the type (17), the gate (24) or the filter (27..)
+        assert!(mirror.iter().all(|i| !matches!(*i, 17 | 18 | 24 | 27..)));
+    }
+
+    #[test]
     fn frame_offsets_follow_the_device_model() {
         let ms = models();
         let dt2 = &ms.by_device["dt2"];
-        let off: Vec<i64> = (0..8).map(|j| dt2.frame_offset(j)).collect();
+        let off: Vec<i64> = (0..8).map(|j| dt2.frame_offset(j).unwrap()).collect();
         assert_eq!(off, [0, 1, 2, 3, 6, 7, 8, 9]);
         let r = resolve(&manifest(4, &[]), &ms).unwrap();
         let q = |dev: &str, id: &str| {
@@ -957,8 +1006,14 @@ summary = "t."
                 .unwrap()
                 .clone()
         };
-        assert_eq!((q("dt2", "t_2").frame_off, q("dt2", "t_2").mirror), (6, 31));
-        assert_eq!((q("dn2", "t_2").frame_off, q("dn2", "t_2").mirror), (2, 27));
+        assert_eq!(
+            (q("dt2", "t_2").frame_off, q("dt2", "t_2").mirror),
+            (Some(6), Some(31))
+        );
+        assert_eq!(
+            (q("dn2", "t_2").frame_off, q("dn2", "t_2").mirror),
+            (Some(2), Some(27))
+        );
     }
 
     #[test]

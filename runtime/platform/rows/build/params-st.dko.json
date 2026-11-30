@@ -1,0 +1,144 @@
+{
+ "arch": "cf",
+ "format": 1,
+ "relocs": [
+  {
+   "addend": 0,
+   "offset": 6,
+   "section": ".text",
+   "symbol": "_pf_first",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 12,
+   "section": ".text",
+   "symbol": "_pf_count",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 22,
+   "section": ".text",
+   "symbol": "_pf_rowsize",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 32,
+   "section": ".text",
+   "symbol": "_pf_rows",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 58,
+   "section": ".text",
+   "symbol": "_pf_first",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 64,
+   "section": ".text",
+   "symbol": "_pf_count",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 74,
+   "section": ".text",
+   "symbol": "_pf_rowsize",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 84,
+   "section": ".text",
+   "symbol": "_pf_rows",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 48,
+   "section": ".text",
+   "symbol": "_pf_tail",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 100,
+   "section": ".text",
+   "symbol": "_pf_tail_b",
+   "type": "cf.32"
+  }
+ ],
+ "sections": [
+  {
+   "align": 4,
+   "hex": "2f0020010480000000000c8000000000641a2f08223c000000004c010800068000000000204022280008205f201f4ef9000000002f0020010480000000000c8000000000641a2f08223c000000004c010800068000000000204022280008205f201f4ef900000000",
+   "kind": "text",
+   "name": ".text",
+   "size": 104
+  }
+ ],
+ "source_sha256": "66f8e38333a3619526801f587884fbd3413fbda4c16331d8701078b040c0f388",
+ "symbols": [
+  {
+   "global": true,
+   "name": "_pf_count",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "_pf_first",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "_pf_rows",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "_pf_rowsize",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "_pf_tail",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "_pf_tail_b",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "pf_value_class",
+   "section": ".text",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "pf_value_class_b",
+   "section": ".text",
+   "value": 52
+  }
+ ],
+ "toolchain": {
+  "as": "GNU assembler (GNU Binutils) 2.47.20260726",
+  "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
+  "gcc": "m68k-elf-gcc (GCC) 16.2.0",
+  "instructions_redecoded": "28",
+  "isa_check": "e0d841378e04ce3f8cb49b6ae6548c0cdc46dce24998f78cd5abf02bbc285590",
+  "ld": "GNU ld (GNU Binutils) 2.47.20260726"
+ }
+}

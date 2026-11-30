@@ -13,6 +13,11 @@ import { resolveTiers } from './emulator-config.ts';
 
 export type Device = 'dt2' | 'dn2' | 'st';
 
+/** The ids of the devices in the shared device registry (`devices/*.toml`), for tests that need any device. */
+export function deviceIds(): readonly Device[] {
+  return registry().ids as readonly Device[];
+}
+
 // (device, version) -> base .syx and ready dir. The ready dirs are `[acceptance] ready_dir` of the device files,
 // like FIRMWARE in tools/patchkit/pk_harness.py.
 // Override the ready dir with DIGI_PK_READY_<DEV>_<VER> (version without the dot).
@@ -62,9 +67,14 @@ export function repoRoot(): string {
   }
 }
 
-/** Whether the device has a SHARC DSP: `[capabilities] dsp` of its device file is not "none" (the shared device registry). */
+/** Whether a cold session can run the device's audio peer. */
+export function hasPeerAudio(device: Device): boolean {
+  return registry().get(device).capabilities.dsp === 'peer';
+}
+
+/** Whether the device has a SHARC DSP: `[capabilities] dsp` of its device file is "sharc" (the shared device registry). */
 export function hasDsp(device: Device): boolean {
-  return registry().get(device).capabilities.dsp !== 'none';
+  return registry().get(device).capabilities.dsp === 'sharc';
 }
 
 /** Whether the module `id` is in the device's `emulator` patch set (`[patch_sets] emulator` of its device file), the image the emulator patches in itself. */

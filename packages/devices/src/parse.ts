@@ -2,12 +2,14 @@
 // patchkit needs. Pure: `parse` takes the file texts, the loaders (`node.ts`, `vite.ts`) bring them. patchkit's `devdata.rs` is the
 // validator of the tables themselves; this file checks the words and the links between the tables it reads.
 import { parse as parseToml } from 'smol-toml';
+import { parsePanelKeys, type PanelKeys } from './panel-keys.ts';
 
 /** A device id: the `[device] short` of a device file (`dt2`). `Registry.device` validates it. */
 export type Device = string;
 
 export interface Capabilities {
-  dsp: 'sharc' | 'none';
+  /** `sharc`: a SHARC+ DSP runs the audio; `peer`: the secondary ColdFire CPU renders it; `none`. */
+  dsp: 'sharc' | 'peer' | 'none';
   seal: 'hmac' | 'none';
   sample_pool: 'stock' | 'ddr' | 'none';
   card: 'path-fs' | 'slots' | 'none' | 'unknown';
@@ -34,7 +36,7 @@ export interface MidiMap {
   params: Readonly<Record<string, MidiParam>>;
 }
 
-/** `[storage.slots]`: how a device with numbered sample slots takes samples (`samples = "stock-slots"`). `bytesMax`: the most audio bytes of one sample.
+/** `[storage.slots]`: how a device with numbered sample slots takes samples. `bytesMax`: the most audio bytes of one sample.
  * `apply`: when the device uses a change (`restart`: at its next start). */
 export interface SlotStorage {
   path: string;
@@ -47,10 +49,12 @@ export interface SlotStorage {
   apply: 'live' | 'restart';
 }
 
-/** `[storage]`: the backend of each kind of content. `samples`: `stock-rpc` (the device's MidiRpc file commands), `digikit` (the digikit store) or `stock-slots`
- * (the firmware's numbered slots, written through its Data API; `slots` says how). */
+export type SampleStorage = (typeof SAMPLE_STORAGE)[number];
+
+/** `[storage]`: the sample locations in display order (`stock-rpc`: the device's MidiRpc file commands; `digikit`: the digikit store;
+ * `stock-slots`: the firmware's numbered slots, `slots` says how). The first is the default for commands that take one location. */
 export interface Storage {
-  samples: 'stock-rpc' | 'digikit' | 'stock-slots';
+  samples: readonly [SampleStorage, ...SampleStorage[]];
   modules: 'digikit';
   slots?: SlotStorage;
 }
@@ -96,6 +100,8 @@ export interface DeviceRecord {
   /** The file name stem of the device file (for example `some-device`): it pairs the device with `<stem>-leds.toml` and with a faceplate file. */
   stem: string;
   name: string;
+  /** The panel keys by name, from `<stem>-leds.toml`; no keys when the device has no such file. */
+  panelKeys: PanelKeys;
   level: Level;
   /** `[device] syx_id`, the transport id of the firmware framing. */
   syxId?: number;
@@ -133,16 +139,15 @@ export interface Registry {
 }
 
 const WORDS = {
-  dsp: ['sharc', 'none'],
+  dsp: ['sharc', 'peer', 'none'],
   seal: ['hmac', 'none'],
   sample_pool: ['stock', 'ddr', 'none'],
   card: ['path-fs', 'slots', 'none', 'unknown'],
 } as const;
 
-const STORAGE_WORDS = {
-  samples: ['stock-rpc', 'digikit', 'stock-slots'],
-  modules: ['digikit'],
-} as const;
+const SAMPLE_STORAGE = ['stock-rpc', 'digikit', 'stock-slots'] as const;
+const isSampleStorage = (v: unknown): v is SampleStorage =>
+  typeof v === 'string' && (SAMPLE_STORAGE as readonly string[]).includes(v);
 
 type Table = Record<string, unknown>;
 
@@ -165,7 +170,7 @@ function capabilities(file: string, t: unknown): Capabilities {
     out[key] = v;
   }
   for (const key of Object.keys(c))
-    if (!(key in WORDS)) throw new Error(`devices/${file}: [capabilities] has an unknown key ${key}`);
+    if (!Object.hasOwn(WORDS, key)) throw new Error(`devices/${file}: [capabilities] has an unknown key ${key}`);
   return out as unknown as Capabilities;
 }
 
@@ -227,21 +232,20 @@ function storageSlots(file: string, t: unknown): SlotStorage {
 function storage(file: string, t: unknown): Storage | undefined {
   if (t === undefined) return undefined;
   const s = need(file, '[storage]', t, isTable);
-  const out: Table = {};
-  for (const key of Object.keys(STORAGE_WORDS) as (keyof typeof STORAGE_WORDS)[]) {
-    const v = s[key];
-    if (typeof v !== 'string' || !(STORAGE_WORDS[key] as readonly string[]).includes(v))
-      throw new Error(`devices/${file}: [storage] ${key} must be one of ${STORAGE_WORDS[key].join(', ')}`);
-    out[key] = v;
-  }
+  const [first, ...rest]: unknown[] = Array.isArray(s.samples) ? s.samples : [s.samples];
+  if (!isSampleStorage(first) || !rest.every(isSampleStorage))
+    throw new Error(`devices/${file}: [storage] samples must name one or more of ${SAMPLE_STORAGE.join(', ')}`);
+  const samples: Storage['samples'] = [first, ...rest];
+  if (new Set(samples).size !== samples.length)
+    throw new Error(`devices/${file}: [storage] samples must list each location once`);
+  if (s.modules !== 'digikit') throw new Error(`devices/${file}: [storage] modules must be digikit`);
   for (const key of Object.keys(s))
-    if (!(key in STORAGE_WORDS) && key !== 'slots')
+    if (key !== 'samples' && key !== 'modules' && key !== 'slots')
       throw new Error(`devices/${file}: [storage] has an unknown key ${key}`);
   const slots = s.slots === undefined ? undefined : storageSlots(file, s.slots);
-  if ((out.samples === 'stock-slots') !== (slots !== undefined))
-    throw new Error(`devices/${file}: [storage.slots] is needed by samples = "stock-slots" and by nothing else`);
-  if (slots) out.slots = slots;
-  return out as unknown as Storage;
+  if (samples.includes('stock-slots') !== (slots !== undefined))
+    throw new Error(`devices/${file}: [storage.slots] is needed by samples with "stock-slots" and by nothing else`);
+  return { samples, modules: 'digikit', ...(slots ? { slots } : {}) };
 }
 
 function container(file: string, t: unknown, caps: Capabilities): Container {
@@ -263,6 +267,8 @@ function container(file: string, t: unknown, caps: Capabilities): Container {
     if (id !== undefined && !ro.includes(id))
       throw new Error(`devices/${file}: [container] ${role} section ${id} must be in readonly`);
   }
+  if (caps.dsp === 'peer' && out.cf2 === undefined)
+    throw new Error(`devices/${file}: [capabilities] dsp = "peer" needs [container] cf2`);
   if ((caps.dsp === 'sharc') !== (out.dsp !== undefined))
     throw new Error(`devices/${file}: [container] dsp is present exactly when [capabilities] dsp = "sharc"`);
   return out;
@@ -382,6 +388,11 @@ function parameterWatches(file: string, v: unknown, firmware: readonly Firmware[
   );
 }
 
+function panelKeysOf(files: Readonly<Record<string, string>>, file: string): PanelKeys {
+  const ledFile = file.replace(/\.toml$/, '-leds.toml');
+  return parsePanelKeys(ledFile, files[ledFile]);
+}
+
 /** The registry of the device files `files` (name to text). A file without `[device]` (the LED maps) is skipped. */
 export function parse(files: Readonly<Record<string, string>>): Registry {
   const devices: DeviceRecord[] = [];
@@ -401,6 +412,7 @@ export function parse(files: Readonly<Record<string, string>>): Registry {
       id,
       stem: file.replace(/\.toml$/, ''),
       name: need(file, '[device] name', d.name, isString),
+      panelKeys: panelKeysOf(files, file),
       level: doc.digikit !== undefined ? 'runtime' : doc.patch !== undefined ? 'patchable' : 'identity',
       capabilities: caps,
       container: container(file, doc.container, caps),

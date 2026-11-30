@@ -229,7 +229,10 @@ impl AudioOut {
         self.pcm_windows = Some(source.connect(SOURCE_RATE));
     }
 
-    #[cfg(feature = "sharc")]
+    pub(crate) fn observes_pcm(&self) -> bool {
+        self.pcm_capture.is_some() || self.pcm_tap.is_some() || self.observes_windows()
+    }
+
     pub(crate) fn observes_windows(&self) -> bool {
         self.pcm_windows.is_some()
     }

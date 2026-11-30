@@ -2,6 +2,7 @@
 // (`devices/<stem>.toml`, `DeviceRecord.stem`); the LED map `devices/<stem>-leds.toml` is optional. No faceplate file means no
 // faceplate, not an error. The files are bundled as text and parsed here, so every authored faceplate field is kept.
 import { parse } from 'smol-toml';
+import type { PanelKeys } from '@digi/devices';
 import { registry } from './device-profiles';
 
 const faceplateFiles = import.meta.glob('./faceplates/*.toml', {
@@ -21,6 +22,7 @@ const byStem = (files: Record<string, string>, suffix: string): Map<string, stri
   );
 
 export type Key = {
+  /** Wire code, resolved from the authored `key` name through the device's key table. */
   code: number;
   x: number;
   y: number;
@@ -67,6 +69,8 @@ export type Panel = {
   name: string;
   accent: string;
   func_legend: string;
+  /** Wire code of the FUNC key, from the device's LED key table (devices/<device>-leds.toml, `label = "FUNC"`). */
+  func: number | undefined;
   bezel: number[];
   glass: number[];
   wordmark: number[];
@@ -76,18 +80,39 @@ export type Panel = {
   knobs: Knob[];
   texts: Text[];
 };
+/** As authored: a key names itself (`key`), a knob names its push switch (`push`); the codes come from the key table. */
+type SourceKey = Omit<Key, 'code'> & { key: string };
+type SourceKnob = Omit<Knob, 'push'> & { push?: string };
 type Source = {
   faceplate: { wordmark: string; accent: string; func_legend: string };
   display: { bezel: number[]; glass: number[]; wordmark: number[] };
   leds: Panel['leds'];
-  controls: { screws: Panel['screws']; keys: Key[]; knobs: Knob[]; texts: Text[] };
+  controls: { screws: Panel['screws']; keys: SourceKey[]; knobs: SourceKnob[]; texts: Text[] };
 };
 type LedMap = { key?: { code: number; led?: number }[]; indicator?: { led: number }[] };
-function panel(name: string, source: string, ledSource: string): Panel {
+/** The name of a key as the device's key table knows it; an unknown name fails the load. */
+function resolve(table: PanelKeys, device: string, name: string | undefined, what: string): number {
+  if (name === undefined) throw new Error(`faceplate ${device}: ${what} has no key name`);
+  const code = table.find(name);
+  if (code === undefined)
+    throw new Error(
+      `faceplate ${device}: ${what} names ${JSON.stringify(name)}, which is no key of the device key table`,
+    );
+  return code;
+}
+function panel(name: string, source: string, ledSource: string, table: PanelKeys): Panel {
   const data = parse(source) as unknown as Source,
     map = parse(ledSource) as unknown as LedMap;
   const byCode = new Map((map.key ?? []).filter((k) => k.led !== undefined).map((k) => [k.code, k.led as number]));
-  const keys = data.controls.keys.map((key) => ({ ...key, led: key.led ?? byCode.get(key.code) }));
+  const keys: Key[] = data.controls.keys.map(({ key: keyName, ...rest }) => {
+    const code = resolve(table, name, keyName, `key at (${rest.x}, ${rest.y})`);
+    return { ...rest, code, led: rest.led ?? byCode.get(code) };
+  });
+  const knobs: Knob[] = data.controls.knobs.map(({ push, ...rest }) => ({
+    ...rest,
+    ...(push === undefined ? {} : { push: resolve(table, name, push, `knob ${rest.label}`) }),
+  }));
+  const func = table.find('FUNC');
   // The 8 circles beside the display are the PAGE1..8 LEDs, in reading order.
   const idx = (map.indicator ?? []).map((i) => i.led);
   const grid = data.leds.x.length * data.leds.y.length;
@@ -103,12 +128,14 @@ function panel(name: string, source: string, ledSource: string): Panel {
     name,
     accent: data.faceplate.accent,
     func_legend: data.faceplate.func_legend,
+    func,
     bezel: data.display.bezel,
     glass: data.display.glass,
     wordmark: data.display.wordmark,
     leds,
     ...data.controls,
     keys,
+    knobs,
   };
 }
 /** The faceplates by device id, for the devices of the registry that have a faceplate file. */
@@ -118,7 +145,7 @@ export const panels: Readonly<Record<string, Panel>> = (() => {
   const out: Record<string, Panel> = {};
   for (const d of registry.devices) {
     const source = plates.get(d.stem);
-    if (source !== undefined) out[d.id] = panel(d.name, source, leds.get(d.stem) ?? '');
+    if (source !== undefined) out[d.id] = panel(d.name, source, leds.get(d.stem) ?? '', d.panelKeys);
   }
   return out;
 })();

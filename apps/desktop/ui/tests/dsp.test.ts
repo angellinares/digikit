@@ -3,6 +3,8 @@ import { registry } from '@digi/workbench-core/data/device-profiles.ts';
 import { memoryKeyValue } from '@digi/workbench-core/storage.ts';
 import {
   DSP_KEY,
+  audioProcessorKind,
+  audioProcessorLabel,
   dspLine,
   dspOption,
   dspPending,
@@ -13,8 +15,14 @@ import {
 } from '../src/dsp-core';
 
 describe('DSP tick', () => {
+  it('is labelled "DSP" on every device, with the processor named by the device capability', () => {
+    for (const d of registry.devices.filter(hasDspChoice)) {
+      expect(audioProcessorLabel(d)).toBe('DSP');
+      expect(audioProcessorKind(d)).toBe(d.capabilities.dsp === 'peer' ? 'peer CPU (ColdFire)' : 'SHARC DSP');
+    }
+  });
   it('is offered by a device with a DSP or a second CPU, from the device data', () => {
-    const offered = registry.devices.filter((d) => d.capabilities.dsp === 'sharc' || d.container.cf2 !== undefined);
+    const offered = registry.devices.filter((d) => d.capabilities.dsp !== 'none');
     expect(offered.length).toBeGreaterThan(0);
     for (const d of registry.devices) expect(hasDspChoice(d)).toBe(offered.includes(d));
   });

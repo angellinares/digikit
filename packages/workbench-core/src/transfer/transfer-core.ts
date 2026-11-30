@@ -12,6 +12,7 @@ import type { Group } from '../modules/module-path.ts';
 import { PROVIDER_MAX } from '../modules/services.ts';
 import type { ServiceRef, ServiceRefusal } from '../modules/services.ts';
 import { GROUPS, groupRows, isSystemRow, portLine, unusedServices, type RowGroup } from './pane-groups.ts';
+import type { Target } from './target.ts';
 export type { Group, TransferEvent, TransferRow, TransferView };
 export { GROUPS };
 
@@ -149,6 +150,31 @@ export function serviceRefusalText(r: ServiceRefusal): string {
     default:
       return `${r.module} not installed. It needs the ${r.service} service, which this workbench does not have.`;
   }
+}
+
+/** Recovery is a navigation choice, never an automatic reload, settings change or flash. */
+export function serviceRefusalRecovery(
+  refusals: readonly ServiceRefusal[],
+  target: Target['kind'],
+): { action: 'flash' | 'emulator'; label: string; hint: string } | undefined {
+  if (
+    !refusals.some(
+      (r) => r.kind === 'no-port' || r.kind === 'fingerprint' || (r.kind === 'version' && r.service === 'runtime'),
+    )
+  )
+    return undefined;
+  if (target === 'emulator')
+    return {
+      action: 'emulator',
+      label: 'Open Emulator',
+      hint: 'On the Emulator page, turn on Boot with runtime and choose Reload. If a saved session pins the firmware, save and close it first. If the startup file is already patched, open its matching stock firmware with Runtime on instead.',
+    };
+  if (target === 'midi')
+    return {
+      action: 'flash',
+      label: 'Flash',
+      hint: 'Update Workbench or flash matching firmware from the Firmware page.',
+    };
 }
 
 /** The refusal of a delete of a service that a module on the card still needs. */

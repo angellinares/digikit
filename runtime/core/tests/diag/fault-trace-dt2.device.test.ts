@@ -1,5 +1,4 @@
 import fs from 'node:fs';
-import { button } from '@digi/test-support';
 import { decodeFault, readSettingsRecord, settingsValue } from '@digi/dk-session';
 import { LOG_KIND } from '@digi/dk-session/gen_proto';
 import { expect } from 'vitest';
@@ -42,7 +41,7 @@ async function expectVoiceHang(runtime: TestRuntime): Promise<void> {
     Boolean,
     { emulatedMs: 180_000, intervalMs: 2000, message: 'the run-time machine is on track 1' },
   );
-  await session.client.inputButton(button('TRIG 1'), true); // the render hangs on the third block of the note
+  await session.client.inputButton(session.key('TRIG 1'), true); // the render hangs on the third block of the note
   await waitForSafeMode(runtime);
   await waitForSafeUi(runtime, plan);
 

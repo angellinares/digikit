@@ -6,13 +6,39 @@
 #include <stdbool.h>
 #include <stddef.h>
 
+/* The first 0x204 bytes of Syntakt's MachineListView. The constructor stores the zero-based track, Menu and stock type. The movement callback is invoked with the address of its std::function storage in the view. */
+typedef struct PeerMachineList {
+    uint8_t _pad0[76];
+    uint8_t menu;
+    uint8_t _pad1[3];
+    uint32_t items_begin;
+    uint32_t items_end;
+    uint32_t items_capacity;
+    uint32_t selected;
+    uint8_t _pad2[364];
+    uint32_t stock_type;
+    uint8_t _pad3[28];
+    uint8_t move_callback;
+    uint8_t _pad4[19];
+    uint32_t track;
+} PeerMachineList;
+_Static_assert(sizeof(PeerMachineList) == 0x204, "PeerMachineList size");
+_Static_assert(offsetof(PeerMachineList, menu) == 0x4c, "PeerMachineList.menu offset");
+_Static_assert(offsetof(PeerMachineList, items_begin) == 0x50, "PeerMachineList.items_begin offset");
+_Static_assert(offsetof(PeerMachineList, items_end) == 0x54, "PeerMachineList.items_end offset");
+_Static_assert(offsetof(PeerMachineList, items_capacity) == 0x58, "PeerMachineList.items_capacity offset");
+_Static_assert(offsetof(PeerMachineList, selected) == 0x5c, "PeerMachineList.selected offset");
+_Static_assert(offsetof(PeerMachineList, stock_type) == 0x1cc, "PeerMachineList.stock_type offset");
+_Static_assert(offsetof(PeerMachineList, move_callback) == 0x1ec, "PeerMachineList.move_callback offset");
+_Static_assert(offsetof(PeerMachineList, track) == 0x200, "PeerMachineList.track offset");
+
 /* DT2: returns the current track's machine type as a signed long, -1 without a track; the SRC page hook calls it. */
 int32_t dk_fw_machine_current_track_type(uint8_t *view) __asm__("cf.machine.fn.current_track_type");
 /* cf.machine.fn.dispatch: no sig yet */
 /* cf.machine.fn.list.entry: no sig yet */
 /* cf.machine.fn.name.long: no sig yet */
 /* cf.machine.fn.permit: no sig yet */
-/* The KitActive set-machine wrapper the machine chooser commits through: `(KitActive *, track, type, 1, 1)`. It clamps the track to 0..15, calls the machine setter on the track object (k + 0x6c + track * 0x3c0; the setter checks the permit and sends the change), and updates the mask of tracks that hold the special type. DT2 0x40036798, DN2 0x40031880. Finding 150. The debug module's SETUP command calls it from the UI task. */
+/* The KitActive set-machine wrapper the machine chooser commits through: `(KitActive *, track, type, 1, 1)`. It clamps the track to 0..15, calls the machine setter on the track object (k + 0x6c + track * 0x3c0; the setter checks the permit and sends the change), and updates the mask of tracks that hold the special type. DT2 0x40036798, DN2 0x40031880, ST 0x4000f7be (12 tracks, special type 0x23; finding 175). Finding 150. The debug module's SETUP command calls it from the UI task. */
 int32_t dk_fw_machine_set_kit(uint32_t kit, int32_t track, int32_t ty, int32_t flag4, int32_t flag5) __asm__("cf.machine.fn.set_kit");
 /* cf.machine.fn.type_page.count: no sig yet */
 /* cf.machine.fn.type_reader: no sig yet */
@@ -20,11 +46,13 @@ int32_t dk_fw_machine_set_kit(uint32_t kit, int32_t track, int32_t ty, int32_t f
 void dk_fw_machine_view_build(uint32_t view) __asm__("cf.machine.fn.view.build");
 /* Table of the machine list: one long per stock machine type (28 bytes on DT2, 20 on DN2), read by the machine list builder; core/rows copies it with the added types inserted. */
 extern const uint8_t dk_fw_machine_list_table __asm__("cf.machine.data.list.table");
-/* Display-name table of the machines, 12 bytes per type (long name, short name, header hint); the anchor is the pointer operand at +0x12 of the long-name accessor. */
+/* Display-name table of the machines, 12 bytes per type (long name, short name, header hint); the anchor is the pointer operand at +0x12 of the long-name accessor. Syntakt 1.42: 8 bytes per type (long name, short name; no hint), 45 types, the operand at +0xe. */
 extern const uint8_t dk_fw_machine_name_table __asm__("cf.machine.data.name.table");
-/* Table of permission longs, one per machine type (7 on DT2, 5 on DN2); the anchor is the pointer operand of the permit function's lea at +0x1a. */
+/* Syntakt 1.42: the page map, 132 bytes (33 words) per machine type, 45 types (row 34, the template of the added rows, is all 0x13); the anchor is the `addi.l #table,D0` operand of FUN_400a6598 at +0x22. A pseudo type 45 (track 12) is read through the same function and is not a row. */
+extern const uint8_t dk_fw_machine_pagemap_table __asm__("cf.machine.data.pagemap.table");
+/* Table of permission longs, one per machine type (7 on DT2, 5 on DN2); the anchor is the pointer operand of the permit function's lea at +0x1a. Syntakt 1.42: 45 longs found by their first six words; the second halfword is the track-class mask (0xff0: digital tracks 0 to 7), and two readers address the table at +2. */
 extern const uint8_t dk_fw_machine_permit_table __asm__("cf.machine.data.permit.table");
-/* DT2 only: a 7-byte per-type byte table (cd d6 df e8 f1 00 fb) read behind a type bound by six firmware functions; what the bytes mean is not known. */
+/* DT2: a 7-byte per-type byte table (cd d6 df e8 f1 00 fb) read behind a type bound by six firmware functions; what the bytes mean is not known. Syntakt 1.42: a 45-byte table read by one function (FUN_4002eeb4); the operand is at +0xc. */
 extern const uint8_t dk_fw_machine_pertype_table __asm__("cf.machine.data.pertype.table");
 /* Entry of the machine selection view's item builder (view at 4(sp)); the hook remembers the view for a reload's list rebuild. */
 typedef void dk_fw_machine_view_build_hook(uint32_t view);

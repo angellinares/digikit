@@ -4,9 +4,11 @@
 //!
 //! It implements `Provider` (start), `DspPart` (the track-table record of a module's DSP section: `check_sections`, `admit`, `claim`, `loaded`, `release`) and `Ticker` (one
 //! step of every track in the early phase of the UI pass). It owns no record kind of the `register` section.
+use crate::backing::Backing;
 use crate::dsp;
 use crate::peakwin::{PeakJob, PeakJobs, PeakWindows};
 use crate::pool::Pool;
+use crate::store_pool::Overviews;
 use crate::table::{PoolCell, PoolTable, POOL_TABLE};
 use crate::tracks::Tracks;
 use core::mem::MaybeUninit;
@@ -20,6 +22,9 @@ use dkrt_sdk::api::JobDoneFn;
 pub struct Samples {
     tracks: Tracks,
     pool: Pool,
+    backing: Backing,
+    /// The overviews of the store backing's entries (empty and unused on the standard backing).
+    overviews: Overviews,
     peaks: PeakWindows,
     /// The pool table (`table.rs`): a cell outside this object, shared with the exports that answer at once. The owner meets it in short sections.
     table: &'static PoolCell,
@@ -32,6 +37,8 @@ impl Samples {
         Samples {
             tracks: Tracks::new(),
             pool,
+            backing: Backing::Card,
+            overviews: Overviews::new(),
             peaks: PeakWindows::new(),
             table,
         }
@@ -53,24 +60,35 @@ impl Samples {
     }
 
     /// `dk_sample_pool_open`: the handle of the calling module's table with the lowest local id.
-    pub fn open_first<C: CoreApi>(&self, core: &C) -> i32 {
-        self.tracks.open_first(core)
+    pub fn open_first<C: CoreApi>(&mut self, core: &C) -> i32 {
+        self.backing.open_first(core, self.table, &self.tracks)
     }
 
     /// `dk_sample_pool_peaks`.
     ///
     /// # Safety
     /// `out` is null or writable for `capacity` bytes.
-    pub unsafe fn peaks(
+    pub unsafe fn peaks<C: CoreApi>(
         &self,
+        core: &C,
         handle: u32,
         index: u32,
         token: u32,
         out: *mut u8,
         capacity: u32,
     ) -> i32 {
-        self.tracks
-            .peaks(&self.pool, handle, index, token, out, capacity)
+        self.backing.peaks(
+            core,
+            self.table,
+            &self.tracks,
+            &self.pool,
+            &self.overviews,
+            handle,
+            index,
+            token,
+            out,
+            capacity,
+        )
     }
 
     /// `dk_sample_pool_peaks_window`. `jobs` is the cells of the peak-window jobs and `done` the job-end entry that posts the end to the owner (both the file's).
@@ -130,9 +148,7 @@ impl Samples {
 }
 
 impl<C: CoreApi> Provider<C> for Samples {
-    /// The adapter's calls come from its table `sample_pool_info`. Without the adapter the file does not load (`requires = core/sample-pool` of its module.toml, so its users are
-    /// refused with a missing need); `Pool::none()` here is a host build, where there is no way to call the adapter.
-    /// The state is made where it lives: the tracks are 35 kB, so no copy of the value goes through the stack.
+    /// Discover the backing and initialize the tracks in place, without copying 35 kB through the stack.
     fn start_in(core: &C, slot: &mut MaybeUninit<Samples>) -> Result<(), Status> {
         let p = slot.as_mut_ptr();
         // SAFETY: each field is written whole through its own pointer; the three `init` calls work on `MaybeUninit` views of the fields
@@ -140,11 +156,16 @@ impl<C: CoreApi> Provider<C> for Samples {
             Tracks::init(&mut *(addr_of_mut!((*p).tracks) as *mut MaybeUninit<Tracks>));
             PeakWindows::init(&mut *(addr_of_mut!((*p).peaks) as *mut MaybeUninit<PeakWindows>));
             let pool = Pool::from_info(core);
+            Overviews::init(&mut *(addr_of_mut!((*p).overviews) as *mut MaybeUninit<Overviews>));
             addr_of_mut!((*p).pool).write(pool);
             addr_of_mut!((*p).table).write(&POOL_TABLE);
-            PoolTable::reset(&POOL_TABLE, core, pool.present());
+            addr_of_mut!((*p).backing).write(Backing::Card);
+            (*p).start_backing(core)?;
         }
         Ok(())
+    }
+    fn detach(&mut self, core: &C, consumer: dkrt_abi::provider::ConsumerId) {
+        self.backing.detach(core, self.table, consumer.get());
     }
 }
 
@@ -166,11 +187,14 @@ impl<C: CoreApi> DspPart<C> for Samples {
 
     /// Give back the client slots of the module: its tracks are unbound, the pool references released and its peak window stopped.
     fn release(&mut self, core: &C, module: usize) {
-        // the window of each client is stopped in the walk of its teardown, before its slot is free (as the old `remove` did)
-        let peaks = &mut self.peaks;
-        self.tracks
-            .release(core, &self.pool, module, |client| peaks.reset(core, client));
-        self.tracks.mirror(core, self.table);
+        self.backing.release(
+            core,
+            self.table,
+            &mut self.tracks,
+            &self.pool,
+            &mut self.peaks,
+            module,
+        );
     }
 
     /// Every row of the module is in the DSP: queued table writes may go out.
@@ -180,6 +204,21 @@ impl<C: CoreApi> DspPart<C> for Samples {
 }
 
 impl Samples {
+    fn start_backing<C: CoreApi>(&mut self, core: &C) -> Result<(), Status> {
+        self.backing = Backing::choose(core);
+        let backed = self.backing.is_store() || self.pool.present();
+        PoolTable::reset(self.table, core, backed);
+        // The SHARC service declares adapter slots, so admission already
+        // checks its backing. The store variant has no slots to check.
+        if !backed
+            && dkrt_abi::dsp_kind::DspKind::of(core.device_id())
+                == dkrt_abi::dsp_kind::DspKind::Peer
+        {
+            return Err(dkrt_sdk::E_CONTRACT);
+        }
+        Ok(())
+    }
+
     /// The adapter's `dkpool_tick` of one pass, over `pool`: in the early phase only. The adapter delivers completions and finds a stock reset here, before the tracks step. It fires
     /// `pool_done` and `pool_lost`, which reach the owner as events (`events.rs`).
     pub fn pre_tick_with(pool: &Pool, phase: u32) {
@@ -199,12 +238,14 @@ impl<C: CoreApi> Ticker<C> for Samples {
     }
 
     fn tick(&mut self, core: &C, phase: u32) {
-        if phase == tick_phase::EARLY && self.pool.present() {
-            // the requests of the calls of a module first, then one step of every track, then what a call reads is the new state
-            self.tracks.intake(core, self.table);
-            self.tracks.tick(core, &self.pool);
-            self.tracks.mirror(core, self.table);
-        }
+        self.backing.tick(
+            core,
+            self.table,
+            &mut self.tracks,
+            &self.pool,
+            &mut self.overviews,
+            phase,
+        );
     }
 }
 

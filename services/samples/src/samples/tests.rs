@@ -8,6 +8,18 @@ fn table() -> &'static PoolCell {
 }
 
 #[test]
+fn an_image_without_a_dsp_needs_the_peer_and_reader_tables() {
+    let mut core = FakeCore::new();
+    core.device = dkrt_abi::profiles::ALL
+        .iter()
+        .find(|p| dkrt_abi::dsp_kind::DspKind::of(p.id) == dkrt_abi::dsp_kind::DspKind::Peer)
+        .unwrap()
+        .id;
+    let mut owner = Samples::new(Pool::none(), table());
+    assert_eq!(owner.start_backing(&core), Err(dkrt_sdk::E_CONTRACT));
+}
+
+#[test]
 fn a_release_stops_the_peak_window_of_the_freed_client_only() {
     let core = FakeCore::new();
     let t = table();

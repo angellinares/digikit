@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { button, MS, stepWithProgress, type Device, type Session } from '@digi/test-support';
+import { MS, stepWithProgress, type Device, type Session } from '@digi/test-support';
 import {
   checkCapture,
   deviceBlockFrames,
@@ -87,11 +87,11 @@ async function playNote(session: Session, file: string, trigFrame: number): Prom
   await runToFrame(session, trigFrame);
   await stepWithProgress(session.client, PRESS_OFFSET);
   await rpc(session, 'pcm.tap', { action: 'capture', path: file });
-  await bounded(() => session.client.inputButton(button('TRIG 1'), true));
+  await bounded(() => session.client.inputButton(session.key('TRIG 1'), true));
   // the key stays down for the whole capture: nothing time-dependent is left in the comparison
   await runToFrame(session, trigFrame + NOTE_FRAMES);
   await rpc(session, 'pcm.tap', { action: 'capture_stop' });
-  await bounded(() => session.client.inputButton(button('TRIG 1'), false));
+  await bounded(() => session.client.inputButton(session.key('TRIG 1'), false));
   await stepWithProgress(session.client, 50 * MS);
   await bounded(() => session.expectNoFault('note'));
   return readFloatWav(file);

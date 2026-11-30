@@ -35,8 +35,8 @@ export class SetupRefused extends Error {
 const E_RANGE = [...STATUS, ...LOAD_STATUS].find(([, name]) => name === 'E_RANGE')![0];
 
 /**
- * The first run-time machine type: `dynamic_first` of `runtime/platform/rows/types.toml`, which is 16 on both devices that have the debug module (a host
- * test keeps it equal to that file). Types below it are stock or built-in rows.
+ * The first run-time machine type of the devices with a SHARC DSP: `dynamic_first` of `runtime/platform/rows/types.toml`, 16 on both (a host test keeps it equal to that
+ * file). Types below it are stock or built-in rows. A device with another first (the peer-CPU device's stock ids run to 44) gives it as `runTime.first`.
  */
 export const RUN_TIME_TYPE_FIRST = 16;
 

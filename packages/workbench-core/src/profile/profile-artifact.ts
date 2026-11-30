@@ -44,6 +44,13 @@ export interface CfAnswer {
   paths: { path: string; instructions?: number; calls?: number; host_ns?: number }[];
   /** As `SharcAnswer.restarts`. */
   restarts?: number;
+  /** The core the counts belong to (`main` when absent, from a daemon that predates the selector). */
+  core?: 'main' | 'peer';
+  /** Peer only: instructions since the core started and in its frame handler. */
+  icount?: number;
+  frames_taken?: number;
+  isr_instructions?: number;
+  isr_max?: number;
 }
 
 export interface Metric {

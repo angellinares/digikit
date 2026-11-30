@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { registry } from '@digi/devices/node';
 import { test, vi } from 'vitest';
 import {
   button,
@@ -30,12 +31,13 @@ test('empty startup rejects sessions that cannot defer a reusable coupled baseli
   }
 });
 
-test('key names follow the Python harness table', () => {
-  assert.equal(button('trig_1'), 25);
-  assert.equal(button('Trig 16'), button('trig_16'));
-  assert.equal(button(7), 7);
+test('key names resolve per device through its key table; an unknown name throws', () => {
+  for (const { id } of registry().devices) {
+    assert.equal(button('Trig 16', id), button('trig_16', id));
+    assert.equal(button(7, id), 7);
+    assert.throws(() => button('nope', id), /unknown panel key/);
+  }
   assert.equal(encoder('enc a'), 1);
-  assert.throws(() => button('nope'));
 });
 
 test('golden writes only under UPDATE_GOLDENS=1', () => {

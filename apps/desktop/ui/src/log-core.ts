@@ -1,5 +1,7 @@
 // The pure logic of the workbench Log drawer (no DOM, no Tauri): the entries and their cap, the filter, the badge, the copy text, the
 // rule that opens the drawer by itself, and the one-line texts of the events the app logs. Host tests: apps/desktop/ui/tests/log.test.ts.
+import { firmwarePatchSetLabel, hasFirmwareRuntime } from '@digi/workbench-core/firmware/firmware-image.ts';
+import type { RuntimePatch } from '@digi/workbench-core/runtime/runtime.ts';
 import type { ReloadReport } from '@digi/workbench-core/runtime/reload.ts';
 import type { FirmwareRun } from '@digi/workbench-core/firmware/env.ts';
 import type { JobLogLine } from '@digi/workbench-core/jobs/jobs.ts';
@@ -277,26 +279,20 @@ export interface FirmwareLoad {
   name: string;
   device: string;
   version: string;
-  /** Whether the load asked for the digikit runtime, and what the controller reported of it. */
-  runtime: boolean;
-  patch?: { patched: boolean; set?: string; cache_hit?: boolean } | null;
+  /** The patch information of the booted image. */
+  patch?: RuntimePatch | null;
   ms: number;
 }
 
 /** A firmware load or boot that worked. */
 export function firmwareEntry(f: FirmwareLoad): LogInput {
-  let runtime = 'no runtime';
-  if (f.patch?.patched)
-    runtime = `runtime ${f.patch.set ?? ''}${f.patch.cache_hit ? ' (cached image)' : ' (patched now)'}`.replace(
-      '  ',
-      ' ',
-    );
-  else if (f.patch) runtime = 'patched image, loaded as it is';
-  else if (f.runtime) runtime = 'runtime requested, not applied';
+  const info = { runtime: f.patch ?? null };
+  const patchSet = f.patch === undefined ? 'patch set unknown' : firmwarePatchSetLabel(info);
+  const runtime = f.patch !== undefined && !hasFirmwareRuntime(info) ? ' · no runtime' : '';
   return {
     source: 'firmware',
     level: 'info',
-    text: `loaded ${f.name} · ${f.device} ${f.version} · ${runtime} · boot ${duration(f.ms)}`,
+    text: `loaded ${f.name} · ${f.device} ${f.version} · ${patchSet}${runtime} · boot ${duration(f.ms)}`,
   };
 }
 

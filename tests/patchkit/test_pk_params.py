@@ -55,9 +55,14 @@ def test_rules_are_declared_for_the_three_anchors():
             len(rules["cf.param.fn.value_class"]["hash"]) == 32
             and rules["cf.param.fn.value_class"]["len"] == 10
         )
-    # The table scans are DT2/DN2-specific: every rule must name its devices, so a new device never matches by accident.
+    # The table scans of 60-byte rows are DT2/DN2-specific: every rule must name its devices, so a new device never matches by accident;
+    # a scan for another device names its table and its row size.
+    assert all(r.get("devices") for r in params_rules)
     assert all(
-        r.get("devices") and set(r["devices"]) <= {"dt2", "dn2"} for r in params_rules
+        set(r["devices"]) <= {"dt2", "dn2"}
+        or (r["table"] == "cf.param.data.descriptor_table" and r["row"] == 52)
+        for r in params_rules
+        if r["kind"] in ("cf_params_refs", "cf_params_bounds")
     )
 
 
@@ -128,3 +133,30 @@ def test_multi_site_rules_give_one_anchor_per_site_and_honour_exclusions():
     assert [a["addr"] for a in pr.resolve_cf_multi(cf, ex, fn)] == [0x1000 + 4]
     with pytest.raises(pr.ResolveError):
         pr.resolve_cf_multi(cf, ex, {})
+
+
+def test_a_table_with_its_own_row_size_keeps_the_first_row_references_that_are_operands():
+    from types import SimpleNamespace
+
+    # base 0x1000, a table of 3 rows of 8 bytes at 0x2000. Words: `lea table,A0` (a reference to row 0), the same reference as a
+    # bare data word (no instruction before it), a reference to row 2 (a later row) and a bound `cmpi.l #3,D1; scs`.
+    code = bytes.fromhex(
+        "41f90000200000000000200441f9000020100c810000000355c1" + "00" * 8
+    )
+    main = code
+    cf = SimpleNamespace(
+        main=main,
+        base=0x1000,
+        bytes_at=lambda a, k: main[a - 0x1000 : a - 0x1000 + k],
+    )
+    known = {"t": {"addr": 0x2000, "len": 24}}
+    refs = {"name": "r", "kind": "cf_params_refs", "table": "t", "row": 8}
+    got = [a["addr"] for a in pr.resolve_cf_multi(cf, refs, known)]
+    assert got == [0x1000 + 2, 0x1000 + 8, 0x1000 + 14]
+    # first_rows keeps the references into row 0 and 1 only; operands_only drops the bare data word
+    first = {**refs, "first_rows": 1, "operands_only": True}
+    assert [a["addr"] for a in pr.resolve_cf_multi(cf, first, known)] == [0x1000 + 2]
+    bounds = {"name": "b", "kind": "cf_params_bounds", "table": "t", "row": 8}
+    assert [a["addr"] for a in pr.resolve_cf_multi(cf, bounds, known)] == [0x1000 + 18]
+    with pytest.raises(pr.ResolveError):
+        pr.resolve_cf_multi(cf, refs, {})

@@ -21,6 +21,8 @@ pub struct Patched {
     /// The stock image's SHA-256 (the base of the patched one).
     pub base_sha256: String,
     pub set: String,
+    /// The image id its runtime reports, absent for a build without a runtime.
+    pub image_id: Option<[u8; 8]>,
     /// The modules applied, requirements included, in apply order.
     pub modules: Vec<String>,
     pub cache_hit: bool,
@@ -149,11 +151,12 @@ pub fn prepare(root: &Path, stock: &[u8], set: &str) -> Result<Outcome, String> 
     let key = cache_key(root, &lib, &modules, &fw.syx_sha256, set)?;
     let file = cache_file(root, &fw.syx_sha256, set, &key);
     let base_sha256 = fw.syx_sha256.clone();
-    let patched = |syx: Vec<u8>, modules: Vec<String>, cache_hit: bool| {
+    let patched = |syx, modules, image_id, cache_hit| {
         Ok(Outcome::Patched(Patched {
             syx,
             base_sha256: base_sha256.clone(),
             set: set.to_string(),
+            image_id,
             modules,
             cache_hit,
             cache_file: file.clone(),
@@ -164,19 +167,21 @@ pub fn prepare(root: &Path, stock: &[u8], set: &str) -> Result<Outcome, String> 
             .ok()
             .flatten()
             .is_some_and(|r| r.base_sha256 == base_sha256)
+        && let Ok(image_id) = patchkit::imageid::read_syx(&syx)
+        && !matches!(image_id, Some((_, false)))
     {
         // the same `id@version` names an apply reports (`plan.modules`), so a cache hit and a build list alike
         let tags = modules
             .iter()
             .map(|i| lib.get(i).map_or_else(|| i.clone(), |m| m.tag()))
             .collect();
-        return patched(syx, tags, true);
+        return patched(syx, tags, image_id.map(|(id, _)| id), true);
     }
     let reg = Registry::from_dir(&root.join("ports")).map_err(e)?;
     // the image is booted in the emulator and never flashed: the flash container cap does not apply
     let out = apply::apply_with(stock, &reg, &lib, &modules, emulator_options()).map_err(e)?;
     write_whole(&file, &out.syx)?;
-    patched(out.syx, out.plan.modules, false)
+    patched(out.syx, out.plan.modules, out.image_id, false)
 }
 
 /// The stock image with this SHA-256 in `<root>/firmware/`, for a session that loaded an already patched image (it knows the base's
@@ -573,6 +578,23 @@ mod tests {
         };
         assert_eq!(sorted(&again), sorted(&first));
         assert_eq!(again.syx, first.syx);
+        assert!(first.image_id.is_some());
+        assert_eq!(again.image_id, first.image_id);
+        let device_recipe = match prepare(&dir, &stock, "device").unwrap() {
+            Outcome::Patched(p) => p,
+            Outcome::AlreadyPatched => panic!("stock has no patch record"),
+        };
+        let flash = patchkit::flash::prepare_in_repo(&root(), &stock, false, "device").unwrap();
+        assert!(flash.ok(), "{:?}", flash.failed());
+        assert_eq!(flash.recipe.as_deref(), Some(device_recipe.set.as_str()));
+        let mut flashed_modules = verify::patch_record(&flash.image).unwrap().unwrap().modules;
+        flashed_modules.sort();
+        assert_eq!(flashed_modules, sorted(&device_recipe));
+        assert!(device_recipe.image_id.is_some());
+        assert_eq!(
+            patchkit::imageid::read_syx(&device_recipe.syx).unwrap(),
+            device_recipe.image_id.map(|id| (id, true))
+        );
         // The patched image goes on as it is.
         assert!(matches!(
             prepare(&dir, &first.syx, "emulator").unwrap(),
