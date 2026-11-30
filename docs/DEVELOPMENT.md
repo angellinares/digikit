@@ -103,11 +103,13 @@ mise run wb:app -- --cf-only      # ColdFire only: no DSP, no audio (a build wit
 mise run wb -- --no-dsp           # start with the "DSP" tick off: ColdFire only, a peer CPU is replaced by the mailbox responder; the tick turns it on again
 ```
 
-`mise run wb` (alias of `workbench`) runs `tools/emulator/workbench.py`. It sets only the environment and then runs
-`tauri dev --release --features repo-modules,sharc,play,cf-profile -- --no-default-features` (without the default
-`custom-protocol` feature, so the window loads the Vite server instead of a UI built into the binary): the PGO flags and target
-directory when a profile exists (a stale profile is still used), the core libraries for DN2 and DT2 from the core store,
-the fast tiers for both core slots, and `DIGI_EMU_PEER_AUDIO`. Vite serves the UI with hot reload, including the
+`mise run wb` (alias of `workbench`) runs `emu:cores` (Python, only when a core source changed; writes
+`out/native/run/cores.json`) and then `tauri dev --release --features repo-modules,sharc,play,cf-profile -- --no-default-features`
+directly (without the default `custom-protocol` feature, so the window loads the Vite server instead of a UI built into the
+binary). The app sets its own emulator environment (core libraries from `cores.json`, fast tiers from
+`config/emulator.json`, peer audio), and an explicitly set variable wins. PGO is used when
+`out/native/pgo/both/<triple>/current.profdata` exists (training points it; a stale profile is still used). Plain
+`pnpm --filter @digi/desktop dev` works the same once `cores.json` exists. Vite serves the UI with hot reload, including the
 workspace packages (their exports point at `src`). A change in the desktop crate makes tauri rebuild and relaunch the app.
 
 The window opens with no emulator. The emulator starts when a firmware is loaded, from the file chooser or by the

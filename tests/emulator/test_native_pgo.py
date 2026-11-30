@@ -480,6 +480,33 @@ def test_fresh_profiles_prefer_the_both_profile_and_fall_back_to_the_device(
     assert native_pgo.fresh_profiles(["dn2"], {}) == {"dn2": pathlib.Path("/both.p")}
 
 
+def test_link_current_creates_replaces_and_removes_the_link(tmp_path, monkeypatch):
+    state = tmp_path / "state"
+    (state / "profiles").mkdir(parents=True)
+    first = state / "profiles" / "a.profdata"
+    second = state / "profiles" / "b.profdata"
+    first.write_bytes(b"a")
+    second.write_bytes(b"b")
+    found = {"profile": str(first)}
+    monkeypatch.setattr(native_pgo, "device_state", lambda device="dn2": state)
+    monkeypatch.setattr(
+        native_pgo, "newest_profile", lambda d, e=None: found["profile"]
+    )
+    link = state / "current.profdata"
+
+    assert native_pgo.link_current("both") == link
+    assert os.readlink(link) == "profiles/a.profdata"
+
+    found["profile"] = str(second)
+    native_pgo.link_current("both")
+    assert os.readlink(link) == "profiles/b.profdata"
+    assert link.read_bytes() == b"b"
+
+    found["profile"] = None
+    assert native_pgo.link_current("both") is None
+    assert not link.is_symlink()
+
+
 def test_the_package_list_of_a_tree_is_computed_once_per_lock_state(
     tmp_path, monkeypatch
 ):

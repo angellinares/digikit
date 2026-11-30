@@ -42,6 +42,12 @@ fn options(root: &Path, sha: &str) -> Result<AudioOptions, String> {
         root.join(dir)
     };
     let (image, state, snapshot) = inputs_in(&dir, short, sha)?;
+    let core_var = format!("DIGI_SHARC_CORE_LIB_{}", short.to_uppercase());
+    if std::env::var_os(&core_var).is_none_or(|v| v.is_empty()) {
+        return Err(format!(
+            "{short}: SHARC core library not built: run `mise run emu:cores`"
+        ));
+    }
     let expected_syx = firmware
         .filename
         .as_ref()

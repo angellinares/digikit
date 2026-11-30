@@ -14,8 +14,49 @@ description = "Install the Python and web dependencies"
 
 [workbench]
 alias = "wb"
-run = "uv run python -m tools.emulator.workbench"
-description = "Open the desktop Workbench in development mode: Tauri dev with Vite hot reload, release Rust with PGO when a profile exists, and the emulator started only when a firmware is loaded. Arguments go to the app (`mise run wb -- FILE.syx`). Assets (patchkit wasm, ports, services) build in the background; `--no-assets` skips them. Use `wb:app` for the production-mode launch."
+depends = ["emu:cores"]
+usage = '''
+arg "[args]..." var=#true help="arguments for the app"
+'''
+run = '''
+eval set -- "$usage_args"
+cd "$MISE_PROJECT_ROOT"
+VARIANT=cfprof
+TARGET=""
+PROFDATA="$PWD/out/native/pgo/both/aarch64-apple-darwin/current.profdata"
+if [ "$(uname -sm)" = "Darwin arm64" ] && [ -e "$PROFDATA" ]; then
+  export RUSTFLAGS="-Cprofile-use=$PROFDATA -Cllvm-args=-no-pgo-warn-mismatch"
+  VARIANT=pgo-use-both
+  TARGET="--target aarch64-apple-darwin"
+fi
+ASSETS=1
+for a in "$@"; do
+  shift
+  if [ "$a" = "--no-assets" ]; then ASSETS=0; else set -- "$@" "$a"; fi
+done
+PENDING=out/native/run/wb-assets.pending
+if [ "$ASSETS" = 1 ]; then
+  if [ -f "$PENDING" ] && kill -0 "$(cat "$PENDING")" 2>/dev/null; then
+    echo "assets already building in the background: out/native/run/wb-assets.log"
+  else
+    mkdir -p out/native/run
+    ( pnpm nx:pilot run @digi/desktop:wb-assets --output-style=stream > out/native/run/wb-assets.log 2>&1; rm -f out/native/run/wb-assets.pending ) &
+    echo $! > "$PENDING"
+    echo "assets building in the background: out/native/run/wb-assets.log"
+  fi
+fi
+exec node tools/nx/rust-env.mjs --variant "$VARIANT" -- pnpm --filter @digi/desktop exec tauri dev --release --features repo-modules,sharc,play,cf-profile $TARGET -- --locked --no-default-features -- "$@"
+'''
+description = "Open the desktop Workbench in development mode: Tauri dev with Vite hot reload, release Rust with PGO when a profile exists (out/native/pgo/both/<triple>/current.profdata, a stale profile is still used), and the emulator started only when a firmware is loaded. The app sets its own emulator environment (core libraries from out/native/run/cores.json, fast tiers, peer audio); only `emu:cores` (core libraries, skipped by mise when its sources are unchanged) runs before `tauri dev`. Arguments go to the app (`mise run wb -- FILE.syx`). Assets (patchkit wasm, ports, services) build in the background; `--no-assets` skips them. Use `wb:app` for the production-mode launch."
+
+["emu:cores"]
+sources = ["out/native/*-audio/gen/**", "out/native/gen-index.json", "packages/emulator/sharc-core-lib/**", "packages/emulator/sharc-gen/**", "packages/emulator/sharc-rt/**", "Cargo.lock", "mise.toml", "out/native/pgo/*/*/profiles/*.profdata"]
+outputs = ["out/native/run/cores.json"]
+run = [
+  "uv run python -m tools.devtools.verify_build cores --pgo --env-out out/native/run/cores.json",
+  "uv run python -m tools.emulator.native_pgo link-current --device both",
+]
+description = "Build or restore each device's SHARC core library from the core store and record the paths in out/native/run/cores.json; also point the PGO profile link. mise skips it when no source changed."
 
 ["wb:app"]
 depends = ["workbench:inputs"]

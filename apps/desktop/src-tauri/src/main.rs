@@ -17,6 +17,7 @@ mod bulk_port;
 mod desktop_runtime;
 mod dsp_capture;
 mod dsp_quality;
+mod emulator_env;
 mod files_save;
 mod firmware;
 mod imported;
@@ -218,12 +219,21 @@ async fn emu_pick_syx(
         .map(|p| p.display().to_string()))
 }
 
-/// How the running binary was built: the PGO state the launcher passed in the environment (null when unknown).
+/// How the running binary was built: the PGO state a launcher passed in the environment, else what `build.rs` recorded.
 #[tauri::command]
 async fn emu_build_info() -> Value {
+    let built = env!("DIGI_PGO_BUILD");
+    let (status, detail) = if built.is_empty() {
+        (
+            "missing",
+            "built without a PGO profile: train with `mise run perf:pgo`",
+        )
+    } else {
+        ("ok", "")
+    };
     serde_json::json!({
-        "pgo": std::env::var("DIGI_PGO_STATUS").ok(),
-        "pgo_detail": std::env::var("DIGI_PGO_DETAIL").ok(),
+        "pgo": std::env::var("DIGI_PGO_STATUS").unwrap_or_else(|_| status.to_string()),
+        "pgo_detail": std::env::var("DIGI_PGO_DETAIL").unwrap_or_else(|_| detail.to_string()),
     })
 }
 
@@ -576,6 +586,14 @@ fn main() {
                 process::exit(1)
             }
         }
+    }
+    // The emulator's defaults come before the context and any thread; a variable the caller set stays as set.
+    {
+        let checkout = digi_control::runtime_patch::find_root(None).ok();
+        // Only a checkout's run folder holds `cores.json`.
+        let run_dir =
+            state_dirs::StateDirs::new(checkout.clone(), None, None).map(|dirs| dirs.run());
+        emulator_env::EmulatorEnv::load(run_dir.as_deref(), checkout.as_deref()).apply();
     }
     let context = tauri::generate_context!();
     let identifier = context.config().identifier.clone();

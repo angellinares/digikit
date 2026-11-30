@@ -2,7 +2,7 @@
 """Build the desktop emulator once, then run the binary.
 
 This is the launcher of `mise run wb:app`, the daemon (`emu:serve`), PGO training and
-the scenarios. `mise run wb` uses tools/emulator/workbench.py instead.
+the scenarios.
 
 With local ready inputs and a generated core (built as a core library into the shared store, tools/devtools/core_store.py: the
 app and the daemon hold no generated core themselves), the app gets coupled audio; it
