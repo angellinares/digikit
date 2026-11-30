@@ -35,6 +35,12 @@ export interface CardOptions extends Partial<Omit<SelRecord, 'paths'>> {
   systemPackage?: false;
   /** Verified DT2 firmware (.syx) that seeds the boot project; omit for none. */
   syx?: string;
+  /** Where the seed folder is built, kept for inspection. Default: `seed-<name>` beside the card directory. */
+  seed?: string;
+  /** Store paths written as the seed's `digikit/selection.txt` (a card that boots with them selected), not as the record copies of `selection`. */
+  seedSelection?: string[];
+  /** Called with the output of the `plusdrive build` run. */
+  onBuilt?: (log: { stdout: string; stderr: string }) => void;
   /** Selected store paths, written to both copies. Undefined or null: no record. */
   selection?: string[] | null;
   /** Each copy as given: raw bytes, null (left alone) or 'torn' (the record of the options with a bit flipped: its CRC fails). */
@@ -45,28 +51,43 @@ export interface CardOptions extends Partial<Omit<SelRecord, 'paths'>> {
   foreign?: Record<number, Buffer>;
 }
 
-/** Python `Ctx.card` / `Rig.card`: a card with the store of `modules` and the record copies. Returns the card file. */
-export async function buildCard(device: Device, o: CardOptions): Promise<string> {
+/**
+ * The base image of `o`: the one seed-and-build sequence of every card (system package, store files, drive files, selection text, `plusdrive build`).
+ * Removes the card directory `<o.dir>/<o.name>` first and returns its `card.img`.
+ */
+export async function buildBaseImage(device: Device, o: CardOptions): Promise<string> {
   const dir = path.join(o.dir, o.name ?? 'card');
   const out = path.join(dir, 'card.img');
   fs.rmSync(dir, { recursive: true, force: true });
   if (o.folder && (o.modules?.length || o.drive?.length))
     throw new Error('buildCard: `folder` excludes `modules` and `drive`');
-  if (!o.base) {
-    const seed = path.join(o.dir, `seed-${o.name ?? 'card'}`);
-    fs.rmSync(seed, { recursive: true, force: true });
-    await buildCardImage({
-      root: repoRoot(),
-      device,
-      output: out,
-      syx: o.syx,
-      folder: o.folder,
-      store: o.modules,
-      drive: o.drive,
-      systemPackage: o.systemPackage !== false ? systemPackageFile() : undefined,
-      seed,
-    });
-  }
+  const seed = o.seed ?? path.join(o.dir, `seed-${o.name ?? 'card'}`);
+  fs.rmSync(seed, { recursive: true, force: true });
+  const log = await buildCardImage({
+    root: repoRoot(),
+    device,
+    output: out,
+    syx: o.syx,
+    folder: o.folder,
+    store: o.modules,
+    drive: o.drive,
+    systemPackage: o.systemPackage !== false ? systemPackageFile() : undefined,
+    selection: o.seedSelection,
+    seed,
+  });
+  o.onBuilt?.(log);
+  return out;
+}
+
+/** Python `Ctx.card` / `Rig.card`: a card with the store of `modules` and the record copies. Returns the card file. */
+export async function buildCard(device: Device, o: CardOptions): Promise<string> {
+  const dir = path.join(o.dir, o.name ?? 'card');
+  const out = path.join(dir, 'card.img');
+  if (o.base) {
+    fs.rmSync(dir, { recursive: true, force: true });
+    if (o.folder && (o.modules?.length || o.drive?.length))
+      throw new Error('buildCard: `folder` excludes `modules` and `drive`');
+  } else await buildBaseImage(device, o);
   const sectors = new Map<number, Buffer>();
   if (o.selection != null || o.recs) {
     const map = o.map ?? (o.base ? currentRecord(recordsIn(o.base, device))?.map : undefined);

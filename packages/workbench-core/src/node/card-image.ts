@@ -48,7 +48,7 @@ export function installSystemPackage(seed: string, file: string): void {
 }
 
 /** Assemble a fresh base image. PlusDrive owns the verified superblock; callers own overlays and boot behavior. */
-export async function buildCardImage(options: CardImage): Promise<void> {
+export async function buildCardImage(options: CardImage): Promise<{ stdout: string; stderr: string }> {
   const { root, device, output, syx, folder, systemPackage, selection } = options;
   const seed = options.seed ?? fs.mkdtempSync(path.join(os.tmpdir(), 'digi-card-seed-'));
   try {
@@ -67,11 +67,12 @@ export async function buildCardImage(options: CardImage): Promise<void> {
         bytes: Buffer.from(selection.join('\n') + '\n'),
       });
     fs.mkdirSync(path.dirname(output), { recursive: true });
-    await exec(
+    const { stdout, stderr } = await exec(
       plusdrivePath(root),
       ['build', seed, '-o', output, '--device', device, ...(syx ? ['--syx', syx] : ['--no-project'])],
       { cwd: root, timeout: options.timeoutMs ?? 60_000 },
     );
+    return { stdout, stderr };
   } finally {
     if (!options.seed) fs.rmSync(seed, { recursive: true, force: true });
   }
