@@ -1,18 +1,15 @@
-import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { promisify } from 'node:util';
-import { type Device, repoRoot, type RuntimeBaseline } from '@digi/test-support';
+import { type Device, type RuntimeBaseline } from '@digi/test-support';
 import { aggregate } from '../aggregate-error.ts';
 import { withReusablePatchedSession } from '../reusable-session.ts';
 import { record } from './artifacts.ts';
-import { cachedCard, cardKey, fileSha } from './card-cache.ts';
+import { seededCard, serviceEntries } from './card-builder.ts';
 import { plusdriveBinary } from './card-store.ts';
-import { installSystemPackage } from './system-package.ts';
 import { FIRMWARE, claimRunDir } from './devices.ts';
 import { moduleArtifact } from './module-artifact.ts';
-import { neededServices, portFile } from './service-files.ts';
+import { portFile } from './service-files.ts';
 import { bounded } from './guest-access.ts';
 import { evidence, evidenceCollector, type RequireAudible } from './fx-evidence.ts';
 import { options } from './devices.ts';
@@ -36,8 +33,6 @@ export { withPausedFxProtocol } from './paused-fx-protocol.ts';
 export { inspectFxBoot } from './fx-boot-inspection.ts';
 export { selectSine } from './sine-selection.ts';
 
-const exec = promisify(execFile);
-const root = repoRoot();
 export interface FxCardPreset {
   /** Store paths (modules/m0.dkm, etc.) in boot order; every card contains the complete scenario inventory. */
   selection: string[];
@@ -121,52 +116,29 @@ export function withPreparedFxSession(device: Device, scope: string, config: Pre
           )
             throw new Error(`invalid route preset selection ${tag}`);
           const files = inventory.map((id, index) => ({ name: `m${index}.dkm`, file: moduleArtifact(device, id) }));
-          // the services the inventory needs (fx.dks), go to digikit/services as packed, with the port file in digikit/ports; a preset with `noServices` leaves out all (`true`) or the named ones (the effect is refused)
-          const services = neededServices(files.map((f) => f.file))
-            .filter((needed) => !dropsService(preset.noServices, needed.service))
-            .map((needed) => (cardServices.add(needed.service), needed))
-            .map((needed) => ({ name: `${needed.service}.dks`, file: moduleArtifact(device, needed.moduleId) }));
-          const port = services.length ? portFile(device) : undefined;
-          // The card is built in WORK (`<work>/card/card.img`).
-          const produce = async (work: string) => {
-            // The seed stays in the card dir: tests read the built modules from it.
-            const seed = path.join(work, 'card', 'seed');
-            const destination = path.join(seed, 'digikit', 'modules');
-            fs.mkdirSync(destination, { recursive: true });
-            installSystemPackage(seed);
-            for (const f of files) fs.copyFileSync(f.file, path.join(destination, f.name));
-            const serviceDir = path.join(seed, 'digikit', 'services');
-            fs.mkdirSync(serviceDir, { recursive: true });
-            for (const f of services) fs.copyFileSync(f.file, path.join(serviceDir, f.name));
-            if (port) {
-              const portDir = path.join(seed, 'digikit', 'ports');
-              fs.mkdirSync(portDir, { recursive: true });
-              fs.copyFileSync(port.file, path.join(portDir, path.basename(port.name)));
-            }
-            fs.writeFileSync(path.join(seed, 'digikit', 'selection.txt'), preset.selection.join('\n') + '\n');
-            const out = path.join(work, 'card', 'card.img');
-            fs.mkdirSync(path.dirname(out), { recursive: true });
-            const built = await exec(binary, ['build', seed, '-o', out, '--device', device], {
-              cwd: root,
-              timeout: 30_000, // host work is invisible to the emulator watchdog
-            });
-            record(artifacts, `card-${tag}`, { stdout: built.stdout, stderr: built.stderr });
-            if (preset.settings?.length) {
-              record(artifacts, `settings-${tag}`, seedSettingsCard(out, device, preset.settings));
-            }
-            return out;
-          };
+          // the services the inventory needs (fx.dks) go on the card as packed, with the port file; a preset with `noServices` leaves out all (`true`) or the named ones (the effect is refused)
+          const services = serviceEntries(
+            device,
+            files.map((f) => f.file),
+            (needed) => !dropsService(preset.noServices, needed.service),
+          );
+          for (const entry of services) cardServices.add(entry.service);
           // Every preset is built once into the card cache: equal inputs (the files, the selection and the seeded settings; the code that seeds them is among the
           // builder sources of the key) give the same card (and snapshot).
-          const key = cardKey(device, {
+          const cardImage = await seededCard(device, {
             kind: 'fx-route-preset',
-            modules: files.map((f) => ({ name: f.name, sha: fileSha(f.file) })),
-            services: services.map((f) => ({ name: f.name, sha: fileSha(f.file) })),
-            port: port ? fileSha(port.file) : undefined,
+            modules: files,
+            services,
+            port: services.length ? portFile(device) : undefined,
             selection: preset.selection,
             settings: preset.settings?.length ? preset.settings : undefined,
+            onBuilt: (log) => record(artifacts, `card-${tag}`, log),
+            after: (out) => {
+              if (preset.settings?.length) {
+                record(artifacts, `settings-${tag}`, seedSettingsCard(out, device, preset.settings));
+              }
+            },
           });
-          const cardImage = await cachedCard(key, produce);
           const boot = planSymbol(prepared.plan, 'DKRT_BOOT');
           if (!prepared.preparedImage) throw new Error('explicit route plan lacks prepared image identity');
           baselines.set(tag, {

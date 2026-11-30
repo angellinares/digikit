@@ -37,7 +37,8 @@ import {
   skipEmptyHalf,
 } from './devices.ts';
 import { moduleArtifact, moduleStorePath } from './module-artifact.ts';
-import { neededServices, portFile, requireCoupledForServices, servicePath } from './service-files.ts';
+import { serviceEntries } from './card-builder.ts';
+import { portFile, requireCoupledForServices } from './service-files.ts';
 import { expectRuntimeUi } from './ready.ts';
 import {
   planSymbol,
@@ -149,10 +150,13 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
     const files = modules.map((m) => (typeof m === 'string' ? mod(m) : m));
     // the services that these modules need go on the card too, as packed, with the port file of the firmware (`service-files.ts`)
     // only the files of `modules/` are modules: samples, other data and the service files of a test have no NEEDS
-    const needed = neededServices(files.filter((m) => m.name.startsWith('modules/')).map((m) => m.file));
+    const needed = serviceEntries(
+      device,
+      files.filter((m) => m.name.startsWith('modules/')).map((m) => m.file),
+    );
     const services: { name: string; file: string }[] = needed
-      .filter((n) => !files.some((m) => m.name === servicePath(n.service)))
-      .map((n) => ({ name: servicePath(n.service), file: moduleArtifact(device, n.moduleId) }));
+      .filter((n) => !files.some((m) => m.name === n.name))
+      .map(({ name, file }) => ({ name, file }));
     // the port file the services resolve their firmware names from (a test that lists its own port file keeps it)
     if (
       (services.length || files.some((m) => m.name.startsWith('services/'))) &&
