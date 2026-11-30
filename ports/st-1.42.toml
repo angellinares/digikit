@@ -2125,6 +2125,16 @@ mark = "O"
 rule = "fw/project:cf_func"
 
 [[anchor]]
+name = "cf.project.fn.mmcfs"
+cpu = "cf"
+kind = "code"
+addr = 0x4016f292
+len = 4
+sha256 = "9d173d59041b301888ec7a85e552356c0a38f1538ed266082f5001737ceb2308"
+mark = "D"
+rule = "fw/project:cf_func"
+
+[[anchor]]
 name = "cf.project.fn.serialize"
 cpu = "cf"
 kind = "code"
@@ -2181,7 +2191,7 @@ kind = "code"
 addr = 0x4005a898
 len = 8
 sha256 = "20c2dfdaa3b9a470ff3b9317fc6f72c4d92163ec77355ac11e4fcb3c655c7ad0"
-mark = "O"
+mark = "V"
 rule = "fw/project:cf_func"
 
 [[anchor]]
@@ -2191,7 +2201,7 @@ kind = "code"
 addr = 0x4005a81a
 len = 6
 sha256 = "a17b5d1cfb8ae40acddb98acafd71bd34efb584e5fc5c7a54c8f73b94b5ef675"
-mark = "O"
+mark = "V"
 rule = "fw/project:cf_func"
 
 [[anchor]]
@@ -2202,7 +2212,7 @@ addr = 0x400c2116
 src = 0x4005a7c0
 len = 8
 sha256 = "b872a1ae435424ac46bee530d895c4f25114a943a90937d9fb3c7a4fc6437c41"
-mark = "O"
+mark = "V"
 rule = "fw/project:cf_call"
 
 [[anchor]]
@@ -2212,7 +2222,7 @@ kind = "code"
 addr = 0x4001a7d4
 len = 8
 sha256 = "86e679d731efc375264c33f871bbaa4e5cfd289975fec313cf95de9801bf4ef0"
-mark = "O"
+mark = "V"
 rule = "fw/project:cf_func"
 
 [[anchor]]
@@ -2222,8 +2232,19 @@ kind = "code"
 addr = 0x4006f2ce
 len = 6
 sha256 = "520eee8e2246a361c55f086c46d0223040654c9eea787aa2d7df07fb0bc073f7"
-mark = "O"
+mark = "V"
 rule = "fw/project:cf_func"
+
+[[anchor]]
+name = "cf.project.value.rec_base"
+cpu = "cf"
+kind = "value"
+addr = 0xc
+src = 0x4011053d
+len = 1
+sha256 = "ef6cbd2161eaea7943ce8693b9824d23d1793ffb1c0fca05b600d3899b44c977"
+mark = "D"
+rule = "fw/project:cf_imm"
 
 [[anchor]]
 name = "cf.project.value.slot_byte"
@@ -3055,6 +3076,47 @@ name = "cf.peer.hook.nor_read_lea"
 site = "cf.peer.site.nor_read_lea"
 mode = "replace"
 clobbers = ["a2", "ccr"]
+
+[[hook]]
+name = "cf.project.hook.clear_many_exit"
+site = "cf.project.site.clear_many_exit"
+mode = "replace"
+len = 8
+kind = "tail"
+check = "20c2dfdaa3b9a470"
+
+[[hook]]
+name = "cf.project.hook.clear_one_exit"
+site = "cf.project.site.clear_one_exit"
+mode = "replace"
+len = 6
+kind = "tail"
+check = "a17b5d1cfb8ae40a"
+
+[[hook]]
+name = "cf.project.hook.paste_exit"
+site = "cf.project.site.paste_exit"
+mode = "replace"
+len = 6
+kind = "tail"
+check = "1f955be0672e3190"
+
+[[hook]]
+name = "cf.project.hook.save_exit"
+site = "cf.project.site.save_exit"
+mode = "replace"
+len = 8
+kind = "tail"
+check = "86e679d731efc375"
+
+[[hook]]
+name = "cf.project.hook.slot_set"
+site = "cf.project.site.slot_set"
+mode = "replace"
+clobbers = ["d1", "ccr"]
+len = 6
+kind = "tail"
+check = "520eee8e2246a361"
 
 [[hook]]
 name = "cf.rtos.hook.idle"

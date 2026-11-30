@@ -80,16 +80,28 @@ cpu = "cf"
 sig = "u32 ()"
 rule.dt2 = { kind = "cf_func", hash = "9075f0f4f2508449aee9897308864051", offset = 0x0, len = 4 }
 rule.dn2 = { kind = "cf_func", hash = "05c29994601b095f387f9406eb748abb", offset = 0x0, len = 4 }
+rule.st = { kind = "cf_func", hash = "b5a67759d154c735af7c93edf0e7e336", offset = 0x0, len = 4 }
 mark = "D"
 users = ["core/services/project"]
-doc = "`MmcFs *f(void)`: the card file system singleton (the getter of `std::_Sp_counted_ptr<MmcFs*>`; DT2 1.17 0x4019dbda, DN2 1.12 0x4018e0a8, DN2 1.11 0x4018ddc8; the code differs per image, the hash is unique on each). The firmware's listing of the 129 slots is in it [V]: the record of slot s is at +0x10 + s * 0x1c (slot 0x80 is the live mirror): byte 0 is nonzero when the slot exists (the name, header byte 8, is not empty; the firmware's own accessors test only this byte), byte 1 is 1 for a `DT1P` or `DN1P` header and 0 for the in-memory format magic 0xBEEFBACE, the u32 at +4 is a record format word [D] (5 on a cleared project), the 16 name bytes at +8 (no terminator is written), the u32 at +0x18 is the save stamp (header +0x18). The listing refresh `(MmcFs *, slot)` (DT2 0x4012f2fa, DN2 0x4012dbce) fills it and takes a mutex at +0x1e030 (DN2) or +0x1e034 (DT2) at entry. A header that cannot be read leaves the name \"ERROR\" with bytes 0 and 1 zero [D], unless the static header buffer still holds a valid magic. The project service reads name and stamp there. Not found on Syntakt."
+doc = "`MmcFs *f(void)`: the card file system singleton (the getter of `std::_Sp_counted_ptr<MmcFs*>`; DT2 1.17 0x4019dbda, DN2 1.12 0x4018e0a8, DN2 1.11 0x4018ddc8; the code differs per image, the hash is unique on each). The firmware's listing of the 129 slots is in it [V]: the record of slot s is at +0x10 + s * 0x1c (slot 0x80 is the live mirror): byte 0 is nonzero when the slot exists (the name, header byte 8, is not empty; the firmware's own accessors test only this byte), byte 1 is 1 for a `DT1P` or `DN1P` header and 0 for the in-memory format magic 0xBEEFBACE, the u32 at +4 is a record format word [D] (5 on a cleared project), the 16 name bytes at +8 (no terminator is written), the u32 at +0x18 is the save stamp (header +0x18). The listing refresh `(MmcFs *, slot)` (DT2 0x4012f2fa, DN2 0x4012dbce) fills it and takes a mutex at +0x1e030 (DN2) or +0x1e034 (DT2) at entry. A header that cannot be read leaves the name \"ERROR\" with bytes 0 and 1 zero [D], unless the static header buffer still holds a valid magic. The project service reads name and stamp there. On Syntakt 1.42 the getter is 0x4016f292 (the same `_Sp_counted_ptr<MmcFs*>` accessor, 122 call sites, unique hash), the records have the same size and field offsets, but the first record is at +0xc and the listing lock at +0x15580 (`cf.project.value.rec_base`); the firmware accessors are FUN_401104fe (exists byte), 0x40110618 (name) and 0x401106e2 (stamp). The 1.42 records are checked against image bytes of those accessors [D]."
+
+[[value]]
+name = "cf.project.value.rec_base"
+cpu = "cf"
+codegen = false
+rule.dt2 = { kind = "cf_imm", hash = "e7a89c7953b34657013e0830eced590a", offset = 0x3f, len = 1 }
+rule.dn2 = { kind = "cf_imm", hash = "3e7629d383e02fe3a843cec6fd343b52", offset = 0x3f, len = 1 }
+rule.st = { kind = "cf_imm", hash = "5079d8ccf7273e1ba6c47f05bca0a4c0", offset = 0x3f, len = 1 }
+mark = "D"
+users = ["core/services/project"]
+doc = "The offset of the first slot record in the `MmcFs` object (0x10 on DT2 1.17 and DN2 1.12, 0xc on Syntakt 1.42): the displacement byte of `move.b (rec_base,A0,D2*1),D2b` in the firmware's \"slot exists\" accessor (`MmcFs *, slot`: takes the listing lock, answers 0 for a slot above 0x80, else byte 0 of the record). It is a number, not an address (`cf_imm`): the record of slot s is at `MmcFs + rec_base + s * 0x1c`. The project service reads it as the address of an extern (`project_rec_base`, like `cf.project.value.slot_byte`), so the size and the field offsets inside a record stay constants of the service."
 
 [[site]]
 name = "cf.project.site.slot_set"
 cpu = "cf"
 rule.dt2 = { kind = "cf_func", hash = "d9416ff018bbb9f13907fd7e9487f36e", offset = 0x0, len = 6 }
 rule.dn2 = { kind = "cf_func", hash = "d9416ff018bbb9f13907fd7e9487f36e", offset = 0x0, len = 6 }
-rule.st = { kind = "cf_func", hash = "d9416ff018bbb9f13907fd7e9487f36e", offset = 0x0, len = 6, mark = "O" }
+rule.st = { kind = "cf_func", hash = "d9416ff018bbb9f13907fd7e9487f36e", offset = 0x0, len = 6 }
 mark = "V"
 users = ["core/services/project"]
 doc = "DT2 0x400c11ca, DN2 0x400bb7fa: the entry of the project slot setter `void set(int slot)` (slot at 4(SP); -1 is no project; writes the slot byte only on a change): `mvs.b (slot byte).l,D1` (6 bytes, a plain copy)."
@@ -110,7 +122,6 @@ cpu = "cf"
 mode = "replace"
 tail = true
 regs = { in = [], clobbers = ["d1", "ccr"] }
-devices = ["dt2", "dn2"]
 mark = "D"
 context = "task"
 users = ["core/services/project"]
@@ -121,7 +132,7 @@ name = "cf.project.site.save_exit"
 cpu = "cf"
 rule.dt2 = { kind = "cf_func", hash = "cdc5ea1e1c6063ed56a6dcf32a4e67a4", offset = 0xee, len = 8 }
 rule.dn2 = { kind = "cf_func", hash = "cdc5ea1e1c6063ed56a6dcf32a4e67a4", offset = 0xee, len = 8 }
-rule.st = { kind = "cf_func", hash = "cdc5ea1e1c6063ed56a6dcf32a4e67a4", offset = 0xee, len = 8, mark = "O" }
+rule.st = { kind = "cf_func", hash = "cdc5ea1e1c6063ed56a6dcf32a4e67a4", offset = 0xee, len = 8 }
 mark = "V"
 users = ["core/services/project"]
 doc = "DT2 0x40043b1e, DN2 0x4004027e: the one exit of the stock project save `int save(Project *, int slot, progress)` (the only rts is the next instruction): `movem.l (SP),D2-D4/A2-A6; lea 0x34(SP),SP` (8 bytes, a plain copy). D0.b is nonzero when the card write succeeded and D3 is the slot (0x80 on the mirror save)."
@@ -133,7 +144,6 @@ cpu = "cf"
 mode = "replace"
 tail = true
 regs = { in = ["d0", "d3"], clobbers = [] }
-devices = ["dt2", "dn2"]
 mark = "D"
 context = "task"
 users = ["core/services/project"]
@@ -144,7 +154,7 @@ name = "cf.project.site.clear_one_exit"
 cpu = "cf"
 rule.dt2 = { kind = "cf_func", hash = "98f2a56b7e645a2636ddcefb2ebf0b73", offset = 0x4a, len = 6 }
 rule.dn2 = { kind = "cf_func", hash = "98f2a56b7e645a2636ddcefb2ebf0b73", offset = 0x4a, len = 6 }
-rule.st = { kind = "cf_func", hash = "98f2a56b7e645a2636ddcefb2ebf0b73", offset = 0x4a, len = 6, mark = "O" }
+rule.st = { kind = "cf_func", hash = "98f2a56b7e645a2636ddcefb2ebf0b73", offset = 0x4a, len = 6 }
 mark = "V"
 users = ["core/services/project"]
 doc = "DT2 0x400a1368, DN2 1.12 0x4009b4de (function DT2 0x400a131e, DN2 0x4009b494, + 0x4a): the exit of the job callback of the stock clear of one project (`bool f(Job **)`, run on the BgWorker thread: slot = **arg, then the slot record is reset, written to the card and the listing refreshed, all inside the job): `movem.l 0x1c(SP),D2/A2/A3` (6 bytes, a plain copy); `lea 0x38(SP),SP; moveq 1,D0; rts` follow. SP is the entry SP - 0x38, so the job is at 0x3c(SP); D2 still holds the slot. The function always returns 1. Checked against image bytes [V]."
@@ -156,7 +166,6 @@ cpu = "cf"
 mode = "replace"
 tail = true
 regs = { in = [], clobbers = [] }
-devices = ["dt2", "dn2"]
 mark = "V"
 context = "task"
 users = ["core/services/project"]
@@ -167,7 +176,7 @@ name = "cf.project.site.clear_many_exit"
 cpu = "cf"
 rule.dt2 = { kind = "cf_func", hash = "eda04f2e77064222a73b84f4a05aa1ca", offset = 0x70, len = 8 }
 rule.dn2 = { kind = "cf_func", hash = "eda04f2e77064222a73b84f4a05aa1ca", offset = 0x70, len = 8 }
-rule.st = { kind = "cf_func", hash = "eda04f2e77064222a73b84f4a05aa1ca", offset = 0x70, len = 8, mark = "O" }
+rule.st = { kind = "cf_func", hash = "eda04f2e77064222a73b84f4a05aa1ca", offset = 0x70, len = 8 }
 mark = "V"
 users = ["core/services/project"]
 doc = "DT2 0x400a13e6, DN2 1.12 0x4009b55c (function DT2 0x400a1376, DN2 0x4009b4ec, + 0x70): the exit of the job callback of the stock clear of several projects (`bool f(Job **)`, run on the BgWorker thread, finishes its writes and refresh inside the job: **arg is a vector of 32-bit slots, begin at +0 and end at +4): `movem.l (SP),D2-D5/A2-A6; lea 0x34(SP),SP` (8 bytes, a plain copy); the rts follows. The job is at 0x38(SP); D0.b is the AND of the per-slot results. Checked against image bytes [V]."
@@ -179,7 +188,6 @@ cpu = "cf"
 mode = "replace"
 tail = true
 regs = { in = [], clobbers = [] }
-devices = ["dt2", "dn2"]
 mark = "V"
 context = "task"
 users = ["core/services/project"]
@@ -190,7 +198,7 @@ name = "cf.project.site.paste_exit"
 cpu = "cf"
 rule.dt2 = { kind = "cf_call", hash = "74201c46da5dc856daae9e5957420079", call = 0x16, offset = 0x11c, len = 8 }
 rule.dn2 = { kind = "cf_call", hash = "74201c46da5dc856daae9e5957420079", call = 0x16, offset = 0x11c, len = 8 }
-rule.st = { kind = "cf_call", hash = "74201c46da5dc856daae9e5957420079", call = 0x16, offset = 0x11c, len = 8, mark = "O" }
+rule.st = { kind = "cf_call", hash = "74201c46da5dc856daae9e5957420079", call = 0x16, offset = 0x11c, len = 8 }
 mark = "V"
 users = ["core/services/project"]
 doc = "DT2 0x400f55aa, DN2 1.12 0x400f6f86, DN2 1.11 0x400f6dba (function DT2 0x400f548e, DN2 0x400f6e6a, DN2 1.11 0x400f6c9e, + 0x11c): the one exit of the stock project paste `bool paste(ProjectCache *, int slot, bool)` (it runs on the BgWorker thread: it copies the clipboard's project over the slot record, stamp and name included, writes the card and refreshes the listing, all inside the job): `movem.l -0x38(A6),D2-D6/A2; unlk A6` (8 bytes, a plain copy; the rts follows). D0.b is nonzero when the copy reached the card write (the write's own result, `FUN_400f5150`, is discarded and not returned), D6 and 12(A6) the destination slot, A6 the frame. The function is found as the target of the `jsr` at +0x16 of the paste job callback (DT2 0x400a12f8, DN2 0x4009b46e, one strict hash on both), because the function's own strict hash differs between the devices (the project size is an immediate); `offset` is added to that target. Checked against image bytes [V]; bytes equal on all three images."
@@ -202,7 +210,6 @@ cpu = "cf"
 mode = "replace"
 tail = true
 regs = { in = ["d0", "d6"], clobbers = [] }
-devices = ["dt2", "dn2"]
 mark = "V"
 context = "task"
 users = ["core/services/project"]

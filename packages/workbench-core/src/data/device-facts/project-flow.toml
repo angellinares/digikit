@@ -40,3 +40,18 @@ confirm_text = { line1 = 0x50, line2 = 0x54 }
 popup_text = { lines_begin = 0x4c, lines_end = 0x50 }
 list_kind = { offset = 0x538, load = 0, save_as = 1, callback_offset = 0x544 }
 views = { main = 0x401e06f0, help_bubble = 0x402008e8, popup = 0x40207294, settings = 0x401ec864, project = 0x401ec718, list = 0x401ec284, name_editor = 0x40206f78, confirm = 0x4020671c, progress = [0x4020734c] }
+
+# Syntakt 1.42, resolved statically on the image against DT2 1.17 (finding 181): [D], not yet read on a device or the emulator. Same code as DT2 for every UI fact (ConfirmWindow, PopupWindow::vfunc_19,
+# ProjectManager constructor, Menu, MenuItem and the slot accessor have the same sizes and field offsets), so only addresses differ. The slot table record starts 0xc into the MmcFs object (0x10 on DT2/DN2).
+# SETTINGS has one more row than DT2 (GLOBAL FX MIX); PROJECT is still the first row and the flow selects it by label.
+[st."1.42"]
+transport_words = [0x43bd83bc, 0x43bd8424]
+current_slot_byte = 0x40653441
+mmcfs_pointer = 0x444e239c
+slot_table = { offset = 0xc, count = 129, stride = 0x1c, name_offset = 8, name_length = 16 }
+project_menu_items = 3
+menu = { view_offset = 0x38, items_begin = 4, items_end = 8, selected = 0x10, entry_size = 8, item_label = 0xc, item_id = 4 }
+confirm_text = { line1 = 0x50, line2 = 0x54 }
+popup_text = { lines_begin = 0x4c, lines_end = 0x50 }
+list_kind = { offset = 0x538, load = 0, save_as = 1, callback_offset = 0x544 }
+views = { main = 0x401c849c, help_bubble = 0x402374f0, popup = 0x4024182c, settings = 0x401d0db0, project = 0x401d0c64, list = 0x401d07c4, name_editor = 0x40241510, confirm = 0x40240cb4, progress = [0x402418e4] }

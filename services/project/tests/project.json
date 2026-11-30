@@ -44,6 +44,20 @@
             "reason": "loaded as the machine host the fixtures need; the machines service is not exercised here"
           }
         ]
+      },
+      {
+        "files": ["project-boot.device.test.ts"],
+        "devices": { "where": "capabilities.dsp", "is": "peer" },
+        "dsp": "zero",
+        "plusdrive": true,
+        "modules": ["digikit/debug", "test/project-user", "core/services/project"],
+        "firmwareOnly": "the firmware's own bytes resolve the service's hook sites and the listing getter on a device without a DSP, the hooked project code keeps running at the boot, and the listing records of the firmware's MmcFs object (the base `cf.project.value.rec_base`) show a project saved through the stock panel by name and existence: shown on the devices whose [capabilities] dsp is peer (the file skips the others); the record reading per base is a unit test (ListingLayout), the full stock-menu flow runs in project.device.test.ts",
+        "incidental": [
+          {
+            "module": "digikit/debug",
+            "reason": "loaded for its debug service (log and panel hooks the test uses); its own behaviour is not asserted here"
+          }
+        ]
       }
     ]
   }

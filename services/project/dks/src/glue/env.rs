@@ -1,8 +1,6 @@
 //! `Env` of the engine for `DkHost`: the engine's environment over the runtime's core, the firmware's slot records and the SDK imports (the UI task).
 use super::c_strings::{cpath, cstr};
-use super::firmware_project::{
-    firmware_mmcfs, firmware_slot, REC_BASE, REC_NAME, REC_SIZE, REC_STAMP,
-};
+use super::firmware_project::{firmware_listing, firmware_mmcfs, firmware_slot};
 use super::host::DkHost;
 use super::sdk_imports as sys;
 use super::sdk_imports::{FILE_KIND, POLL_END, POLL_ROW, STORE};
@@ -11,8 +9,7 @@ use core::ptr::{addr_of, read_volatile};
 use dkrt_abi::core_api::{CoreApi, LOG_INFO};
 use dkrt_svc_project::dkp::Ignore;
 use dkrt_svc_project::engine::{
-    stable_record, Env, ListPoll, ListRow, LiveJob, LoadedModule, ModuleId, ModulePath,
-    ModuleWarning, SlotRecord,
+    Env, ListPoll, ListRow, LiveJob, LoadedModule, ModuleId, ModulePath, ModuleWarning, SlotRecord,
 };
 use dkrt_svc_rt::ImportCore;
 
@@ -47,32 +44,14 @@ impl Env for DkHost {
         firmware_slot()
     }
     fn slot_record(&self, slot: u32) -> Option<SlotRecord> {
-        if slot > 0x80 {
-            return None;
-        }
-        // SAFETY: the MmcFs object is the firmware's; the layout is the constants above. The firmware refreshes the record under a mutex; the service reads it from the UI task tick.
+        let layout = firmware_listing()?;
+        // SAFETY: the MmcFs object is the firmware's and the layout is the port file's; the engine reads each byte of a record twice (no lock) and uses it only when both agree.
         unsafe {
             let fs = firmware_mmcfs();
             if fs == 0 {
                 return None;
             }
-            let r = (fs + REC_BASE + slot * REC_SIZE) as usize;
-            // no lock: the record is read twice and used only when both reads agree
-            stable_record(|| {
-                if read_volatile(r as *const u8) == 0 {
-                    return None;
-                }
-                let mut name = [0u8; 16];
-                let mut i = 0;
-                while i < 16 {
-                    name[i] = read_volatile((r + REC_NAME + i) as *const u8);
-                    i += 1;
-                }
-                Some(SlotRecord {
-                    name,
-                    stamp: read_volatile((r + REC_STAMP) as *const u32),
-                })
-            })
+            layout.record(fs as usize, slot, |a| read_volatile(a as *const u8))
         }
     }
     fn list_start(&mut self) -> i32 {
