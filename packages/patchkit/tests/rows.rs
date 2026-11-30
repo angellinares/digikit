@@ -515,3 +515,75 @@ fn value_class_hook_only_remaps_codes_inside_its_reservation() {
         );
     }
 }
+
+/// What `mf_track_type_store` of the machine-hooks object does for `byte` on `track`: the byte of the track in the type array afterwards (the array starts at `ARRAY`
+/// with `0xee` in every cell) and the register the firmware continues with (the track number in D0).
+fn run_track_type_store(m: &Module, dev: &str, first: u32, track: u32, byte: u8) -> (u8, u32) {
+    const ARRAY: u32 = 0x8000;
+    const SOURCE: u32 = 0x8100;
+    let externs = [
+        ("_ts_first", first as u64),
+        ("_ts_return", TAIL as u64),
+        ("_gn_stock", 64),
+        ("_gn_tail", TAIL as u64),
+    ]
+    .into_iter()
+    .map(|(k, v)| (k.to_string(), v))
+    .collect();
+    let l = linked(m, dev, "machine-hooks", &externs);
+    let mut ram = Ram(vec![0; 0x10000]);
+    ram.0[BASE as usize..BASE as usize + l.image.len()].copy_from_slice(&l.image);
+    ram.0[ARRAY as usize..ARRAY as usize + 12].fill(0xee);
+    ram.write8(SOURCE, byte).unwrap();
+    let mut cpu = Cpu::new();
+    cpu.pc = l.symbols["mf_track_type_store"] as u32;
+    cpu.sr = 0x2700;
+    cpu.a[0] = ARRAY;
+    cpu.a[1] = SOURCE;
+    cpu.d[2] = track;
+    cpu.a[7] = 0xf000;
+    for _ in 0..20 {
+        if cpu.pc == TAIL {
+            break;
+        }
+        cpu.step(&mut ram).unwrap();
+        assert_eq!(cpu.last_exception, None);
+    }
+    assert_eq!(cpu.pc, TAIL, "{dev} track {track} byte {byte:#x}");
+    (ram.read8(ARRAY + track).unwrap(), cpu.d[0])
+}
+
+#[test]
+fn an_analog_track_never_takes_a_run_time_type_and_a_digital_track_takes_any() {
+    let Some(lib) = Library::scan_repo_or_skip(&root()) else {
+        return;
+    };
+    let m = rows_module(&lib);
+    // the device whose machine-hooks object carries the guard (the one device that has one)
+    let dev = m
+        .manifest
+        .object
+        .iter()
+        .find(|o| o.path.contains("machine-hooks"))
+        .and_then(|o| o.devices.first())
+        .unwrap();
+    let first = 64;
+    // (track, type byte, stored): tracks 0 .. 7 take any byte, tracks 8 .. 11 only a signed byte below the first run-time type
+    for (track, byte, stored) in [
+        (9, 64, false),
+        (9, 71, false),
+        (8, 65, false),
+        (11, 64, false),
+        (9, 63, true),
+        (9, 5, true),
+        (9, 0xff, true),
+        (3, 64, true),
+        (7, 71, true),
+        (0, 5, true),
+    ] {
+        let (cell, d0) = run_track_type_store(m, dev, first, track, byte);
+        let expected = if stored { byte } else { 0xee };
+        assert_eq!(cell, expected, "track {track} byte {byte:#x}");
+        assert_eq!(d0, track, "the firmware continues with the track number");
+    }
+}

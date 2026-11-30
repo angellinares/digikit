@@ -1929,3 +1929,44 @@ block = 3
 index = 2
 equals = 32
 
+
+
+[[case]]
+name = "a retrigger in mid-sample restarts the cursor at the first frame (left only)"
+devices = ["dn2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = false
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+
+[[case.step]]
+note = 60
+vel = 100
+params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+blocks = 4
+
+[[case.step]]
+note = 60
+vel = 100
+params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+blocks = 3
+
+[[case.check]]
+kind = "cursor"
+block = 3
+index = 2
+equals = 96
+
+[[case.check]]
+kind = "cursor"
+block = 5
+index = 2
+equals = 32
