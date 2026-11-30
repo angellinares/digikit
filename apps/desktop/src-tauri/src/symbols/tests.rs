@@ -264,9 +264,10 @@ fn resolves_catalog_by_the_verified_database_or_the_worktree() {
     .unwrap();
     let maps = read_source(SourceKind::Sharc, &path).unwrap();
     let map = &maps[0];
-    assert!(find_review(SourceKind::Sharc, &path, map, Some(dir.path())).is_none());
+    let symbols = dir.path().join("firmware");
+    assert!(find_review(SourceKind::Sharc, &path, map, Some(&symbols)).is_none());
 
-    let catalog = dir.path().join("out/firmware").join(port.id).join("dsp");
+    let catalog = symbols.join(port.id).join("dsp");
     std::fs::create_dir_all(&catalog).unwrap();
     let html = catalog.join("review.html");
     std::fs::write(&html, "<title>Review</title>").unwrap();
@@ -286,15 +287,15 @@ fn resolves_catalog_by_the_verified_database_or_the_worktree() {
         .unwrap();
     };
     write_index(port.main);
-    assert!(find_review(SourceKind::Sharc, &path, map, Some(dir.path())).is_none());
+    assert!(find_review(SourceKind::Sharc, &path, map, Some(&symbols)).is_none());
 
     write_index(&port.stock.to_uppercase());
-    let found = find_review(SourceKind::Sharc, &path, map, Some(dir.path())).unwrap();
+    let found = find_review(SourceKind::Sharc, &path, map, Some(&symbols)).unwrap();
     assert_eq!(Path::new(&found.path), html.canonicalize().unwrap());
     assert_eq!(found.entries, vec![120]);
     assert!(found.url.starts_with("file:"));
     assert!(find_review(SourceKind::Map, &index, map, None).is_some());
-    assert!(find_review(SourceKind::Cf, &path, map, Some(dir.path())).is_none());
+    assert!(find_review(SourceKind::Cf, &path, map, Some(&symbols)).is_none());
 
     #[cfg(unix)]
     {
@@ -307,5 +308,5 @@ fn resolves_catalog_by_the_verified_database_or_the_worktree() {
     }
 
     std::fs::write(&html, "<title>Different review</title>").unwrap();
-    assert!(find_review(SourceKind::Sharc, &path, map, Some(dir.path())).is_none());
+    assert!(find_review(SourceKind::Sharc, &path, map, Some(&symbols)).is_none());
 }

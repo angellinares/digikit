@@ -440,6 +440,11 @@ pub struct Config {
     /// None meaning on. On: coupled DSP audio when its inputs are set, a peer CPU that runs its program. Off: no DSP session, and the
     /// mailbox responder for a peer CPU. A webview reads it as `status.dsp_flag` and adopts it instead of its own saved choice.
     pub dsp: Option<bool>,
+    /// Where runtime patching caches patched images (default `<repo root>/out/runtime-cache`); the desktop app uses its state directory.
+    pub runtime_cache_dir: Option<PathBuf>,
+    /// Where +Drive exports and mirror backups go when the request names none. `$DIGI_PLUSDRIVE_OUT` still wins;
+    /// None: `out/plusdrive`.
+    pub plusdrive_out_dir: Option<PathBuf>,
 }
 
 /// A +Drive folder and what to do with the firmware's changes to its card.
@@ -473,6 +478,8 @@ impl Config {
             device_folders: None,
             repo_root: None,
             dsp: None,
+            runtime_cache_dir: None,
+            plusdrive_out_dir: None,
         }
     }
 }
@@ -862,6 +869,10 @@ struct Actor {
     /// Taken by the first load that mounts a card image.
     startup_card_folder: Option<CardSource>,
     repo_root: Option<PathBuf>,
+    /// `Config::runtime_cache_dir`.
+    runtime_cache_dir: Option<PathBuf>,
+    /// `Config::plusdrive_out_dir`.
+    plusdrive_out_dir: Option<PathBuf>,
     /// The last guest flash that installed the current image. Explicit loads drop the receipt.
     flash_boot: Option<FlashBoot>,
     /// The ready state `dev.reload` restores before it writes module code (see `rpc_dev_reload`).
@@ -1034,6 +1045,8 @@ impl Actor {
             pace_anchor: None,
             startup_card_folder: config.card_folder,
             repo_root: config.repo_root,
+            runtime_cache_dir: config.runtime_cache_dir,
+            plusdrive_out_dir: config.plusdrive_out_dir,
             flash_boot: None,
             reload: None,
             maps_cache: None,
@@ -2678,8 +2691,14 @@ impl Actor {
             .ok_or("no runtime")?;
         let base = plusdrive_format::export::FileImage::open(&image)?;
         let mut options = plusdrive_format::export::Options::new(out.unwrap_or_else(|| {
-            std::env::var_os("DIGI_PLUSDRIVE_OUT")
-                .map_or_else(|| PathBuf::from("out/plusdrive"), PathBuf::from)
+            std::env::var_os("DIGI_PLUSDRIVE_OUT").map_or_else(
+                || {
+                    self.plusdrive_out_dir
+                        .clone()
+                        .unwrap_or_else(|| PathBuf::from("out/plusdrive"))
+                },
+                PathBuf::from,
+            )
         }));
         options.prune = prune;
         options.include_working_project = working_project;
@@ -2886,8 +2905,14 @@ impl Actor {
             let stamp = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0, |d| d.as_secs());
-            let out = std::env::var_os("DIGI_PLUSDRIVE_OUT")
-                .map_or_else(|| PathBuf::from("out/plusdrive"), PathBuf::from);
+            let out = std::env::var_os("DIGI_PLUSDRIVE_OUT").map_or_else(
+                || {
+                    self.plusdrive_out_dir
+                        .clone()
+                        .unwrap_or_else(|| PathBuf::from("out/plusdrive"))
+                },
+                PathBuf::from,
+            );
             let backup = out.join("backup").join(format!("mirror-{stamp}"));
             let mut seen = self
                 .mirror
@@ -4130,7 +4155,9 @@ impl Actor {
             let started = Instant::now();
             let patch_error = |m: String| rejected(format!("runtime patch: {m}"));
             let root = runtime_patch::find_root(self.repo_root.as_deref()).map_err(&patch_error)?;
-            match runtime_patch::prepare(&root, &bytes, set).map_err(&patch_error)? {
+            match runtime_patch::prepare(&root, self.runtime_cache_dir.as_deref(), &bytes, set)
+                .map_err(&patch_error)?
+            {
                 runtime_patch::Outcome::AlreadyPatched => {
                     runtime_report =
                         Some(json!({"patched": false, "reason": "the input has a patch record"}));

@@ -11,6 +11,7 @@ use digi_control::{
 };
 use elektron_native_boot::Snapshot;
 mod analyzer;
+mod assets;
 mod audio_inputs;
 mod bulk_port;
 mod desktop_runtime;
@@ -26,6 +27,7 @@ mod midi_port;
 mod remote_audio;
 mod session;
 mod session_menu;
+mod state_dirs;
 mod symbols;
 mod toolchain;
 use dsp_fixture::call_method;
@@ -98,21 +100,22 @@ async fn send_json(
     .map_err(|e| e.to_string())?
 }
 
-/// Writes an exported diagnostics report to `out/native/diagnostics/` under
-/// the working directory (the repository root under `mise run workbench`); the
+/// Writes an exported diagnostics report to the diagnostics folder (`StateDirs::diagnostics`); the
 /// webview cannot save `<a download>` links.
 #[tauri::command]
-async fn emu_save_diagnostics(name: String, json: String) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || save_diagnostics(&name, &json))
+async fn emu_save_diagnostics(
+    dirs: State<'_, state_dirs::StateDirs>,
+    name: String,
+    json: String,
+) -> Result<String, String> {
+    let dir = dirs.diagnostics();
+    tauri::async_runtime::spawn_blocking(move || save_diagnostics(&dir, &name, &json))
         .await
         .map_err(|e| e.to_string())?
 }
 
-fn save_diagnostics(name: &str, json: &str) -> Result<String, String> {
-    let dir = std::env::current_dir()
-        .map_err(|e| e.to_string())?
-        .join("out/native/diagnostics");
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+fn save_diagnostics(dir: &std::path::Path, name: &str, json: &str) -> Result<String, String> {
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let safe: String = name
         .chars()
         .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
@@ -498,6 +501,34 @@ fn app_data_dir_in(
     Some(base.join(identifier))
 }
 
+/// The app cache folder of the app (where Tauri's path resolver puts `app_cache_dir`), worked out from the environment like `app_data_dir`.
+fn app_cache_dir(identifier: &str) -> Option<PathBuf> {
+    app_cache_dir_in(
+        identifier,
+        std::env::var_os("HOME"),
+        std::env::var_os("XDG_CACHE_HOME"),
+        std::env::var_os("LOCALAPPDATA"),
+    )
+}
+
+fn app_cache_dir_in(
+    identifier: &str,
+    home: Option<std::ffi::OsString>,
+    xdg_cache_home: Option<std::ffi::OsString>,
+    local_appdata: Option<std::ffi::OsString>,
+) -> Option<PathBuf> {
+    let non_empty = |v: Option<std::ffi::OsString>| v.filter(|v| !v.is_empty()).map(PathBuf::from);
+    Some(if cfg!(target_os = "macos") {
+        non_empty(home)?.join("Library/Caches").join(identifier)
+    } else if cfg!(windows) {
+        non_empty(local_appdata)?.join(identifier).join("cache")
+    } else {
+        non_empty(xdg_cache_home)
+            .or_else(|| non_empty(home).map(|h| h.join(".cache")))?
+            .join(identifier)
+    })
+}
+
 /// `firmware.load` of the startup .syx as session 1. Without a usable module library or port for the runtime patch (a build outside
 /// the repository, a firmware that has no port) the image loads as it is, with a note on stderr.
 fn load_startup(
@@ -546,21 +577,23 @@ fn main() {
             }
         }
     }
-    // Relative paths (the run dir and its control socket, cards, ready inputs) are the checkout's. `tauri dev` starts the
-    // app in apps/desktop/src-tauri, so a run from a checkout moves to the repository root first; a packaged app has none.
-    if let Ok(root) = digi_control::runtime_patch::find_root(None) {
-        let _ = std::env::set_current_dir(root);
-    }
     let context = tauri::generate_context!();
     let identifier = context.config().identifier.clone();
     let startup = parse_args().unwrap_or_else(|error| {
         eprintln!("{error}");
         process::exit(2)
     });
-    let run_dir = startup
-        .run_dir
-        .clone()
-        .unwrap_or_else(|| PathBuf::from("out/native/run"));
+    // A run from a checkout keeps its state under the checkout's `out/`; a packaged app in the system's app folders.
+    let state_dirs = state_dirs::StateDirs::new(
+        digi_control::runtime_patch::find_root(None).ok(),
+        app_data_dir(&identifier),
+        app_cache_dir(&identifier),
+    )
+    .unwrap_or_else(|| {
+        eprintln!("no checkout and no home folder to keep the app's files in");
+        process::exit(2)
+    });
+    let run_dir = startup.run_dir.clone().unwrap_or_else(|| state_dirs.run());
     let analyzer = analyzer::Analyzer::default();
     let mut config = Config::new(startup.audio.clone());
     config.pcm_source = Some(analyzer.source(analyzer::Source::Emulator));
@@ -574,6 +607,8 @@ fn main() {
         Mode::Free
     };
     config.run_dir = run_dir.clone();
+    config.runtime_cache_dir = Some(state_dirs.runtime_cache());
+    config.plusdrive_out_dir = Some(state_dirs.plusdrive());
     config.mirror_dir = startup.mirror_dir.clone();
     // One folder per device; the user's choices are kept in the app data folder (the controller reads them at every load).
     config.device_folders = Some(digi_control::DeviceFoldersConfig {
@@ -691,6 +726,7 @@ fn main() {
             dsp_capture::DspCapture::new(host.handle.clone()).expect("start DSP capture worker"),
         )
         .manage(host)
+        .manage(state_dirs)
         .manage(midi_port::MidiPort::default())
         .manage(bulk_port::BulkPort::default())
         .manage(
@@ -886,6 +922,29 @@ mod cli_tests {
             assert_eq!(dir, PathBuf::from("/data/dev.digiemu.panel"));
         }
         assert_eq!(app_data_dir_in("x", None, None, None), None);
+    }
+
+    #[test]
+    fn app_cache_dir_is_the_systems_cache_folder_and_the_identifier() {
+        let os = |s: &str| Some(std::ffi::OsString::from(s));
+        let dir = app_cache_dir_in(
+            "dev.digiemu.panel",
+            os("/home/u"),
+            os("/cache"),
+            os("C:/Local"),
+        )
+        .unwrap();
+        if cfg!(target_os = "macos") {
+            assert_eq!(
+                dir,
+                PathBuf::from("/home/u/Library/Caches/dev.digiemu.panel")
+            );
+        } else if cfg!(windows) {
+            assert_eq!(dir, PathBuf::from("C:/Local/dev.digiemu.panel/cache"));
+        } else {
+            assert_eq!(dir, PathBuf::from("/cache/dev.digiemu.panel"));
+        }
+        assert_eq!(app_cache_dir_in("x", None, None, None), None);
     }
 
     #[test]

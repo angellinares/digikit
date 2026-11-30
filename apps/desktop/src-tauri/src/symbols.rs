@@ -60,8 +60,10 @@ struct SymbolDefaults {
 }
 
 #[tauri::command]
-pub(crate) fn symbols_releases() -> Result<Vec<SymbolRelease>, String> {
-    let root = std::env::current_dir().map_err(|e| e.to_string())?;
+pub(crate) fn symbols_releases(
+    dirs: tauri::State<'_, crate::state_dirs::StateDirs>,
+) -> Result<Vec<SymbolRelease>, String> {
+    let symbols = dirs.symbols();
     let registry = device_profile::Registry::embedded().map_err(|e| e.to_string())?;
     let profiles = registry.devices().iter().filter_map(|device| {
         let acceptance = device.acceptance.as_ref()?;
@@ -70,7 +72,7 @@ pub(crate) fn symbols_releases() -> Result<Vec<SymbolRelease>, String> {
                 && port.firmware == acceptance.firmware
                 && port.dsp.is_some()
         })?;
-        let dir = root.join("out/firmware").join(port.id);
+        let dir = symbols.join(port.id);
         Some(SymbolRelease {
             device: port.device,
             firmware: port.firmware,
@@ -115,14 +117,18 @@ pub(crate) async fn symbols_pick(
 }
 
 #[tauri::command]
-pub(crate) async fn symbols_read(kind: SourceKind, path: String) -> Result<Vec<SymbolMap>, String> {
+pub(crate) async fn symbols_read(
+    dirs: tauri::State<'_, crate::state_dirs::StateDirs>,
+    kind: SourceKind,
+    path: String,
+) -> Result<Vec<SymbolMap>, String> {
+    let symbols = dirs.symbols();
     tauri::async_runtime::spawn_blocking(move || {
         let path = Path::new(&path);
-        let repo = std::env::current_dir().ok();
         let mut maps = read_source(kind, path)?;
         if !matches!(kind, SourceKind::Catalog) {
             for map in &mut maps {
-                map.review = find_review(kind, path, map, repo.as_deref());
+                map.review = find_review(kind, path, map, Some(&symbols));
             }
         }
         Ok(maps)
@@ -149,7 +155,7 @@ fn find_review(
     kind: SourceKind,
     path: &Path,
     map: &SymbolMap,
-    repo: Option<&Path>,
+    symbols: Option<&Path>,
 ) -> Option<ReviewIndex> {
     let by_source = match kind {
         SourceKind::Cf | SourceKind::Catalog => return None,
@@ -165,8 +171,7 @@ fn find_review(
             .filter(|index| index.cpu == dkaddrmap::Cpu::Sharc),
     };
     by_source.or_else(|| {
-        let review = repo?
-            .join("out/firmware")
+        let review = symbols?
             .join(format!("{}-{}", map.device, map.firmware))
             .join("dsp/review.addrmap.json");
         read_review(&review, map.sha256).filter(|index| index.cpu == dkaddrmap::Cpu::Sharc)
