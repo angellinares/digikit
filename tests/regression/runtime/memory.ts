@@ -1,7 +1,4 @@
-import type { Session } from '@digi/test-support';
-
-/** The word-aligned address at or below ADDRESS, unsigned: `& ~3` alone is a signed 32-bit result, negative from 0x80000000 up (the DN2 voice words). */
-export const wordBase = (address: number): number => (address & ~3) >>> 0;
+import { wordBase, type Session } from '@digi/test-support';
 
 /** Read-only ColdFire and DSP memory access over the control socket. */
 export function memory(session: Session) {

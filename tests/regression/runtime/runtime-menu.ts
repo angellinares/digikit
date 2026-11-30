@@ -9,7 +9,7 @@ import {
   type DkSession,
 } from '@digi/dk-session';
 import { LOAD_STATUS, LOG_KIND } from '@digi/dk-session/gen_proto';
-import { emulatorClock, pollUntil, waitClock, type Session } from '@digi/test-support';
+import { emulatorClock, pollUntil, waitClock, word, type Session } from '@digi/test-support';
 import type { PatchedSession } from '../test-runtime.ts';
 import { record } from './artifacts.ts';
 import { packageSymbol, planSymbol, type RuntimePlan } from './runtime-plan.ts';
@@ -29,9 +29,7 @@ export async function readAboutRows(session: Session, plan: RuntimePlan): Promis
   for (let i = 0; i < count; i++) {
     const row = Buffer.alloc(24);
     for (let offset = 0; offset < 24; offset += 4) {
-      const word = await peek(base + i * 24 + offset);
-      if (word === null) throw new Error('ABOUT row is unmapped');
-      row.writeUInt32BE(word >>> 0, offset);
+      row.writeUInt32BE(await word(session, base + i * 24 + offset), offset);
     }
     rows.push(row.toString('latin1').split('\0')[0]!);
   }
@@ -78,12 +76,6 @@ export function meaningfulAboutRows(rows: string[]): string[] {
 export const RING_SYMBOLS = ['DKRT_LOG', 'DKRT_LOG_COUNT', 'DKRT_CRASH'];
 
 const RING_EVENTS = 32;
-
-async function word(session: Session, address: number): Promise<number> {
-  const value = await session.client.memPeek(address);
-  if (value === null) throw new Error(`guest memory at ${address.toString(16)} is unmapped`);
-  return value >>> 0;
-}
 
 /**
  * The runtime's own ring of boot and error events (`dlog.rs`, 32 events), read from guest memory. Safe mode loads no module, so the debug module's LOG is

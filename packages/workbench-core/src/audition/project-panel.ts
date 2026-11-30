@@ -13,7 +13,7 @@
 // MANAGE's) presses nothing: the flow fails, naming the operation, so the user resolves it on the device. NO is otherwise only sent where it means cancel, or to close a popup.
 // Progress windows (WAIT, LOADING, INITIALIZING PROJECT, SAVING) are waited out on the view observer. A result popup (PopupWindow) is read by PEEK (its line vector, `[project_flow] popup_text`)
 // and closed with NO: LOAD OK, SAVE OK and SUCCESS end the flow (the runtime event is preferred when it follows; with `acceptPopupOk` a flow also ends on the popup text alone, returning no event),
-// any other text (LOAD ERROR, SAVE ERROR, ERROR, WRITE PROTECTED) stops the flow with that text. Every popup and dialog text read is passed to `onScreen`.
+// any other text (LOAD ERROR, SAVE ERROR, ERROR, WRITE PROTECTED) is a refusal (`ProjectRefusedError`, its `reason` the text): the project service sends no event on a failed load. Every popup and dialog text read is passed to `onScreen`.
 // Nothing is pressed again after a missing event.
 import {
   PollTimeout,
@@ -133,6 +133,33 @@ export class SavedElsewhereError extends Error {
   constructor(slot: number, intended: number) {
     super(`The project was saved in slot ${slot + 1}, not ${intended + 1}.`);
     this.slot = slot;
+  }
+}
+
+/** The firmware refused a project flow: it showed a result popup (LOAD ERROR, WRITE PROTECTED, ...) and sent no event. `reason` is the popup text. */
+export class ProjectRefusedError extends Error {
+  readonly reason: string;
+  constructor(what: string, kind: string, reason: string) {
+    super(`${what}: the device refused (result popup ${JSON.stringify(reason)}, no ${kind}). It was closed with NO.`);
+    this.reason = reason;
+  }
+}
+
+/** A result popup that reports success (LOAD OK, SAVE OK, SUCCESS) closed with no runtime event after it, and the caller did not accept the popup alone. Not a refusal: the device said OK. */
+export class ProjectEventMissingError extends Error {
+  readonly popup: string;
+  constructor(what: string, kind: string, popup: string) {
+    super(`${what}: OK popup ${JSON.stringify(popup)} without ${kind}. It was closed with NO.`);
+    this.popup = popup;
+  }
+}
+
+/** A result popup was open but its text could not be read, so neither a refusal nor an OK can be told. `cause` is the read error text. */
+export class ProjectPopupUnreadableError extends Error {
+  readonly detail: string;
+  constructor(what: string, kind: string, detail: string) {
+    super(`${what}: popup unreadable, no ${kind}: ${detail}`);
+    this.detail = detail;
   }
 }
 
@@ -485,14 +512,15 @@ export class ProjectPanel {
       if (hit) return hit;
       const top = await state.topView();
       if (top === views.popup) {
-        // a result popup: LOAD OK, SAVE OK, SUCCESS (the event follows, or the popup alone ends the flow with `acceptPopupOk`); any other text is a failure
+        // a result popup: LOAD OK, SAVE OK, SUCCESS (the event follows, or the popup alone ends the flow with `acceptPopupOk`, else ProjectEventMissingError); unreadable text is ProjectPopupUnreadableError; any other text is a refusal
         const text = await this.closePopup();
         const late = await events.tryUntil(kind, () => true, { withinMs: SLICE_MS });
         if (late) return late;
         if (this.deps.acceptPopupOk && POPUP_OK.test(text)) return undefined;
-        throw new Error(
-          `${what}: a result popup ${JSON.stringify(text)} came up with no ${kind}. It was closed with NO.`,
-        );
+        const unreadable = /^\(unreadable: ([\s\S]*)\)$/.exec(text);
+        if (unreadable) throw new ProjectPopupUnreadableError(what, kind, unreadable[1]!);
+        if (POPUP_OK.test(text)) throw new ProjectEventMissingError(what, kind, text);
+        throw new ProjectRefusedError(what, kind, text);
       }
       if (kind === 'PROJECT_LOADED' && top === views.nameEditor) {
         // YES on a row of SAVE PROJECT AS (the current slot's own row) opens the name editor: the submenu cursor was on the wrong item.

@@ -84,6 +84,9 @@ export const TIERS = {
     narrow: false,
     runMany: true,
     pgo: true,
+    // test:full always runs for real: DIGIKIT_TIER=full for every task and no cache replay
+    env: { DIGIKIT_TIER: 'full' },
+    skipCache: true,
   },
 };
 
@@ -104,6 +107,9 @@ export const LEVELS = {
 };
 // `e2e --all`: every e2e target on every project, the device tests included, without `affected`.
 LEVELS['e2e-all'] = { ...LEVELS.e2e, ownedDevice: false, runMany: true };
+
+// The extra Nx flags of a tier that always runs for real (the full tier).
+export const fullTierFlags = (tier) => ({ flags: tier?.skipCache ? ['--skip-nx-cache'] : [], env: tier?.env ?? {} });
 
 // Whether the tier's device tests are selected by ownership and not by `affected` (the tier says so and `--all-affected` is not given).
 export const deviceByOwnership = (tier, allAffected) => Boolean(tier?.ownedDevice) && !allAffected;
@@ -246,6 +252,8 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       ? ['node', ['tools/nx/remote-cache.mjs', 'exec', '--access', tier.access, '--', 'pnpm', 'nx:pilot', ...command]]
       : ['pnpm', ['nx:pilot', ...command]];
   const commands = [tier?.runMany ? ['run-many', ...args] : ['affected', ...args]];
+  if (tier?.skipCache) commands[0].push(...fullTierFlags(tier).flags);
+  if (tier?.env) Object.assign(process.env, tier.env);
   if (tier?.cachedRustTests) {
     // Affected against the gate base, limited to the cached crates by excluding the others (`--projects` would reach cargo through `affected`).
     commands.push(['affected', ...baseArgs(), '-t', 'rust-tests', '--exclude', '!tag:rust-cached']);

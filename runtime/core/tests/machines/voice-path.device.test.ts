@@ -1,11 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { MS, deviceIds, emulatorClock, waitClock, type Device, type Session } from '@digi/test-support';
+import { MS, deviceIds, emulatorClock, waitClock, type Device, type Session, word } from '@digi/test-support';
 import { trackSetup, withViewObserver, type RuntimeEvents } from '@digi/dk-session';
 import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
 import { rigDsp, selectDevices, skipEmptyHalf } from '@digi/regression/runtime/devices.ts';
-import { word } from '@digi/regression/runtime/guest-access.ts';
 import { installWithDebug } from '@digi/regression/runtime/debug-install.ts';
 import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { liveOptions } from '@digi/regression/runtime/live-options.ts';

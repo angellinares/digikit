@@ -21,7 +21,7 @@ vi.mock('@digi/test-support', async (original) => ({
   repoRoot: () => dir,
 }));
 import { installModules } from '../runtime/module-install.ts';
-import { derivedModule, neededServices, portFile, rawModule } from '../runtime/service-files.ts';
+import { derivedModule, neededServices, cardPortFile, rawModule } from '../runtime/service-files.ts';
 import { bindServiceSymbols, serviceMapEntries } from '../runtime/service-symbols.ts';
 
 // the packed service the harness finds under dist/modules/<device>/<leaf>.dks: a whole header (the DSP size word is read to see whether the card needs a coupled
@@ -89,7 +89,7 @@ test('install puts the port file and the packed service on the card before the s
   ]);
   expect(sent.get('services/fx.dks'), 'the packed file of the Nx pack target goes on the card').toBe(PACKED.toString());
   expect(sent.get('ports/dt2-1.17.dkport'), 'the port file of the Nx ports target goes on the card').toBe('port file');
-  expect(portFile('dt2').name).toBe('ports/dt2-1.17.dkport');
+  expect(cardPortFile('dt2').name).toBe('ports/dt2-1.17.dkport');
   // without a device the module goes alone (a test that installs by hand)
   order.length = 0;
   await installModules(dk, [{ id: 'test/dyn-fx-gain', artifact: effect }]);
@@ -98,7 +98,7 @@ test('install puts the port file and the packed service on the card before the s
 
 test('a missing port file is an error naming the Nx target', () => {
   fs.rmSync(path.join(dir, 'dist/ports/dt2-1.17.dkport'));
-  expect(() => portFile('dt2')).toThrow(/missing .*dt2-1\.17\.dkport: run nx run patchkit:ports/);
+  expect(() => cardPortFile('dt2')).toThrow(/missing .*dt2-1\.17\.dkport: run nx run patchkit:ports/);
   fs.writeFileSync(path.join(dir, 'dist/ports/dt2-1.17.dkport'), 'port file');
 });
 

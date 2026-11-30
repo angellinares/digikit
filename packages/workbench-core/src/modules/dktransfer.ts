@@ -11,10 +11,13 @@ import {
   fileHashHex,
   fmtVersion,
   hasCap,
+  E_CONTRACT,
   moduleStateText,
+  readRuntimeWord,
   storeFree,
   type ModuleState,
   type ModuleStateName,
+  type RuntimeWords,
 } from '@digi/dk-session';
 import { LOAD_STATUS, STATUS } from '@digi/dk-session/gen_proto';
 import type { ManifestNeed } from '../library/manifest.ts';
@@ -371,12 +374,17 @@ export function mergeView(
   headers: Record<string, Uint8Array | null>,
   states: ModuleState[] = [],
   sv?: ServiceView,
+  /** The runtime word of the device (INFO): with a card header it makes the text of an E_CONTRACT refusal name both versions. */
+  deviceRuntime?: number,
 ): Pick<TransferView, 'modules' | 'card_only'> {
   /** The refusal or load failure of the file at `path` (the runtime keeps the file name, 27 characters at most). */
   const whyNot = (path: string, isLoaded: boolean): { not_loaded?: string; load_state?: ModuleStateName } => {
     const base = (path.split('/').pop() ?? path).slice(0, 27);
     const f = isLoaded ? undefined : states.find((x) => x.name === base);
-    const text = f && moduleStateText(f);
+    const head = headers[path];
+    const built = head && readRuntimeWord(head);
+    const words = deviceRuntime !== undefined && built ? { built: built.version, device: deviceRuntime } : undefined;
+    const text = f && moduleStateText(f, words);
     return f && text ? { not_loaded: text, load_state: f.state } : {};
   };
   const onCard = new Map(card.map((c) => [c.path, c]));
@@ -871,7 +879,7 @@ export async function buildView(
     checked = library.map((m) => ({ ...m, compatibility: compat.get(m.id) }));
     refused = checked.flatMap((m) => serviceRefusalOf(m.compatibility) ?? []);
   }
-  const merged = mergeView(checked, card, loaded, cap, headers, states, sv);
+  const merged = mergeView(checked, card, loaded, cap, headers, states, sv, info.runtime);
   const usage = usageOf(everything, storeFree(info, cap));
   return {
     ...identity,
@@ -1265,7 +1273,8 @@ export async function liveModules(
         failed.push({ path, result });
         emit({ event: `${op}-failed`, path, result });
       } else {
-        refused.push({ path, result });
+        const words = result === E_CONTRACT ? await contractWords(s, path, info.runtime) : undefined;
+        refused.push({ path, result, ...(words ? { words } : {}) });
         emit({ event: `${op}-refused`, path, result });
       }
     } catch (e) {
@@ -1296,6 +1305,19 @@ export async function reloadModules(
 export interface ReloadOutcome {
   path: string;
   result: number;
+  /** E_CONTRACT only: the runtime word of the file and of the device, for the refusal text. */
+  words?: RuntimeWords;
+}
+
+/** The words of an E_CONTRACT refusal of the file at `path`; none when the header cannot be read. */
+async function contractWords(s: DkSession, path: string, device: number): Promise<RuntimeWords | undefined> {
+  try {
+    const head = await s.header(path);
+    const built = readRuntimeWord(head);
+    return built ? { built: built.version, device } : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** The statuses of a RELOAD, LOAD or UNLOAD request that mean "not now or not this way": nothing changed and the old module runs. */

@@ -43,12 +43,6 @@ PY_CHECKS: tuple[tuple[str, list[str]], ...] = (
     ("ruff", [sys.executable, "-m", "ruff", "check", "--no-cache"]),
     ("ruff-format", [sys.executable, "-m", "ruff", "format", "--check", "--no-cache"]),
     ("mypy", [sys.executable, "-m", "mypy"]),
-    # the module layering (docs/ARCHITECTURE.md): reads manifests, sources and built objects, under a second
-    ("layercheck", [sys.executable, "-m", "tools.devtools.layercheck"]),
-    # every tracked path can be checked out on Windows (no reserved names or forbidden characters)
-    ("windows-paths", [sys.executable, "-m", "tools.devtools.windows_paths"]),
-    # every SHARC_* and DIGI_* name in the sources is in config/env-registry.json
-    ("env-registry", [sys.executable, "-m", "tools.devtools.env_registry"]),
     # the generated sources match sdk/sdk.toml, devices/*.toml and abi.toml (mise run gen:modules)
     ("gen-check", [sys.executable, "-m", "tools.patchkit.patchkit", "gen", "--check"]),
 )
@@ -113,7 +107,6 @@ PY_SUITES: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
             "tools/patchkit/pk_proofs.py",
             "tools/devtools/benchlock.py",
             "tools/devtools/test_outcomes.py",
-            "tools/devtools/layercheck.py",
         ),
         (
             "tests/devtools/test_agent_guard.py",

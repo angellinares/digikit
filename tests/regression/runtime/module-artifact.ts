@@ -1,9 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { moduleStorePathOf, repoRoot, type Device } from '@digi/test-support';
+import { requireDeclared } from './declared-artifacts.ts';
 
 /** Prepared separately with patchkit pack; acceptance never builds a toolchain, module or daemon. A service (`role = "service"`) is a `.dks`, any other module a `.dkm`. */
 export function moduleArtifact(device: Device, id: string): string {
+  requireDeclared('pack', id.split('/').at(-1)!);
   const directory = process.env.DIGI_RUNTIME_MODULES ?? path.join(repoRoot(), 'dist/modules');
   const leaf = path.join(directory, device, id.split('/').at(-1)!);
   // a service (role 1) packs to a .dks, every other module to a .dkm

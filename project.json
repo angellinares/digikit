@@ -13,6 +13,61 @@
       },
       "description": "Device ids and names outside the allowed places may not grow beyond tools/nx/device-literals.baseline.json (reads every tracked file: not cached, and any tracked-file change selects it in the affected gate; `lint` depends on it)."
     },
+    "env-registry": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "inputs": [
+        "{workspaceRoot}/**/*",
+        "{workspaceRoot}/config/env-registry.json",
+        { "runtime": "git ls-files" }
+      ],
+      "outputs": [],
+      "options": {
+        "command": "node tools/nx/env-registry.mjs",
+        "cwd": "."
+      },
+      "description": "Every SHARC_* and DIGI_* name the Rust, TypeScript and Python sources mention is in config/env-registry.json (reads every tracked source: not cached; `lint` depends on it)."
+    },
+    "windows-paths": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "inputs": ["{workspaceRoot}/**/*", { "runtime": "git ls-files" }],
+      "outputs": [],
+      "options": {
+        "command": "node tools/nx/windows-paths.mjs",
+        "cwd": "."
+      },
+      "description": "Every tracked path can be checked out on Windows: no reserved device names, trailing dot or space, or forbidden characters (reads the tracked file list: not cached; `lint` depends on it)."
+    },
+    "layercheck": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "inputs": ["{workspaceRoot}/**/*", { "runtime": "git ls-files" }],
+      "outputs": [],
+      "options": {
+        "command": "node tools/nx/layercheck.mjs",
+        "cwd": "."
+      },
+      "description": "The layer check (docs/ARCHITECTURE.md): roles, sources, objects, spans, apps, self-contained, arrows, platform, resident boundary, service crates, kind-free, de-naming, imports; reads manifests, sources and built objects, asks `patchkit build --paths` where content-module objects are stored: not cached; `lint` depends on it; `mise run check:layers` runs it."
+    },
+    "fixed-waits": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "{workspaceRoot}/tools/nx/fixed-waits.mjs",
+        "{workspaceRoot}/tools/nx/fixed-waits.baseline.json",
+        "{workspaceRoot}/**/*.device.test.ts",
+        "{workspaceRoot}/tests/regression/runtime/*.ts",
+        "{workspaceRoot}/**/tests/**/*.ts",
+        { "externalDependencies": [] }
+      ],
+      "outputs": [],
+      "options": {
+        "command": "node tools/nx/fixed-waits.mjs",
+        "cwd": "."
+      },
+      "description": "Device tests wait on events, views or emulated time: wall-time waits fail and fixed settles may not grow beyond tools/nx/fixed-waits.baseline.json (`lint` depends on it)."
+    },
     "key-abi": {
       "executor": "nx:run-commands",
       "cache": true,
@@ -127,7 +182,7 @@
       "description": "Selector rules of the merge gate (platform areas, port-declaration users, device files) over fixture file lists."
     },
     "lint": {
-      "dependsOn": ["device-literals", "key-abi", "test-source", "vitest-host", "device-keys", "runtime-areas"],
+      "dependsOn": ["device-literals", "env-registry", "fixed-waits", "key-abi", "test-source", "vitest-host", "device-keys", "runtime-areas", "windows-paths", "layercheck"],
       "executor": "nx:run-commands",
       "cache": true,
       "outputs": [],

@@ -6,7 +6,7 @@ import { expect } from 'vitest';
 import { timePhase } from '../timing.ts';
 import { DEBUG_MODULE } from './debug-module.ts';
 import { moduleArtifact } from './module-artifact.ts';
-import { neededServices, portFile, requireCoupledForServices, servicePath } from './service-files.ts';
+import { neededServices, cardPortFile, requireCoupledForServices, servicePath } from './service-files.ts';
 
 /** Emulated milliseconds the boot-time loads of the installed modules may take after the boot is seen. */
 const MODULES_LOADED_EMULATED_MS = 30_000;
@@ -37,7 +37,7 @@ export async function installModules(
         const services = neededServices(modules.map((m) => m.artifact));
         if (services.length) {
           // the port file the services resolve their firmware names from
-          const port = portFile(device);
+          const port = cardPortFile(device);
           const bytes = fs.readFileSync(port.file);
           await timePhase('service.upload', () => dk.put(port.name, bytes));
           expect(await dk.verifyFile(port.name, bytes), 'fresh card read matches the port file').toBe(true);

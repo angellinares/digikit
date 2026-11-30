@@ -97,7 +97,8 @@ const readToml = <T>(...parts: string[]) => parse(fs.readFileSync(path.join(repo
 
 export const deviceProfile = (device: Device) => readToml<DeviceProfile>('devices', `${PROFILES[device]}.toml`);
 
-export const portFile = (device: Device, firmware: string) => readToml<PortFile>('ports', `${device}-${firmware}.toml`);
+export const portDeclaration = (device: Device, firmware: string) =>
+  readToml<PortFile>('ports', `${device}-${firmware}.toml`);
 
 /** The module store of a device in absolute card sectors (`end` exclusive), as in tools/patchkit/pk_device.py `store_of`. */
 export function cardStore(device: Device) {
@@ -128,20 +129,24 @@ export function uploadStore(device: Device) {
 
 /** The `cf.expansion` region of the port file: [lo, hi). */
 export function expansionRegion(device: Device, firmware: string): [number, number] {
-  const region = portFile(device, firmware).region?.find((r) => r.name === 'cf.expansion');
+  const region = portDeclaration(device, firmware).region?.find((r) => r.name === 'cf.expansion');
   if (!region) throw new Error(`no cf.expansion region in ${device}-${firmware}`);
   return [region.start, region.end];
 }
 
 /** The address of the port anchor `name` (exactly one must exist). */
 export function portAnchorAddress(device: Device, firmware: string, name: string): number {
-  const anchors = (portFile(device, firmware).anchor ?? []).filter((a) => a.name === name);
+  const anchors = (portDeclaration(device, firmware).anchor ?? []).filter((a) => a.name === name);
   if (anchors.length !== 1) throw new Error(`expected exactly one ${name} anchor, found ${anchors.length}`);
   const address = anchors[0]!.addr;
   if (typeof address !== 'number' || !Number.isInteger(address) || address <= 0)
     throw new Error(`${name}: invalid address`);
   return address;
 }
+
+/** Whether the port of `firmware` names the FX send slot bus (the devices that sum the send over voice slots). */
+export const hasSlotBus = (device: Device, firmware: string): boolean =>
+  (portDeclaration(device, firmware).anchor ?? []).some((a) => a.name === 'dsp.fx.value.send.slot_bus');
 
 /** The address of the DN2 FX send slot bus, from its port anchor. */
 export const slotBusAddress = (device: Device, firmware: string): number =>

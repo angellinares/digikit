@@ -7,11 +7,11 @@ import {
   type Device,
   type MachineListFacts,
   type MachineListState,
+  word,
 } from '@digi/test-support';
 import type { Until } from './ui.ts';
 import { deviceProfile, portAnchorAddress } from './device-data.ts';
 import { FIRMWARE } from './devices.ts';
-import { word } from './guest-access.ts';
 import { stableFrameHash, type Rt } from './panel-waits.ts';
 
 /**

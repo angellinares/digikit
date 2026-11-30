@@ -7,12 +7,17 @@ on:
   pull_request:
   push:
     branches: [main]
+  # Weekly backstop for under-selection: the whole level `test`, against the repository's root commit and without the Nx cache,
+  # so a test that `affected` never selected (an input missing from its project) still runs once a week.
+  schedule:
+    - cron: '0 17 * * 0'
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -68,9 +73,23 @@ jobs:
       - name: Fetch Rust crates
         run: cargo fetch --locked
       - run: pnpm install --frozen-lockfile
+      - name: Gate base
+        id: base
+        env:
+          EVENT: ${{ github.event_name }}
+          DIFF_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ "$EVENT" = schedule ] || [ "$EVENT" = workflow_dispatch ]; then
+            echo "sha=$(git rev-list --max-parents=0 HEAD | tail -n 1)" >> "$GITHUB_OUTPUT"
+            echo "skip_cache=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "sha=$DIFF_BASE" >> "$GITHUB_OUTPUT"
+            echo "skip_cache=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: Level test
         env:
-          DIGI_GATE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          DIGI_GATE_BASE: ${{ steps.base.outputs.sha }}
+          NX_SKIP_NX_CACHE: ${{ steps.base.outputs.skip_cache }}
         run: mise run test
       - name: Save Rust builds
         if: always() && steps.rust-cache.outputs.cache-matched-key != steps.rust-cache.outputs.cache-primary-key

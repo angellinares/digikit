@@ -4,15 +4,13 @@
 //   transport  answers every host command with the next recorded reply of that command (verifying the request body), and answers LOG pages
 //              from the recorded event store: an event is visible once the actions (inputs, non-LOG requests) that preceded its first read happened
 //   client     inputs (counted as actions), memory words (the recorded reads), step and status (a virtual emulated clock, always paused)
-import { decode8in7, frame, type DkTransport, type TraceRecord } from '@digi/dk-session';
+import { bytesOfHex, decode8in7, frame, hexOf, type DkTransport, type TraceRecord } from '@digi/dk-session';
 
 type Rec = TraceRecord & Record<string, any>;
 
 const INSNS_PER_MS = 132_000;
 const LOG = 0x20;
 const PAGE = 6;
-const unhex = (h: string): Uint8Array => Uint8Array.from(h.match(/../g) ?? [], (x) => parseInt(x, 16));
-const hex = (b: Uint8Array): string => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
 
 export class TraceDivergence extends Error {}
 
@@ -97,14 +95,14 @@ export class ReplayDaemon {
       }
       if (!rec)
         throw new TraceDivergence(
-          `replay of '${this.test}': first unmatched request 0x${cmd.toString(16)} ${hex(body)}: the trace has no more replies for this command`,
+          `replay of '${this.test}': first unmatched request 0x${cmd.toString(16)} ${hexOf(body)}: the trace has no more replies for this command`,
         );
-      if (!rec.body.startsWith('len') && rec.body !== hex(body))
+      if (!rec.body.startsWith('len') && rec.body !== hexOf(body))
         throw new TraceDivergence(
-          `replay of '${this.test}': first unmatched request 0x${cmd.toString(16)}: sent ${hex(body)}, the trace has ${rec.body}`,
+          `replay of '${this.test}': first unmatched request 0x${cmd.toString(16)}: sent ${hexOf(body)}, the trace has ${rec.body}`,
         );
       status = rec.status;
-      reply = rec.reply.startsWith('len') ? new Uint8Array() : unhex(rec.reply);
+      reply = rec.reply.startsWith('len') ? new Uint8Array() : bytesOfHex(rec.reply);
       this.done++;
     }
     const payload = new Uint8Array(1 + reply.length);

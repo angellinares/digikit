@@ -3,6 +3,7 @@ import path from 'node:path';
 import { parse as parseToml } from 'smol-toml';
 import { repoRoot, type Device } from './firmware-inputs.ts';
 import type { Clock } from './emulated-clock.ts';
+import { readWord, type ReadMemory } from './guest-memory.ts';
 
 /**
  * The boot window (docs/TESTING.md "The boot window"): a device whose firmware ends its boot with a ConfirmWindow (a title and "PRESS Y/N TO CLOSE") has it on top of the view stack.
@@ -63,9 +64,6 @@ export type TopView =
   | { kind: 'boot-window'; result: number }
   /** Any other view (an overlay, another window), with its vtable pointer; for a ConfirmWindow with another title, also that title. */
   | { kind: 'other'; vptr: number; title?: string };
-
-/** `length` bytes of guest memory from `addr` (the emulator: `mem.cf.peek`; a device: `DkSession.peek`). */
-export type ReadMemory = (addr: number, length: number) => Promise<Uint8Array>;
 
 export interface BootWindowTarget {
   read: ReadMemory;
@@ -161,8 +159,6 @@ export function bootWindowFacts(device: Device): BootWindowFacts | undefined {
   return facts;
 }
 
-const u32At = (b: Uint8Array): number => new DataView(b.buffer, b.byteOffset, b.byteLength).getUint32(0);
-
 /** Classify a top view from its vtable pointer and, for a ConfirmWindow, its result and the bytes at its title pointer (at least `title.length + 1` of them). Pure. */
 export function classifyTopView(
   facts: BootWindowFacts,
@@ -187,7 +183,7 @@ export function classifyTopView(
 /** Read the top view of the firmware's view stack and classify it. A read that fails or finds a pointer that is not set yet gives `unknown`: the caller reads again. */
 export async function readTopView(read: ReadMemory, facts: BootWindowFacts): Promise<TopView> {
   try {
-    const word = async (addr: number) => u32At(await read(addr, 4));
+    const word = readWord(read);
     const brain = await word(facts.brainPtr);
     if (brain === 0) return { kind: 'none' };
     // the view manager is an object inside the Brain, not a pointer
@@ -226,7 +222,7 @@ export interface StackView {
 
 /** The firmware's view stack, the top view first. Empty before the Brain exists. */
 export async function readViewStack(read: ReadMemory, facts: ViewStackFacts, max = 32): Promise<StackView[]> {
-  const word = async (addr: number) => u32At(await read(addr, 4));
+  const word = readWord(read);
   const brain = await word(facts.brainPtr);
   if (brain === 0) return [];
   const list = brain + facts.viewManagerOff + facts.listOff;
@@ -257,7 +253,7 @@ function menuField(struct: string, field: string): number {
 export async function readTopMenuItems(read: ReadMemory, facts: ViewStackFacts): Promise<number> {
   const [top] = await readViewStack(read, facts);
   if (!top) throw new Error('the view stack is empty');
-  const word = async (addr: number) => u32At(await read(addr, 4));
+  const word = readWord(read);
   const menu = top.view - menuField('cf.menu.struct.VerticalMenuView', 'view');
   const begin = await word(menu + menuField('cf.menu.struct.CompactVerticalMenuView', 'items_begin'));
   const end = await word(menu + menuField('cf.menu.struct.CompactVerticalMenuView', 'items_end'));
@@ -267,7 +263,7 @@ export async function readTopMenuItems(read: ReadMemory, facts: ViewStackFacts):
 /** Is the bottom view of the firmware's view stack the MainScreenView (the main screen is reached; overlays may sit above it)? undefined when a read fails: read again. */
 export async function readMainAtBottom(read: ReadMemory, facts: BootWindowFacts): Promise<boolean | undefined> {
   try {
-    const word = async (addr: number) => u32At(await read(addr, 4));
+    const word = readWord(read);
     const brain = await word(facts.brainPtr);
     if (brain === 0) return false;
     const list = brain + facts.viewManagerOff + facts.listOff;
@@ -284,7 +280,7 @@ export async function readMainAtBottom(read: ReadMemory, facts: BootWindowFacts)
 /** Is the filesystem check pending (see `BootWindowFacts.fsMountedPtr`)? undefined when a read fails: read again. */
 export async function readCheckPending(read: ReadMemory, facts: BootWindowFacts): Promise<boolean | undefined> {
   try {
-    const word = async (addr: number) => u32At(await read(addr, 4));
+    const word = readWord(read);
     if ((await word(facts.fsMountedPtr)) === 0) return false;
     return (await word(facts.fsStatePtr)) === facts.fsStateCheck || (await word(facts.fsCheckedPtr)) === 0;
   } catch {

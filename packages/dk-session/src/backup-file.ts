@@ -1,7 +1,8 @@
 // The backup file of the stock Data API (finding 142 section 4): what WriteOpen/WritePartial carry and ReadPartial returns for one sample slot.
 // 31-byte header, the slot image, a 12-byte footer with the CRC of the image. All integers big-endian. LZ4 is never used (compress flag 0).
 // Written without TS-only runtime syntax so node can import it.
-import { DkError, be32, concat, u32 } from './dkupload-core.ts';
+import { be32, concat } from './bytes.ts';
+import { DkError, u32 } from './dkupload-core.ts';
 
 export const BACKUP_HEADER = 31;
 export const BACKUP_FOOTER = 12;

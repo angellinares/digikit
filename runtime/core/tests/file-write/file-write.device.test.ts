@@ -7,7 +7,7 @@ import type { TestRuntime } from '@digi/regression/test-runtime.ts';
 import { cardRig } from '@digi/regression/runtime/card-rig.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
 import { SETTLE } from '@digi/regression/runtime/panel-waits.ts';
-import { word } from '@digi/regression/runtime/guest-access.ts';
+import { word } from '@digi/test-support';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import { DEVICES, FIRMWARE } from '@digi/regression/runtime/devices.ts';
 import { RING_SYMBOLS } from '@digi/regression/runtime/runtime-menu.ts';

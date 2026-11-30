@@ -1,25 +1,8 @@
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { buildCHarness } from '@digi/test-support/c-harness';
 import { it } from 'vitest';
 
-const root = fileURLToPath(new URL('../../', import.meta.url));
-
 function runHostC(source: string, ...extra: string[]) {
-  const scratch = mkdtempSync(join(tmpdir(), 'digikit-sdk-host-'));
-  try {
-    const binary = join(scratch, 'host');
-    execFileSync('cc', ['-std=c11', '-Wall', '-Wextra', '-Werror', '-Isdk/include', source, ...extra, '-o', binary], {
-      cwd: root,
-      timeout: 25_000,
-      stdio: 'pipe',
-    });
-    execFileSync(binary, { timeout: 10_000, stdio: 'pipe' });
-  } finally {
-    rmSync(scratch, { recursive: true, force: true });
-  }
+  buildCHarness({ sources: [source, ...extra], includes: ['sdk/include'] }).run({ timeoutMs: 10_000 });
 }
 
 it('lays out the DspHost v1 table as its header states', () => {
@@ -52,4 +35,12 @@ it('bounds every text helper to its buffer and formats numbers', () => {
 
 it('joins, splits and names paths within the public limit', () => {
   runHostC('sdk/tests/core/path.c', 'sdk/src/core/path.c', 'sdk/src/core/text.c');
+}, 40_000);
+
+it('the native page callback reports H and level independently and rejects short frames', () => {
+  // the fixture module's own C file is compiled in, with fakes for the builder imports
+  buildCHarness({
+    sources: ['sdk/tests/page/native-frame.c'],
+    includes: ['.', 'sdk/include', 'tests/fixtures/modules/native-page/build/gen'],
+  }).run({ timeoutMs: 10_000 });
 }, 40_000);

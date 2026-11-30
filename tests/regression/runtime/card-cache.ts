@@ -97,6 +97,7 @@ const BUILDER_SOURCES = [
   'card-cache.ts',
   'card-record.ts',
   'card-store.ts',
+  'card-builder.ts',
   'live-card.ts',
   'card-rig.ts',
   'fx-session.ts',

@@ -1,0 +1,78 @@
+import type { InitialButton } from '@digi/control-client';
+import type { RuntimeCase } from '../../test-runtime.ts';
+import type { CardSpec } from '../card-spec.ts';
+import type { FxCardPreset } from '../fx-session.ts';
+import type { PatchExec, PreparedRuntimePlan } from '../runtime-plan.ts';
+import type { SafetyPolicy, runtimeSafety } from '../write-safety.ts';
+
+/** The image a rig boots. `listed`: the image made ahead for static module roots; `patchExec`: built at test time; `plain`: a patched-in module without a runtime; `daemon`: the daemon patches stock itself. */
+export type RigImageRequest =
+  | { kind: 'listed'; roots?: string[]; symbols?: string[] }
+  | { kind: 'patchExec'; exec?: PatchExec; symbols?: string[] }
+  | { kind: 'plain'; symbols?: string[] }
+  | { kind: 'daemon'; patchSet?: string };
+
+/** The first card is `small` (a blank 1 MiB file), or the spec a function gives for the rig's module helper. */
+export type RigInitialCard =
+  'small' | ((rig: { mod: (id: string, as?: string) => { name: string; file: string } }) => CardSpec);
+
+export interface RigCards {
+  initial?: RigInitialCard;
+  /** Named cards of a prepared session (an FX route suite); each is built once into the card cache. */
+  presets?: Record<string, FxCardPreset>;
+  /** Seed every card with the stock firmware's project. */
+  project?: boolean;
+  /** The stable period of the card's selection record (0: the runtime's default, for a test of the boot counter). */
+  stableBlocks?: number;
+}
+
+export type SafetyReport = ReturnType<typeof runtimeSafety>;
+
+export interface RigSafety {
+  /** `off`: no write watch (a session that has none today). */
+  policy?: SafetyPolicy | 'off';
+  /** Store sectors besides the two selection sectors that the test writes on purpose. */
+  storeExtra?: number[];
+  /** Uploads and project writes are part of the scenario: card writes may be the store range and the firmware project sectors only. */
+  uploads?: boolean;
+  /** A CPU exception is part of the scenario: faults of the session are not an error. */
+  faults?: boolean;
+  /** More checks after the daemon has closed. */
+  onClose?: (report: SafetyReport) => void;
+}
+
+/** Evidence a suite collects at a case end and after close, besides the safety check. */
+export interface RigEvidence {
+  caseEnd?: (runtime: RuntimeCase, tag: string) => Promise<void>;
+  afterClose?: () => Promise<void>;
+}
+
+export interface RigOptions {
+  image?: RigImageRequest;
+  /** Default: from the device data (a device without a DSP runs cold). */
+  dsp?: 'zero' | 'sharc' | 'cold';
+  cards?: RigCards;
+  safety?: RigSafety;
+  /** `reusable`: one daemon, a claimed run dir, every case reloads; `fresh`: one case per daemon in a temporary run dir. */
+  lifecycle?: 'fresh' | 'reusable';
+  /** Boot paused at the ready point and settle by stepping. */
+  hold?: boolean;
+  /** Accept missing filesystem verification, reject explicit failure. */
+  relaxFs?: boolean;
+  /** Configure coupled audio without loading stock firmware before the first baseline. */
+  startEmpty?: boolean;
+  /** Deliver genuine guest CPU exceptions during the initial baseline as well. */
+  deliverExceptions?: boolean;
+  initialButtons?: readonly InitialButton[];
+  /** Stall threshold of the daemon in emulated ms. */
+  stallMs?: number;
+  /** Daemon environment besides the write watch; a function gets the prepared plan. */
+  env?: Record<string, string> | ((prepared: PreparedRuntimePlan | undefined) => Record<string, string>);
+  /** Mirror the module store under the run dir (needs a fresh run dir). */
+  mirror?: boolean;
+  /** Keep a fresh run dir even for a reusable rig. */
+  fresh?: boolean;
+  evidence?: RigEvidence;
+  /** A trace replay (`DIGI_REPLAY`) refuses to start a real rig (`refuse`, the default), or serves the case from the trace (`serve`). */
+  replay?: 'refuse' | 'serve';
+}

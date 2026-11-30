@@ -1,13 +1,10 @@
-import path from 'node:path';
-import { repoRoot } from '@digi/test-support';
 import { expect, test } from 'vitest';
 import type { PatchedSession } from '@digi/regression/test-runtime.ts';
 import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
 import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
 import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
-import { FIRMWARE } from '@digi/regression/runtime/devices.ts';
-import { servicePath } from '@digi/regression/runtime/service-files.ts';
+import { cardPortTestFile, servicePath } from '@digi/regression/runtime/service-files.ts';
 import { refusedCalls, serviceSymbol } from '@digi/regression/runtime/service-symbols.ts';
 
 /**
@@ -26,8 +23,7 @@ cardRigs('owner step', { dsp: 'zero', roots: RT, symbols: CARD_SYMBOLS }, (h) =>
     const client = h.mod('test/local-step-user', 'local-step-user');
     const provider = { name: servicePath('local-step'), file: moduleArtifact(h.device, 'test/local-step') };
     // the test hook is listed by the port file of the test image (patchkit:ports-test), as in the providers test
-    const leaf = `${h.device}-${FIRMWARE[h.device]}.dkport`;
-    const port = { name: `ports/${leaf}`, file: path.join(repoRoot(), 'dist/ports-test', leaf) };
+    const port = cardPortTestFile(h.device);
     const rt = await h.load('owner-step', { modules: [debug, client, provider, port], selection: [debug.name, client.name] });
     const { session } = rt as PatchedSession;
     const stats = await serviceSymbol(rt, h.plan, 'local-step', STATS);

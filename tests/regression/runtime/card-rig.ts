@@ -27,10 +27,11 @@ import type { CardSpec } from './card-spec.ts';
 import { cachedCard, cachedCardId, cardSpecKey, fileSha } from './card-cache.ts';
 import { uploadStore } from './device-data.ts';
 import { bounded, rpc } from './guest-access.ts';
-import { liveMemory, runtimeCode } from './memory-cell.ts';
+import { RuntimeClaims } from './runtime-claims.ts';
 import { options } from './devices.ts';
 import { SETTLE } from './panel-waits.ts';
-import { drainInputs, withPausedFxProtocol } from './fx-session.ts';
+import { drainInputs } from './input-drain.ts';
+import { withPausedFxProtocol } from './paused-fx-protocol.ts';
 import { refusePausedProtocol, RigMode } from './paused-protocol.ts';
 import { emulatorDk, pollEmulated } from './waits.ts';
 import { record } from './artifacts.ts';
@@ -44,7 +45,8 @@ import {
   skipEmptyHalf,
 } from './devices.ts';
 import { moduleArtifact, moduleStorePath } from './module-artifact.ts';
-import { neededServices, portFile, requireCoupledForServices, servicePath } from './service-files.ts';
+import { serviceEntries } from './card-builder.ts';
+import { cardPortFile, requireCoupledForServices } from './service-files.ts';
 import { expectRuntimeUi } from './ready.ts';
 import {
   planSymbol,
@@ -114,7 +116,7 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
   const mode = new RigMode(async () => (await fixture.runtime.session.status()).mode);
   const extra = new Set(o.storeExtra ?? []);
   // The runtime's claimed block of each boot seen at a case end (a heap device claims it after the watch is armed, so the watch's own `ALLOW_PC` cannot name it).
-  const claimed = new Map<string, [number, number]>();
+  const claims = new RuntimeClaims();
   const symbols = [...(o.plain ? [] : ['DKRT_BOOT', 'DKRT_HOST_DIR']), ...(o.symbols ?? [])];
 
   // a device with prebuilt images copies the listed roots' image; any other builds the emulator patch set image with `o.patchExec`
@@ -156,16 +158,19 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
     const files = modules.map((m) => (typeof m === 'string' ? mod(m) : m));
     // the services that these modules need go on the card too, as packed, with the port file of the firmware (`service-files.ts`)
     // only the files of `modules/` are modules: samples, other data and the service files of a test have no NEEDS
-    const needed = neededServices(files.filter((m) => m.name.startsWith('modules/')).map((m) => m.file));
+    const needed = serviceEntries(
+      device,
+      files.filter((m) => m.name.startsWith('modules/')).map((m) => m.file),
+    );
     const services: { name: string; file: string }[] = needed
-      .filter((n) => !files.some((m) => m.name === servicePath(n.service)))
-      .map((n) => ({ name: servicePath(n.service), file: moduleArtifact(device, n.moduleId) }));
+      .filter((n) => !files.some((m) => m.name === n.name))
+      .map(({ name, file }) => ({ name, file }));
     // the port file the services resolve their firmware names from (a test that lists its own port file keeps it)
     if (
       (services.length || files.some((m) => m.name.startsWith('services/'))) &&
       !files.some((m) => m.name.startsWith('ports/'))
     )
-      services.push(portFile(device));
+      services.push(cardPortFile(device));
     requireCoupledForServices([...files, ...services], o.dsp);
     for (const n of needed) cardServices.add(n.service);
     const options = {
@@ -233,9 +238,7 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
         stepping?.dk.cancelPending();
         stepping = undefined;
         epochs.add(Number((await bounded(() => session.status())).epoch));
-        if (Object.keys(prepared.plan.symbols).some((k) => k.endsWith(':DKRT_MEM')))
-          for (const span of runtimeCode(await bounded(() => liveMemory(session, prepared.plan))))
-            claimed.set(span.join(), span);
+        await claims.note(session, prepared.plan);
         overlays.push(await exportOverlay(session, `case-${++closed}`));
         await bounded(() => expectNoGuardHits(session));
         if (!o.faults) await bounded(() => session.expectNoFault(`case ${closed}`));
@@ -251,7 +254,7 @@ export function cardRig(device: Device, scope: string, o: CardRigOptions = {}): 
           'default',
           [...extra],
           [...cardServices],
-          [...claimed.values()],
+          claims.all(),
         );
         record(artifacts, 'lifetime-safety', report);
         expect(report.write_events, 'write-watch on cf.expansion over every boot: no stray write').toBe(0);

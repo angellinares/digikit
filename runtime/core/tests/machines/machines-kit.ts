@@ -1,10 +1,10 @@
-import { encoder as encoderCode, pollUntil, type Device, type Session } from '@digi/test-support';
+import { button, type Device, encoder as encoderCode, pollUntil, type Session, word } from '@digi/test-support';
 import { expect } from 'vitest';
 import { captureRemoteOled } from '@digi/regression/runtime/remote.ts';
 import type { CardRig } from '@digi/regression/runtime/card-rig-api.ts';
 import { bootInfo, E_LOADING } from '@digi/regression/runtime/guest-mailbox.ts';
 import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
-import { bounded, word } from '@digi/regression/runtime/guest-access.ts';
+import { bounded } from '@digi/regression/runtime/guest-access.ts';
 import { SETTLE, type Rt } from '@digi/regression/runtime/panel-waits.ts';
 import { halfword } from '@digi/regression/runtime/fx-track-ui.ts';
 

@@ -7,6 +7,7 @@
 // `EmuUsbTransport` send each SysEx message in one call. So a note lands before or after a SysEx message, never inside one. A `MidiOut`
 // also keeps its own messages in call order (an NRPN is four control changes that nothing else of the same `MidiOut` separates).
 import type { EmuRpcCall } from './emu-usb-transport.ts';
+import { hexOf } from './bytes.ts';
 
 /** Where MIDI bytes go: one call is one whole message. The workbench host's `ports.midi` is one (its extra members are not used). */
 export interface MidiSink {
@@ -17,8 +18,7 @@ export interface MidiSink {
 export function emuMidiSink(call: EmuRpcCall): MidiSink {
   return {
     async send(bytes) {
-      const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-      const sent = await call<{ queued: number }>('midi.usb.in', { bytes: hex });
+      const sent = await call<{ queued: number }>('midi.usb.in', { bytes: hexOf(bytes) });
       if (bytes.length > 0 && sent.queued === 0)
         throw new Error('USB MIDI input dropped (the USB controller model is wedged)');
     },

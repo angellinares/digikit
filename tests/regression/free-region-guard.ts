@@ -1,5 +1,5 @@
 import type { Device, Session } from '@digi/test-support';
-import { portFile } from './runtime/device-data.ts';
+import { portDeclaration } from './runtime/device-data.ts';
 
 export interface FreeRegion {
   name: string;
@@ -13,7 +13,7 @@ export interface FreeRegion {
 export function freeRegions(device: Device, firmware: string): FreeRegion[] {
   const file = `${device}-${firmware}.toml`;
   const out: FreeRegion[] = [];
-  for (const { name, cpu, start, end, excludes = [] } of portFile(device, firmware).region ?? []) {
+  for (const { name, cpu, start, end, excludes = [] } of portDeclaration(device, firmware).region ?? []) {
     if (cpu !== 'cf') continue;
     if (name === undefined || start === undefined || end === undefined) {
       throw new Error(`${file}: malformed region block`);

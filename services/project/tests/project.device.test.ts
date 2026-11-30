@@ -4,7 +4,7 @@ import { createDeviceModuleChannel } from '../../../packages/workbench-core/src/
 import { deviceQueryChannel } from '../../../packages/workbench-core/src/module-ui/device-queries.ts';
 import { deviceSettingsChannel } from '../../../packages/workbench-core/src/module-ui/device-settings.ts';
 import { ProjectUser } from '../../../tests/fixtures/modules/project-user/workbench/gen/project_user_pb.js';
-import { pollUntil } from '@digi/test-support';
+import { pollUntil, word } from '@digi/test-support';
 import { currentRecord } from '@digi/regression/runtime/card-record.ts';
 import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
 import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
@@ -27,7 +27,6 @@ import {
   unloadLive,
   type ProtocolRun,
 } from '@digi/regression/runtime/project-kit.ts';
-import { word } from '@digi/regression/runtime/guest-access.ts';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import { liveArtifacts } from '@digi/regression/runtime/artifacts.ts';
 import { shot } from '@digi/regression/runtime/fx-session.ts';

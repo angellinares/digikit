@@ -10,16 +10,15 @@ import { sampleWav } from '@digi/regression/runtime/fixtures.ts';
 import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { liveOptions } from '@digi/regression/runtime/live-options.ts';
 import { machineHash, seedSettingsCard } from '@digi/regression/runtime/project-kit.ts';
-import { neededServices, portFile, servicePath } from '@digi/regression/runtime/service-files.ts';
+import { neededServices, cardPortFile, servicePath } from '@digi/regression/runtime/service-files.ts';
 import { initTrackSounds } from '@digi/regression/runtime/sound-init.ts';
 import { landOnPage, peerKnobWord, storedKnobWord, viewWatch } from '@digi/regression/runtime/machine-list.ts';
-import { word } from '@digi/regression/runtime/guest-access.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { dynamicRange } from '@digi/regression/runtime/synth.ts';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
 import { withPatchedSession } from '@digi/regression/patched-session.ts';
 import { measure, parseFloatWav } from '../../../../../../packages/sharc-rig-kit/src/pcmpin.ts';
-import { MS, emulatorClock, scheduledTurns, repoRoot, waitClock } from '@digi/test-support';
+import { MS, emulatorClock, scheduledTurns, repoRoot, waitClock, word } from '@digi/test-support';
 import { afterAll, expect, test } from 'vitest';
 
 // SHOT plays a sample of the digikit store on the Syntakt: the samples service publishes the pool entry to the peer, SHOT's voice renders it,
@@ -68,7 +67,7 @@ describeOn('st', 'SHOT with a digikit store sample on the Syntakt', () => {
         }));
         const card = await buildCard(device, {
           dir,
-          modules: [portFile(device), ...services, shotPack, debugPack, { name: `samples/${samplePath}`, file: native }],
+          modules: [cardPortFile(device), ...services, shotPack, debugPack, { name: `samples/${samplePath}`, file: native }],
           selection: [shotPack.name, debugPack.name],
         });
         // The pool entry that SHOT's SMP default selects (entry 0) holds the store sample.

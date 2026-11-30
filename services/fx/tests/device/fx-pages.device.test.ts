@@ -2,7 +2,8 @@ import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { withWaitApi } from '@digi/regression/wait-api.ts';
 import { type TestRuntime } from '@digi/regression/test-runtime.ts';
-import { bounded, rpc, word } from '@digi/regression/runtime/guest-access.ts';
+import { bounded, rpc } from '@digi/regression/runtime/guest-access.ts';
+import { word } from '@digi/test-support';
 import { compare, pcmMetrics } from '@digi/regression/runtime/pcm-files.ts';
 import { pausedTrigger } from '@digi/regression/runtime/note-capture.ts';
 import { rows } from '@digi/regression/runtime/dsp-state.ts';
@@ -53,30 +54,7 @@ async function scaled(base: string, sample: string, gain: number, artifacts: str
 
 for (const device of DEVICES) {
   describe(`${device.toUpperCase()} ${FIRMWARE[device]} FUNC + FX effect pages`, () => {
-    let referenceHashes: string[];
-    let referencePcm: string;
     const trigger = triggerFrame(device);
-
-    describe('image without the page hook', () => {
-      const context = withPreparedFxSession(device, 'FX page reference', {
-        image: { name: 'fxpage-step1', modules: RT, inventory, symbols: ['DKRT_BOOT', 'fx.rows'], policy: 'default' },
-        initial: 'stock',
-        presets: { stock: presets.stock },
-        // Legacy relative PCM oracles own audibility; finite and safety evidence stays mandatory.
-        requireAudible: false,
-      });
-      test('captures the three original send pages and dry sine', async () => {
-        const { fixture, plan, profile, artifacts } = context;
-        const runtime = fixture.runtime;
-        const state = await inspectFxBoot(runtime, plan, [SINE], artifacts, 'reference-boot');
-        context.rememberEpoch(state.epoch);
-        await selectSine(runtime, profile);
-        referenceHashes = await stockPages(runtime, artifacts, 'reference');
-        await mainPage(runtime);
-        referencePcm = path.join(artifacts, 'reference.wav');
-        await trackNote(runtime, referencePcm, trigger);
-      });
-    });
 
     describe('image with the page hook', () => {
       const context = withPreparedFxSession(device, 'FX pages stock/effect/deselect', {
@@ -126,12 +104,11 @@ for (const device of DEVICES) {
         await inspect(stock, 'stock-boot', false);
         await expectNoPages(stock, plan, false);
         await selectSine(stock, profile);
-        expect(await stockPages(stock, artifacts, 'stock'), 'stock DEL/REV/CHO pixels').toEqual(
-          referenceHashes,
-        );
+        // the stock pixels and PCM of the image without the page hook are fx-track-route's (its base capture); here the stock set is the
+        // reference for the pages and PCM after the effect is removed
+        const stockHashes = await stockPages(stock, artifacts, 'stock');
         await mainPage(stock);
         const dry = await note(stock, 'stock', trigger);
-        await exact(referencePcm, dry, artifacts, 'stock');
         const control = await note(stock, 'stock-control');
         const stockKit = pageKit(stock, profile);
         const indices = [...profile.fx.value_indices, profile.fx.mark_index];
@@ -265,10 +242,10 @@ for (const device of DEVICES) {
           await expectNoPages(reboot, plan, false);
           await selectSine(reboot, profile);
           expect(await stockPages(reboot, artifacts, 'gone'), 'stock pixels after effect removal').toEqual(
-            referenceHashes,
+            stockHashes,
           );
           await mainPage(reboot);
-          await exact(referencePcm, await note(reboot, 'gone'), artifacts, 'gone');
+          await exact(dry, await note(reboot, 'gone', trigger), artifacts, 'gone');
           await context.evidence(reboot, 'gone');
         } finally {
           dk.cancelPending();

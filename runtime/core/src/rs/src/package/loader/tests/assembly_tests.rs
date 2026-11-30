@@ -2177,6 +2177,12 @@ fn a_packed_module_is_unloaded_loaded_under_a_new_path_and_loaded_again_at_run_t
                 "{}",
                 dev.name
             );
+            // the unloads and loads left the file on the card (the capacity in use is a firmware figure: `missing.device.test.ts`)
+            assert!(
+                l.m.files.iter().any(|(n, _)| n == b"modules/lfo-shape.dkm"),
+                "{}: the file is still on the card",
+                dev.name
+            );
         }
         let _ = clean_state();
     }
@@ -3730,6 +3736,13 @@ fn a_packed_module_needs_the_newest_since_of_its_imports_and_the_runtime_major_a
                 dev.name,
                 m.leaf
             );
+            // the loader's own rule, not the packer's: this runtime accepts the word of what the packer wrote
+            assert!(
+                crate::state::runtime_accepts(be(&file, dkneeds::H_RUNTIME)),
+                "{} {}: the runtime refuses a module the packer wrote (E_CONTRACT)",
+                dev.name,
+                m.leaf
+            );
         }
         // the check fails when the seam drifts: a newer minor, a module that needs more than its imports, one that needs less than the newest of them
         let mut file = packed(*dev, SINE.leaf, "dkm", SINE.nx);
@@ -3737,6 +3750,11 @@ fn a_packed_module_needs_the_newest_since_of_its_imports_and_the_runtime_major_a
         assert!(dkrt_sdk::RUNTIME_VERSION & 255 != 255);
         for drifted in [word + 0x100, word + 0x7f, word - 0x100] {
             put(&mut file, dkneeds::H_RUNTIME, drifted);
+            assert!(
+                !crate::state::runtime_accepts(drifted),
+                "{} {drifted:#x}: the loader takes a drifted word",
+                dev.name
+            );
             assert!(
                 runtime_word_problem(&file, &since, table, floors).is_some(),
                 "{} {drifted:#x}",

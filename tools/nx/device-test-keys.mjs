@@ -11,7 +11,7 @@
 // runs a new Python tool must list it there.
 import { existsSync, globSync, readdirSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { noDspShorts, nonCellGlobs, otherFiles } from './device-files.mjs';
+import { cellShorts, noDspShorts, nonCellGlobs, otherFiles } from './device-files.mjs';
 import { testSourceGlobs } from './test-source.mjs';
 import { SHARED_SDK_INPUTS } from './module-build.mjs';
 import { BUILD_SOURCES } from './not-build-inputs.mjs';
@@ -141,6 +141,9 @@ export const BUILT_OUTPUTS = outputFiles([...SHARED_BUILT, ...PATCHKIT_BINARIES]
 export const PATCHKIT_TEST_KEY = 'dist/bytes/patchkit-test-{device}.key';
 // Stands for a subject built into the device images: `forDevice` takes its fileset and image hashes on the halves whose image holds it.
 const IMAGE_SUBJECT = Symbol('image-subject');
+// Stands for the patchkit key of a half whose device has no prebuilt images (no `[acceptance] ready_dir`, `hasPrebuiltImages` in
+// tests/regression/runtime/devices.ts): that device builds its image with patchkit in every session. `forDevice` expands it per half.
+export const PATCHKIT_IF_NO_IMAGES = Symbol('patchkit-if-no-images');
 // Stands for the negative globs of the files of the other devices; `forDevice` expands it.
 export const OTHER_DEVICE_FILES = '!{workspaceRoot}/{other-device-files}';
 export const MERGE_OUTPUTS = outputFiles([...SHARED_BUILT, ...MERGE_BYTES]);
@@ -171,7 +174,10 @@ export const mergeDeviceInputs = (imports, patchkitLive) => [
 // placeholder: unchanged.
 export const forDevice = (inputs, device) => {
   const noDsp = new Set(noDspShorts());
+  const cells = new Set(cellShorts());
   return inputs.flatMap((input) => {
+    if (input === PATCHKIT_IF_NO_IMAGES)
+      return device === null || !cells.has(device) ? forDevice(outputFiles([PATCHKIT_TEST_KEY]), device) : [];
     const subject = input?.[IMAGE_SUBJECT];
     if (subject)
       return forDevice(
@@ -205,6 +211,27 @@ export const packOutputs = (ids, services) =>
       transitive: true,
     })),
   );
+// The module ids whose packs a narrow key holds: the project's own module (when uploadable), the records' modules and their alias packs.
+export const declaredPackIds = (recs, uploadable, opts = {}) => [
+  ...(uploadable && opts.moduleId ? [opts.moduleId] : []),
+  ...recs.flatMap((r) => [...(r.modules ?? []), ...Object.keys(r.aliases ?? {})]),
+];
+// A narrow key holds the port files (dist/ports, dist/ports-test) when a record loads a service.
+export const declaresPorts = (recs, opts = {}) =>
+  recs.some((r) => (r.modules ?? []).some((id) => opts.services?.has(id.split('/').at(-1))));
+// The artifacts a task may load, for tests/regression/runtime/declared-artifacts.ts (DIGI_DECLARED_ARTIFACTS): `*` when the key holds every
+// pack and port file (full and merge keys), else the packs, subject packs and ports of the narrow key. Keep in step with `deviceInputs`.
+export const declaredArtifacts = (recs, uploadable, opts = {}) => {
+  if (!opts.narrow) return '*';
+  const ids = [
+    ...declaredPackIds(recs, uploadable, opts),
+    ...(opts.subjects ?? []).filter((id) => opts.subjectRoots?.[id]?.pack),
+  ];
+  const leaves = [...new Set(ids.map((id) => id.split('/').at(-1)))].sort();
+  return [...leaves.map((leaf) => `pack:${leaf}`), ...(declaresPorts(recs, opts) ? ['port', 'port-test'] : [])].join(
+    ',',
+  );
+};
 // Directories of a module project that its objects are built from (see the pack and image outputs).
 export const builtSourceExclusions = (root, base = '.') =>
   ['src', 'include', 'fit', 'sdk']
@@ -377,7 +404,7 @@ export const deviceInputs = (
     // a test that reads the precomputed `needs` of committed packs keys on that file's content
     ...(imports.includes(PACK_NEEDS) ? outputFiles(['dist/bytes/pack-verdicts.json']) : []),
     ...(imports.includes(SYSTEM_PACKAGE_USER) ? outputFiles([SYSTEM_PACKAGE_FILE]) : []),
-    ...(opts.narrow && patchkitLive ? outputFiles([PATCHKIT_TEST_KEY]) : []),
+    ...(opts.narrow ? (patchkitLive ? outputFiles([PATCHKIT_TEST_KEY]) : [PATCHKIT_IF_NO_IMAGES]) : []),
     ...(opts.narrow
       ? [
           ...DEVICE_COMMON,
@@ -388,17 +415,11 @@ export const deviceInputs = (
           ...TEST_READS,
           // the packs the test loads, not every pack output
           // (the own module, the records' modules and their alias packs)
-          ...packOutputs(
-            [
-              ...(uploadable && opts.moduleId ? [opts.moduleId] : []),
-              ...recs.flatMap((r) => [...(r.modules ?? []), ...Object.keys(r.aliases ?? {})]),
-            ],
-            opts.services,
-          ),
+          ...packOutputs(declaredPackIds(recs, uploadable, opts), opts.services),
           // the image hashes and the daemon key of the half
           ...outputFiles(MERGE_BYTES),
           // the port files that go on the card with a service (the fixture service takes the port file of the test image)
-          ...(recs.some((r) => (r.modules ?? []).some((id) => opts.services?.has(id.split('/').at(-1))))
+          ...(declaresPorts(recs, opts)
             ? [
                 { dependentTasksOutputFiles: 'dist/ports/*.dkport', transitive: true },
                 { dependentTasksOutputFiles: 'dist/ports-test/*.dkport', transitive: true },

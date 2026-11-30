@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { be32, wireModuleSettings, type DkSession } from '../src/index.ts';
 import { CMD } from '../src/gen_proto.ts';
+import { FakeClock } from './fake-clock.ts';
 
 const utf8 = (s: string) => new TextEncoder().encode(s);
 const string = (s: string) => [utf8(s).length, ...utf8(s)];
@@ -26,14 +27,8 @@ const done = (revision: number, value?: string, code = 0) =>
 
 function scripted(replies: Uint8Array[]) {
   const requests: Uint8Array[] = [];
-  let now = 0;
   const session: Pick<DkSession, 'clock' | 'request'> = {
-    clock: {
-      now: async () => now,
-      pause: async (ms) => {
-        now += ms;
-      },
-    },
+    clock: new FakeClock(),
     async request(cmd, body = new Uint8Array()) {
       expect(cmd).toBe(CMD.MODULE_UI);
       requests.push(body);

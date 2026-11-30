@@ -10,7 +10,7 @@ import { DEBUG_MODULE } from '@digi/regression/runtime/debug-module.ts';
 import { installWithDebug } from '@digi/regression/runtime/debug-install.ts';
 import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { expectRuntimeReady } from '@digi/regression/runtime/ready.ts';
-import { neededServices, portFile, servicePath } from '@digi/regression/runtime/service-files.ts';
+import { neededServices, cardPortFile, servicePath } from '@digi/regression/runtime/service-files.ts';
 import { SYSTEM_PACKAGE_STORE_PATH, systemPackageFile } from '@digi/regression/runtime/system-package.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import type { RuntimeModule } from './manifests.ts';
@@ -36,7 +36,7 @@ export async function expectModuleLoad(
   const services = neededServices([artifact]).map((s) => servicePath(s.service));
   // every test card holds the system package
   const paths = [
-    ...new Set([SYSTEM_PACKAGE_STORE_PATH, moduleStorePath(device, DEBUG_MODULE), storePath, ...services, ...(services.length ? [portFile(device).name] : [])]),
+    ...new Set([SYSTEM_PACKAGE_STORE_PATH, moduleStorePath(device, DEBUG_MODULE), storePath, ...services, ...(services.length ? [cardPortFile(device).name] : [])]),
   ].sort();
   const artifacts = path.join(liveArtifacts(session, 'module-load'), module.id.split('/')[1]!);
   fs.mkdirSync(artifacts, { recursive: true });

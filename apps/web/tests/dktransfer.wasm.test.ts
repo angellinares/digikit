@@ -2,9 +2,8 @@
 // the warnings with their texts, the load failures. The rest of the Transfer logic runs in dktransfer.test.ts with a fit stand-in.
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import type { ModuleState } from '@digi/dk-session';
+import { fileHashHex, type ModuleState } from '@digi/dk-session';
 import { headerInfo, libraryModule, mergeView } from '@digi/workbench-core/modules/dktransfer.ts';
-import { hex, sha } from '@digi/test-support/fakedevice';
 import { dkm, needsOf } from './support/dkm.ts';
 import { useFitWasm } from './fit-wasm.ts';
 
@@ -22,7 +21,7 @@ test('header, library module, the merged list (the real fit rule)', async () => 
   const lm = (await libraryModule(mach, needsOf))!;
   assert.deepEqual(
     [lm.id, lm.label, lm.test, lm.path, lm.file_size, lm.hash],
-    ['someone/machine', 'machine', false, 'modules/machine/someone-machine.dkm', 900, hex(sha(mach))],
+    ['someone/machine', 'machine', false, 'modules/machine/someone-machine.dkm', 900, fileHashHex(mach)],
   );
   assert.deepEqual([lm.needs?.ARENA, lm.needs?.DSP_AREA, lm.needs?.file_size], [120, 64, 900]);
   // no reader, or a file the reader says the loader would refuse: no needs, so no fit verdict (the device still refuses what does not load)
@@ -39,7 +38,7 @@ test('header, library module, the merged list (the real fit rule)', async () => 
 
   const library = [(await libraryModule(sine, needsOf))!, lm, (await libraryModule(tool, needsOf))!];
   const card = [
-    { path: 'modules/machine/someone-machine.dkm', size: 900, hash: hex(sha(mach)) }, // same file
+    { path: 'modules/machine/someone-machine.dkm', size: 900, hash: fileHashHex(mach) }, // same file
     { path: 'modules/tool/someone-tool.dkm', size: 500, hash: 'ff' }, // same path, other bytes
     { path: 'modules/other.dkm', size: 700, hash: 'aa' }, // not from the library
     { path: 'modules/junk.dkm', size: 9, hash: 'bb' },

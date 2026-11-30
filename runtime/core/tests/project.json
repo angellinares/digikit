@@ -89,33 +89,6 @@
       },
       {
         "files": [
-          "live.device.test.ts"
-        ],
-        "dsp": "sharc",
-        "modules": [
-          "digikit/debug",
-          "test/c-demo",
-          "test/sine",
-          "core/services/machines"
-        ],
-        "incidental": [
-          {
-            "module": "digikit/debug",
-            "reason": "loaded for its debug service (log and panel hooks the test uses); its own behaviour is not asserted here"
-          },
-          {
-            "module": "core/services/machines",
-            "reason": "loaded as the machine host the fixtures need; the machines service is not exercised here"
-          }
-        ],
-        "sources": [
-          "tools/devtools/wb.mjs",
-          "tools/devtools/wb_transfer.mjs",
-          "packages/workbench-core/src/modules/dktransfer.ts"
-        ]
-      },
-      {
-        "files": [
           "missing.device.test.ts"
         ],
         "firmwareOnly": "the audio silence of an absent machine and the sound after its load",
@@ -124,6 +97,7 @@
           "digikit/debug",
           "test/sine",
           "test/native-page",
+          "test/c-demo",
           "core/services/machines"
         ],
         "incidental": [

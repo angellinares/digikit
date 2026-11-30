@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { test, vi } from 'vitest';
 import { DkError, DkSession, FW_READY_GRACE_MS, decode8in7, emulatedProbe, encode8in7 } from '@digi/dk-session';
 import { CAP, CMD as GCMD, LOG_KIND, SERVICE_CMD } from '@digi/dk-session/gen_proto';
+import { FakeClock } from './fake-clock.ts';
+import { be32 } from '../src/bytes.ts';
 
 const concat = (...p: Uint8Array[]) => Uint8Array.from(Buffer.concat(p.map((x) => Buffer.from(x))));
 const PREFIX = [0xf0, 0x7d, 0x64, 0x6b, 1];
@@ -14,21 +16,6 @@ const reply = (cmd: number, seq: number, status: number, body: number[] = []) =>
     encode8in7(Uint8Array.of(status & 255, ...body)),
     Uint8Array.of(0xf7),
   );
-const be32 = (n: number) => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
-
-/** A clock that moves only when paused; `onPause` lets a test flip the device between rounds; `pauses` counts them. */
-const fakeClock = (onPause: (n: number) => void = () => {}) => {
-  let t = 0;
-  const clock = {
-    pauses: 0,
-    now: async () => t,
-    pause: async (ms: number) => {
-      t += ms;
-      onPause(++clock.pauses);
-    },
-  };
-  return clock;
-};
 
 type BootEvent = { kind: number; a0?: number };
 
@@ -99,18 +86,18 @@ class Device {
 
 test('without the debug module an answer after a silent spell is the new boot', async () => {
   const dev = new Device();
-  const clock = fakeClock((n) => {
+  const clock = new FakeClock((n) => {
     dev.silent = n === 2; // the old boot answers, the device resets (silent), the new boot answers
   });
   const s = new DkSession(dev, { timeoutMs: 200, retries: 0, clock });
   await s.restart();
   await s.waitForBoot(5000);
-  assert.equal(clock.pauses, 3);
+  assert.equal(clock.pauses.length, 3);
 });
 
 test('a dropped INFO probe does not prove a fresh boot when boot evidence is required', async () => {
   const dev = new Device();
-  const clock = fakeClock((n) => {
+  const clock = new FakeClock((n) => {
     dev.silent = n === 2;
   });
   const s = new DkSession(dev, { timeoutMs: 200, retries: 0, clock });
@@ -121,20 +108,20 @@ test('a dropped INFO probe does not prove a fresh boot when boot evidence is req
 test('without the debug module a new boot report after a silent spell is boot evidence', async () => {
   const dev = new Device();
   dev.report = { old: [0, 1], fresh: [0, 0] }; // stable before, not yet after
-  const clock = fakeClock((n) => {
+  const clock = new FakeClock((n) => {
     dev.silent = n === 2;
     dev.rebooted = n >= 2;
   });
   const s = new DkSession(dev, { timeoutMs: 200, retries: 0, clock });
   await s.restart();
   await s.waitForBoot(5000, { requireBootEvidence: true });
-  assert.equal(clock.pauses, 3);
+  assert.equal(clock.pauses.length, 3);
 });
 
 test('without the debug module an unchanged boot report is no boot evidence', async () => {
   const dev = new Device();
   dev.report = { old: [0, 1], fresh: [0, 1] };
-  const clock = fakeClock((n) => {
+  const clock = new FakeClock((n) => {
     dev.silent = n === 2;
     dev.rebooted = n >= 2;
   });
@@ -146,19 +133,19 @@ test('without the debug module an unchanged boot report is no boot evidence', as
 test('with the debug module the log shows the new boot: BOOT_START, no RESTART request, then FW_READY', async () => {
   const dev = new Device();
   dev.debug = true;
-  const clock = fakeClock((n) => {
+  const clock = new FakeClock((n) => {
     dev.rebooted = n >= 3; // the old boot's log holds the RESTART request; after more rounds the log is the new boot's
   });
   const s = new DkSession(dev, { timeoutMs: 200, retries: 0, clock });
   await s.restart();
   await s.waitForBoot(5000, { requireBootEvidence: true });
-  assert.equal(clock.pauses, 3);
+  assert.equal(clock.pauses.length, 3);
 });
 
 test('after the first round the log is read from the cursor, not from the start', async () => {
   const dev = new Device();
   dev.debug = true;
-  const clock = fakeClock((n) => {
+  const clock = new FakeClock((n) => {
     dev.rebooted = n >= 4;
   });
   const s = new DkSession(dev, { timeoutMs: 200, retries: 0, clock });
@@ -185,34 +172,34 @@ test('FW_READY ends the wait; a boot that only logged UI_FIRST is accepted after
   const full = new Device();
   full.debug = true;
   full.rebooted = true;
-  const fullClock = fakeClock();
+  const fullClock = new FakeClock();
   await new DkSession(full, { timeoutMs: 200, retries: 0, clock: fullClock }).waitForBoot(5000);
-  assert.equal(fullClock.pauses, 0);
+  assert.equal(fullClock.pauses.length, 0);
   // FW_READY appears 5 rounds after UI_FIRST, inside the grace window: the wait ends with it, not at the round after UI_FIRST
   const late = new Device();
   late.debug = true;
   late.rebooted = true;
   late.bootLog = [{ kind: LOG_KIND.BOOT_START }, { kind: LOG_KIND.UI_FIRST }];
-  const lateClock = fakeClock((n) => {
+  const lateClock = new FakeClock((n) => {
     if (n === 5) late.bootLog.push({ kind: LOG_KIND.FW_READY });
   });
   await new DkSession(late, { timeoutMs: 200, retries: 0, clock: lateClock }).waitForBoot(5000, { pollMs: 100 });
-  assert.equal(lateClock.pauses, 5);
+  assert.equal(lateClock.pauses.length, 5);
   // an older runtime logs no FW_READY: the wait ends after the grace window, not before
   const old = new Device();
   old.debug = true;
   old.rebooted = true;
   old.bootLog = [{ kind: LOG_KIND.BOOT_START }, { kind: LOG_KIND.UI_FIRST }];
-  const oldClock = fakeClock();
+  const oldClock = new FakeClock();
   await new DkSession(old, { timeoutMs: 200, retries: 0, clock: oldClock }).waitForBoot(5000, { pollMs: 100 });
-  assert.equal(oldClock.pauses, FW_READY_GRACE_MS / 100);
+  assert.equal(oldClock.pauses.length, FW_READY_GRACE_MS / 100);
   // a boot that never reaches its UI loop
   const stuck = new Device();
   stuck.debug = true;
   stuck.rebooted = true;
   stuck.bootLog = [{ kind: LOG_KIND.BOOT_START }];
   await assert.rejects(
-    new DkSession(stuck, { timeoutMs: 200, retries: 0, clock: fakeClock() }).waitForBoot(1000),
+    new DkSession(stuck, { timeoutMs: 200, retries: 0, clock: new FakeClock() }).waitForBoot(1000),
     /no new boot within 1 s .*the new boot has not reached its UI loop/,
   );
 });
@@ -222,9 +209,9 @@ test('until boot ends at BOOT_START, whatever the UI loop does', async () => {
   dev.debug = true;
   dev.rebooted = true;
   dev.bootLog = [{ kind: LOG_KIND.BOOT_START }];
-  const clock = fakeClock();
+  const clock = new FakeClock();
   await new DkSession(dev, { timeoutMs: 200, retries: 0, clock }).waitForBoot(5000, { until: 'boot' });
-  assert.equal(clock.pauses, 0);
+  assert.equal(clock.pauses.length, 0);
 });
 
 test('a refused restart in the log still ends the wait with refused', async () => {
@@ -249,7 +236,7 @@ test('a refused restart in the log still ends the wait with refused', async () =
   }
   const dev = new RefusedDevice();
   dev.debug = true;
-  const s = new DkSession(dev, { timeoutMs: 200, retries: 0, clock: fakeClock() });
+  const s = new DkSession(dev, { timeoutMs: 200, retries: 0, clock: new FakeClock() });
   await s.restart();
   await assert.rejects(s.waitForBoot(5000), (e: unknown) => e instanceof DkError && e.kind === 'refused');
 });
@@ -273,7 +260,7 @@ test('a probe timeout longer than the default lets a slow host show the boot', a
   const dev = new SlowDevice();
   dev.debug = true;
   dev.rebooted = true;
-  const s = new DkSession(dev, { timeoutMs: 200, retries: 0, clock: fakeClock() });
+  const s = new DkSession(dev, { timeoutMs: 200, retries: 0, clock: new FakeClock() });
   await s.restart();
   dev.delayMs = 1300; // longer than the 1 s quick probe
   await s.waitForBoot(20000, { probeTimeoutMs: 5000 });
@@ -304,7 +291,7 @@ test('a probe lost during the restart ends with the caller signal, and the next 
   const s = new DkSession(dev, {
     timeoutMs: 60_000,
     retries: 0,
-    clock: fakeClock(),
+    clock: new FakeClock(),
     // the harness's emulated bound: the first probe ends after 40 ms of the fake clock, far below the wall guard
     emulatedProbe: async (run) => {
       probes++;
@@ -343,7 +330,7 @@ test('a slow reply still succeeds while the signal has not fired', async () => {
   const s = new DkSession(dev, {
     timeoutMs: 200,
     retries: 0,
-    clock: fakeClock(),
+    clock: new FakeClock(),
     emulatedProbe: (run) => run({ signal: ctl.signal, ms: 60_000 }),
   });
   await s.restart();
@@ -354,7 +341,7 @@ test('a slow reply still succeeds while the signal has not fired', async () => {
 
 test('a cancelled read ends the wait', async () => {
   const dev = new Device();
-  const s = new DkSession(dev, { timeoutMs: 50, retries: 0, clock: fakeClock() });
+  const s = new DkSession(dev, { timeoutMs: 50, retries: 0, clock: new FakeClock() });
   s.info = async () => {
     throw new DkError({ error: 'cancelled', kind: 'cancelled' });
   };
@@ -362,7 +349,7 @@ test('a cancelled read ends the wait', async () => {
 });
 
 test('the wait does not time out while the boot is reported', async () => {
-  const clock = fakeClock();
+  const clock = new FakeClock();
   const s = new DkSession(new Device(), { timeoutMs: 50, retries: 0, clock });
   let reads = 0;
   s.info = async () => {
@@ -378,7 +365,7 @@ test('the wait does not time out while the boot is reported', async () => {
 test('an aborted signal ends the wait', async () => {
   const dev = new Device();
   const stop = new AbortController();
-  const s = new DkSession(dev, { timeoutMs: 200, retries: 0, clock: fakeClock(() => stop.abort()) });
+  const s = new DkSession(dev, { timeoutMs: 200, retries: 0, clock: new FakeClock(() => stop.abort()) });
   await s.restart();
   await assert.rejects(
     s.waitForBoot(5000, { signal: stop.signal }),
@@ -388,7 +375,7 @@ test('an aborted signal ends the wait', async () => {
 
 test('a device that never restarts and has no log times out', async () => {
   const dev = new Device();
-  const s = new DkSession(dev, { timeoutMs: 50, retries: 0, clock: fakeClock() });
+  const s = new DkSession(dev, { timeoutMs: 50, retries: 0, clock: new FakeClock() });
   await s.restart();
   await assert.rejects(s.waitForBoot(30), /no new boot/);
 });
@@ -397,7 +384,7 @@ test('waitForRestart returns MODULES once the boot is ready, and retries a faili
   const dev = new Device();
   dev.debug = true;
   dev.rebooted = true;
-  const clock = fakeClock();
+  const clock = new FakeClock();
   const s = new DkSession(dev, { timeoutMs: 200, retries: 0, clock });
   s.modules = vi
     .fn()
@@ -410,9 +397,9 @@ test('waitForRestart returns MODULES once the boot is ready, and retries a faili
     modules.map((m) => m.name),
     ['a'],
   );
-  assert.ok(clock.pauses >= 2);
+  assert.ok(clock.pauses.length >= 2);
   assert.ok(Date.now() - started < 1000, 'the retries ran on the fake clock');
-  const never = new DkSession(dev, { timeoutMs: 200, retries: 0, clock: fakeClock() });
+  const never = new DkSession(dev, { timeoutMs: 200, retries: 0, clock: new FakeClock() });
   never.modules = vi.fn().mockRejectedValue(new Error('lost'));
   await assert.rejects(
     never.waitForRestart({ loadedTimeoutMs: 500 }),
@@ -446,7 +433,7 @@ test('waitForRestart: a lost MODULES reply costs the probe bound plus one retry,
   const dev = new DropModulesDevice();
   dev.debug = true;
   dev.rebooted = true;
-  const s = new DkSession(dev, { timeoutMs: 60_000, retries: 2, clock: fakeClock() });
+  const s = new DkSession(dev, { timeoutMs: 60_000, retries: 2, clock: new FakeClock() });
   const started = Date.now();
   const modules = await s.waitForRestart({ probeTimeoutMs: 300 });
   assert.deepEqual(modules, []);
@@ -458,7 +445,7 @@ test('waitForRestart does not retry a cancelled MODULES', async () => {
   const dev = new Device();
   dev.debug = true;
   dev.rebooted = true;
-  const s = new DkSession(dev, { timeoutMs: 200, retries: 0, clock: fakeClock() });
+  const s = new DkSession(dev, { timeoutMs: 200, retries: 0, clock: new FakeClock() });
   const modules = vi.fn().mockRejectedValue(new DkError({ error: 'cancelled', kind: 'cancelled' }));
   s.modules = modules;
   await assert.rejects(s.waitForRestart(), (e: unknown) => e instanceof DkError && e.kind === 'cancelled');

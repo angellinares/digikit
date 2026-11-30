@@ -39,7 +39,7 @@ Facts from the code on `int/shared-gate`. Paths are relative to the repository r
 - `[records.kinds]` in `sdk/sdk.toml` maps each record kind to its owning service. machines owns PARAM, MACHINE, PAGE, ACTION,
   NATIVE_PAGE and NATIVE_PAGE_V2; fx owns EFFECT; lfo owns LFO_SHAPE (`generic = true`). A kind is added there and in its service only.
 - The runtime names no kind: registry walker (`registry.rs`), collector (`collect.rs`), boot planner (`plan.rs`). Layercheck `kind-free`
-  enforces this (`tools/devtools/layercheck.py`, `RT_KIND_FREE`).
+  enforces this (`tools/nx/layercheck.mjs`, `RT_KIND_FREE`).
 - The header table of a `.dkm` (`packages/dkneeds/src/keys.rs`) has a `KEYS` entry: per record kind, the keys the module provides, "one
   owner per (kind, key)".
 - Keys today:

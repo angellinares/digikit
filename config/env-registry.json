@@ -1,5 +1,5 @@
 {
- "_comment": "Every SHARC_* and DIGI_* environment name that the Rust, TypeScript and Python sources mention as a string literal. owner: language and directory of the first mention. Checked by tools/devtools/env_registry.py (mise run check:env); names built at run time are in prefixes; not_env lists look-alikes that are not variables.",
+ "_comment": "Every SHARC_* and DIGI_* environment name that the Rust, TypeScript and Python sources mention as a string literal. owner: language and directory of the first mention. Checked by tools/nx/env-registry.mjs (`workspace:env-registry`, a dependency of `lint`); names built at run time are in prefixes; not_env lists look-alikes that are not variables.",
  "vars": {
   "DIGI_ALLOW_STALE_GEN": {
    "owner": "python:tests/emulator",
@@ -100,6 +100,14 @@
   "DIGI_DDR_MONITOR_EMUD": {
    "owner": "ts:tools/nx",
    "purpose": "Absolute path to the digi-emud daemon for the DSP DDR monitor device test"
+  },
+  "DIGI_DECLARED_ARTIFACTS": {
+   "owner": "ts:tests/regression",
+   "purpose": "Comma list of artifacts a device test may load (pack:<leaf>, port, port-test, or * for all), set by the device-test target from its key; loading anything else throws. Unset: no check"
+  },
+  "DIGI_DECLARED_RECORD": {
+   "owner": "ts:tests/regression",
+   "purpose": "Name of the runtimeAcceptance record that declared DIGI_DECLARED_ARTIFACTS, quoted in the guard's error so the record can be fixed"
   },
   "DIGI_DESKTOP_TRIG1_HOLD": {
    "owner": "rust:packages/emulator",
@@ -441,6 +449,10 @@
    "owner": "python:tools/devtools",
    "purpose": "Size limit of the render cache in GB (default 30)."
   },
+  "DIGI_REPLAY": {
+   "owner": "ts:packages/test-support",
+   "purpose": "Path of a recorded semantic trace (DIGI_TRACE): runtimeTests and runtimeSuite replay the test body against it without the emulator; any other session kind refuses to start (docs/TESTING.md \"Semantic traces\")"
+  },
   "DIGI_REPO_ROOT": {
    "owner": "rust:packages/emulator",
    "purpose": "Repository root that the runtime patcher uses to find the module library."
@@ -456,6 +468,10 @@
   "DIGI_RIG_ROOT": {
    "owner": "ts:packages/sharc-rig-kit",
    "purpose": "Root of the checkout whose module sources the rig kit reads (read-only); default: this checkout."
+  },
+  "DIGI_ROTATION_SEED": {
+   "owner": "ts:tools/nx",
+   "purpose": "Overrides the seed of the merge gate's device rotation slice (a commit sha; default the merge base); test-plans.mjs sets it per sample"
   },
   "DIGI_RUNTIME_MODULES": {
    "owner": "ts:tests/regression",

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { pokeKnob, pokeWord } from '@digi/regression/runtime/guest-mailbox.ts';
-import { word } from '@digi/regression/runtime/guest-access.ts';
+import { word } from '@digi/test-support';
 import { SETTLE } from '@digi/regression/runtime/panel-waits.ts';
 import { pdwSuite, pattern, slot4, cat, drive, staged, noStagingFolder, WRITE, BIG_CALL, SAMPLES, BITMAP, FRAG_LAST_WORD, IDLE_MS } from './plusdrive-write-support.ts';
 

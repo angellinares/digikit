@@ -12,7 +12,7 @@ import {
   u32,
   type DkSession,
 } from '@digi/dk-session';
-import { Session } from '@digi/test-support';
+import { Session, word } from '@digi/test-support';
 import { expect } from 'vitest';
 import { blob, sha, statusOf } from '@digi/regression/runtime/upload-bytes.ts';
 import { currentRecord } from '@digi/regression/runtime/card-record.ts';
@@ -20,10 +20,9 @@ import { listing, type Files } from '@digi/regression/runtime/card-store.ts';
 import { pokeWord } from '@digi/regression/runtime/guest-mailbox.ts';
 import type { CardRig } from '@digi/regression/runtime/card-rig-api.ts';
 import { options } from '@digi/regression/runtime/devices.ts';
-import { word } from '@digi/regression/runtime/guest-access.ts';
 import { REDRAW } from '@digi/regression/runtime/panel-waits.ts';
-import { wordBase } from '@digi/regression/runtime/memory.ts';
-import { portFile } from '@digi/regression/runtime/device-data.ts';
+import { wordBase } from '@digi/test-support';
+import { portDeclaration } from '@digi/regression/runtime/device-data.ts';
 import { liveCheck as check } from '@digi/regression/runtime/artifacts.ts';
 import { FIRMWARE } from '@digi/regression/runtime/devices.ts';
 import { systemPackageFiles, systemPackageUsedKib } from '@digi/regression/runtime/system-package.ts';
@@ -562,7 +561,7 @@ uploadTests(
     const dk = await rig.pausedBoot(await rig.card({ name: 'txfull' }));
     const symbol = (name: string) => planSymbol(rig.plan, name);
     // the 4-byte address literal of the code anchor (not word aligned: read as bytes)
-    const anchor = portFile(device, FIRMWARE[device]).anchor?.find((a) => a.name === 'cf.midi.site.tx_inflight_lit');
+    const anchor = portDeclaration(device, FIRMWARE[device]).anchor?.find((a) => a.name === 'cf.midi.site.tx_inflight_lit');
     if (anchor?.addr === undefined) throw new Error('no anchor cf.midi.site.tx_inflight_lit in the port file');
     const at = wordBase(anchor.addr);
     const literal = Buffer.alloc(8);

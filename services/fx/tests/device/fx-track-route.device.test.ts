@@ -1,11 +1,12 @@
 import path from 'node:path';
-import { encoder } from '@digi/test-support';
+import { button, encoder, word } from '@digi/test-support';
 import { expect, test } from 'vitest';
 import { addedFactorOf, compare } from '@digi/regression/runtime/pcm-files.ts';
-import { bounded, rpc, word } from '@digi/regression/runtime/guest-access.ts';
+import { bounded, rpc } from '@digi/regression/runtime/guest-access.ts';
 import { pausedTrigger } from '@digi/regression/runtime/note-capture.ts';
-import { REDRAW, SETTLE } from '@digi/regression/runtime/panel-waits.ts';
+import { REDRAW, SETTLE, viewChange } from '@digi/regression/runtime/panel-waits.ts';
 import { FX, SINE } from '@digi/regression/runtime/fixtures.ts';
+import { stockPages } from '@digi/regression/runtime/fx-pages-ui.ts';
 import { shot, selectSine } from '@digi/regression/runtime/fx-session.ts';
 import {
   amountShown,
@@ -40,6 +41,8 @@ trackRouteSuite('route', { initial: 'sine', presets: ['sine', 'master', 'send', 
           await selectSine(runtime, context.profile);
           await runtime.ui.tap('FX', { until: { ms: 400, why: REDRAW } });
           expect(await shot(runtime.session, context.artifacts, 'stock-fx1')).toBe(base.hash);
+          await runtime.ui.tap('NO', { until: { ms: 300, why: REDRAW } });
+          expect(await stockPages(runtime, context.artifacts, 'stock-fx'), 'stock DEL/REV/CHO pixels').toEqual(base.pages);
           await runtime.ui.tap('NO', { until: { ms: 300, why: REDRAW } });
           const file = path.join(context.artifacts, 'stock.wav');
           await trackNote(runtime, file, triggerFrame);
@@ -284,8 +287,8 @@ trackRouteSuite('route', { initial: 'sine', presets: ['sine', 'master', 'send', 
               await runtime.ui.tap('RECORD', { until: { ms: 300, why: REDRAW } });
             }
             const shown = await amountShown(session, profile, 0);
-            await runtime.ui.tap('SETTINGS', { until: { ms: 400, why: REDRAW }, held: 'FUNC' });
-            await runtime.ui.tap('YES', { until: { ms: 700, why: REDRAW } });
+            await runtime.ui.tap('SETTINGS', { until: viewChange('SETTINGS list'), held: 'FUNC' });
+            await runtime.ui.tap('YES', { until: viewChange('slot list or name editor') });
             await runtime.ui.tap('YES', { until: { ms: 500, why: REDRAW } });
             await runtime.ui.wait({ ms: 3500, why: SETTLE });
             const overlay = path.join(artifacts, `lock-${turn}.overlay.bin`);

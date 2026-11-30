@@ -154,6 +154,5 @@ runtimeTests('an effect that stops the DSP gives safe mode and names the module,
 });
 runtimeTests('effect faults are logged with the module as source', expectFxFaultEvents, { dsp: 'sharc' });
 runtimeTests('a normal effect is no stop', expectNoFalseStop, { dsp: 'sharc' });
-runtimeTests('a panic of the runtime gives safe mode and names the runtime', expectRuntimePanic, {
-  dsp: 'sharc',
-});
+// no audio, PCM or DSP path: the panic and the safe boot are ColdFire side only
+runtimeTests('a panic of the runtime gives safe mode and names the runtime', expectRuntimePanic);

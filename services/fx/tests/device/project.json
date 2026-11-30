@@ -14,9 +14,8 @@
   "metadata": {
     "runtimeAcceptance": [
       {
-        "firmwareOnly": "the FX ROUTING row in the stock SETTINGS list, the stock choice popup that returns the picked index, an effect moved to the send bus without a restart, the send bus that is full, the persisted route on the card and the restarted audio and FX pages",
+        "firmwareOnly": "the FX ROUTING row in the stock SETTINGS list, the stock choice popup that returns the picked index, an effect moved to the send bus without a restart, the persisted route on the card and the restarted audio and FX pages (the routes offered at a full send bus are host-tested: services/fx/src/routing/tests.rs, fxsend/tests.rs)",
         "files": [
-          "fx-routing.device.test.ts",
           "fx-routes-persist.device.test.ts"
         ],
         "dsp": "sharc",
@@ -112,7 +111,7 @@
         ]
       },
       {
-        "firmwareOnly": "the send bus wired through the patched stock image: zero, other and full amounts as PCM (the gain law is on the rig)",
+        "firmwareOnly": "the send bus wired through the patched stock image: zero, other and full amounts as PCM, and on the device that sums the send over voice slots the release-tail chord and free voice slots (the gain law and the slot sum are on the rig)",
         "files": [
           "fx-send.device.test.ts"
         ],
@@ -127,32 +126,6 @@
           "tools/patchkit/hook_ab.py"
         ],
         "plusdrive": true,
-        "incidental": [
-          {
-            "module": "core/services/machines",
-            "reason": "loaded as the machine host the fixtures need; the machines service is not exercised here"
-          }
-        ]
-      },
-      {
-        "files": [
-          "fx-send-dn2.device.test.ts"
-        ],
-        "devices": [
-          "dn2"
-        ],
-        "dsp": "sharc",
-        "modules": [
-          "test/dyn-fx-gain",
-          "test/sine",
-          "core/services/fx",
-          "core/services/machines"
-        ],
-        "sources": [
-          "tools/patchkit/hook_ab.py"
-        ],
-        "plusdrive": true,
-        "firmwareOnly": "the release-tail chord sums on the send bus as PCM (the gain law and the slot sum are on the rig)",
         "incidental": [
           {
             "module": "core/services/machines",

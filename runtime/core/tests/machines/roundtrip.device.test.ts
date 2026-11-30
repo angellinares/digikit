@@ -4,7 +4,7 @@ import type { Device } from '@digi/test-support';
 import { bootInfo, E_LOADING } from '@digi/regression/runtime/guest-mailbox.ts';
 import { cardRig } from '@digi/regression/runtime/card-rig.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
-import { pickSine, REDRAW, SETTLE, type Rt } from '@digi/regression/runtime/panel-waits.ts';
+import { pickSine, REDRAW, SETTLE, viewChange, type Rt } from '@digi/regression/runtime/panel-waits.ts';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { FIRMWARE, FULL_TIER, describeOn } from '@digi/regression/runtime/devices.ts';
 import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
@@ -123,16 +123,16 @@ async function buildProject(
 }
 
 async function saveProject(rt: Rt, device: Device) {
-  await rt.ui.tap('SETTINGS', { until: { ms: 300, why: REDRAW }, held: 'FUNC' });
-  await rt.ui.tap('YES', { until: { ms: 500, why: REDRAW } }); // slot 001
+  await rt.ui.tap('SETTINGS', { until: viewChange('SETTINGS list'), held: 'FUNC' });
+  await rt.ui.tap('YES', { until: viewChange('slot list or name editor') }); // slot 001
   if (device === 'dn2') await rt.ui.tap('YES', { until: { ms: 3500, why: REDRAW } }); // the name, save
   else await rt.ui.wait({ ms: 3500, why: SETTLE });
 }
 
 async function loadProject(rt: Rt) {
   const { session } = rt;
-  await rt.ui.tap('SETTINGS', { until: { ms: 300, why: REDRAW } });
-  for (let i = 0; i < 3; i++) await rt.ui.tap('YES', { until: { ms: 500, why: REDRAW } });
+  await rt.ui.tap('SETTINGS', { until: viewChange('SETTINGS list') });
+  for (let i = 0; i < 3; i++) await rt.ui.tap('YES', { until: viewChange('next settings view') });
   await rt.ui.tap('YES', { until: { ms: 6000, why: REDRAW } });
   await session.expectNoFault('project loaded');
 }

@@ -13,13 +13,14 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { configsOf, preflight, problemLine, workspaceFacts } from './rig-preflight.mjs';
 import { budget, startAtOnce, workCores } from './resources.mjs';
 import { closureFiles, testImportInputs } from './ts-imports.mjs';
 import { gateContext, selectableChanges } from './gate-context.mjs';
 import { feedsOf, objectGated } from './object-feeds.mjs';
 import { areaSelection, portAreaSelection } from './runtime-areas.mjs';
 import { applyConfinement, confinedToSelection, isDocumentationFile } from './selection-files.mjs';
-import { narrowToPrimary, primaryDevice } from './primary-device.mjs';
+import { narrowToPrimary, primaryDevice, rotationSize, sliceOfBase } from './primary-device.mjs';
 import { DEVICES, FAN_OUT_LIMIT, leavesOf, ownedConformance, ownershipSelection } from './device-owners.mjs';
 
 export { DEVICES, FAN_OUT_LIMIT };
@@ -96,7 +97,43 @@ export const modeSummary = (tests, work = workCores()) => {
 
 // The `run-many` calls for the selection. One call when the cross product of its projects and targets is exact (a project that does not
 // have a target is skipped by Nx); else one call per target.
-export const invocations = (pairs, projects) => {
+// The smoke set is the canary for key gaps: its halves run uncached and alone (`--skip-nx-cache --exclude-task-dependencies`), after
+// the dependencies of the halves (pack, daemons, objects) ran in a normal cached call. `smokeDeps`: the `{ project, target }` pairs of
+// those dependencies (smokeDependencies); the halves come from the graph nodes (smokeHalves).
+export const invocations = (all, projects, smokeDeps = []) => {
+  const isSmoke = (p) => p.project === DEVICE_SMOKE.project && p.target === DEVICE_SMOKE.target;
+  const calls = cachedInvocations(
+    [...all.filter((p) => !isSmoke(p)), ...(all.some(isSmoke) ? smokeDeps : [])],
+    projects,
+  );
+  if (!all.some(isSmoke)) return calls;
+  const halves = smokeHalves(projects).map((id) => ({
+    project: id.slice(0, id.indexOf(':')),
+    target: id.slice(id.indexOf(':') + 1),
+  }));
+  const uncached = cachedInvocations(halves, projects).map((c) => [
+    ...c,
+    '--skip-nx-cache',
+    '--exclude-task-dependencies',
+  ]);
+  return [...calls, ...uncached];
+};
+// The tasks the smoke target depends on, without the halves and the smoke target itself (read from the Nx task graph).
+export const smokeDependencies = (root, run = spawnSync) => {
+  const file = resolve(root, process.env.DIGI_SUBSET_DIR || 'out/runs/test-subset', 'smoke-tasks.json');
+  const done = run(
+    'node',
+    ['tools/nx/nx.mjs', 'run-many', '-t', DEVICE_SMOKE.target, '-p', DEVICE_SMOKE.project, `--graph=${file}`],
+    { cwd: root, encoding: 'utf8' },
+  );
+  if (done.status !== 0) throw new Error(`nx task graph of the smoke set failed:\n${done.stderr || done.stdout}`);
+  const ids = Object.keys(JSON.parse(readFileSync(file, 'utf8')).tasks?.tasks ?? {});
+  return ids
+    .filter((id) => id !== `${DEVICE_SMOKE.project}:${DEVICE_SMOKE.target}` && !deviceHalves([id]).length)
+    .map((id) => ({ project: id.slice(0, id.indexOf(':')), target: id.slice(id.indexOf(':') + 1).split(':')[0] }));
+};
+const cachedInvocations = (pairs, projects) => {
+  if (!pairs.length) return [];
   const have = new Map(projects.map((p) => [p.name, new Set(p.targets)]));
   const wanted = new Set(pairs.map((p) => `${p.project}:${p.target}`));
   const names = [...new Set(pairs.map((p) => p.project))];
@@ -240,6 +277,7 @@ export const loadProjects = (root) => {
     targets: Object.keys(n.data.targets ?? {}),
     targetDeps: Object.fromEntries(Object.entries(n.data.targets ?? {}).map(([t, v]) => [t, v.dependsOn ?? []])),
     metadata: n.data.metadata,
+    config: n.data.targets ?? {},
   }));
 };
 
@@ -310,7 +348,11 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     const named = namedSelection(names, projects);
     // The primary-device policy (primary-device.mjs): the ownership and area tests keep the halves of the primary device, plus those of a
     // device whose port entries changed; named projects keep every half.
-    const policy = { primary: primaryDevice(root), extra: owned.halfDevices, allDevices };
+    // The rotation: the other halves of one slice of the selected files also run; the slice comes from the merge base commit.
+    const rotationN = rotationSize(root);
+    const [mergeBase] = rotationN > 1 && !allDevices ? defaultGit(root, 'merge-base', base, head ?? 'HEAD') : [];
+    const rotation = mergeBase ? { n: rotationN, slice: sliceOfBase(mergeBase, rotationN) } : undefined;
+    const policy = { primary: primaryDevice(root), extra: owned.halfDevices, allDevices, rotation };
     primary = policy;
     const narrow = (list) => narrowToPrimary(list, policy);
     // A change confined to the gate's own selection files selects no area or ownership test; named projects still join.
@@ -398,6 +440,20 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     console.log(
       `  primary device ${primary.primary}: other halves run for tests of other devices, everyDevice records${primary.extra.length ? `, and ${primary.extra.join(' ')} (port entries changed)` : ''}; --all-devices runs every half`,
     );
+  if (primary?.rotation) {
+    const added = tests.flatMap((t) => t.rotated ?? []);
+    console.log(
+      `  rotation slice ${primary.rotation.slice}/${primary.rotation.n}: ${added.length} other-device halves`,
+    );
+    for (const x of added) console.log(`    rotation ${x}`);
+  }
+  if (primary?.rotation) {
+    const added = tests.flatMap((t) => t.rotated ?? []);
+    console.log(
+      `  rotation slice ${primary.rotation.slice}/${primary.rotation.n}: ${added.length} other-device halves`,
+    );
+    for (const x of added) console.log(`    rotation ${x}`);
+  }
   if (deviceFiles.length) console.log(`  device files: every affected half of ${deviceFiles.join(' ')}`);
   if (base)
     console.log(
@@ -429,11 +485,27 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     `test:subset: ${m.count.sharc} coupled and ${m.count.zero} zero-DSP tasks; core budget ${m.cores}, ${m.slots} slots: ` +
       `${m.once.sharc} coupled and ${m.once.zero} zero-DSP start at once`,
   );
+  // The rig preflight (rig-preflight.mjs): what a selected half needs and lacks is known without booting; --run stops here, the explain prints it.
+  const rig = preflight(
+    pairs.map((p) => `${p.project}:${p.target}`),
+    configsOf(projects),
+    workspaceFacts(root, projects),
+  );
+  console.log(`test:subset: rig preflight: ${rig.halves.length} halves, ${rig.problems.length} problems`);
+  for (const p of rig.problems) console.log(`  ${problemLine(p)}`);
+  if (run && rig.problems.length) {
+    console.error('test:subset: rig preflight failed: no device work started');
+    process.exit(1);
+  }
   if (!pairs.length) {
     console.log('test:subset: nothing to run');
     process.exit(0);
   }
-  const calls = invocations(pairs, projects);
+  const calls = invocations(
+    pairs,
+    projects,
+    pairs.some((p) => p.project === DEVICE_SMOKE.project) ? smokeDependencies(root) : [],
+  );
   for (const c of calls) console.log(`test:subset: pnpm nx:pilot ${c.join(' ')}`);
   if (!run) process.exit(0);
   for (const c of calls) {

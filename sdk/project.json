@@ -15,6 +15,9 @@
         "{workspaceRoot}/vitest.host/sdk-host.json",
         "{workspaceRoot}/tsconfig*.json",
         { "externalDependencies": ["vitest"] },
+        "{workspaceRoot}/packages/test-support/src/c-harness.ts",
+        "{workspaceRoot}/tests/fixtures/modules/native-page/src/**/*",
+        "{workspaceRoot}/tests/fixtures/modules/native-page/build/gen/**/*",
         "{workspaceRoot}/tests/fixtures/modules/sine/src/module.c",
         "{workspaceRoot}/tests/fixtures/modules/dyn-fx-gain-both/src/module.c"
       ],

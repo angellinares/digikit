@@ -5,6 +5,7 @@
 // Two clients live here. `DkClient` wraps the wasm codec (the web page). `DkSession`, at the end of the file, is pure TypeScript:
 // the same framing and every command of the protocol (INFO, LIST, upload, DELETE, CLEAR, ABORT, MODULES, CAPACITY, READ, VERIFY, SELECT,
 // RESTART, LOG), with the numbers generated from sdk/sdk.toml (`gen_proto.ts`). The desktop app uses it (no wasm, no Python).
+import { be32, concat, hexOf } from './bytes.ts';
 import { parseBootReport, type DkBootReport } from './boot-report.ts';
 import { wireModuleSettings } from './module-settings.ts';
 import { wireModuleQueries } from './module-queries.ts';
@@ -920,24 +921,12 @@ export const BUSY_RETRIES = 100;
 
 export const u32 = (b: Uint8Array, at: number) => new DataView(b.buffer, b.byteOffset + at, 4).getUint32(0);
 const u16 = (b: Uint8Array, at: number) => new DataView(b.buffer, b.byteOffset + at, 2).getUint16(0);
-export const be32 = (n: number) => Uint8Array.of((n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255);
 const text = new TextEncoder();
 const cstr = (b: Uint8Array, at: number): [string, number] => {
   const end = b.indexOf(0, at);
   if (end < 0) throw new DkError({ error: 'malformed reply: string without NUL', kind: 'protocol' });
   return [new TextDecoder().decode(b.subarray(at, end)), end + 1];
 };
-export const concat = (...parts: Uint8Array[]): Uint8Array => {
-  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
-  let at = 0;
-  for (const p of parts) {
-    out.set(p, at);
-    at += p.length;
-  }
-  return out;
-};
-const hexOf = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
-const bytesOfHex = (h: string) => Uint8Array.from(h.match(/../g) ?? [], (x) => parseInt(x, 16));
 
 /** Does the device have the capability `name` (a key of `CAP`)? From the INFO `caps` word; a runtime without one has none of these. */
 export function hasCap(info: DkInfoFull, name: keyof typeof GCAP): boolean {
@@ -2347,5 +2336,3 @@ export function restarted(events: DkLogEvent[]): boolean {
   if (asked) return false;
   return events.some((e) => e.kind === LOG_KIND.BOOT_START);
 }
-
-export { bytesOfHex, hexOf };

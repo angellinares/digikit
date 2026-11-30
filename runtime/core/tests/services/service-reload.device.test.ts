@@ -9,6 +9,7 @@ import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
 import { FIRMWARE } from '@digi/regression/runtime/devices.ts';
 import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
+import { cardPortTestFile } from '@digi/regression/runtime/service-files.ts';
 import { packModuleVariant } from '@digi/regression/runtime/module-variant.ts';
 import { ofKind } from '@digi/regression/runtime/runtime-menu.ts';
 import { entry, nameHash } from '../refusal/dkm-patch.ts';
@@ -52,7 +53,7 @@ cardRigs('service reload', { dsp: 'zero', roots: RT, symbols: CARD_SYMBOLS, uplo
     const debug = h.mod('digikit/debug', 'debug');
     const user = h.mod('test/svc-test-user', 'user');
     const v1 = moduleArtifact(h.device, 'test/svc-test');
-    const port = path.join(repoRoot(), 'dist/ports-test', `${h.device}-${FIRMWARE[h.device]}.dkport`);
+    const port = cardPortTestFile(h.device).file;
     const out = path.join(repoRoot(), 'dist/svc-reload', h.device);
     const v2 = await packModuleVariant({
       moduleDir: 'tests/fixtures/modules/svc-test',
@@ -73,8 +74,8 @@ cardRigs('service reload', { dsp: 'zero', roots: RT, symbols: CARD_SYMBOLS, uplo
     expect(site, 'the port file lists the hook').toBeGreaterThan(0);
 
     const provider = { name: 'services/svc-test.dks', file: v1 };
-    const portFile = { name: `ports/${h.device}-${FIRMWARE[h.device]}.dkport`, file: port };
-    const rt = await h.load('service-reload', { modules: [debug, user, provider, portFile], selection: [debug.name, user.name] });
+    const cardPortFile = { name: `ports/${h.device}-${FIRMWARE[h.device]}.dkport`, file: port };
+    const rt = await h.load('service-reload', { modules: [debug, user, provider, cardPortFile], selection: [debug.name, user.name] });
     const before = await h.usb(rt, (dk) => dk.readLog());
     expect(logged(before, 'svctest-ping').map((e) => e.value), 'the consumer read the first version').toEqual([42]);
     const base = ofKind(before, LOG_KIND.MOD_LOAD).find((e) => e.args[0] === PROVIDER_IDX && e.args[3] === nameHash('svc-test'))!.args[4]!;

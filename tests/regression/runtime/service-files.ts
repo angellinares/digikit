@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { repoRoot, type Device } from '@digi/test-support';
+import { requireDeclared } from './declared-artifacts.ts';
 import { FIRMWARE } from './devices.ts';
 
 /** A service the card needs: its name (`services/<name>.dks`) and the module that provides it. */
@@ -16,9 +17,12 @@ export function neededServices(files: string[]): CardService[] {
   const found = new Map<string, CardService>();
   for (const file of files) {
     const list = servicesSidecar(file);
+    requireDeclared('pack', path.basename(list, '.services.json'));
     if (!fs.existsSync(list)) throw new Error(`missing ${list}: run nx run <module id>:pack`);
     for (const line of fs.readFileSync(list, 'utf8').split('\n').filter(Boolean)) {
       const v = JSON.parse(line) as { service: string; module_id: string };
+      // the card gets that service's pack (moduleArtifact checks it again when the harness loads it)
+      requireDeclared('pack', v.module_id.split('/').at(-1)!);
       found.set(v.service, { service: v.service, moduleId: v.module_id });
     }
   }
@@ -75,7 +79,8 @@ export const servicePath = (name: string) => `services/${name}.dks`;
  * file names the firmware by imports and hooks, and the runtime resolves them from the port file whose `FW` item equals the image's `fw_id`, so every card that holds a
  * service holds this file too, at `ports/<device>-<version>.dkport` (docs/plans/port-file.md). The service file itself is the packed `.dks`.
  */
-export function portFile(device: Device): { name: string; file: string } {
+export function cardPortFile(device: Device): { name: string; file: string } {
+  requireDeclared('port');
   const leaf = `${device}-${FIRMWARE[device]}.dkport`;
   const file = path.join(repoRoot(), 'dist/ports', leaf);
   if (!fs.existsSync(file)) throw new Error(`missing ${file}: run nx run patchkit:ports`);
@@ -83,5 +88,18 @@ export function portFile(device: Device): { name: string; file: string } {
 }
 
 /** The address map of the packed service file (`dist/modules/<device>/<name>.addrmap.json`, the Nx pack target writes it): the file loads as packed, so its offsets are the map's. */
-export const serviceMapPath = (device: Device, name: string) =>
-  path.join(process.env.DIGI_RUNTIME_MODULES ?? path.join(repoRoot(), 'dist/modules'), device, `${name}.addrmap.json`);
+export const serviceMapPath = (device: Device, name: string) => {
+  requireDeclared('pack', name);
+  return path.join(
+    process.env.DIGI_RUNTIME_MODULES ?? path.join(repoRoot(), 'dist/modules'),
+    device,
+    `${name}.addrmap.json`,
+  );
+};
+
+/** The port file of the test image (`dist/ports-test/<device>-<version>.dkport`, `patchkit:ports-test`): the fixture service lists a hook that a production port file does not. */
+export function cardPortTestFile(device: Device): { name: string; file: string } {
+  requireDeclared('port-test');
+  const leaf = `${device}-${FIRMWARE[device]}.dkport`;
+  return { name: `ports/${leaf}`, file: path.join(repoRoot(), 'dist/ports-test', leaf) };
+}

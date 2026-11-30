@@ -51,6 +51,16 @@ import {
 import { testImportInputs } from './ts-imports.mjs';
 import { pythonImportInputs } from './py-imports.mjs';
 
+// What a module's host C tests (packages/test-support/src/c-harness.ts) compile besides the module: the SDK and runtime headers, the port
+// bindings, the shared harness of the sample pool, and the helper itself.
+const HOST_C_INPUTS = [
+  '{workspaceRoot}/packages/test-support/src/c-harness.ts',
+  '{workspaceRoot}/sdk/include/**/*',
+  '{workspaceRoot}/runtime/core/include/**/*',
+  '{workspaceRoot}/ports/bindings/include/**/*',
+  '{workspaceRoot}/tests/fixtures/sample-pool-dn2/**/*',
+];
+
 export { createDependencies } from './module-dependencies.mjs';
 
 export const createNodesV2 = [
@@ -205,6 +215,7 @@ export const createNodesV2 = [
             'hostTests',
             '{workspaceRoot}/vitest.host/module-tests.json',
             '{workspaceRoot}/vitest.host/module-pages.json',
+            ...HOST_C_INPUTS,
           ],
           outputs: [],
           options: {

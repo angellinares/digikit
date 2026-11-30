@@ -1,7 +1,8 @@
 // The call verb of a loaded module's Workbench queries: one call envelope, polled until the runtime answers. It moves bytes; the
 // status mapping to a QueryResult lives in workbench-core.
 import { QUERY_REPLY_MAX, QUERY_REQUEST_MAX } from './gen_proto.ts';
-import { be32, DkError, type DkSession } from './dkupload-core.ts';
+import { be32 } from './bytes.ts';
+import { DkError, type DkSession } from './dkupload-core.ts';
 import { moduleUiRequester } from './module-ui-request.ts';
 import { poll, PollTimeout } from './waits.ts';
 

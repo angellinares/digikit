@@ -1,15 +1,9 @@
 // LogCursor and RuntimeEvents on a fake log with a ring limit and a fake clock: no real time passes.
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import {
-  LogCursor,
-  ModuleLoadRefused,
-  RuntimeEvents,
-  type Clock,
-  type DkLogEvent,
-  type WaitRecord,
-} from '@digi/dk-session';
+import { LogCursor, ModuleLoadRefused, RuntimeEvents, type DkLogEvent, type WaitRecord } from '@digi/dk-session';
 import { LOG_KIND } from '@digi/dk-session/gen_proto';
+import { FakeClock } from './fake-clock.ts';
 
 const word = (s: string, i: number) => {
   const part = s.slice(i * 4, i * 4 + 4);
@@ -63,16 +57,6 @@ class FakeLog {
   }
   async modules() {
     return [];
-  }
-}
-
-class FakeClock implements Clock {
-  t = 0;
-  async now() {
-    return this.t;
-  }
-  async pause(ms: number) {
-    this.t += ms;
   }
 }
 

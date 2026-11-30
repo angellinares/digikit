@@ -1,5 +1,6 @@
 import type { Device } from './firmware-inputs.ts';
-import { deviceFile, num, type ReadMemory } from './boot-window.ts';
+import { deviceFile, num } from './boot-window.ts';
+import type { ReadMemory } from './guest-memory.ts';
 
 /** The machine list view (the chooser of the SYN page) as a device file gives it: `[ui.machine_list]`. Offsets are in the view object; keys are names of the device's key table. */
 export interface MachineListFacts {

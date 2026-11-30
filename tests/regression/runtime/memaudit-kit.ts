@@ -1,13 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { PROVIDER_MAX, type DkModule } from '@digi/dk-session';
-import { repoRoot, type Device, type Session } from '@digi/test-support';
+import { type Device, repoRoot, type Session, word } from '@digi/test-support';
 import { parse } from 'smol-toml';
 import { freeRegions } from '../free-region-guard.ts';
 import { type TestRuntime } from '../test-runtime.ts';
 import { openDigikitMenu } from './flows/menu.ts';
 import { REDRAW, SETTLE } from './panel-waits.ts';
-import { word } from './guest-access.ts';
 import {
   buildPanelProject,
   loadPanelProject,

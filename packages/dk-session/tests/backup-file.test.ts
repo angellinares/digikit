@@ -1,8 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { SLOT_IMAGE_MAX, fwCrc, unwrapBackup, wrapBackup } from '../src/backup-file.ts';
 import { image } from './slot-image.ts';
-
-const hex = (b: Uint8Array) => Buffer.from(b).toString('hex');
+import { hexOf } from '../src/bytes.ts';
 
 describe('the firmware CRC', () => {
   test('is the CRC-32 with seed 0xffffffff: the check value, and chaining', () => {
@@ -18,9 +17,9 @@ describe('the backup file', () => {
     const img = image('ab', [1, 0x7fff]);
     const f = wrapBackup(3, img);
     expect(f.length).toBe(31 + 0x44 + 12);
-    expect(hex(f.subarray(0, 31))).toBe('ac11d303020008000d0000000000000008ffffffff0000000300000044000c');
-    expect(hex(f.subarray(31, 31 + 0x44))).toBe(hex(img));
-    expect(hex(f.subarray(31 + 0x44))).toBe('68d0a8cc00000000aaa1daaa');
+    expect(hexOf(f.subarray(0, 31))).toBe('ac11d303020008000d0000000000000008ffffffff0000000300000044000c');
+    expect(hexOf(f.subarray(31, 31 + 0x44))).toBe(hexOf(img));
+    expect(hexOf(f.subarray(31 + 0x44))).toBe('68d0a8cc00000000aaa1daaa');
   });
   test('unwraps what it wrapped, and refuses a bad CRC, a wrong type, a compressed file and a truncation', () => {
     const img = image('kick', [5, -5, 9]);

@@ -1,6 +1,7 @@
 // Live changes of the modules on the device (no boot), as the Transfer page offers them: which action a row gets, and what its result says.
 // The change itself is `liveModules` (src/modules/dktransfer.ts), the function `wb transfer load|unload|reload` calls too.
 import { LOAD_STATUS, STATUS } from '@digi/dk-session/gen_proto';
+import { contractRefusal, E_CONTRACT, type RuntimeWords } from '@digi/dk-session';
 import type { LiveOp, ReloadOutcome, TransferRow, TransferView } from '../modules/dktransfer.ts';
 import type { CardServiceRef } from '../modules/dktransfer.ts';
 
@@ -78,7 +79,8 @@ export function liveCode(code: number): string {
 }
 
 /** The plain sentence for a status code; a code without one gets the runtime's text. */
-export function liveReason(code: number): string {
+export function liveReason(code: number, words?: RuntimeWords): string {
+  if (code === E_CONTRACT) return `Refused: ${contractRefusal(words)}.`;
   const plain = PLAIN.get(code);
   if (plain) return plain;
   const text = REASONS.get(code);
@@ -101,7 +103,7 @@ export function liveResult(op: LiveOp, path: string, out: LiveOutcome): LiveResu
     return {
       op,
       kind: 'refused',
-      text: `${liveReason(refused.result)} Nothing changed.`,
+      text: `${liveReason(refused.result, refused.words)} Nothing changed.`,
       detail: `${LIVE_LABEL[op]} refused: ${liveCode(refused.result)}`,
     };
   const failed = out.failed.find((r) => r.path === path);
@@ -109,7 +111,7 @@ export function liveResult(op: LiveOp, path: string, out: LiveOutcome): LiveResu
     return {
       op,
       kind: 'failed',
-      text: `${liveReason(failed.result)} The module is not loaded.`,
+      text: `${liveReason(failed.result, failed.words)} The module is not loaded.`,
       detail: `${LIVE_LABEL[op]} failed: ${liveCode(failed.result)}`,
     };
   if (!out.done.includes(path)) return { op, kind: 'failed', text: `${LIVE_LABEL[op]} did not finish.` };

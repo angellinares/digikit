@@ -11,16 +11,16 @@ import {
   type BulkChoice,
   type DkSession,
 } from '@digi/dk-session';
-import { repoRoot } from '@digi/test-support';
+import { repoRoot, word } from '@digi/test-support';
 import { describe, expect } from 'vitest';
 import { overlayArgs, plusdriveBinary } from '@digi/regression/runtime/card-store.ts';
 import { cardRig } from '@digi/regression/runtime/card-rig.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
 import { type CardRig } from '@digi/regression/runtime/card-rig-api.ts';
-import { portFile } from '@digi/regression/runtime/device-data.ts';
+import { portDeclaration } from '@digi/regression/runtime/device-data.ts';
 import { DEVICES, FIRMWARE, FULL_TIER } from '@digi/regression/runtime/devices.ts';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
-import { rpc, word } from '@digi/regression/runtime/guest-access.ts';
+import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { SETTLE } from '@digi/regression/runtime/panel-waits.ts';
 import type { Device } from '@digi/test-support';
 
@@ -233,7 +233,7 @@ function build(device: Device) {
   /** The firmware's active USB port and its port table, by their anchors. */
   const usbAnchors = () => {
     const anchor = (name: string) => {
-      const a = (portFile(device, FIRMWARE[device]).anchor ?? []).filter((x) => x.name === name);
+      const a = (portDeclaration(device, FIRMWARE[device]).anchor ?? []).filter((x) => x.name === name);
       expect(a.length, name).toBe(1);
       return a[0]!.addr as number;
     };

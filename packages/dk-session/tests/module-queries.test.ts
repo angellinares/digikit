@@ -1,20 +1,15 @@
 import { expect, test } from 'vitest';
 import { be32, wireModuleQueries, type DkSession } from '../src/index.ts';
 import { CMD, QUERY_REQUEST_MAX } from '../src/gen_proto.ts';
+import { FakeClock } from './fake-clock.ts';
 
 const answer = (runtime: number, handler: number, ...reply: number[]) =>
   Uint8Array.of(0, ...be32(runtime), ...be32(handler), ...reply);
 
 function scripted(replies: (Uint8Array | number)[]) {
   const requests: Uint8Array[] = [];
-  let now = 0;
   const session: Pick<DkSession, 'clock' | 'request'> = {
-    clock: {
-      now: async () => now,
-      pause: async (ms) => {
-        now += ms;
-      },
-    },
+    clock: new FakeClock(),
     async request(cmd, body = new Uint8Array()) {
       expect(cmd).toBe(CMD.MODULE_UI);
       requests.push(body);

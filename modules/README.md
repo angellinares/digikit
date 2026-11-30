@@ -74,7 +74,7 @@ Numbers can be written as TOML integers or as strings holding an *expression* (s
 | `version` | module version, `major.minor.patch` |
 | `name` | display name in the gallery |
 | `category` | `core`, `fx`, `machines`, `ui`, `tools` or `test` |
-| `role` | layer of a `core` module, required for them: `runtime` (`runtime/core`), `installer` (`runtime/platform/expansion`), `adapter` (`runtime/platform`) or `app` (`runtime/apps`). It must fit the folder; `tools/devtools/layercheck.py` checks it ([docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md)) |
+| `role` | layer of a `core` module, required for them: `runtime` (`runtime/core`), `installer` (`runtime/platform/expansion`), `adapter` (`runtime/platform`) or `app` (`runtime/apps`). It must fit the folder; `tools/nx/layercheck.mjs` checks it ([docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md)) |
 | `type` | `machine`, `fx`, `service`, `raw` or `framework` (`framework` is internal, for core modules) |
 | `author` | who wrote the module (`digikit` for the modules of this repository) |
 | `status` | `experimental` or `stable` |
