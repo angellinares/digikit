@@ -198,15 +198,21 @@ export async function createNativeRuntime(
   };
   try {
     metrics.reset();
+    // After a page reload the controller keeps its session: continue from it, or its next load would be refused as stale.
+    const current = await call<{ session?: number }>('status')
+      .then((s) => (Number.isInteger(s?.session) ? s.session! : 0))
+      .catch(() => 0);
+    generation = current;
     const startup = await host.emu.startup<RuntimeSnapshot>();
-    generation = 1;
+    const first = Math.max(1, current);
+    generation = first;
     if (!startupSignal?.aborted) {
       metrics.loaded();
-      activeSession = 1;
+      activeSession = first;
       loaded = true;
-      accepted = { session: 1, snapshot: startup, paused: false };
+      accepted = { session: first, snapshot: startup, paused: false };
       onUpdate({ type: 'snapshot', snapshot: startup });
-      if (!startupSignal?.aborted) start(1);
+      if (!startupSignal?.aborted) start(first);
     }
   } catch (error) {
     if (!startupSignal?.aborted && !String(error).includes('No startup firmware selected'))
