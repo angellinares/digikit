@@ -32,7 +32,10 @@ const lane = (rows, name = 'v9') => {
 const T = 1_000_000;
 describe('lanes', () => {
   it('reads the newest schema database and skips cache replays', () => {
-    const root = lane([['a:t', T, 1000], ['b:t', T, 500, 0, 'local-cache']]);
+    const root = lane([
+      ['a:t', T, 1000],
+      ['b:t', T, 500, 0, 'local-cache'],
+    ]);
     expect(readRunsFrom(join(root, '.nx/workspace-data')).map((r) => r.id)).toEqual(['a:t']);
     expect(readRunsFrom(join(root, 'missing'))).toEqual([]);
   });
@@ -61,7 +64,10 @@ describe('lanes', () => {
   });
 
   it('reports every worktree with a database, ignores runs over 2 h and says so', () => {
-    const a = lane([['x:t', T, 4000], ['y:t', T + 1000, 2000]]);
+    const a = lane([
+      ['x:t', T, 4000],
+      ['y:t', T + 1000, 2000],
+    ]);
     const b = lane([['z:t', T, ABANDONED_MS + 1]]);
     const empty = mkdtempSync(join(tmpdir(), 'gate-lanes-'));
     dirs.push(empty);

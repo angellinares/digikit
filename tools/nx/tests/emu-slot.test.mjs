@@ -16,7 +16,7 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
 });
 
-const identity = { target: 'p:test-device--a--dn2', lane: '/lanes/x', mode: 'zero' };
+const identity = { target: 'p:test-device--a', lane: '/lanes/x', mode: 'zero' };
 const quiet = () => {};
 
 describe('emu-slot identity', () => {

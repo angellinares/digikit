@@ -21,7 +21,8 @@ const fakeIo = (files, alivePids) => ({
   alive: (pid) => alivePids.includes(pid),
 });
 
-const ps = (rows) => rows.map(([pid, ppid, cpu, rss, etime, cmd]) => `${pid} ${ppid} ${cpu} ${rss} ${etime} ${cmd}`).join('\n');
+const ps = (rows) =>
+  rows.map(([pid, ppid, cpu, rss, etime, cmd]) => `${pid} ${ppid} ${cpu} ${rss} ${etime} ${cmd}`).join('\n');
 
 const deps = (over = {}) => ({
   io: fakeIo({}, []),
@@ -67,10 +68,10 @@ describe('busy share', () => {
 describe('snapshot', () => {
   it('classifies holders with cpu of the emulator below them, last pass and over-by', () => {
     const files = {
-      ...holder(100, 'p:test-device--a--dn2', 400),
-      ...holder(200, 'p:test-device--b--dn2', 100, 'sharc', 3),
-      [`${SLOTS}/durations/p_test-device--a--dn2`]: '200',
-      [`${SLOTS}/durations/p_test-device--b--dn2`]: '200',
+      ...holder(100, 'p:test-device--a', 400),
+      ...holder(200, 'p:test-device--b', 100, 'sharc', 3),
+      [`${SLOTS}/durations/p_test-device--a`]: '200',
+      [`${SLOTS}/durations/p_test-device--b`]: '200',
     };
     const s = takeSnapshot(
       deps({
@@ -85,7 +86,14 @@ describe('snapshot', () => {
       }),
     );
     const [a, b] = s.emulators.sort((x, y) => x.pid - y.pid);
-    expect(a).toMatchObject({ target: 'p:test-device--a--dn2', cpu: 87.5, lastPassS: 200, over: true, overByS: 200, emulatorPids: [102] });
+    expect(a).toMatchObject({
+      target: 'p:test-device--a',
+      cpu: 87.5,
+      lastPassS: 200,
+      over: true,
+      overByS: 200,
+      emulatorPids: [102],
+    });
     expect(b).toMatchObject({ mode: 'sharc', cores: 3, cpu: 250, over: false, overByS: undefined });
     expect(s.machine.emulatorCores).toEqual({ used: 4, budget: 12 });
     expect(s.machine.admit).toEqual({ zero: 5, sharc: 7 });
@@ -107,7 +115,14 @@ describe('snapshot', () => {
 
   it('reads waiters with their decision and longest wait first', () => {
     const files = {
-      [`${SLOTS}/wait-1.1`]: JSON.stringify({ at: NOW - 10_000, cores: 3, target: 'x:t', lane: LANE, mode: 'sharc', decision: { idle: 5.2, needed: 7, reason: 'idle 5.2 < 7 (reserve 4 + 3)' } }),
+      [`${SLOTS}/wait-1.1`]: JSON.stringify({
+        at: NOW - 10_000,
+        cores: 3,
+        target: 'x:t',
+        lane: LANE,
+        mode: 'sharc',
+        decision: { idle: 5.2, needed: 7, reason: 'idle 5.2 < 7 (reserve 4 + 3)' },
+      }),
       [`${SLOTS}/wait-2.1`]: JSON.stringify({ at: NOW - 60_000, cores: 1, target: 'y:t', lane: LANE }),
       [`${SLOTS}/wait-2.1.tmp`]: '{',
     };
@@ -123,7 +138,10 @@ describe('snapshot', () => {
     const s = takeSnapshot(
       deps({
         io: fakeIo(files, []),
-        ps: ps([[4242, 1, 1, 90000, '10:00', `node tools/nx/nx.mjs run-many -t test-host`], [4243, 4242, 0, 1, '10:00', 'node tools/nx/nx.mjs child']]),
+        ps: ps([
+          [4242, 1, 1, 90000, '10:00', `node tools/nx/nx.mjs run-many -t test-host`],
+          [4243, 4242, 0, 1, '10:00', 'node tools/nx/nx.mjs child'],
+        ]),
       }),
     );
     expect(s.runs).toHaveLength(1);
@@ -151,11 +169,18 @@ describe('snapshot', () => {
     const s = takeSnapshot(
       deps({
         ps: ps([
-          [1001, 1, 0, 8000, '01-00:00:00', `${e} --run-dir /c/out/runs/patchkit/run-devreload-dn2-x`],
+          [1001, 1, 0, 8000, '01-00:00:00', `${e} --run-dir /c/out/runs/patchkit/run-devreload-x`],
           [1002, 1, 0, 4000, '01-00:00:00', `${e} --run-dir /tmp/digi-run-abc`],
           [1003, 1, 12, 4000, '01:00', `${e} --run-dir /tmp/live`],
           [1004, 77, 0, 4000, '01:00', `${e} --run-dir /tmp/child`],
-          [1005, 1, 3, 600000, '05:00:00', `node --conditions development ${LANE}/node_modules/.pnpm/nx@24.0.3/node_modules/nx/dist/src/daemon/server/start.js`],
+          [
+            1005,
+            1,
+            3,
+            600000,
+            '05:00:00',
+            `node --conditions development ${LANE}/node_modules/.pnpm/nx@24.0.3/node_modules/nx/dist/src/daemon/server/start.js`,
+          ],
         ]),
       }),
     );
@@ -197,7 +222,9 @@ describe('why idle', () => {
     expect(line).toBe('1 waiting on the idle check: idle 3.2 < 7; biggest other load: rustc x 400% in /l/a');
   });
   it('gives the other reasons and the empty cases', () => {
-    expect(whyIdle({ ...base, waiting: [{ reason: 'behind a higher-priority waiter' }] })).toContain('behind a higher-priority waiter');
+    expect(whyIdle({ ...base, waiting: [{ reason: 'behind a higher-priority waiter' }] })).toContain(
+      'behind a higher-priority waiter',
+    );
     expect(whyIdle({ ...base, runs: [{}] })).toContain('need no slot');
     expect(whyIdle(base)).toBe('nothing running');
   });

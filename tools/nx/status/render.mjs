@@ -9,7 +9,13 @@ const lane = (path) => (path ? path.split('/').pop() : '?');
 const table = (rows) => {
   if (rows.length === 0) return ['  none'];
   const widths = rows[0].map((_, i) => Math.max(...rows.map((r) => String(r[i]).length)));
-  return rows.map((r) => `  ${r.map((c, i) => String(c).padEnd(widths[i])).join('  ').trimEnd()}`);
+  return rows.map(
+    (r) =>
+      `  ${r
+        .map((c, i) => String(c).padEnd(widths[i]))
+        .join('  ')
+        .trimEnd()}`,
+  );
 };
 const mb = (kb) => Math.round(kb / 1024);
 
@@ -45,9 +51,7 @@ export const render = (s) => {
       ]),
     ),
     'WAITING     lane target mode cores waited reason',
-    ...table(
-      s.waiting.map((w) => [lane(w.lane), w.target ?? '?', w.mode, w.cores, dur(w.waitedS), w.reason ?? '-']),
-    ),
+    ...table(s.waiting.map((w) => [lane(w.lane), w.target ?? '?', w.mode, w.cores, dur(w.waitedS), w.reason ?? '-'])),
     'LOCKS       benchlock holders and waiters',
     ...table([
       ...s.locks.holders.map((h) => ['holds', h.mode, h.label ?? '', `pid ${h.pid}`, dur(h.ageS)]),

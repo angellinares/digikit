@@ -50,7 +50,10 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // `sampleMs` apart: two CPU samples give the busy share.
 export const collectDeps = async (sampleMs = 500) => {
   const before = os.cpus();
-  const ps = spawnSync('ps', ['-Ao', 'pid,ppid,pcpu,rss,etime,command'], { encoding: 'utf8', maxBuffer: 64 << 20 }).stdout;
+  const ps = spawnSync('ps', ['-Ao', 'pid,ppid,pcpu,rss,etime,command'], {
+    encoding: 'utf8',
+    maxBuffer: 64 << 20,
+  }).stdout;
   await sleep(sampleMs);
   const cores = coreCounts();
   const common = git('rev-parse', '--git-common-dir');

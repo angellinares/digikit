@@ -16,7 +16,9 @@ const busyOf = (before, after, from, to) => {
 // (measured under load), so the P/E split follows `coreCounts`; elsewhere only the overall figure is given.
 export const busyShare = (before, after, { performance, efficiency }) => ({
   overall: busyOf(before, after, 0, after.length),
-  ...(efficiency > 0 ? { p: busyOf(before, after, 0, performance), e: busyOf(before, after, performance, after.length) } : {}),
+  ...(efficiency > 0
+    ? { p: busyOf(before, after, 0, performance), e: busyOf(before, after, performance, after.length) }
+    : {}),
 });
 
 // `emulators`: the slot holders (their cores). `capacity`: the emulator core budget; `reserve`: cores kept free.

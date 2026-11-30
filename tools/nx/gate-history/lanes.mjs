@@ -83,14 +83,21 @@ export const allLanesReport = (worktrees, sinceMs, top = 10, read) => {
     `slowest targets by median passing duration (top ${top})`,
   ];
   for (const row of slowestByMedian(runs, top))
-    lines.push(`  ${sec(row.median).padStart(9)}  runs ${String(row.runs).padStart(3)}  max ${sec(row.max).padStart(9)}  ${row.id}`);
+    lines.push(
+      `  ${sec(row.median).padStart(9)}  runs ${String(row.runs).padStart(3)}  max ${sec(row.max).padStart(9)}  ${row.id}`,
+    );
   lines.push('', `latest run clusters (tasks grouped by overlapping time per worktree), newest last`);
   lines.push('  start        lane                      tasks     wall    summed  parallel  tail');
   for (const c of kept.slice(-top * 2)) {
     const lane = c.lane.split('/').pop().slice(0, 24).padEnd(24);
     const when = new Date(c.start).toISOString().slice(5, 16).replace('T', ' ');
-    const tailText = c.tailMs >= 1000 ? `${sec(c.tailMs)} alone: ${c.tailTasks.slice(0, 2).join(', ')}${c.tailTasks.length > 2 ? ', ...' : ''}` : '-';
-    lines.push(`  ${when}  ${lane}  ${String(c.tasks.length).padStart(5)}  ${min(c.wall).padStart(7)}  ${min(c.summed).padStart(8)}  ${c.parallelism.toFixed(1).padStart(8)}  ${tailText}`);
+    const tailText =
+      c.tailMs >= 1000
+        ? `${sec(c.tailMs)} alone: ${c.tailTasks.slice(0, 2).join(', ')}${c.tailTasks.length > 2 ? ', ...' : ''}`
+        : '-';
+    lines.push(
+      `  ${when}  ${lane}  ${String(c.tasks.length).padStart(5)}  ${min(c.wall).padStart(7)}  ${min(c.summed).padStart(8)}  ${c.parallelism.toFixed(1).padStart(8)}  ${tailText}`,
+    );
   }
   return lines.join('\n');
 };
