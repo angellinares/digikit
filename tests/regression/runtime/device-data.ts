@@ -130,7 +130,7 @@ export function portAnchorAddress(device: Device, firmware: string, name: string
 
 /** Whether the port of `firmware` names the FX send slot bus (the devices that sum the send over voice slots). */
 export const hasSlotBus = (device: Device, firmware: string): boolean =>
-  (portFile(device, firmware).anchor ?? []).some((a) => a.name === 'dsp.fx.value.send.slot_bus');
+  (portDeclaration(device, firmware).anchor ?? []).some((a) => a.name === 'dsp.fx.value.send.slot_bus');
 
 /** The address of the DN2 FX send slot bus, from its port anchor. */
 export const slotBusAddress = (device: Device, firmware: string): number =>
