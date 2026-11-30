@@ -11,7 +11,7 @@ import { tableSymbols } from './machines-kit.ts';
  * The SRC page of a run-time machine on the Digitakt II has ONE page (finding 50, "One SRC page for an added machine"): `core/rows` hooks `SourcePageView::vfunc_4` and cuts the
  * view's page vector to one entry for a type from `machines.first` up, so the page dots are not drawn, SRC again, UP and DOWN do not flip, and the page index stays 0. The stock sample
  * machines (SAMPLE, WERP, REPITCH: types 0, 1, 3) keep their two pages, also on the track that held a run-time machine before. Port of the Python scenario `pages-dyn-pluck`
- * (docs/plans/ledgers/pages-dyn-pluck.md). The state is read from the view object (page vector and index of the top view), which is what the dots, the page keys and the sample view
+ * (docs/plans/ledgers/pages-dyn-pluck.md). The state is read from the view object (page vector and index of the SourcePageView), which is what the dots, the page keys and the sample view
  * follow; a device test because only the firmware's view code shows it. The encoders of the page are covered by `machine-rows-dt2.device.test.ts`.
  */
 const ID = 'test/sine';
@@ -19,6 +19,8 @@ const ID = 'test/sine';
 const PAGES_BEGIN = 0x7c;
 const PAGES_END = 0x80;
 const PAGE_INDEX = 0x90;
+/** `SourcePageView`'s vptr on DT2 1.17 (its vtable `0x401edc90` + 8): the SRC page is not the top view while a help bubble or popup stands above it, so the view is found in the stack by class. */
+const SOURCE_PAGE_VPTR = 0x401edc98;
 /** The stock machines that have a sample view on a second page, and the list positions (from the top of the SRC list) that reach them. */
 const STOCK_SAMPLE_TYPES = [0, 1, 3];
 const STOCK_POSITIONS = [0, 1, 2, 3, 4, 5, 6];
@@ -52,8 +54,8 @@ async function pageState(session: Session): Promise<{ pages: number; index: numb
   const read = emulatorRead(session);
   const facts = viewStackFacts(session.options.device as Device);
   if (!facts) throw new Error('no [ui] facts');
-  const [top] = await readViewStack(read, facts);
-  if (!top) throw new Error('the view stack is empty');
+  const top = (await readViewStack(read, facts)).find((v) => v.vptr === SOURCE_PAGE_VPTR);
+  if (!top) throw new Error('no SourcePageView on the view stack');
   const word = readWord(read);
   return { pages: ((await word(top.view + PAGES_END)) - (await word(top.view + PAGES_BEGIN))) / 4, index: await word(top.view + PAGE_INDEX) };
 }
@@ -84,10 +86,12 @@ describeOn('dt2', `DT2 ${FIRMWARE.dt2} the SRC page of a run-time machine has on
       if (!STOCK_SAMPLE_TYPES.includes(type)) continue;
       seen.push(type);
       await rt.ui.tap('SRC', { until: { drained: true } });
-      expect(await settledPages(rt, 2), `${when}: stock type ${type} has two pages`).toMatchObject({ index: 0 });
+      // The SRC page is already open when the machine is chosen from its list, so this tap flips the page: the start page is whichever one the tap landed on.
+      const start = (await settledPages(rt, 2)).index;
+      expect([0, 1], `${when}: stock type ${type} has two pages`).toContain(start);
       const first = await stableFrame(rt);
       await rt.ui.tap('SRC', { until: { drained: true } });
-      expect((await pageState(rt.session)).index, `${when}: stock type ${type}: SRC again flips to the second page`).toBe(1);
+      expect((await pageState(rt.session)).index, `${when}: stock type ${type}: SRC again flips to the other page`).toBe(1 - start);
       const second = await stableFrame(rt);
       expect([hasDots(first), hasDots(second)], `${when}: stock type ${type} draws the page dots on both pages`).toEqual([true, true]);
       expect(hasSampleView(first) || hasSampleView(second), `${when}: stock type ${type} draws the sample view on one page`).toBe(true);

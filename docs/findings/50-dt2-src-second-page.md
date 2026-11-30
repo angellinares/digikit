@@ -51,6 +51,7 @@ machine has one SRC page**, unless it has enough parameters to spill onto a seco
 
 - **The page list is a vector per view** **[D]**: `ParameterPageView::ctor_dtor` (`0x4006b260`) copies the 4-byte entries of its argument into a vector at view+0x7c (begin), +0x80 (end),
   +0x84 (capacity) (`SourcePageView::ctor_dtor` `0x4001753a`; stock: two entries); the current page index is view+0x90. `FUN_4006b01e` returns `(end-begin)>>2`.
+  **[V]** on a DT2 1.17 run (view words read after each SRC tap, vptr `0x401edc98` = `SourcePageView` vtable `0x401edc90` + 8): vector begin/end at +0x7c/+0x80 hold two entries and +0x90 flips 1/0 between taps of SRC. **[C]** The `SourcePageView` is not the top of the view stack while the test runs (a `HelpBubbleView`, vptr `0x40216f14`, and other views stand above it, the SRC view is sixth); reading +0x90 of the top view gives an unrelated pointer. Find the view by its vptr.
   The page dots read the count (`SourcePageView::vfunc_4` `0x40016eac` at `0x40017082`; and inside the shared `ParameterPageView::vfunc_4` `0x4006b0b0` at `0x4006b1ce`, which draws page 0 of the SRC view
   through `jsr vfunc_4` at `0x400170ae`); the dots are drawn only if the count is more than 1 (`FUN_4006b02e`, 7 px pitch, right edge, pixel x 496 to 511, y 120 to 171).
   The page keys are UP and DOWN (key codes 0xb, 0xc) and a second tap of SRC: all go through the shared `ParameterPageView::vfunc_2` (`0x4006cf20`), which flips only when the vector holds more than one entry.
