@@ -21979,6 +21979,67 @@
       "at": {
         "dn2-1.11": [
           {
+            "addr": "0x400044b8",
+            "len": 4
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x400044b8",
+            "len": 4
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x400044b8",
+            "len": 4
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x400047a4",
+            "len": 4
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_usb_midi_connect",
+        "rust": "dkfw::usb::midi_connect"
+      },
+      "cpu": "cf",
+      "doc": "The stock connect callback of port entry 2 (USB MIDI), a 10-byte stub (`FUN_400044b8`; Syntakt 1.42 `FUN_400047a4`) that calls `cf.usb.fn.connect` with hs = 1. The adapter has not taken the entry over while the table still holds it; the emulator bulk link compares the entry with it.",
+      "file": "devices/fw/usb.toml",
+      "kind": "fn",
+      "mark": "D",
+      "name": "cf.usb.fn.midi_connect",
+      "rule": {
+        "dn2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "dt2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "st": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        }
+      },
+      "sig": "void ()",
+      "subsystem": "usb",
+      "users": [
+        "core/usb-bulk"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
             "addr": "0x40005a86",
             "len": 4
           }
@@ -30077,7 +30138,7 @@
       "name": "text"
     },
     {
-      "count": 14,
+      "count": 15,
       "cpu": "cf",
       "file": "devices/fw/usb.toml",
       "meaning": "the USB device engine: port table, connect and disconnect callbacks, endpoint queues, mode switch",
