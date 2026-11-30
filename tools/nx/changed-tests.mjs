@@ -1,7 +1,7 @@
 // `mise run test:changed`: what an agent runs while iterating, with nothing to judge (docs/TESTING.md "test:changed").
 // 1. The affected unit, host, lint, type and format tasks (`gate.mjs --level test`) against DIGI_GATE_BASE (default origin/main).
 // 2. The device halves the merge gate would pick for the same change (primary device plus the rotation slice, as test-subset.mjs), planned and
-//    preflighted, not run: printed as one `pnpm nx:pilot run-many` command, DN2 first at a milestone; the halves of the other devices follow
+//    preflighted, not run: printed as one `pnpm nx:pilot run-many` command, the primary device first at a milestone; the halves of the other devices follow
 //    as a second command for the milestone after it.
 import { spawnSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
@@ -39,7 +39,7 @@ export const planLines = (plan) => [
   `test:changed: rig preflight: ${plan.halves.length} halves, ${plan.problems.length} problems`,
   ...plan.problems.map((p) => `  ${problemLine(p)}`),
   ...(plan.run
-    ? ['test:changed: device proof at a milestone, DN2 first:', `  ${plan.run}`]
+    ? ['test:changed: device proof at a milestone, primary device first:', `  ${plan.run}`]
     : ['test:changed: no device test selected']),
   ...(plan.later ? ['test:changed: other-device halves, at a later milestone:', `  ${plan.later}`] : []),
 ];
