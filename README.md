@@ -1,3 +1,5 @@
+<p align="center"><img src="packages/workbench-core/ui/brand/digikit.svg" width="128" alt="DigiKit logo"></p>
+
 # digikit
 
 New machines and effects for your Digitakt II and Digitone II.
