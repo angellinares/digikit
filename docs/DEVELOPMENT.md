@@ -292,6 +292,7 @@ mise run scenario trig1-taps --wav
 Test runs print compact output by default; read a failed task with `node tools/nx/failures.mjs <log or project:target>` and use `--verbose` for the full stream ([TESTING.md, "Nx gate"](TESTING.md#nx-gate)). fixed waits in device tests (ratchet, `--write` to lower, `--report`): `node tools/nx/fixed-waits.mjs` ([TESTING.md, "Fixed waits"](TESTING.md#cpu-budget-of-the-gate)); measured minutes per device half of a gate run: `node tools/nx/device-timings.mjs [LOG]` ([TESTING.md, "Device test timings"](TESTING.md#device-test-timings)). Test levels, layout and all commands are in [docs/TESTING.md](TESTING.md) (the `test` level runs in CI on a clean runner: [TESTING.md, "Test levels"](TESTING.md#test-levels)); what a change selects and why a device test is keyed as it is: [TESTING.md, "Check what a change selects"](TESTING.md#check-what-a-change-selects). The most used:
 
 ```sh
+mise run test:changed         # while iterating: level test, then the device command the merge gate would select for your change, preflighted, not run (docs/TESTING.md "test:changed")
 mise run test                 # level test: lint, format, types, host and Python tests of the affected projects; no builds or devices
 mise run test:integration     # level integration: assembly, wasm, rig DSP and Rust integration tests of the affected projects
 mise run test:e2e             # level e2e: the device tests of the changed areas plus the smoke set

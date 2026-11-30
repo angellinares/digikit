@@ -1,6 +1,7 @@
 """A Claude Code PreToolUse hook for the Bash tool: blocks the commands that cost agents the most time.
 
-Blocked (docs/TESTING.md, AGENTS.md "Checks"): pytest on a test directory, `--tier full`, `test:full`, `sleep` that adds up to over 60 s, `tail -f`, and
+Blocked (docs/TESTING.md, AGENTS.md "Checks"): pytest on a test directory, `--tier full`, `test:full`, `--all-affected`, a `test-device` target of
+`run-many` or `affected` without `-p` projects, the merge gate (`test:all`, `gate.mjs --level all`) while `out/device-window` exists, `sleep` that adds up to over 60 s, `tail -f`, and
 reading a whole Nx terminal output or run log (`cat`, `less`, `more`, `head` or `tail` of over 200 lines of `.nx/cache/terminalOutputs/*` or `out/runs/**/*.log`). A command that starts with `DIGI_GUARD=off `
 passes (the coordinator, deliberately). Registered in .claude/settings.json. Stdlib only.
 
@@ -14,6 +15,7 @@ from __future__ import annotations
 import json
 import re
 import shlex
+import subprocess
 import sys
 from pathlib import Path
 
@@ -35,6 +37,13 @@ LOG_LINES_LIMIT = 200
 LOG_PAGERS = {"cat", "less", "more", "bat"}
 COMMAND_SPLIT_RE = re.compile(r"\s*(?:&&|\|\||[;\n])\s*")
 SEGMENT_SPLIT_RE = re.compile(r"\s*(?:&&|\|\||[;|\n])\s*")
+ALL_AFFECTED_RE = re.compile(r"--all-affected\b")
+# `run-many` and `affected` with a test-device target (`-t test-device`, `--targets=test-device--x--DEV`) select by the flag, not by the change.
+DEVICE_TARGET_RE = re.compile(r"(?:-t|--targets?)[ =]\S*test-device")
+PROJECTS_FLAG_RE = re.compile(r"(?:^|\s)(?:-p|--projects?)(?:[ =]|\s)")
+MERGE_GATE_RE = re.compile(r"\btest:all\b|\bgate\.mjs\b[^|;&\n]*--level[ =]all\b")
+# A marker file: while it exists a device run or audit has the machine (docs/TESTING.md "Device window").
+DEVICE_WINDOW = Path("out/device-window")
 GUARD_OFF_RE = re.compile(r"^\s*DIGI_GUARD=off\s")
 
 # Options of pytest and of the test runners that take a separate value; the value is not a test path.
@@ -151,6 +160,26 @@ def unquoted(command: str) -> str:
     return QUOTED_RE.sub("''", command)
 
 
+def device_window(cwd: Path) -> Path | None:
+    """The marker file of a device window: `out/device-window` of the checkout of `cwd` or of the main checkout its worktree shares."""
+    roots = [cwd, *cwd.parents]
+    try:
+        common = subprocess.run(
+            ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            timeout=5,
+        ).stdout.strip()
+        if common:
+            roots.append(Path(common).parent)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return next(
+        (r / DEVICE_WINDOW for r in roots if (r / DEVICE_WINDOW).is_file()), None
+    )
+
+
 def check(command: str, cwd: Path) -> str | None:
     """The reason to block `command`, or None. The first match wins."""
     bare = unquoted(command)
@@ -181,6 +210,18 @@ def check(command: str, cwd: Path) -> str | None:
             "test:full runs only when Em asks for it; "
             "lanes run scoped checks, the coordinator runs mise run test"
         )
+    if ALL_AFFECTED_RE.search(bare):
+        return (
+            "--all-affected runs every affected device test, not the ones the change selects: "
+            "run mise run test:changed and the device command it prints"
+        )
+    if MERGE_GATE_RE.search(bare):
+        marker = device_window(cwd)
+        if marker:
+            return (
+                f"the merge gate would start device runs while {marker} marks a device window: "
+                "run node tools/nx/gate.mjs --level test, or wait until the window closes (docs/TESTING.md)"
+            )
     reason = log_read(bare)
     if reason:
         return reason
@@ -197,6 +238,15 @@ def check(command: str, cwd: Path) -> str | None:
         if tokens[0] == "cd" and len(tokens) > 1:
             cwd = cwd / tokens[1]  # best effort; an absolute DIR replaces cwd
             continue
+        if (
+            ("run-many" in tokens or "affected" in tokens)
+            and DEVICE_TARGET_RE.search(segment)
+            and not PROJECTS_FLAG_RE.search(segment)
+        ):
+            return (
+                "test-device targets without -p run every project that has them: "
+                "name the projects (-p), or run mise run test:changed and the command it prints"
+            )
         args = runner_args(tokens)
         if args is None:
             continue
