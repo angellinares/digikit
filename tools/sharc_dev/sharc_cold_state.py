@@ -44,7 +44,7 @@ def cold_blob_for_memory(data: sharcldr.LoadedMemory) -> tuple[bytes, int]:
     state.stack_model = True
     state.software_interrupts = True
     state.core_timer = True
-    resets = parse_reset_tables(HWR.read_text())
+    resets = parse_reset_tables(HWR.read_text(encoding="utf-8"))
     state.mmrs.update({a: st.Const(v) for a, (v, _) in resets.items()})
     fields = sd.export_state(state, page_hash=False)
     fields["memory_ranges"] = nr._overlay_ranges(state.overlay)
