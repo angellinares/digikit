@@ -230,6 +230,17 @@ def test_the_daemon_key_leaves_out_what_no_build_reads(
     assert emud_key.is_not_build_input(name) is left_out
 
 
+def test_audit_reads_a_verbatim_depfile_path(tmp_path: Path) -> None:
+    # rustc on Windows writes `\\?\C:\...` paths in a depfile; the audit compares them without the prefix.
+    inputs = make(tmp_path)
+    target = tmp_path / "target"
+    covered = f"{emud_key.VERBATIM}{tmp_path / 'src' / 'a.rs'}"
+    stray = tmp_path / "stray.txt"
+    stray.write_text("s")
+    dep = f"{target}/digi-emud: {covered} {emud_key.VERBATIM}{stray}\n"
+    assert emud_key.audit(inputs, dep, target) == [f"{emud_key.VERBATIM}{stray}"]
+
+
 def test_audit_accepts_the_files_the_key_leaves_out(
     tmp_path: Path, monkeypatch
 ) -> None:

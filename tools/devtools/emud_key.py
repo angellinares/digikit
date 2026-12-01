@@ -389,6 +389,10 @@ def parse_depfile(text: str) -> list[str]:
     return list(dict.fromkeys(deps))
 
 
+# The Windows verbatim path prefix, which rustc writes in a depfile.
+VERBATIM = "\\\\?\\"
+
+
 def audit(inputs: EmudInputs, depfile_text: str, target_dir: Path) -> list[str]:
     """The depfile entries that the key does not cover and that are no build output (empty: complete)."""
     covered = covered_paths(inputs)
@@ -399,12 +403,12 @@ def audit(inputs: EmudInputs, depfile_text: str, target_dir: Path) -> list[str]:
         # rustc lists the file of a `#[cfg(test)] mod` in the depfile without compiling it: a test source, Markdown or Nx
         # project file is no build input (is_not_build_input), so the key leaves it out and the audit accepts it.
         return path.startswith(root + os.sep) and is_not_build_input(
-            path[len(root) + 1 :]
+            Path(path[len(root) + 1 :]).as_posix()
         )
 
     missing: list[str] = []
     for dep in parse_depfile(depfile_text):
-        path = str(Path(dep).resolve())
+        path = str(Path(dep.removeprefix(VERBATIM)).resolve())
         if path == out_root or path.startswith(out_root + os.sep) or left_out(path):
             continue
         if Path(path).is_dir():
