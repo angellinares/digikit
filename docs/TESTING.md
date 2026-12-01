@@ -773,7 +773,7 @@ If preparation refreshes a tracked object, the command reports its path and exit
 
 ### Gate selection
 
-Nx selects by project. `pnpm nx:pilot show projects --affected --base main` prints the selection
+Nx selects by project. `pnpm nx:pilot show projects --affected --base origin/main` prints the selection
 without running it.
 
 - The gate projects `gate-smoke`, `gate-card`, `gate-stock`, `gate-fx-dn2`, `gate-fx-dt2`, `gate-pins`,

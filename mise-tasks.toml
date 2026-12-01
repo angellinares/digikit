@@ -234,7 +234,7 @@ description = "Check the module layering (docs/ARCHITECTURE.md): roles match fol
 
 [test]
 run = "node tools/nx/gate.mjs --level test"
-description = "Level test: affected lint, format, types, Python checks, host tests, Python tests and cached Rust unit tests against DIGI_GATE_BASE (default main); no builds, devices or emulator (docs/TESTING.md Levels)"
+description = "Level test: affected lint, format, types, Python checks, host tests, Python tests and cached Rust unit tests against DIGI_GATE_BASE (default origin/main); no builds, devices or emulator (docs/TESTING.md Levels)"
 
 ["test:changed"]
 run = "node tools/nx/changed-tests.mjs"
@@ -250,7 +250,7 @@ description = "Level e2e: the device tests of the changed areas plus the smoke s
 
 ["test:all"]
 run = "node tools/nx/gate.mjs --level all"
-description = "Merge gate against DIGI_GATE_BASE (default main): every affected target, then the device tests of the changed areas plus the smoke set (-- --all-affected: every affected device test); the Nx launcher sets a CPU budget from the machine, DIGI_BUDGET overrides it"
+description = "Merge gate against DIGI_GATE_BASE (default origin/main): every affected target, then the device tests of the changed areas plus the smoke set (-- --all-affected: every affected device test); the Nx launcher sets a CPU budget from the machine, DIGI_BUDGET overrides it"
 
 ["test:plan"]
 run = "node tools/nx/gate.mjs --level all --explain"
