@@ -108,9 +108,9 @@ export function parseStepFile(text: string, file: string): StepFile {
 }
 
 /**
- * The inline syntax of `dk:dev --keys` (tools/patchkit/pk_devreload.py `parse_keys`): comma or newline separated `tap:KEY`, `wait:MS`,
+ * The inline syntax of `dk:dev --keys` (`packages/test-support/src/dev/steps.ts` `parseKeys`): comma or newline separated `tap:KEY`, `wait:MS`,
  * `turn:ENC[:BY]` (BY defaults to 1), `shot:NAME`, each with an optional `*N` repeat and `#` comments. `wait:` also takes an event kind
- * (`wait:MOD_LOAD`). A JSON list of steps is not read here (the Python harness keeps it).
+ * (`wait:MOD_LOAD`). A JSON list of steps is not read here (`parseKeys` of the dev loop reads it).
  */
 export function parseInlineSteps(text: string): StepDef[] {
   const out: StepDef[] = [];

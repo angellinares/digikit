@@ -130,6 +130,7 @@ export const VITEST_PROJECTS = {
   // host config
   'sharc-rig-kit-integration': 'test-host-integration',
   'regression-host-integration': 'test-host-integration',
+  'control-client-integration': 'test-host-integration',
   'web-wasm': 'test-wasm',
   'web-compile': 'test-compile',
   'module-rig': 'test-dsp',

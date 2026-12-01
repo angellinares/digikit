@@ -1,5 +1,8 @@
 {
   "name": "control-client",
   "dir": "packages/control-client",
-  "include": "tests/*.test.ts"
+  "include": "tests/*.test.ts",
+  "exclude": [
+    "tests/*.integration.test.ts"
+  ]
 }

@@ -70,8 +70,8 @@ export type DspMode = 'zero' | 'sharc' | 'cold';
  * The one place that decides the DSP mode. An explicit `dsp` wins. Otherwise a test runs without the DSP: the entry point
  * knows neither the modules a test will load nor what it reads, and the DSP is most of the boot time. A test that needs
  * DSP audio, DSP memory or a machine/FX module's DSP path passes `dsp: 'sharc'`. The session refuses audio and DSP RPCs
- * without a DSP (`DSP_ONLY_RPC`), so a wrongly classified test fails loudly. tools/patchkit/pk_devreload.py
- * `target_dsp_mode` is the module-list policy for the dev loop; module lists are not known here.
+ * without a DSP (`DSP_ONLY_RPC`), so a wrongly classified test fails loudly. `dspModeOf`
+ * (emulator/dsp-mode.ts) is the module-list policy for the dev loop; module lists are not known here.
  */
 export function resolveDsp(options: { dsp?: DspMode }): DspMode {
   return options.dsp ?? 'zero';
@@ -141,6 +141,11 @@ export interface SessionOptions {
   runtime?: { patchSet?: string; reuse?: boolean };
   /** Reusable coupled sessions only: configure the DSP inputs but leave firmware absent until the first baseline. */
   startEmpty?: boolean;
+  /**
+   * A daemon that outlives this process (`dk:dev`): it gets no stdin pipe and quits by itself after `idleExitSeconds` with no request. Another process attaches
+   * with `Session.attach`; `detach` leaves the daemon running, `close` still quits it.
+   */
+  kept?: { idleExitSeconds: number };
 }
 
 /** A pristine image in a fixture-owned child directory of Session.runDir; not a sample directory. */
@@ -242,7 +247,7 @@ export async function runUntilFramesWithProgress(
 
 export class Session {
   readonly options: SessionOptions;
-  #daemon: Daemon;
+  #daemon: Pick<Daemon, 'client' | 'close'>;
   #events: EmuEvent[] = [];
   #ownedDir: string | null;
   #load: FirmwareLoadResult | undefined;
@@ -257,7 +262,7 @@ export class Session {
   #preserveDiagnostics = false;
   #watch: Promise<Client> | undefined;
 
-  private constructor(options: SessionOptions, daemon: Daemon, ownedDir: string | null) {
+  private constructor(options: SessionOptions, daemon: Pick<Daemon, 'client' | 'close'>, ownedDir: string | null) {
     this.options = options;
     this.#daemon = daemon;
     this.#ownedDir = ownedDir;
@@ -355,6 +360,7 @@ export class Session {
               '--no-audio',
             ];
     if (options.runtime?.reuse) args.push('--no-card-sync');
+    if (options.kept) args.push('--idle-exit', String(options.kept.idleExitSeconds));
     if (options.mirror) args.push('--mirror-dir', path.join(runDir, 'mirror'));
     // After the socket opens, the daemon and its load are watched through the no-progress watchdog (`onSession`); before it only the hang guards below apply.
     const controller = options.runtime ? new AbortController() : undefined;
@@ -382,6 +388,7 @@ export class Session {
         env: Object.keys(env).length > 0 ? env : undefined,
         runDir,
         timeoutMs: PRE_SOCKET_HANG_MS, // hang guard: on expiry spawnDaemon kills its child and awaits its exit
+        exitWithParent: !options.kept,
         signal: controller?.signal,
       });
       session = new Session(options, daemon, ownedDir);
@@ -443,6 +450,32 @@ export class Session {
       }
       throw err;
     }
+  }
+
+  /**
+   * A session on the daemon that is already running in RUNDIR (started with `kept`): its resolved options are OPTIONS, nothing is loaded or changed. `close`
+   * quits that daemon; `detach` only lets go of it.
+   */
+  static async attach(options: SessionOptions, runDir: string): Promise<Session> {
+    const socket = readSocket(runDir);
+    if (!socket) throw new Error(`no daemon socket in ${runDir}`);
+    const client = await connect(socket);
+    const daemon = {
+      client,
+      close: async () => {
+        void client.quit().catch(() => {});
+        client.close();
+      },
+    };
+    return new Session({ ...options, dsp: resolveDsp(options), runDir }, daemon, null);
+  }
+
+  /** Let go of the daemon and leave it running (a kept one); the connection of the watchdog goes too. Idempotent; a later `close` does nothing. */
+  detach(): Promise<void> {
+    return (this.#closing ??= (async () => {
+      void this.#watch?.then((client) => client.close()).catch(() => {});
+      this.#daemon.client.close();
+    })());
   }
 
   // The boot cache is pruned by mtime (tests/regression/runtime/devices.ts cachedRunDir), so a hit marks its entry as recent.

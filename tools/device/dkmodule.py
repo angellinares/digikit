@@ -1,4 +1,4 @@
-"""The .dkm header and the wait for MODULES that the preview upload of tools/patchkit/pk_devreload.py uses.
+"""The .dkm header and the wait for MODULES that the Python upload tools use.
 
 The install, list and delete of run-time modules are the workbench's code (packages/workbench-core/src/modules/dktransfer.ts), driven from the
 command line by `mise run transfer` (tools/devtools/wb_transfer.mjs)."""

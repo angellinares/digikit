@@ -552,10 +552,13 @@ fn a_device_without_sharc_keeps_peer_machine_support_emulator_only() {
             if dev.switches.get("card.guard.enabled") == Some(&true) {
                 want.insert(0, "core/card-guard");
             }
-            // the real-device set also carries the USB bulk interface and its USB AUDIO/MIDI adapter and the large card commands (their anchors are in the port; no DSP)
-            if set == "device" {
+            // the real-device and default emulator sets carry the USB bulk interface and its USB AUDIO/MIDI adapter (their anchors are in the port; no DSP);
+            // the real-device set also carries the large card commands
+            if set == "device" || set == "emulator" {
                 want.push("core/usb-bulk");
                 want.push("core/usb-bulk-audio");
+            }
+            if set == "device" {
                 want.push("core/sdhc-large");
             }
             match set.as_str() {
@@ -568,9 +571,14 @@ fn a_device_without_sharc_keeps_peer_machine_support_emulator_only() {
                 {
                     want.extend(["core/peer-audio", "core/rows"]);
                     if set == "emulator-peer-rows" {
+                        let default: Vec<_> = dev.patch_sets["emulator"]
+                            .iter()
+                            .filter(|m| !m.starts_with("core/usb-bulk"))
+                            .cloned()
+                            .collect();
                         assert_eq!(
-                            roots, &dev.patch_sets["emulator"],
-                            "legacy name for the default image"
+                            roots, &default,
+                            "legacy name for the default image before fast USB"
                         );
                     }
                 }

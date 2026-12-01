@@ -15,6 +15,12 @@ export interface SpawnOptions {
   /** Wait for the socket, ms. Default 120000; 0 waits for as long as the child runs; a daemon that loads a firmware first opens its socket late, so callers pass a generous hang guard. */
   timeoutMs?: number;
   connect?: ConnectOptions;
+  /**
+   * Whether the daemon ends with this process (default true): it gets a stdin pipe and `--exit-with-stdin`, and quits when the
+   * pipe closes, which includes this process being killed. False for a daemon that outlives its starter (`dk:dev`, which gives
+   * it `--idle-exit` instead): stdin is ignored.
+   */
+  exitWithParent?: boolean;
   /** Abort startup, closing the connection and awaiting this child's exit. */
   signal?: AbortSignal;
 }
@@ -59,11 +65,18 @@ export async function spawnDaemon(opts: SpawnOptions): Promise<Daemon> {
   }
   const errPath = path.join(runDir, 'daemon.stderr');
   const errFd = fs.openSync(errPath, 'w');
-  const child = spawn(exe, ['--run-dir', runDir, ...(opts.args ?? [])], {
-    stdio: ['ignore', 'ignore', errFd],
-    cwd: opts.cwd,
-    env: { ...process.env, ...opts.env },
-  });
+  const exitWithParent = opts.exitWithParent ?? true;
+  const child = spawn(
+    exe,
+    ['--run-dir', runDir, ...(exitWithParent ? ['--exit-with-stdin'] : []), ...(opts.args ?? [])],
+    {
+      stdio: [exitWithParent ? 'pipe' : 'ignore', 'ignore', errFd],
+      cwd: opts.cwd,
+      env: { ...process.env, ...opts.env },
+    },
+  );
+  // The pipe is only held open; a daemon that already exited must not turn a write-side error into a crash here.
+  child.stdin?.on('error', () => {});
   fs.closeSync(errFd);
   let exited: number | null | undefined;
   child.once('exit', (code) => {

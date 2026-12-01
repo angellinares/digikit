@@ -12,6 +12,18 @@
         "command": "pnpm exec vitest run --config vitest.host.config.ts --project control-client",
         "cwd": "."
       }
+    },
+    "test-host-integration": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "description": "Level integration: the real digi-emud-nodsp binary ends with its parent and after its idle time.",
+      "dependsOn": ["digi-control:daemon-nodsp"],
+      "inputs": ["hostTests", "{workspaceRoot}/vitest.host/control-client-integration.json"],
+      "options": {
+        "forwardAllArgs": false,
+        "command": "pnpm exec vitest run --config vitest.host.config.ts --project control-client-integration",
+        "cwd": "."
+      }
     }
   }
 }

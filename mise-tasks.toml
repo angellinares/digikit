@@ -466,21 +466,36 @@ description = "Export a module as a deterministic .dkmod: mise run module:export
 run = "pnpm nx:pilot run patchkit:cli --output-style=stream && dist/patchkit/patchkit --root . dkmod import"
 description = "Import a .dkmod: mise run module:import -- FILE [--dir DIR] [--replace] (checks every sha256, refuses author core and type framework, refuses a known id without --replace; default target: the first PATCHKIT_MODULES folder)"
 
+["dk:dev-inputs"]
+hide = true
+run = [
+  "pnpm nx:pilot run patchkit:cli",
+  "pnpm nx:pilot run patchkit:ports",
+  "pnpm nx:pilot run plusdrive-format:cli",
+  "pnpm nx:pilot run core/runtime:package",
+  "pnpm nx:pilot run digi-control:daemons",
+]
+description = "Build what dk:dev needs: patchkit, the port files, plusdrive, the system package and the emulator daemons (cached: seconds when current)"
+
 ["dk:dev"]
-run = "uv run python -m tools.patchkit.pk_devreload"
-description = "Fast edit loop for module code: mise run dk:dev -- test/ui-demo --device dn2[,dt2] [--keys FILE|tap:SETTINGS,wait:400,shot:menu] [--store IDS [--trace]] [--out DIR] [--stop]; builds changed objects, reloads a kept emulator daemon (module swap in about a second, or a boot), presses the keys, writes PNGs and a contact sheet"
+depends = ["dk:dev-inputs"]
+run = "node tools/devtools/dk-dev.mjs"
+description = "Fast edit loop for module code: mise run dk:dev -- test/ui-demo|AUTHOR/NAME|emulator --device dn2[,dt2] [--keys FILE|tap:SETTINGS,wait:400,shot:menu] [--store IDS [--trace]] [--out DIR] [--json] [--boot] [--watch] [--stop]; builds changed objects, reloads a kept emulator daemon (a content module by the runtime's reload, the runtime by a byte swap, else a boot; the daemon ends itself after 20 idle minutes), presses the keys, writes PNGs of shot:NAME and reports the view after each step"
 
 ["dk:menu"]
-run = "uv run python -m tools.patchkit.pk_panel menu"
-description = "Open the DIGIKIT menu in a visible browser faceplate on the kept DN2 emulator; Ctrl-C stops the browser server"
+depends = ["dk:dev-inputs"]
+run = "node tools/devtools/dk-dev.mjs --menu"
+description = "dk:dev preset: the DIGIKIT menu in a visible browser faceplate on the kept DN2 emulator; Ctrl-C stops the browser server"
 
 ["dk:module"]
-run = "uv run python -m tools.patchkit.pk_panel module"
-description = "Open a runtime module in the browser faceplate: mise run dk:module ID [--device dn2|dt2] [--stop]; packs the full module with its DSP; selects its card .dkm, opens DIGIKIT MODULES, restarts the kept emulator when the module changes"
+depends = ["dk:dev-inputs"]
+run = "node tools/devtools/dk-dev.mjs --module"
+description = "dk:dev preset: a runtime module in the browser faceplate: mise run dk:module ID [--device dn2|dt2] [--stop]; packs the full module with its DSP, selects its card .dkm, opens DIGIKIT MODULES (a machine: its source row) and reloads it without a boot when it changes"
 
 ["dk:ui-demo"]
-run = "uv run python -m tools.patchkit.pk_panel ui-demo"
-description = "Open the SDK UI component demo in a visible browser faceplate on the kept DN2 emulator; Ctrl-C stops the browser server"
+depends = ["dk:dev-inputs"]
+run = "node tools/devtools/dk-dev.mjs --ui-demo"
+description = "dk:dev preset: the SDK UI component demo in a visible browser faceplate on the kept DN2 emulator; Ctrl-C stops the browser server"
 
 ["module:dev"]
 run = "uv run python -m tools.patchkit.pk_dev"
