@@ -60,29 +60,22 @@ Tests come in three levels, split at the firmware line ([testing](docs/TESTING.m
 | `integration` | Real built artifacts across a seam (assembly, wasm, the SHARC rig), no firmware | `mise run test:integration` |
 | `e2e` | Boots firmware on the emulator; `dsp: 'sharc'` per test | `mise run test:e2e` |
 
-`mise run test:all` runs all three through `affected` and is the merge gate: run it once before merging and quote its selected and skipped lines in the PR. `mise run test:plan` explains the selection and runs nothing; use it when the selection is unclear. `mise run test:full` runs every target with full inputs, only when Em asks.
+Three steps, no judging which tests to run:
 
-Merges run each selected device test on the primary device (DN2) only; DT2 runs for DT2-specific tests and changes, the smoke set and the full tier (`--all-devices`, docs/TESTING.md "Primary device"). Each merge also runs the other-device halves of one of `rotation` (4) rotating slices of the selected files, chosen by the merge base commit.
+1. **Iterating:** `mise run test:changed`. It runs the affected unit, host, lint, type and format tasks (a one-line pass, or the failures) and prints the primary-device command the merge gate would select for your change (rig preflight included, not run). Fix what it reports. Its `rig preflight` line must show 0 problems.
+2. **Device proof:** run exactly the printed `device proof now` command (primary device) batched at a milestone; the `at merge` line is information, not a command. By-eye checks (`mise run dk:dev -- ID --device dn2 --keys '...'`) are no proof.
+3. **Before merge:** `mise run test:all` once; quote its selected and skipped lines in the PR. `mise run test:plan` explains the selection and runs nothing; `mise run test:full` only when Em asks.
 
-While iterating, run the named target of the code you changed, nothing wider:
-
-| Work | Iteration check |
-| --- | --- |
-| TS package or app | `pnpm nx:pilot run <project>:test-host` and `<project>:typecheck` (desktop UI also `@digi/desktop:check:ui`) |
-| Rust crate | `pnpm nx:pilot run <project>:rust-tests` |
-| Runtime seams | `pnpm nx:pilot run core/runtime:test-assembly` |
-| Module DSP | `pnpm nx:pilot run <module-id>:test-dsp`; contract checks `<module-id>:test-dsp-conformance` |
-| Web wasm | `pnpm nx:pilot run @digi/web:test-wasm` |
-| Python tool | the named pytest file (never a directory) and `mise run lint:py` |
-| C code | `mise run fmt:c`; `fmt-check` fails on a difference |
-| One device test | `pnpm nx:pilot run <project>:test-device--<file>--dn2`; DT2 at the end |
-| Module, UI or runtime by eye | `mise run dk:dev -- ID --device dn2 --keys '...'` (not a proof) |
+The per-work targets for a single project are in [testing](docs/TESTING.md) "Which check for which change".
 
 Rules:
 
-- Never run more than the change needs: no `test:all` while iterating, no test directories, no tier sweeps, no `--skip-nx-cache` to rerun a failure (failures are not cached). When a selection is wider than the change can reach, fix the project inputs and edges instead of running the wide set.
-- Do not repeat passed checks without a new change or an unresolved concern. Device runs come at milestones, batched.
-- A change that moves, renames or deletes tests proves no loss with the ledger: `mise run test:ledger` before and after, then `--diff`. A change to targets or gate rules also replays `mise run test:plans` and diffs ([testing](docs/TESTING.md) "Test ledger").
+- Run no more than `test:changed` prints: no `test:all` while iterating, no test directories, no `--all-affected`, no `--skip-nx-cache` to rerun a failure. When a selection is wider than the change can reach, fix the project inputs and edges instead. `tools/devtools/agent_guard.py` blocks the common mistakes.
+- While another session or an audit has the machine (`out/device-window` exists), run only `node tools/nx/gate.mjs --level test`.
+- Do not repeat passed checks without a new change or an unresolved concern.
+- An "undeclared artifact" error means fix the test's record (modules, aliases, sources), never the test.
+- Code moves and renames merge on static proof: the moved-lines check plus the ledger (`mise run test:ledger` before and after, then `--diff`). A change to targets or gate rules also replays `mise run test:plans` and diffs ([testing](docs/TESTING.md) "Test ledger").
+- Before/after device proof of a refactor records `DIGI_TRACE=<dir>/` on both sides and compares with `node tools/devtools/trace_compare.mjs BEFORE_DIR AFTER_DIR`.
 - Each assertion sits at the lowest level that can see it. A device test asserts only what the firmware or hardware shows, and its record names that reason.
 - Device tests wait on firmware events, view changes or emulated time, never wall time. A flaky test is fixed to wait on an event, never given a longer timeout or a retry.
 - Tests test our behaviour: never tooling, task wiring, layout, CLI text, generated-file freshness, constants or data against themselves, or third-party behaviour. Such checks are gate commands.

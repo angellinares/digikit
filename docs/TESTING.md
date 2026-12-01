@@ -40,11 +40,18 @@ The `test` level (`mise run test`) runs on a clean Linux runner with no `firmwar
 
 ## Which check for which change
 
-Use an explicit owner target or named test while iterating. Run `mise run test:all` once before merging;
+`mise run test:changed` decides for you (next section); this table is the reference for running one project's target by hand. Run `mise run test:all` once before merging;
 iteration checks do not replace this gate. `mise run test:plan` explains task selection without running it.
 
 | Change | While iterating |
 | --- | --- |
+| TS package or app | `pnpm nx:pilot run <project>:test-host` and `<project>:typecheck` (desktop UI also `@digi/desktop:check:ui`) |
+| Rust crate | `pnpm nx:pilot run <project>:rust-tests` |
+| Runtime seams | `pnpm nx:pilot run core/runtime:test-assembly` |
+| Module DSP | `pnpm nx:pilot run <module-id>:test-dsp`; contract checks `<module-id>:test-dsp-conformance` |
+| C code | `mise run fmt:c`; `fmt-check` fails on a difference |
+| One device test | `pnpm nx:pilot run <project>:test-device--<file>--dn2`; DT2 at the end |
+| Module, UI or runtime by eye | `mise run dk:dev -- ID --device dn2 --keys '...'` (not a proof) |
 | JS/TS host tests and helpers | `pnpm nx:pilot run <project>:test-host`, `<project>:typecheck` |
 | Web tests | `pnpm nx:pilot run @digi/web:test-host` (no wasm); `@digi/web:test-wasm` (real `public/*.wasm` and the patchkit command line: `tests/*.wasm.test.ts`, which builds the wasm first) |
 | Desktop UI or app | `pnpm nx:pilot run @digi/desktop:test-host`, `@digi/desktop:check:ui` (source types); `@digi/desktop:typecheck` for test types. `wb:preview` and `ui_shots.mjs` for pages (below). |
@@ -65,6 +72,19 @@ iteration checks do not replace this gate. `mise run test:plan` explains task se
 | Emulator crates | `test`; the crates' Rust tests |
 | PCM pins (`tests/scenarios/*.json`, device-test `<case>.pcm.json` pins, rig pins and fingerprints) | from the signal report (section "PCM pins"); a change in how a module sounds goes to Em |
 
+
+## test:changed
+
+`mise run test:changed` (`tools/nx/changed-tests.mjs`) is the iteration command. Against the merge base with `DIGI_GATE_BASE` (default `origin/main`) it
+
+1. runs `node tools/nx/gate.mjs --level test`: the affected lint, format, type, Python-check, host and cached Rust unit tasks;
+2. plans the device halves the merge gate's ownership selection picks (`test-subset.mjs`: primary device, rotation slice, the smoke set, owned conformance), runs the rig preflight on them and prints the primary-device halves as ONE `pnpm nx:pilot run-many -t ... -p ...` command (`device proof now`), without running it. What only the merge gate adds (rotation and device-specific halves of other devices, the smoke set) is one `at merge, the gate also runs:` line, information and not part of the iteration command.
+
+Run the printed command at a milestone. The unit and static tasks print one line on a pass and only the failure blocks on a failure (`mise run test` keeps the full run summary). The preflight line (`rig preflight: N halves, 0 problems`) must show 0 problems; a problem names the file, the half and the fix. `mise run test:plan` narrates the same selection. The exit status is the unit tasks' status, or 1 when the preflight finds a problem.
+
+### Device window
+
+While a device run or an audit holds the machine, the file `out/device-window` exists (create it with `touch out/device-window`, remove it when done; a worktree also sees the one in the main checkout). Then run only `node tools/nx/gate.mjs --level test`: `tools/devtools/agent_guard.py` blocks `mise run test:all` and `gate.mjs --level all` until the file is gone. The guard also blocks `--all-affected`, `run-many` or `affected` with a `test-device` target and no `-p` projects, and pytest on a directory.
 
 ## Rules for tests and the gate
 
