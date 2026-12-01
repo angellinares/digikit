@@ -138,7 +138,7 @@ def compile_c(source: str) -> SharcObject:
         raise PkSharcError(
             "selache is not built (uv run python -m tools.patchkit.pk_toolchains selache)"
         )
-    selcc_path = sel / "target" / "release" / "selcc"
+    selcc_path = pk_toolchains.selache_bin("selcc", sel)
     if not selcc_path.exists():
         raise PkSharcError(
             f"{selcc_path} does not exist: selcc is not built by `pk_toolchains selache`"

@@ -77,14 +77,17 @@ def libgcc_cf() -> pathlib.Path | None:
     return p if p.exists() else None
 
 
+def selache_bin(name: str, root: pathlib.Path = SELACHE_DIR) -> pathlib.Path:
+    """The release binary NAME of the selache checkout ROOT: NAME, or NAME.exe on Windows."""
+    return root / "target" / "release" / (name + ".exe" if os.name == "nt" else name)
+
+
 def selache_dir() -> pathlib.Path | None:
-    return (
-        SELACHE_DIR if (SELACHE_DIR / "target" / "release" / "selas").exists() else None
-    )
+    return SELACHE_DIR if selache_bin("selas").exists() else None
 
 
 def selcc_bin() -> pathlib.Path | None:
-    p = SELACHE_DIR / "target" / "release" / "selcc"
+    p = selache_bin("selcc")
     return p if p.exists() else None
 
 

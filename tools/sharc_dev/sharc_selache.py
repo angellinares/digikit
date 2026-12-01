@@ -9,6 +9,7 @@ with :mod:`sharc_isa`.  Selache output is corroboration, never authority.
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 import struct
 import subprocess
@@ -262,8 +263,9 @@ class SelacheOracle:
             raise SelacheError(
                 "Selache checkout has local changes; oracle must be clean"
             )
-        selas = root / "target" / "release" / "selas"
-        seldump = root / "target" / "release" / "seldump"
+        exe = ".exe" if os.name == "nt" else ""
+        selas = root / "target" / "release" / f"selas{exe}"
+        seldump = root / "target" / "release" / f"seldump{exe}"
         missing = [str(path) for path in (selas, seldump) if not path.is_file()]
         if missing:
             raise SelacheError(
@@ -272,7 +274,7 @@ class SelacheOracle:
         try:
             fingerprints = tuple(
                 ToolFingerprint(
-                    path.name,
+                    path.stem,  # "selas", also for selas.exe on Windows
                     hashlib.sha256(path.read_bytes()).hexdigest(),
                     path.stat().st_size,
                 )
