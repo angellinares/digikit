@@ -3,6 +3,9 @@
 //   --stock  every stock image that devices/*.toml names (`[[firmware]] filename`, under $DIGI_FIRMWARE_DIR, else firmware/)
 //   --cells  the image of each acceptance cell and the analysis files that `tools.patchkit.port_resolve` opens for it under out/ (the cfdb database,
 //            the firmware databases, the Ghidra manifest, the extracted sections): machine-local, so the key holds their bytes
+//   --overrides  the environment overrides that change what a run executes or reads: the binary overrides (DIGI_PATCHKIT, DIGI_PATCHKIT_BIN
+//            and the daemons, by name and bytes) and PATCHKIT_BIN (port_resolve.patchkit_bin), and a module root override (PATCHKIT_MODULES,
+//            DIGI_PK_ROOT, DIGI_RUNTIME_MODULES) refuses cache reuse, as in device-inputs.mjs
 //   PATH     a file from the repository root
 // Narrower than `device-inputs.mjs` (ready snapshots, sample card, binary overrides). A missing file hashes as missing.
 import { globSync, readFileSync } from 'node:fs';
@@ -10,7 +13,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'smol-toml';
 import { sha256FileOrMissing, sha256Of } from './digest.mjs';
-import { CELLS, firmwareDir, syxPath } from './device-inputs.mjs';
+import { CELLS, firmwareDir, overrideInputs, syxPath } from './device-inputs.mjs';
 
 const root = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const args = process.argv.slice(2);
@@ -37,6 +40,11 @@ if (args.includes('--cells')) {
   }
 }
 const lines = [];
+if (args.includes('--overrides')) {
+  lines.push(...(await overrideInputs()));
+  const bin = process.env.PATCHKIT_BIN;
+  lines.push(`PATCHKIT_BIN ${JSON.stringify(bin)} ${bin ? await sha256FileOrMissing(resolve(root, bin)) : ''}`);
+}
 for (const file of [...files].sort())
   lines.push(`${file} ${await sha256FileOrMissing(file.startsWith('/') ? file : inRoot(file))}`);
 console.log(sha256Of(`firmware-hash v3\n${lines.join('\n')}`));

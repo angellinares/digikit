@@ -89,6 +89,9 @@
           "env": "DIGI_PATCHKIT"
         },
         {
+          "runtime": "node tools/nx/firmware-hash.mjs --overrides"
+        },
+        {
           "externalDependencies": []
         }
       ],
