@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Generate the DN2 master-half oracle module from tools/patchkit/dsp_patches/dn2-1.12-master-half.patch.
 
-    uv run python -m tools.patchkit.pk_oracle_dn2_half
+    uv run python -m tools.patchkit.pk_oracle_dn2_half [MODULES_DIR]
 
-Writes out/modules/oracle/dn2-master-half/module.toml: one `write` at the Q31 converter anchor replacing the
+Writes MODULES_DIR/oracle/dn2-master-half/module.toml (default out/modules): one `write` at the Q31 converter anchor replacing the
 instruction word `R2 = 0x1f` by `R2 = 0x1e`. The new word is a firmware instruction, so the module is
 generated (never committed); patchkit finds it through --modules-dir / PATCHKIT_MODULES (default out/modules).
 """
@@ -28,7 +28,9 @@ def stream_hex(words: str) -> str:
     )
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    args = sys.argv[1:] if argv is None else argv
+    out = Path(args[0]) / "oracle" / "dn2-master-half" / "module.toml" if args else OUT
     m = re.search(r"^PM\s+(\w+)\s+(\w+)\s+was\s+(\w+)", PATCH.read_text(), re.M)
     if not m:
         raise SystemExit("no PM line in the patch")
@@ -59,9 +61,9 @@ expect_sha256 = "{hashlib.sha256(bytes.fromhex(stream_hex(old))).hexdigest()}"
 [[claim]]
 resource = "dsp.master.scale"
 """
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(text)
-    print(f"{OUT}: write at +{offset}")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(text)
+    print(f"{out}: write at +{offset}")
     return 0
 
 

@@ -38,6 +38,7 @@ const MERGE_TARGETS = [
   'python-checks',
   'python-tests',
   'python-tests-integration',
+  'python-tests-integration-selected',
   'pins',
   'fast-roots',
   'tier-quick',

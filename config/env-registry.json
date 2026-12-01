@@ -433,6 +433,10 @@
    "owner": "rust:packages/emulator",
    "purpose": "Root of the plus_drive device folders for the control daemon (default the repository's plus_drive/)."
   },
+  "DIGI_READ_AUDIT": {
+   "owner": "python:tools/devtools",
+   "purpose": "Directory that a test run writes its read-audit records to (Vitest: tests/regression/read-audit-setup.ts; Python: tools/devtools/py_read_audit/sitecustomize.py on PYTHONPATH)"
+  },
   "DIGI_READ_AUDIT_SETUP_ONLY": {
    "owner": "ts:packages/test-support",
    "purpose": "1 makes the rig run every setup step of a start (image, cards, packs, ports) and stop before the daemon, the tests ending skipped (read audit, docs/TESTING.md \"Read audit modes\")"

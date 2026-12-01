@@ -46,7 +46,63 @@
     },
     "python-tests-integration": {
       "executor": "nx:run-commands",
-      "description": "Level integration: the same selection, the tests marked `pytest.mark.integration` (firmware, out/ data, built artifacts, toolchains, daemons); tests/patchkit/test_pk_current.py always runs and needs the built patchkit (patchkit:cli, dist/patchkit/patchkit). The first step builds the cf_call example that some tests need (pk_cfcall.build_example; a no-op when current).",
+      "description": "Level integration, the gate file of py_select (PY_GATE: tests/patchkit/test_pk_current.py, `--gate only`): the port files match what port_resolve finds in the stock images; it runs the built patchkit (patchkit:cli). Cached: keyed on what a run reads (read audit, docs/TESTING.md \"Nx cache\"): the port files, devices, the Python sources the test imports, the patchkit binary, and one hash (`firmware-hash.mjs --cells`) of the acceptance images and of the analysis files port_resolve reads from out/ (cfdb and firmware sqlite databases, Ghidra manifests, extracted sections: untracked, so named by their bytes).",
+      "cache": true,
+      "outputs": [],
+      "dependsOn": [
+        "patchkit:cli"
+      ],
+      "inputs": [
+        "{workspaceRoot}/conftest.py",
+        "{workspaceRoot}/pyproject.toml",
+        "{workspaceRoot}/uv.lock",
+        "{workspaceRoot}/tests/__init__.py",
+        "{workspaceRoot}/tests/patchkit/__init__.py",
+        "{workspaceRoot}/tests/patchkit/test_pk_current.py",
+        "{workspaceRoot}/tests/support/paths.py",
+        "{workspaceRoot}/tests/support/__init__.py",
+        "{workspaceRoot}/tools/__init__.py",
+        "{workspaceRoot}/tools/firmware/**/*.py",
+        "{workspaceRoot}/tools/devtools/__init__.py",
+        "{workspaceRoot}/tools/devtools/py_select.py",
+        "{workspaceRoot}/tools/devtools/test_outcomes.py",
+        "{workspaceRoot}/tools/patchkit/dsp_patch.py",
+        "{workspaceRoot}/tools/patchkit/modroots.py",
+        "{workspaceRoot}/tools/patchkit/port_resolve.py",
+        "{workspaceRoot}/tools/patchkit/__init__.py",
+        "{workspaceRoot}/tools/coldfire/**/*.py",
+        "{workspaceRoot}/tools/sharc_dev/**/*.py",
+        "{workspaceRoot}/tools/sharc_dev/sharcspec/*.json",
+        "{workspaceRoot}/devices/*.toml",
+        "{workspaceRoot}/ports/*.toml",
+        "{workspaceRoot}/ports/fw/**/*",
+        {
+          "dependentTasksOutputFiles": "dist/patchkit/patchkit"
+        },
+        {
+          "runtime": "node tools/nx/firmware-hash.mjs --cells"
+        },
+        {
+          "env": "DIGI_FIRMWARE_DIR"
+        },
+        {
+          "env": "DIGI_PATCHKIT"
+        },
+        {
+          "runtime": "node tools/nx/firmware-hash.mjs --overrides"
+        },
+        {
+          "externalDependencies": []
+        }
+      ],
+      "options": {
+        "command": "uv run python -m tools.devtools.py_select run --level integration --gate only --base ${DIGI_GATE_BASE:-origin/main}",
+        "cwd": "."
+      }
+    },
+    "python-tests-integration-selected": {
+      "executor": "nx:run-commands",
+      "description": "Level integration: the tests that py_select selects from the diff (without PY_GATE; the gate file is `python-tests-integration`), marked `pytest.mark.integration` (firmware, out/ data, built artifacts, toolchains, daemons). Uncached on purpose: the selection is a function of the git diff against DIGI_GATE_BASE, which no input names, and the tests read out/ data and daemons that no input can name. The first step builds the cf_call example that some tests need (pk_cfcall.build_example; a no-op when current).",
       "cache": false,
       "parallelism": true,
       "dependsOn": [
@@ -58,7 +114,7 @@
         "pythonGate"
       ],
       "options": {
-        "command": "DIGI_JOBS=2 uv run python -c \"from tools.patchkit import pk_cfcall; pk_cfcall.build_example()\" && uv run python -m tools.devtools.py_select run --level integration --base ${DIGI_GATE_BASE:-origin/main}",
+        "command": "DIGI_JOBS=2 uv run python -c \"from tools.patchkit import pk_cfcall; pk_cfcall.build_example()\" && uv run python -m tools.devtools.py_select run --level integration --gate skip --base ${DIGI_GATE_BASE:-origin/main}",
         "cwd": "."
       }
     },

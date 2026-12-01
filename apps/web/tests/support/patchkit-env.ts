@@ -1,11 +1,11 @@
 // What the tests that compare patchkit.wasm (or another wasm) with the patchkit command line share: the repository root, the wasm, the stock images
 // and a Python module runner. The tests skip when the wasm, an image or the CLI is absent.
+import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildModuleData } from '../../scripts/gen-modules.mjs';
 
 export const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
 export const wasmPath = join(root, 'apps/web/public/patchkit.wasm');
@@ -55,11 +55,23 @@ export const readTestBundle = (): any => {
   return JSON.parse(readFileSync(testBundlePath, 'utf8'));
 };
 
-/** The module bundle at `<dir>/bundle.json`: a copy of the built one; with `extraRoots` (generated oracles) it is built here, since only the tests that use oracles need that. */
-export function writeBundle(dir: string, extraRoots: string[] = []): string {
+/**
+ * The module bundle at `<dir>/bundle.json`: a copy of the built one (the declared output of `modules-bundle`). `oracleDirs` (generated modules,
+ * e.g. a one-device oracle) are added to it as they are: a manifest and no files, so a module that has objects is refused. Nothing is built here.
+ */
+export function writeBundle(dir: string, oracleDirs: string[] = []): string {
   const path = join(dir, 'bundle.json');
-  if (extraRoots.length) writeFileSync(path, JSON.stringify(buildModuleData(root, undefined, { extraRoots }).bundle));
-  else copyFileSync(testBundlePath, path);
+  if (!oracleDirs.length) {
+    copyFileSync(testBundlePath, path);
+    return path;
+  }
+  const bundle = readTestBundle();
+  for (const manifest of oracleDirs.flatMap((d) => manifestFiles(d))) {
+    const text = readFileSync(manifest, 'utf8');
+    assert.doesNotMatch(text, /^\[\[(object|registry)\]\]/m, `${manifest}: an oracle has no objects`);
+    bundle.modules.push({ manifest: text, files: {} });
+  }
+  writeFileSync(path, JSON.stringify(bundle));
   return path;
 }
 

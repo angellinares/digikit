@@ -102,7 +102,7 @@
       }
     },
     "test-wasm": {
-      "description": "Tests that load the real public/*.wasm or run the patchkit binary (dist/patchkit/patchkit, built by patchkit:cli): the Vitest project web-wasm (tests/*.wasm.test.ts).",
+      "description": "Tests that load the real public/*.wasm or run the patchkit binary (dist/patchkit/patchkit, built by patchkit:cli): the Vitest project web-wasm (tests/*.wasm.test.ts). Keyed on what a run reads (read audit, docs/TESTING.md \"Nx cache\"): the TypeScript files the tests import (the closure, `webWasmImports`, with each package.json), the built wasm, the patchkit binary, the modules bundle and the dkmod fixture as dependency outputs, the module manifests and committed objects, the sources of the core objects that patchkit rebuilds when stale (`coreObjectSources`), the fixtures, sdk, devices and ports, and one hash of the stock images (`firmware-hash.mjs --stock`). Not `^production`, not the module trees.",
       "dependsOn": [
         "patchkit-wasm",
         {
@@ -119,16 +119,26 @@
         }
       ],
       "inputs": [
-        "{projectRoot}/src/**/*",
         "{projectRoot}/scripts/**/*",
-        "{projectRoot}/public/*.js",
         "{projectRoot}/tests/*.wasm.test.ts",
         "{projectRoot}/tests/fit-wasm.ts",
         "{projectRoot}/tests/support/**/*",
         "{projectRoot}/package.json",
         "{projectRoot}/tsconfig.json",
         "{projectRoot}/site.config.mjs",
-        "^production",
+        "webWasmImports",
+        "coreObjectSources",
+        "{workspaceRoot}/{modules,runtime,services}/**/module.toml",
+        "{workspaceRoot}/{modules,runtime,services}/**/build/**/*.json",
+        "{workspaceRoot}/runtime/core/vectors/*.json",
+        "{workspaceRoot}/runtime/platform/rows/types.toml",
+        "{workspaceRoot}/tests/fixtures/modules/**/*",
+        "{workspaceRoot}/sdk/**/*",
+        "{workspaceRoot}/devices/*.toml",
+        "{workspaceRoot}/ports/*.toml",
+        "{workspaceRoot}/ports/fw/**/*",
+        "{workspaceRoot}/tools/patchkit/pk_oracle_*.py",
+        "{workspaceRoot}/tools/patchkit/dsp_patches/*-master-half.patch",
         {
           "dependentTasksOutputFiles": "apps/web/public/*.wasm",
           "transitive": true
@@ -136,9 +146,6 @@
         {
           "dependentTasksOutputFiles": "dist/patchkit/patchkit"
         },
-        "jsToolchain",
-        "{workspaceRoot}/vitest.host.config.ts",
-        "{workspaceRoot}/vitest.host/web-wasm.json",
         {
           "dependentTasksOutputFiles": "dist/web-test/bundle.json"
         },
@@ -147,8 +154,28 @@
         },
         {
           "dependentTasksOutputFiles": "apps/web/public/modules/**/*"
-        }
-      ]
+        },
+        {
+          "runtime": "node tools/nx/firmware-hash.mjs --stock"
+        },
+        {
+          "env": "DIGI_FIRMWARE_DIR"
+        },
+        {
+          "env": "DIGI_PATCHKIT"
+        },
+        {
+          "runtime": "node tools/nx/firmware-hash.mjs --overrides"
+        },
+        "jsToolchain",
+        {
+          "externalDependencies": ["happy-dom"]
+        },
+        "{workspaceRoot}/vitest.host.config.ts",
+        "{workspaceRoot}/vitest.host/web-wasm.json"
+      ],
+      "cache": true,
+      "outputs": []
     },
     "test-compile": {
       "executor": "nx:run-commands",

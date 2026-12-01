@@ -20,7 +20,7 @@ const wasmPath = join(root, 'apps/web/public/patchkit.wasm');
 const runs = join(root, 'out/runs');
 mkdirSync(runs, { recursive: true });
 
-const dkmod = new Uint8Array(readFileSync(join(root, 'out/patch/test-settings-a-0.1.0.dkmod')));
+const dkmod = new Uint8Array(readFileSync(join(root, 'dist/dkmod/test-settings-a-0.1.0.dkmod')));
 
 async function loader() {
   const needs = await DkNeeds.create(new Uint8Array(readFileSync(wasmPath)).buffer);

@@ -15,6 +15,8 @@ import { fileURLToPath } from 'node:url';
 // TypeScript is a dependency of tests/regression in the real checkout; a workspaceRoot that is a fixture has no node_modules.
 const regressionRequire = createRequire(fileURLToPath(new URL('../../tests/regression/package.json', import.meta.url)));
 
+const CODE = /\.[cm]?[jt]sx?$/;
+
 export const testImportInputs = (workspaceRoot, { whole = false } = {}) => {
   const config = join(workspaceRoot, 'tests/regression/tsconfig.json');
   const ts = regressionRequire('typescript');
@@ -48,7 +50,7 @@ export const testImportInputs = (workspaceRoot, { whole = false } = {}) => {
     // Keep an explicit missing .ts import in the inputs: a deleted helper must still select its consumers.
     const result = [];
     cache.set(file, result);
-    if (!existsSync(file)) return result;
+    if (!existsSync(file) || !CODE.test(file)) return result;
     const source = text(file);
     const syntax = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
     // Names each specifier asks for: a Set, or null when the whole file is used (sticky).
@@ -81,14 +83,26 @@ export const testImportInputs = (workspaceRoot, { whole = false } = {}) => {
         ts.isCallExpression(node) &&
         (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
           (ts.isIdentifier(node.expression) && node.expression.text === 'require')) &&
-        (node.arguments.length !== 1 || !ts.isStringLiteralLike(node.arguments[0]))
+        (node.arguments.length !== 1 || !ts.isStringLiteralLike(node.arguments[0])) &&
+        // `import(/* @vite-ignore */ url)`: Vite does not load it either, the test reads a declared artifact
+        !(
+          node.arguments.length === 1 &&
+          /@vite-ignore/.test(source.slice(node.arguments[0].getFullStart(), node.arguments[0].getStart()))
+        )
       )
         throw new Error(`Computed test import needs explicit input review: ${file}`);
       ts.forEachChild(node, check);
     };
     check(syntax);
     const names = (specifier) => wanted.get(specifier) ?? null;
-    for (const { fileName: specifier } of ts.preProcessFile(source, true, true).importedFiles) {
+    for (const { fileName: imported } of ts.preProcessFile(source, true, true).importedFiles) {
+      // A relative data file (`./x.css`, `./x.toml?raw`, a Vite query) is read by the bundler: a leaf of the closure.
+      const query = imported.indexOf('?');
+      const specifier = query < 0 ? imported : imported.slice(0, query);
+      if (specifier.startsWith('.') && /\.[a-z0-9]+$/i.test(specifier) && !CODE.test(specifier)) {
+        result.push({ path: resolve(dirname(file), specifier), names: null });
+        continue;
+      }
       const resolved = ts.resolveModuleName(specifier, file, options, ts.sys).resolvedModule?.resolvedFileName;
       if (resolved) {
         if (local(resolved)) {

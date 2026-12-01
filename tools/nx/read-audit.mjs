@@ -27,6 +27,22 @@ const holds = (inputs, glob) =>
 // Files a key holds through a proxy: a rule applies only when the task's key holds the proxy file.
 const PROXIES = [
   {
+    category: 'proxy:hashed-files',
+    kinds: ['reads'],
+    // Untracked files that a target hashes in a `runtime` input, `node tools/nx/firmware-hash.mjs --stock | --cells | PATH` (`--stock`: the images that devices/*.toml
+    // names; `--cells`: the image of each acceptance cell and its analysis files under out/): the key holds the sha256 of each file, so a changed byte changes the
+    // key. Used by `@digi/web:test-wasm` and `tools:python-tests-integration`.
+    match: (path, inputs) =>
+      (inputs.runtime ?? []).some(
+        (command) =>
+          command.includes('firmware-hash.mjs') &&
+          ((command.includes('--stock') && /^firmware\/[^/]+\.syx$/.test(path)) ||
+            (command.includes('--cells') &&
+              /^(firmware\/[^/]+\.syx|out\/(cfdb|firmware|ghidra|sections)\/.*)$/.test(path)) ||
+            command.split(/\s+/).includes(path)),
+      ),
+  },
+  {
     category: 'proxy:images',
     kinds: ['reads'],
     // The patched images. `patchkit:device-images` (tools/nx/device-images.mjs) runs `patchkit apply` per image job and writes one line per job with the
@@ -86,6 +102,28 @@ export const EXCLUSIONS = [
     kinds: ['modules'],
     // Vitest loads the audit's own setup file (`setupFiles` of tests/regression/vitest.config.ts) only when DIGI_READ_AUDIT is set.
     match: (path) => path === 'tests/regression/read-audit-setup.ts',
+  },
+  {
+    category: 'audit-setup',
+    kinds: ['reads', 'modules'],
+    // The Python recorder (tools/devtools/py_read_audit/sitecustomize.py) loads only when DIGI_READ_AUDIT is set and its directory is on PYTHONPATH.
+    match: (path) => path.startsWith('tools/devtools/py_read_audit/'),
+  },
+  {
+    category: 'manifest-walk',
+    kinds: ['reads'],
+    // A directory listing under the module trees (`manifestFiles` of apps/web/tests/support/patchkit-env.ts and the bundle builder walk them to find `module.toml`):
+    // what the walk finds is the set of `module.toml` files, and the key holds `{modules,runtime,services}/**/module.toml`; a file of another name changes no result.
+    match: (path, inputs) =>
+      path.endsWith('/') &&
+      /^(modules|runtime|services|tests\/fixtures\/modules)\//.test(path) &&
+      (inputs.files ?? []).some((file) => file.endsWith('/module.toml')),
+  },
+  {
+    category: 'dependency-install',
+    kinds: ['reads'],
+    // The listing of an installed `node_modules` inside a test fixture (tests/fixtures/modules/*/workbench/node_modules/): a walk passes through it; no file of it is read.
+    match: (path) => path.endsWith('/') && path.includes('/node_modules/'),
   },
   {
     category: 'node-builtin',
