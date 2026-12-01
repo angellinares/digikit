@@ -422,3 +422,9 @@ def test_a_patched_build_keeps_the_audio_state_of_the_firmware_the_snapshot_was_
     )
     assert check(paths, stock) is False
     assert check(paths, patched) is True
+
+
+def test_rust_env_puts_the_toolchain_first_on_path():
+    env = digi_env.rust_env({"PATH": "elsewhere"})
+    assert env["PATH"] == f"{Path('/fake/bin/rustc').parent}{os.pathsep}elsewhere"
+    assert Path(env["RUSTDOC"]).name == digi_env.exe_name("rustdoc")

@@ -417,8 +417,8 @@ def rust_env(environ: Environ | None = None) -> dict[str, str]:
     rustc = toolchain_rustc()
     if rustc:
         env["RUSTC"] = rustc
-        env["RUSTDOC"] = str(pathlib.Path(rustc).with_name("rustdoc"))
-        env["PATH"] = f"{pathlib.Path(rustc).parent}:{env.get('PATH', '')}"
+        env["RUSTDOC"] = str(pathlib.Path(rustc).with_name(exe_name("rustdoc")))
+        env["PATH"] = f"{pathlib.Path(rustc).parent}{os.pathsep}{env.get('PATH', '')}"
     else:
         print(
             f"WARNING: rustup toolchain {TOOLCHAIN} not found; cargo will use the "
@@ -459,7 +459,11 @@ def run_dir(kind: str, stamp: str | None = None) -> pathlib.Path:
     link = base / f".latest-{os.getpid()}"
     link.unlink(missing_ok=True)
     link.symlink_to(path.name)
-    link.replace(base / "latest")
+    try:
+        link.replace(base / "latest")
+    except PermissionError:  # Windows: os.replace cannot replace an existing symlink
+        (base / "latest").unlink(missing_ok=True)
+        link.replace(base / "latest")
     _prune_runs(base, path)
     return path
 
