@@ -321,7 +321,7 @@ To reuse an emulator card, firmware choice and captures, see
 `mise run wb:cli -- session inspect FOLDER`.
 
 For a repository move, capture and compare the [byte manifests](TESTING.md#byte-manifests-for-repository-moves).
-Before a refactor of targets, helpers or test files, write a [test ledger](TESTING.md#test-ledger) (`mise run test:ledger -- --out FILE`) and diff it afterwards: no case may disappear unexplained.
+Before a refactor of targets, helpers or test files, write a [test ledger](TESTING.md#test-ledger) (`mise run test:ledger`, then `-- --after` and `-- --diff`) and diff it afterwards: no case may disappear unexplained.
 
 Pins are valid only for the firmware and ready state they were recorded with.
 

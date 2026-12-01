@@ -258,7 +258,7 @@ description = "Explain the test selection of a level (default all: affected plan
 
 ["test:ledger"]
 run = "node tools/nx/test-ledger.mjs"
-description = "Test ledger: every test case of the repo (Vitest list mode; Rust and Python from a source scan, --compiled for the exact listing) with project, target and level. --out FILE writes it; --diff OLD NEW [--allow FILE] compares two and exits 1 on a removed case that is not allowed. Runs no test"
+description = "Test ledger: every test case of the repo (Vitest list mode; Rust and Python from a source scan, --compiled for the exact listing) with project, target and level. Writes dist/test-ledger/before.json of this worktree (--after: after.json; --out FILE: elsewhere); --diff [OLD NEW] [--allow FILE] compares before and after (or two files) and exits 1 on a removed case that is not allowed. Runs no test"
 
 ["test:plans"]
 run = "node tools/nx/test-plans.mjs"

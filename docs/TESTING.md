@@ -717,8 +717,10 @@ The ledger lists every test case of the repository with its runner, Nx project, 
 test files can show that no case was lost. It changes no test, target or gate behaviour and runs no test.
 
 ```sh
-mise run test:ledger -- --out out/test-ledger/before.json     # about 5 to 15 minutes; one cargo list at a time
-mise run test:ledger -- --diff out/test-ledger/before.json out/test-ledger/after.json [--allow FILE]
+mise run test:ledger                                          # writes dist/test-ledger/before.json of this worktree (seconds from sources)
+mise run test:ledger -- --after                               # writes dist/test-ledger/after.json
+mise run test:ledger -- --diff [--allow FILE]                 # before.json against after.json
+mise run test:ledger -- --compiled                            # the exact listing: about 5 to 15 minutes; one cargo list at a time
 mise run test:plans                                           # gate plans of the last 8 merges of origin/main
 mise run test:plans -- --diff OLD_DIR NEW_DIR                 # compare two plan directories
 ```
@@ -734,7 +736,8 @@ nonexistent daemon path, so no emulator can start), `cargo nextest list` through
 reason: scenario sweeps (`pins`, `smoke`, `card`, ...), crates that link `sharc-gen`, and files that do not collect on this checkout
 (a missing wasm build or `out/` input). The command prints the case counts by level and runner and the top unlisted reasons.
 
-`--diff` prints counts of added cases, the ids of removed cases and the cases that changed level, project or target; it exits 1 when a
+The default files sit under the worktree's own `dist/`, so lanes do not overwrite each other's before-file (`out/` is shared by all lanes);
+`--out FILE` writes elsewhere and `--diff OLD.json NEW.json` compares any two. `--diff` prints counts of added cases, the ids of removed cases and the cases that changed level, project or target; it exits 1 when a
 removed id is not in the allow file (one id per line, `#` comments, a trailing `*` matches a prefix). A diff of a ledger with itself is
 empty and exits 0.
 
