@@ -254,7 +254,7 @@ export const loadProjects = (root) => {
 export const selectedPairs = (projects, selection, { base, gate = false, affected }) => {
   const { tests, deviceFiles } = selection;
   // The merge gate (`--gate`) runs gate-smoke and gate-pins itself with the other targets; a named subset adds them when affected selects them.
-  const fixed = gate ? [] : affectedFixed(base ?? process.env.DIGI_GATE_BASE ?? 'main');
+  const fixed = gate ? [] : affectedFixed(base ?? process.env.DIGI_GATE_BASE ?? 'origin/main');
   // The device smoke set runs whenever `affected` selects a device half.
   // A hub file (imported by more than FAN_OUT_LIMIT device test files) selects the smoke set whatever `affected` says.
   const hubSmoke = (selection.hubs ?? []).length > 0 && !confinedToSelection(selection.changed);
@@ -348,7 +348,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   const why = args.includes('--why');
   const gate = args.includes('--gate');
   const at = args.indexOf('--base');
-  const base = at >= 0 ? args[at + 1] : gate ? (process.env.DIGI_GATE_BASE ?? 'main') : undefined;
+  const base = at >= 0 ? args[at + 1] : gate ? (process.env.DIGI_GATE_BASE ?? 'origin/main') : undefined;
   const wide = args.includes('--wide');
   const allDevices = args.includes('--all-devices');
   const guardOnly = args.includes('--guard');
