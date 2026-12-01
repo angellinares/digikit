@@ -422,7 +422,15 @@ class Cell:
         # runtime route: dk:dev (TypeScript) starts and keeps the daemon and reports its run directory; we attach to it
         target, store = self.sc["target"], list(self.sc["store"])
         cmd = ["node", "tools/devtools/dk-dev.mjs", target]
-        cmd += ["--device", self.device, "--keys", "wait:300", "--json"]
+        # --require-fresh refuses before any change when a daemon (not ours) answers in the run dir
+        cmd += [
+            "--device",
+            self.device,
+            "--keys",
+            "wait:300",
+            "--json",
+            "--require-fresh",
+        ]
         if store:
             cmd += ["--store", ",".join(store)]
         done = subprocess.run(
@@ -442,10 +450,6 @@ class Cell:
             raise RuntimeError(f"dk:dev failed: {(done.stdout + done.stderr)[-400:]}")
         report = json.loads(done.stdout.strip().splitlines()[-1])
         run_dir = pathlib.Path(report["runDir"])
-        if not report["startedDaemon"]:
-            raise SystemExit(
-                f"rt_matrix: a daemon already answered in {run_dir}; it is not ours, stopping"
-            )
         self.emu = Emu.connect(run_dir=run_dir)
         self.pid = int(json.loads((run_dir / "current.json").read_text())["pid"])
         self.proc = None

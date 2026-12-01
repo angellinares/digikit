@@ -91,7 +91,11 @@ export async function main(argv: string[], deps: CliDeps = realDeps()): Promise<
     const round = async () => {
       reports.length = 0;
       for (const request of requests) {
-        const report = await runDevice(request, { boot: args.boot, steps, out }, deps.io);
+        const report = await runDevice(
+          request,
+          { boot: args.boot, requireFresh: args.requireFresh, steps, out },
+          deps.io,
+        );
         reports.push(report);
         deps.out(args.json ? JSON.stringify(report) : describe(report));
       }

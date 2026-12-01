@@ -42,6 +42,8 @@ export interface DevIo extends KeptIo, BuildIo, PackIo {
 export interface RunOptions {
   /** `--boot`: stop a kept daemon and start from a clean boot. */
   boot?: boolean;
+  /** `--require-fresh`: refuse, before anything is built or changed, when a daemon already answers in the run directory (the caller must own the daemon it starts). */
+  requireFresh?: boolean;
   /** The key script (steps of `--keys`). */
   steps: StepDef[];
   /** Where `shot` steps write `<out>/<device>/NAME.png`. */
@@ -70,10 +72,12 @@ export async function runDevice(request: DevRequest, options: RunOptions, io: De
   const store = request.store;
   const dsp = dspModeOf({ patchSet: resolved.patchSet, modules: resolved.cardModules, store }, io.manifest);
   io.log(`${request.device}: auto DSP ${dsp}`);
+  const runDir = io.runDirFor(request, dsp);
+  if (options.requireFresh && (await io.answers(runDir)))
+    throw new Error(`a daemon already answers in ${runDir}; it is not this call's, so --require-fresh stops here`);
   const ids = moduleIds(io, resolved.patchSet.roots, resolved.cardModules, store);
   const rebuilt = await buildStale(io, new Map(ids.map((id) => [id, io.manifest(id).dir])));
   const tBuilt = io.now();
-  const runDir = io.runDirFor(request, dsp);
   const unlock = await io.lock(runDir, () => io.log(`Waiting for another dk:dev call in ${path.basename(runDir)}...`));
   let emu: DevEmu | undefined;
   try {
@@ -97,6 +101,8 @@ export async function runDevice(request: DevRequest, options: RunOptions, io: De
       state = kept.state;
       outcome = kept.outcome;
       if (outcome.needBoot) {
+        // Ownership rule: a daemon is stopped here only when it is the kept daemon of this very request (the run directory name carries its target, device,
+        // mode and binary key). Another daemon is never reached from here; a caller that must own its daemon passes requireFresh and is refused above.
         fellBack = outcome.needBoot;
         await emu.stop();
         emu = undefined;

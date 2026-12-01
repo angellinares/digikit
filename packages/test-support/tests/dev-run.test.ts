@@ -203,3 +203,22 @@ test('the status of a daemon must agree with its mode', () => {
   for (const status of [{ dsp: 'zero', audio: {} }, { dsp: 'sharc', audio: null }, {}])
     assert.throws(() => assertDspMode(status, 'zero'), /expected DSP/);
 });
+
+test('--require-fresh refuses before any build, reload or stop when a daemon already answers', async () => {
+  const w = world();
+  await runDevice(request(), options(), w.io);
+  const first = w.running!;
+  first.calls.length = 0;
+  w.patchkit.length = 0;
+  await assert.rejects(
+    runDevice(request(), { ...options(), requireFresh: true }, w.io),
+    /already answers in .*require-fresh/,
+  );
+  assert.deepEqual(first.calls, []);
+  assert.deepEqual(w.patchkit, []);
+  assert.ok(!w.log.includes('quit'));
+  assert.equal(w.running, first, 'the daemon was left running');
+  // with no daemon the call goes through
+  w.running = undefined;
+  assert.equal((await runDevice(request(), { ...options(), requireFresh: true }, w.io)).startedDaemon, true);
+});
