@@ -1,5 +1,5 @@
 //! The card folder of a target fixture: the packed modules, the card's selection, the services they need with the port file, and
-//! the system package, laid out as `tools/patchkit/pk_devreload.py` (`prepare_store`) and `pk_dkrt.build_card` lay out a store.
+//! the system package, laid out as `pk_dkrt.build_card` and the dev loop's card (`packages/test-support/src/dev/card.ts`) lay out a store.
 //! The folder is a +Drive folder: the card builder turns it into an image, and `digikit/selection.txt` becomes the selection record.
 
 use crate::error::*;

@@ -21,8 +21,8 @@ const midi = (channels: number[]): MidiMap => ({
 });
 const ctx = (m: MidiMap | undefined = midi([1, 2, 3, 4, 5, 6, 7, 8])) => ({ midi: m, where: 't' });
 
-test('the dk:dev key strings parse to the same steps as the Python parser makes', () => {
-  // the cases of tools/patchkit/pk_devreload.py parse_keys: tap:KEY, wait:MS, turn:ENC[:BY], shot:NAME, *N, # comments
+test('the dk:dev key strings parse to steps', () => {
+  // the cases of the former Python parser: tap:KEY, wait:MS, turn:ENC[:BY], shot:NAME, *N, # comments
   assert.deepEqual(
     parseInlineSteps('tap:NO,tap:SETTINGS,wait:400,tap:DOWN*3,turn:ENC A:-2,turn:LEVEL,shot:module # done'),
     [

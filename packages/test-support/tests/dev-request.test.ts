@@ -101,9 +101,9 @@ test('a target is a patch set, or module ids: core ids must be in the base set, 
     patchSet: { name: 'sample', roots: ['core/ui'] },
     cardModules: [],
   });
-  assert.deepEqual(resolveTarget('digikit/pluck,core/ui', sets, read, closure), {
+  assert.deepEqual(resolveTarget('example/pluck,core/ui', sets, read, closure), {
     patchSet: { name: 'emulator', roots: ['core/ui', 'core/rows'] },
-    cardModules: ['digikit/pluck'],
+    cardModules: ['example/pluck'],
   });
   assert.throws(() => resolveTarget('core/other', sets, read, closure), /does not contain/);
   assert.throws(() => resolveTarget(',', sets, read, closure), /needs a patch set or module ids/);

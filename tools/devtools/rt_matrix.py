@@ -42,9 +42,9 @@ with the first setting of the cell.
 runs at the same time. A cell stops early after 300 s of wall time and is marked partial.
 
 Routes: `stock` starts the daemon on the stock image and the ready inputs of the device. `runtime`
-starts it through tools.patchkit.pk_devreload (the patched runtime, with the module store of the
-scenario) and attaches to its run directory. The run is refused when a daemon already answers in
-that run directory, because it belongs to someone else.
+starts it through `dk:dev --json` (the patched runtime, with the module store of the
+scenario) and attaches to the run directory it reports. The run is refused when a daemon already answered
+in that run directory, because it belongs to someone else.
 
 `stall` runs a cell in `run.mode free` and reads `audio.report` back to back while the first notes
 compile, to find the longest time in which no audio was produced.
@@ -67,7 +67,6 @@ import pathlib
 import re
 import sqlite3
 import subprocess
-import sys
 import threading
 import time
 from typing import Any
@@ -420,17 +419,10 @@ class Cell:
             self.proc = proc
             self.stderr_path = self.dir / "daemon.stderr"
             return
-        # runtime route: pk_devreload starts and keeps the daemon; we attach to its run directory
-        from tools.patchkit import pk_devreload
-
+        # runtime route: dk:dev (TypeScript) starts and keeps the daemon and reports its run directory; we attach to it
         target, store = self.sc["target"], list(self.sc["store"])
-        run_dir = pk_devreload.run_dir_of(self.device, target, store, False, "sharc")
-        if pk_devreload.connect(run_dir) is not None:
-            raise SystemExit(
-                f"rt_matrix: a daemon already answers in {run_dir}; it is not ours, stopping"
-            )
-        cmd = [sys.executable, "-m", "tools.patchkit.pk_devreload", target]
-        cmd += ["--device", self.device, "--keys", "wait:300"]
+        cmd = ["node", "tools/devtools/dk-dev.mjs", target]
+        cmd += ["--device", self.device, "--keys", "wait:300", "--json"]
         if store:
             cmd += ["--store", ",".join(store)]
         done = subprocess.run(
@@ -447,8 +439,12 @@ class Cell:
         )
         (self.dir / "devreload.txt").write_text(done.stdout + done.stderr)
         if done.returncode:
-            raise RuntimeError(
-                f"pk_devreload failed: {(done.stdout + done.stderr)[-400:]}"
+            raise RuntimeError(f"dk:dev failed: {(done.stdout + done.stderr)[-400:]}")
+        report = json.loads(done.stdout.strip().splitlines()[-1])
+        run_dir = pathlib.Path(report["runDir"])
+        if not report["startedDaemon"]:
+            raise SystemExit(
+                f"rt_matrix: a daemon already answered in {run_dir}; it is not ours, stopping"
             )
         self.emu = Emu.connect(run_dir=run_dir)
         self.pid = int(json.loads((run_dir / "current.json").read_text())["pid"])

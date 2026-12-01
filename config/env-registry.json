@@ -326,8 +326,8 @@
    "purpose": "Path to the exact stock DT2 image for the legacy snapshot policy test; the test skips if unset."
   },
   "DIGI_LIVE_SOCKET": {
-   "owner": "python:tests/patchkit",
-   "purpose": "Daemon socket path that the desktop live preview Vite server connects to (set by pk_panel.py)."
+   "owner": "ts:packages/test-support",
+   "purpose": "Daemon socket path that the desktop live preview Vite server connects to (set by the dk:dev faceplate, packages/test-support/src/dev/faceplate.ts)."
   },
   "DIGI_LP0_AUDIO": {
    "owner": "ts:tools/nx",
