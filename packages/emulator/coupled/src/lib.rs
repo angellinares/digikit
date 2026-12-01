@@ -771,11 +771,9 @@ mod profile_tests {
 
     #[test]
     fn automatic_profile_accepts_identical_bytes_and_rejects_another_firmware() {
-        let path = std::env::temp_dir().join(format!(
-            "digi-auto-profile-{}-{}.syx",
-            std::process::id(),
-            std::thread::current().name().unwrap_or("test")
-        ));
+        // The pid alone: a test thread's name has `::`, which a Windows file name cannot hold.
+        let path =
+            std::env::temp_dir().join(format!("digi-auto-profile-{}.syx", std::process::id()));
         std::fs::write(&path, [1, 2, 3, 4]).unwrap();
         let options = automatic(path.clone());
         assert!(matches_automatic_profile(&options, &[1, 2, 3, 4]));
