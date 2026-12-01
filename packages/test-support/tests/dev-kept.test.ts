@@ -3,7 +3,16 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'vitest';
-import { lockRunDir, readState, stateOfBoot, stopKept, writeState, type KeptIo } from '../src/dev/kept.ts';
+import {
+  lockRunDir,
+  quitDaemon,
+  readState,
+  stateOfBoot,
+  stopKept,
+  writeState,
+  type KeptIo,
+  type QuitDeps,
+} from '../src/dev/kept.ts';
 import type { DevRequest } from '../src/dev/request.ts';
 
 const req: DevRequest = { device: 'dn2', target: 'test/ui-demo', store: [], trace: false };
@@ -85,4 +94,60 @@ test('the state of a kept daemon is read back, and a missing or broken file is n
   } finally {
     done();
   }
+});
+
+const quitDeps = (over: Partial<QuitDeps> = {}): QuitDeps & { sent: string[]; waited: number[] } => {
+  const d = {
+    sent: [] as string[],
+    waited: [] as number[],
+    discovery: () => ({ pid: 4242, socket: '/r/4242.sock' }) as { pid?: unknown; socket?: unknown } | undefined,
+    send: async (socket: string) => void d.sent.push(socket),
+    gone: async (pid: number) => void d.waited.push(pid),
+    self: 1,
+    ...over,
+  };
+  return d;
+};
+
+test('quit asks the daemon of the record over its socket and waits for its pid', async () => {
+  const d = quitDeps();
+  await quitDaemon('/r', d);
+  assert.deepEqual([d.sent, d.waited], [['/r/4242.sock'], [4242]]);
+});
+
+test('quit refuses a record that does not name this directory daemon, and signals nothing', async () => {
+  for (const record of [
+    { pid: 4242, socket: '/other/4242.sock' },
+    { pid: 4242, socket: '/r/9.sock' },
+    { pid: 1, socket: '/r/1.sock' }, // this process
+    { pid: -5, socket: '/r/-5.sock' },
+    { pid: '4242', socket: '/r/4242.sock' },
+    {},
+  ]) {
+    const d = quitDeps({ discovery: () => record });
+    await assert.rejects(quitDaemon('/r', d), /cannot identify the daemon/);
+    assert.deepEqual([d.sent, d.waited], [[], []]);
+  }
+});
+
+test('a quit that gets no answer is bounded, reported, and leaves the daemon running', async () => {
+  let limit = 0;
+  const d = quitDeps({
+    send: async (_s, ms) => {
+      limit = ms;
+      throw new Error(`no answer to quit within ${ms} ms`);
+    },
+  });
+  await assert.rejects(quitDaemon('/r', d), /could not stop the daemon \(pid 4242\).*left running/);
+  assert.ok(limit > 0 && limit <= 10_000);
+  assert.deepEqual(d.waited, []);
+});
+
+test('a daemon that does not exit in time is reported, never killed or replaced', async () => {
+  const d = quitDeps({
+    gone: async () => {
+      throw new Error('did not exit');
+    },
+  });
+  await assert.rejects(quitDaemon('/r', d), /did not stop within \d+ ms; it was left running/);
 });

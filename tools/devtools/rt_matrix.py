@@ -43,8 +43,8 @@ runs at the same time. A cell stops early after 300 s of wall time and is marked
 
 Routes: `stock` starts the daemon on the stock image and the ready inputs of the device. `runtime`
 starts it through `dk:dev --json` (the patched runtime, with the module store of the
-scenario) and attaches to the run directory it reports. The run is refused when a daemon already answered
-in that run directory, because it belongs to someone else.
+scenario) and attaches to the run directory it reports. The run is refused (`--require-fresh`, before any change) when a
+daemon already answers in that run directory, because it belongs to someone else.
 
 `stall` runs a cell in `run.mode free` and reads `audio.report` back to back while the first notes
 compile, to find the longest time in which no audio was produced.

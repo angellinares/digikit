@@ -3,7 +3,7 @@ import path from 'node:path';
 import { connect, readSocket } from '@digi/control-client';
 import { tryLock } from '../emulator/run-claim.ts';
 import type { PlanDigest } from './card.ts';
-import { daemonPid, waitGone } from './emu.ts';
+import { waitGone } from './emu.ts';
 import { keptRunDirs, type DevRequest } from './request.ts';
 
 /**
@@ -98,18 +98,83 @@ export async function stopKept(request: DevRequest, io: KeptIo, root: string | u
   return stopped;
 }
 
-/** The real `quit`: ask the daemon in RUNDIR to quit and wait for its pid to go. */
-export async function quitDaemon(runDir: string): Promise<void> {
-  const pid = daemonPid(runDir);
-  const socket = readSocket(runDir);
-  if (!socket) return;
-  const client = await connect(socket);
+/** The bound on the quit call and on the wait for the process to go. */
+export const QUIT_TIMEOUT_MS = 5000;
+
+/** What `quitDaemon` touches, so the tests give fakes. */
+export interface QuitDeps {
+  /** The discovery record of the run directory (`current.json`), or undefined when unreadable. */
+  discovery(runDir: string): { pid?: unknown; socket?: unknown } | undefined;
+  /** Send `quit` over SOCKET, giving up after LIMITMS (rejects on timeout). */
+  send(socket: string, limitMs: number): Promise<void>;
+  /** Resolves when the process is gone; rejects after LIMITMS. */
+  gone(pid: number, limitMs: number): Promise<void>;
+  /** The pid of this process (never a daemon). */
+  self: number;
+}
+
+const realQuit: QuitDeps = {
+  discovery(runDir) {
+    try {
+      return JSON.parse(fs.readFileSync(path.join(runDir, 'current.json'), 'utf8')) as {
+        pid?: unknown;
+        socket?: unknown;
+      };
+    } catch {
+      return undefined;
+    }
+  },
+  async send(socket, limitMs) {
+    const client = await connect(socket, { signal: AbortSignal.timeout(limitMs) });
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      await Promise.race([
+        client.quit().catch(() => undefined), // the daemon may close the socket before it answers
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error(`no answer to quit within ${limitMs} ms`)), limitMs); // wall-time: bound on a socket that stays silent
+        }),
+      ]);
+    } finally {
+      clearTimeout(timer);
+      client.close();
+    }
+  },
+  gone: waitGone,
+  self: process.pid,
+};
+
+/**
+ * The real `quit`: ask the daemon in RUNDIR to quit and wait for its pid to go. The discovery record must name this directory's own daemon (its pid, and the
+ * socket `<pid>.sock` beside it) or nothing is sent. A daemon that does not answer or does not exit in time is reported and left running: it is never killed
+ * and never replaced.
+ */
+export async function quitDaemon(runDir: string, deps: QuitDeps = realQuit): Promise<void> {
+  const info = deps.discovery(runDir);
+  if (!info) return;
+  const { pid, socket } = info;
+  if (
+    typeof pid !== 'number' ||
+    !Number.isInteger(pid) ||
+    pid <= 0 ||
+    pid === deps.self ||
+    typeof socket !== 'string' ||
+    socket !== path.join(runDir, `${pid}.sock`)
+  )
+    throw new Error(
+      `cannot identify the daemon in ${runDir}: its discovery record does not name its own pid and socket`,
+    );
   try {
-    await client.quit();
-  } catch {
-    /* the daemon may close the socket before it answers */
-  } finally {
-    client.close();
+    await deps.send(socket, QUIT_TIMEOUT_MS);
+  } catch (error) {
+    throw new Error(
+      `could not stop the daemon (pid ${pid}) in ${runDir}: ${(error as Error).message}; it was left running`,
+    );
   }
-  if (pid !== undefined) await waitGone(pid);
+  try {
+    await deps.gone(pid, QUIT_TIMEOUT_MS);
+  } catch {
+    throw new Error(
+      `the daemon (pid ${pid}) in ${runDir} did not stop within ${QUIT_TIMEOUT_MS} ms; it was left running`,
+    );
+  }
 }
