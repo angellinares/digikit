@@ -3,6 +3,7 @@
   "dir": "apps/web",
   "include": "tests/*.wasm.test.ts",
   "testTimeout": 120000,
+  "readAudit": true,
   "alias": {
     "@digi/module-ui": "packages/module-ui/src/index.ts"
   }

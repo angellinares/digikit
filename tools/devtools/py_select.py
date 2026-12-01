@@ -1,7 +1,7 @@
 """Python test selection and checks of the python-tests gate step.
 
     uv run python -m tools.devtools.py_select list --base main [--files F...]
-    uv run python -m tools.devtools.py_select run --base main [--level test|integration] [--files F...] [--out DIR]
+    uv run python -m tools.devtools.py_select run --base main [--level test|integration] [--gate only|skip] [--files F...] [--out DIR]
     uv run python -m tools.devtools.py_select checks
 
 `list` prints the selected test files with the reason. `run` runs them (one pytest process per file) and
@@ -665,6 +665,11 @@ def main(argv: list[str] | None = None) -> int:
                 help="run only the tests of this level (default: all)",
             )
             cmd.add_argument(
+                "--gate",
+                choices=("only", "skip"),
+                help="only: run just the PY_GATE files, whatever the diff; skip: leave them out",
+            )
+            cmd.add_argument(
                 "--out",
                 type=Path,
                 default=ROOT / "out" / "runs" / "py-select",
@@ -677,7 +682,12 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{path}\t{reason}")
         return 0
     if args.command == "run":
-        tests = level_tests([path for path, _ in selected(args)], args.level)
+        if args.gate == "only":
+            tests = level_tests(list(PY_GATE), args.level)
+        else:
+            tests = level_tests([path for path, _ in selected(args)], args.level)
+            if args.gate == "skip":
+                tests = [t for t in tests if t not in PY_GATE]
         if not tests:
             print("py_select: no Python tests selected")
             return 0

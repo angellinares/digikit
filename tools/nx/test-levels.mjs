@@ -27,6 +27,10 @@ export const TARGET_LEVELS = {
     level: 'integration',
     note: 'pytest tests marked `integration` (firmware, out/ data, built artifacts, daemons)',
   },
+  'python-tests-integration-selected': {
+    level: 'integration',
+    note: 'the diff-selected pytest tests marked `integration`, without the gate file (uncached: the selection is the git diff)',
+  },
   // gate checks that need the patchkit build (dist/patchkit)
   'objects-check': { level: 'integration', note: 'committed objects against their sources: needs the patchkit build' },
   'catalog-check': { level: 'integration', note: 'catalog against the module sources: needs the patchkit build' },

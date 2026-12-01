@@ -246,9 +246,10 @@ test.skipIf(!need)('wasm adds the requirements of the selection like the CLI', a
 
 test.skipIf(!need)('wasm refuses what the CLI refuses', async () => {
   const work = workDir('pk-wasm-');
-  // the DN2-only oracle is generated under out/modules (it holds a firmware word, so it is not committed)
-  py('tools.patchkit.pk_oracle_dn2_half');
-  const bundlePath = writeBundle(work, [join(root, 'out', 'modules')]);
+  // the DN2-only oracle holds a firmware word, so it is generated, into this test's own folder: the bundle holds the oracle and no module that another run left in out/modules
+  const oracles = join(work, 'oracles');
+  py('tools.patchkit.pk_oracle_dn2_half', oracles);
+  const bundlePath = writeBundle(work, [oracles]);
   const { x, put, text } = await load();
   const [fp, fl] = put(readFileSync(images.dt2));
   const [bp, bl] = put(readFileSync(bundlePath));

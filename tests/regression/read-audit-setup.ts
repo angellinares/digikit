@@ -9,7 +9,9 @@ import { fileURLToPath } from 'node:url';
 
 const dir = process.env.DIGI_READ_AUDIT;
 
-const root = path.resolve(fileURLToPath(new URL('../..', import.meta.url)));
+// a string, not a URL object: the web-wasm project runs in a DOM environment whose URL class fileURLToPath rejects
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(here, '../..');
 const reads = new Set<string>();
 
 /** The repository-relative path of a path an fs call names, or null outside the repository. A directory listing ends in `/`. */

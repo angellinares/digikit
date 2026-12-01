@@ -17,6 +17,7 @@ const projects: {
   conditions?: string[];
   alias?: Record<string, string>;
   testTimeout?: number;
+  readAudit?: boolean;
 }[] = readdirSync(join(root, 'vitest.host'))
   .filter((f) => f.endsWith('.json'))
   .sort()
@@ -37,6 +38,7 @@ export default defineConfig({
         solid?: boolean;
         alias?: Record<string, string>;
         testTimeout?: number;
+        readAudit?: boolean;
       }) => ({
         // desktop-host compiles the .tsx files its tests render (a page, a view) with Solid.
         ...(p.solid ? { plugins: [solid()] } : {}),
@@ -61,6 +63,10 @@ export default defineConfig({
         test: {
           ...(p.conditions ? { server: { deps: { inline: ['solid-js'] } } } : {}),
           name: p.name,
+          // the read audit (docs/TESTING.md "Read audit") records the reads of the projects that opt in and only when DIGI_READ_AUDIT is set
+          ...(p.readAudit && process.env.DIGI_READ_AUDIT
+            ? { setupFiles: [fileURLToPath(new URL('tests/regression/read-audit-setup.ts', import.meta.url))] }
+            : {}),
           // the Solid plugin defaults tests to jsdom; a test that needs a DOM names happy-dom in its own docblock
           ...(p.solid ? { environment: 'node' } : {}),
           root: fileURLToPath(new URL(p.dir, import.meta.url)),
