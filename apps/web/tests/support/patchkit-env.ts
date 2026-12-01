@@ -57,7 +57,7 @@ export const readTestBundle = (): any => {
 
 /**
  * The module bundle at `<dir>/bundle.json`: a copy of the built one (the declared output of `modules-bundle`). `oracleDirs` (generated modules,
- * e.g. the DN2 master-half oracle) are added to it as they are: a manifest and no files, so a module that has objects is refused. Nothing is built here.
+ * e.g. a one-device oracle) are added to it as they are: a manifest and no files, so a module that has objects is refused. Nothing is built here.
  */
 export function writeBundle(dir: string, oracleDirs: string[] = []): string {
   const path = join(dir, 'bundle.json');
