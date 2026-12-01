@@ -96,11 +96,35 @@ No code reads `sheet.png`.
 Proof: the unit and integration tests above; `mise run test`; the step-2 timings; site-shots PNGs byte-equal to the Python
 output (taken before deletion); the ledger diff. No device test changes.
 
+## Python lifecycle exit
+
+Agreed with Em, 2026-12-01. Lifecycle, device-I/O and card code that duplicates TypeScript or Rust moves out of Python.
+Analysis, measurement and codegen tools stay Python (AGENTS.md) and keep a thin Python transport. Order:
+
+1. **Delete `tools/devtools/upload_bench.py`.** `upload_bench.mjs` replaces it; fix the docs/TOOLS.md reference.
+2. **Port `tools/devtools/emu_live.py`** (85 lines). Its callers are TypeScript (`live.vite.config.ts`, `memory_live.mjs`,
+   `ui_shots.mjs`); they spawn the daemon through `@digi/control-client` instead.
+3. **`wb screen`** replaces `tools/device/dkscreen.py` (the firmware screenshot command; dk-session reads the reply).
+   Steps 1 to 3 are one small PR after this one.
+4. **`pk_harness.py`, `pk_dkrt*.py`, `pk_services.py`, `tools/emulator/card_check.py`** move with
+   docs/plans/python-test-triage.md (test-architecture session); this plan does not duplicate it. The Python gate targets
+   (card, smoke, fast-roots, pins, dt2-tone) go with them.
+5. **`dkrun` becomes `dk:dev --port`** (see "Later"); **`dklog` becomes `wb log follow` and `wb peek`.** Then
+   `tools/device/dkupload.py` and its helpers (`dksettings`, `dktiming`, `modules_reply`, `winmidi`, `dkneeds`) shrink to
+   the transport the kept tools use.
+6. **The run and card parts of `tools/emulator/native_emu.py`** (`plusdrive_card`, `--daemon`) move to the TS card builder
+   and launcher; its build side stays.
+7. **`tools/control/digi_client.py`** shrinks to what the kept tools call: spawn, `spawn_coupled`, `spawn_zero`, `connect`,
+   `close`/`quit`; `call`, `status`, `step`, `restart`, `load`; `button`, `tap`, `schedule`, `recorded`; `frame`,
+   `frame_hash`, `frame_png`, `leds`, `audio`, `pcm_start`, `pcm_report`, `peek32`; `subscribe`, `drain_events`; `oled_png`,
+   `EmuError`. It goes once the Python gates no longer list it as an input (step 4).
+
+Stays Python: `dkprobe` (with `dkprobe_run`, `dkprobe_facts`, `dkprobe_seq`), `devprobe`, `dkcardinfo`, `mmon`, `dkproto`,
+`devrpc`, `dklog_kinds` (generated), `rt_matrix`, `dual_core_check`, `coupled.py`, `coupled_ab`, `sharc_cells`, `native_pgo`,
+`boot_phases`, `os_upgrade_rig`, `pk_modcheck`, `clean_runs`, and the firmware audio checks.
+
 ## Later, not in this plan
 
 - `--port SUB` for a real device: the same steps and shots through `digikit/remote` (KEY, TURN) and the stock screenshot
   command, after the real-device checks of docs/plans/remote-control.md (finding 58). The reload part already works there
   (`wb transfer install --reload`).
-- `tools/control/digi_client.py` (the Python daemon client) ports last, when the Python gates and `pk_harness`
-  (python-test-triage.md) no longer use it. `pk_dkrt.build_card`, `dkupload.py`, `dkprobe`, `dkrun` and `dkscreen`
-  duplicate TS or Rust card and upload code; they need their own inventory.
