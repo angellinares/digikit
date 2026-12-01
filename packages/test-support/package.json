@@ -13,7 +13,8 @@
     "./rig/*": "./src/rig/*.ts",
     "./card/*": "./src/card/*.ts",
     "./safety/*": "./src/safety/*.ts",
-    "./guest/*": "./src/guest/*.ts"
+    "./guest/*": "./src/guest/*.ts",
+    "./dev/*": "./src/dev/*.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"
