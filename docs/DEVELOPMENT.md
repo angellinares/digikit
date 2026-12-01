@@ -321,7 +321,7 @@ To reuse an emulator card, firmware choice and captures, see
 `mise run wb:cli -- session inspect FOLDER`.
 
 For a repository move, capture and compare the [byte manifests](TESTING.md#byte-manifests-for-repository-moves).
-Before a refactor of targets, helpers or test files, write a [test ledger](TESTING.md#test-ledger) (`mise run test:ledger -- --out FILE`) and diff it afterwards: no case may disappear unexplained.
+Before a refactor of targets, helpers or test files, write a [test ledger](TESTING.md#test-ledger) (`mise run test:ledger`, then `-- --after` and `-- --diff`) and diff it afterwards: no case may disappear unexplained.
 
 Pins are valid only for the firmware and ready state they were recorded with.
 
@@ -603,7 +603,8 @@ Who owns what, and planned moves: [docs/LAYOUT.md](LAYOUT.md).
 - [docs/FINDINGS.md](FINDINGS.md): the results, one file per topic in
   `docs/findings/`, plus an index of the other result documents.
 - [docs/handovers/](handovers/): dated handovers with state and next steps. Read
-  the newest to continue the work.
+  the newest to continue the work. Test architecture:
+  [2026-12-01](handovers/HANDOVER-2026-12-01-test-architecture.md).
 - [docs/design/](design/), [docs/plans/](plans/): designs and plans.
   [docs/archive/](archive/): superseded documents, kept for history.
   [packages/emulator/README.md](../packages/emulator/README.md): crate map and the coupled runner.

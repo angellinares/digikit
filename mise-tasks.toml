@@ -234,7 +234,7 @@ description = "Check the module layering (docs/ARCHITECTURE.md): roles match fol
 
 [test]
 run = "node tools/nx/gate.mjs --level test"
-description = "Level test: affected lint, format, types, Python checks, host tests, Python tests and cached Rust unit tests against DIGI_GATE_BASE (default main); no builds, devices or emulator (docs/TESTING.md Levels)"
+description = "Level test: affected lint, format, types, Python checks, host tests, Python tests and cached Rust unit tests against DIGI_GATE_BASE (default origin/main); no builds, devices or emulator (docs/TESTING.md Levels)"
 
 ["test:changed"]
 run = "node tools/nx/changed-tests.mjs"
@@ -250,7 +250,7 @@ description = "Level e2e: the device tests of the changed areas plus the smoke s
 
 ["test:all"]
 run = "node tools/nx/gate.mjs --level all"
-description = "Merge gate against DIGI_GATE_BASE (default main): every affected target, then the device tests of the changed areas plus the smoke set (-- --all-affected: every affected device test); the Nx launcher sets a CPU budget from the machine, DIGI_BUDGET overrides it"
+description = "Merge gate against DIGI_GATE_BASE (default origin/main): every affected target, then the device tests of the changed areas plus the smoke set (-- --all-affected: every affected device test); the Nx launcher sets a CPU budget from the machine, DIGI_BUDGET overrides it"
 
 ["test:plan"]
 run = "node tools/nx/gate.mjs --level all --explain"
@@ -258,7 +258,7 @@ description = "Explain the test selection of a level (default all: affected plan
 
 ["test:ledger"]
 run = "node tools/nx/test-ledger.mjs"
-description = "Test ledger: every test case of the repo (Vitest list mode; Rust and Python from a source scan, --compiled for the exact listing) with project, target and level. --out FILE writes it; --diff OLD NEW [--allow FILE] compares two and exits 1 on a removed case that is not allowed. Runs no test"
+description = "Test ledger: every test case of the repo (Vitest list mode; Rust and Python from a source scan, --compiled for the exact listing) with project, target and level. Writes dist/test-ledger/before.json of this worktree (--after: after.json; --out FILE: elsewhere); --diff [OLD NEW] [--allow FILE] compares before and after (or two files) and exits 1 on a removed case that is not allowed. Runs no test"
 
 ["test:plans"]
 run = "node tools/nx/test-plans.mjs"

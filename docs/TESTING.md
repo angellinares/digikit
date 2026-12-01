@@ -1,9 +1,8 @@
 # Tests
 
-Reference for the test levels, commands, inputs and gate. Use `mise run test:all` for affected verification
-and the merge gate. Use `mise run test:plan` first when selection is unclear;
-it explains the same task selection without executing tests or builds. `mise run test` is the level `test`: cheap affected preflight,
-not complete verification ("Levels"). Other docs
+Reference for the test levels, commands, inputs and gate. While iterating run `mise run test:changed`; before merging run
+`mise run test:all` once (the merge gate). `mise run test:plan` explains the same task selection without executing tests or builds.
+`mise run test` is the level `test`: cheap affected preflight, not complete verification ("Levels"). Other docs
 link here. Results of runs belong in `docs/findings/`, not here. Planned changes:
 [docs/plans/test-architecture.md](plans/test-architecture.md); test speed:
 [docs/plans/test-speed.md](plans/test-speed.md). Current implementation sequence and evidence:
@@ -162,9 +161,9 @@ A `runtimeAcceptance` record of a device test of the runtime loading and lifecyc
 
 | Command | What runs |
 | --- | --- |
-| `mise run test` | `nx affected` against `DIGI_GATE_BASE` (default `origin/main`) over the targets `lint`, `fmt-check`, `rust-fmt`, `typecheck`, `test-host`, `python-checks`, `objects-check`, `catalog-check` and `repo-check`, then the cached Rust unit tests (`rust-tests` of the projects tagged `rust-cached`: the `HERMETIC` crates and patchkit's library tests; a replay unless an input changed) (about 25 s uncached; `patchkit` is affected by edits of its own files, of core module sources, manifests or toolchain inputs, so a stale committed `.dko.json` fails here). Does not run the uncached Rust tests, `rust-tests-integration`, module builds or devices. |
-| `mise run test:changed` | Alias of `mise run test`. |
-| `mise run test:integration` | Level `integration`: `nx affected` over `test-assembly`, `test-wasm`, `test-dsp`, `test-dsp-conformance` and `rust-tests-integration`. |
+| `mise run test` | Level `test` (`gate.mjs --level test`): `nx affected` against `DIGI_GATE_BASE` (default `origin/main`) over `lint`, `fmt-check`, `rust-fmt`, `typecheck`, `python-checks`, `test-host` and `python-tests`, then the cached Rust unit tests (`rust-tests` of the projects tagged `rust-cached`: the `HERMETIC` crates and patchkit's library tests; a replay unless an input changed). About 25 s uncached. Runs no module build, no firmware, no emulator; `objects-check`, `catalog-check` and `repo-check` are level `integration`. |
+| `mise run test:changed` | The iteration command: `gate.mjs --level test`, then the device halves the merge gate would pick for the change, preflighted and printed as one primary-device command, not run ("test:changed"). |
+| `mise run test:integration` | Level `integration`: `nx affected` over `test-assembly`, `test-wasm`, `test-host-integration`, `test-dsp`, `test-dsp-conformance`, `rust-tests-integration`, `python-tests-integration`, `workbench-ts-check` and the patchkit checks `objects-check`, `catalog-check` and `repo-check` (a stale committed `.dko.json` fails `objects-check`). |
 | `mise run test:e2e` | Level `e2e`: the device tests of the changed areas (ownership selection) plus `gate-device-smoke` and the affected `stock`, `fx`, `pins`, `smoke`, `card`, `fast-roots`, `dt2-tone` and tier targets; `-- --all` runs every e2e target on every project. |
 | `pnpm test:host` | The Vitest projects of `vitest.host/*.json` except `web-wasm` (the Nx `test-host` set): control-client, test-support, dk-session, web-transfer, desktop-host, regression-host, module-tests, sdk-host, dkbs, module-ui. One worker by default; `-- --maxWorkers N` changes it. |
 | `pnpm verify:host` | oxlint, Prettier check, host Vitest, typecheck of control-client, dk-session, test-support, regression and desktop. Stops at the first failure. |
@@ -188,8 +187,8 @@ A `runtimeAcceptance` record of a device test of the runtime loading and lifecyc
 | `mise run scenario:all` | Every DN2 scenario; fails when a pinned PCM hash differs. |
 | `mise run test:slow` | `test_outcomes run --check` over `tests` with `--slow` and a one-hour per-file timeout, then `uv run python -m tools.emulator.coupled gates`. |
 | `mise run test:quick` | Launcher, PGO, target and coupled-tool tests, then `coupled test-quick`. |
-| `mise run test:all` | Complete affected verification and merge gate (`gate.mjs --level all`, the same selection as `--tier merge`): `nx affected` against `DIGI_GATE_BASE` (default `origin/main`). |
-| `mise run test:plan` | The `affected` selection of all gate targets, device and conformance included, with native Nx `--explain`; no tasks execute. |
+| `mise run test:all` | Complete affected verification and merge gate (`gate.mjs --level all`, the same selection as `--tier merge`): `nx affected` against `DIGI_GATE_BASE` (default `origin/main`), then the device tests of the changed areas by ownership. |
+| `mise run test:plan` | The `affected` selection of all gate targets, device and conformance included, with native Nx `--explain`; no tasks execute. `-- --level test|integration|e2e|all` picks the level. |
 | `mise run test:full` | Every gate target on every project, plus `tier-sweep` and `dt2-tier-sweep`; device tests run as `test-device`; it always runs uncached with `DIGIKIT_TIER=full`. It runs only when Em asks for it. A merge needs the merge gate in AGENTS.md "Checks": `mise run test:all` plus the static checks, or, when a change reaches most device tests through a shared input, a named device subset on DT2 and DN2 (one gate for a stack of PRs). |
 | `mise run clean:runs` | Lists old `digi-*` run directories under the temp dir (older than 24 h, not used by a running `digi-emud` or node process) and orphan `digi-emud` processes; `-- --yes` deletes the directories, `-- --hours N` sets the age. It never kills a process. A Session refuses to start with less than 5 GB free (`DIGI_MIN_FREE_GB` overrides). |
 
@@ -353,19 +352,19 @@ boot. `mise run dk:dev -- digikit/pluck --device dn2[,dt2] --keys 'tap:NO,tap:SE
 `shot:NAME`. The target is a patch set of `devices/*.toml` (`emulator`) or module ids: a core module of the emulator set means "this runtime", any other module goes on the card
 and is selected at boot. `--keys` is a JSON list of steps or inline text (`tap:KEY`, `wait:MS`, `wait:EVENT`, `turn:ENC A:BY`, `shot:NAME`, `*N` repeats, `#` comments); an input waits for the firmware to take it
 (the inputs are drained) and `shot` takes the frame once two reads agree, so `wait:MS` is only the explicit fixed wait. `--json` prints the report: how the screen was reached (`path`: `modules`, `swap`, `boot`, `dsp`
-or `none`, with the reason of a boot), the DSP mode, the modules rebuilt, the seconds of each phase and, after each step, the firmware's view stack and a hash of the frame. `--boot` stops the kept daemon and boots clean; `--watch` stays in
+or `none`, with the reason of a boot), the DSP mode, the modules rebuilt, the seconds of each phase and, after each step, the firmware's view stack and a hash of the frame. `--boot` stops the kept daemon and boots clean; `--require-fresh` refuses, before building anything, when a daemon already answers in the run directory (for a caller that must own the daemon it starts); `--watch` stays in
 the foreground, runs once and again on each save (the sources of the modules it loads), and Ctrl-C ends the loop and the daemon; `--stop` ends every kept daemon of this checkout for the device and request.
 
 How a kept daemon is brought to the new objects, by what changed (`reload.ts`): a content module (machine, fx, tool) is packed, its `.dkm` goes on the card through dk-session and the runtime reloads the
 whole module with `RELOAD`, with no boot (the reload below; a refusal, for example the DSP loader that cannot release the old module, falls back to a boot and the report says so);
 the runtime image, `core/ui` and the digikit menu, which are the runtime and not modules it loads, go through the emulator's byte swap `dev.reload` (docs/CONTROL.md; the table below), as the workbench's Reload modules
 button (⇧⌘R, `build: true`) does; a service, a module added or removed, the boot selection, the port file or a store file is a boot. A boot starts from the shared snapshot store (`DIGI_SNAPSHOT_DIR`), so an unchanged card restores.
-The kept daemon ends itself after 20 minutes with no request (`digi-emud --idle-exit 1200`); the run directory name ends in a key of the `digi-emud` binary and the SHARC core library, so a daemon of another binary or core is never reloaded: that run starts its own.
+The kept daemon ends itself after 20 minutes with no request (`digi-emud --idle-exit 1200`; a running job counts as a request). A daemon a test or a tool owns is started with `--exit-with-stdin` instead and quits when its parent closes the pipe, so a killed parent leaves no daemon; the run directory name ends in a key of the `digi-emud` binary and the SHARC core library, so a daemon of another binary or core is never reloaded: that run starts its own.
 Each device test run target (`test-device`, `test-device-full`, per file or single-file) is split into two cached tasks, `<target>--dt2` and `<target>--dn2`. The harness runs a file for one device when `DIGI_DEVICE` is `dt2` or `dn2`; the halves set it and list it as an input, so they run in parallel and a file's floor is its DN2 half. The target without the suffix is a no-op parent with the same inputs that runs the halves that exist. A file has only the halves of the devices it runs on: they come from `devices` (`["dt2"]` or `["dn2"]`) on its `metadata.runtimeAcceptance` record, else from the `ports` of its module, else both (`fileDevices` in `tools/nx/device-tests.mjs`). A file that pins one device in its source (`devices: ['dt2']`, `describeOn('dn2', ...)`, `dn2Tests`) must declare it; `workspace:device-keys` checks this. `tests/regression:test-device` (stock oracles) is not split. While iterating, run one device with the half, e.g. `pnpm nx:pilot run <project>:test-device--<file>--dn2`, or with a Vitest name filter on a per-file or single-file target: `pnpm nx:pilot run <project>:test-device--<file> -- -t 'DN2 1.12'` (or `'DT2 1.17'`). The filter is part of the cache key, so a filtered result never stands in for a full one. It does not reach the files through the no-op `test-device` parent, and the ui-demo, ui-preview and conformance titles use lowercase device names.
 
 A record's `devices` is a list of device ids or a capability selector, `{ "where": "memory.runtime_buffers", "is": "heap" }` (a value equal to `is`) or `{ "where": "patch_sets.emulator", "contains": "core/health" }` (a list holding the element), which `recordDevices` (`tools/nx/device-tests.mjs`) resolves through `devices/*.toml` to the matching ids before halves are made; use it for a test of a capability so the record names no device.
 
-A device that boots cold and has no ready snapshot (the Syntakt, `st`) is named by the file: `devices: ["st"]` in its `runtimeAcceptance` record gives `<target>--st` and nothing else (a file without `devices` still runs on `dt2` and `dn2` only). A capability selector (`devices: { "where": "memory.runtime_buffers", "is": "heap" }`) can bring in the Syntakt too, and its half cold-boots (slower, no ready snapshot to cache). That half is not cached, because `dist/bytes` holds no daemon key, image hashes or patchkit key for it. The test starts the session with `dsp: 'cold'`; its daemon is the plain build of `tools.emulator.native_emu --daemon --build-only` on the stock image (`daemonBinary` in `tests/regression/runtime/devices.ts`; `DIGI_EMUD_ST` names a binary). The test runs its own `patchkit apply` for the plan (it imports `runtime/patchkit.ts`) because `dist/bytes/images.sha256` covers the acceptance devices only.
+A device that boots cold and has no ready snapshot (the Syntakt, `st`) is named by the file: `devices: ["st"]` in its `runtimeAcceptance` record gives `<target>--st` and nothing else (a file without `devices` still runs on `dt2` and `dn2` only). A capability selector (`devices: { "where": "memory.runtime_buffers", "is": "heap" }`) can bring in the Syntakt too, and its half cold-boots (slower, no ready snapshot to cache). That half is not cached, because `dist/bytes` holds no daemon key, image hashes or patchkit key for it. The test starts the session with `dsp: 'cold'`; its daemon is the plain build of `tools.emulator.native_emu --daemon --build-only` on the stock image (`daemonBinary` in `packages/test-support/src/emulator/devices.ts`; `DIGI_EMUD_ST` names a binary). The test runs its own `patchkit apply` for the plan (it imports `runtime/patchkit.ts`) because `dist/bytes/images.sha256` covers the acceptance devices only.
 `--store ID,ID*,synth:NAME:BSS,file:SRC=DEST` boots the daemon on a card whose module store holds those modules (`*`: also in the saved selection; `synth:` needs BSS bytes of arena, so it never fits; `file:` puts a host file or folder at `DEST` of the store), which the MODULES list of `core/digikit-menu` needs; each list has its own kept daemon.
 
 For a no-argument DN2 preview, `mise run dk:menu` (`dk:dev --menu`) opens the real DIGIKIT menu in a visible browser faceplate;
@@ -383,7 +382,7 @@ capture. `dspModeOf` (`packages/test-support/src/emulator/dsp-mode.ts`, from the
 the base patch sets of `ZERO_DSP_PATCH_SETS` (`emulator`) run with a zero DSP peer despite their optional DSP adapters. Card and store module closures are always checked independently: adding
 `--store digikit/pluck` selects coupled SHARC, as do content DSP objects, unknown object placements and arbitrary `file:` store content.
 
-Services of the card come with the store. A service id in `--store` (a module with `role = "service"`, for example `core/services/machines`) is packed to a `.dks` (`patchkit services --pack-dir`) and put at `services/<name>.dks` with the port file of the device's firmware at `ports/<device>-<version>.dkport`. A stored module that needs a service gets that service without being listed: `patchkit services` ([PATCHING.md](PATCHING.md#which-services-a-module-needs)) reads the NEEDS items of the packed `.dkm` files and maps them to the service modules of the manifests; the device tests read its answer, which the pack target writes as `<leaf>.services.json` (`neededServices` in `tests/regression/runtime/service-files.ts`). So `mise run dk:dev -- emulator --device dn2 --store 'test/dyn-dn2*' --keys 'tap:SYN,shot:syn'` brings `machines.dks` along. The packed services are written to `<run dir>/pack/services/` on each run and the port file comes from `dist/ports` (packed without firmware; nothing is bound).
+Services of the card come with the store. A service id in `--store` (a module with `role = "service"`, for example `core/services/machines`) is packed to a `.dks` (`patchkit services --pack-dir`) and put at `services/<name>.dks` with the port file of the device's firmware at `ports/<device>-<version>.dkport`. A stored module that needs a service gets that service without being listed: `patchkit services` ([PATCHING.md](PATCHING.md#which-services-a-module-needs)) reads the NEEDS items of the packed `.dkm` files and maps them to the service modules of the manifests; the device tests read its answer, which the pack target writes as `<leaf>.services.json` (`neededServices` in `packages/test-support/src/rig/service-files.ts`). So `mise run dk:dev -- emulator --device dn2 --store 'test/dyn-dn2*' --keys 'tap:SYN,shot:syn'` brings `machines.dks` along. The packed services are written to `<run dir>/pack/services/` on each run and the port file comes from `dist/ports` (packed without firmware; nothing is bound).
 Other patch sets, including `sample-tracks`, use the conservative object check. Each DSP mode has its own kept daemon directory;
 the mode and audio status are checked after connecting and reloading. No additional flag is needed.
 
@@ -519,6 +518,13 @@ Other owners: `apps/web/tests` (web Vitest tests), `packages/control-client/test
 `packages/dk-session/tests`, `packages/test-support/tests`, `apps/desktop/ui/tests` (host Vitest), and
 Rust tests in their crates.
 
+The device-test harness is `packages/test-support/src`, in folders by concern: `emulator/` (daemon start and claim, `devices.ts` with `rigPlan`,
+the one description of a rig's image and DSP mode, watchdog, timing), `rig/` (the runtime rig and its options, image and plan, declared-artifact
+guard, waits, `ui`, setup-only mode), `card/` (card spec, builder, cache, store), `safety/` (write safety, runtime claims) and `guest/` (guest
+memory readers), with the session in `session.ts` and the fakes in `fakes/`. `tests/regression` keeps one-line re-exports at the old paths of
+the moved files (for example `tests/regression/runtime/card-cache.ts`), the stock oracles, the trace replay and the helpers that need the
+regression config; new code imports `@digi/test-support/<folder>/<file>`.
+
 ## Writing a test
 
 - Put the test in the directory of the code it tests.
@@ -562,7 +568,7 @@ of a boot that failed a check would otherwise pass the next run. A `.dirty` mark
 Cards that the fixtures build (`cardRig`, the fx presets) are content-named: `dist/session-cache/cards/<key>/`
 holds `card.img` and `overlay.bin`, read-only. The key is a hash of the spec, the bytes of every input file
 (`.dkm`, `.syx`, the settings tool), the plusdrive binary, the system package, `devices/*.toml` and a format version in
-`tests/regression/runtime/card-cache.ts`. Regression fixtures and the Workbench reference CLI use the same [base-image builder](../packages/workbench-core/src/node/card-image.ts). It assembles the seed and invokes PlusDrive, which writes the verified filesystem superblock. The regression wrapper owns its selection overlays, injected sectors and alternate boot paths. Every card carries the system package `digikit/system.dksp` (built by the Nx target `core/runtime:package`, a dependency of every device target). `buildCard` installs it, including on a copied `folder` card. `systemPackage: false` leaves it off for a test of a card without it. The FX seed cards use the same installer. A changed package or builder changes the card key and boot snapshot identity. A test that lists the store expects the package in the listing (`SYSTEM_PACKAGE_STORE_PATH`, `systemPackageFiles()`). `card.key` holds this key. Equal inputs give the same content id, so the daemon's
+`packages/test-support/src/card/card-cache.ts`. Regression fixtures and the Workbench reference CLI use the same [base-image builder](../packages/workbench-core/src/node/card-image.ts). It assembles the seed and invokes PlusDrive, which writes the verified filesystem superblock. The regression wrapper owns its selection overlays, injected sectors and alternate boot paths. Every card carries the system package `digikit/system.dksp` (built by the Nx target `core/runtime:package`, a dependency of every device target). `buildCard` installs it, including on a copied `folder` card. `systemPackage: false` leaves it off for a test of a card without it. The FX seed cards use the same installer. A changed package or builder changes the card key and boot snapshot identity. A test that lists the store expects the package in the listing (`SYSTEM_PACKAGE_STORE_PATH`, `systemPackageFiles()`). `card.key` holds this key. Equal inputs give the same content id, so the daemon's
 snapshot key matches and a baseline reload restores the snapshot (0.2 to 1.5 s) instead of a cold boot
 (14 s DT2, 38 s DN2). A card built on a `base` outside the cache (a card after the guest's writes) is built in a
 fresh dir and always boots cold. Eviction runs when a fixture claims its run dir: only the newest 32 card dirs
@@ -711,8 +717,10 @@ The ledger lists every test case of the repository with its runner, Nx project, 
 test files can show that no case was lost. It changes no test, target or gate behaviour and runs no test.
 
 ```sh
-mise run test:ledger -- --out out/test-ledger/before.json     # about 5 to 15 minutes; one cargo list at a time
-mise run test:ledger -- --diff out/test-ledger/before.json out/test-ledger/after.json [--allow FILE]
+mise run test:ledger                                          # writes dist/test-ledger/before.json of this worktree (seconds from sources)
+mise run test:ledger -- --after                               # writes dist/test-ledger/after.json
+mise run test:ledger -- --diff [--allow FILE]                 # before.json against after.json
+mise run test:ledger -- --compiled                            # the exact listing: about 5 to 15 minutes; one cargo list at a time
 mise run test:plans                                           # gate plans of the last 8 merges of origin/main
 mise run test:plans -- --diff OLD_DIR NEW_DIR                 # compare two plan directories
 ```
@@ -728,7 +736,8 @@ nonexistent daemon path, so no emulator can start), `cargo nextest list` through
 reason: scenario sweeps (`pins`, `smoke`, `card`, ...), crates that link `sharc-gen`, and files that do not collect on this checkout
 (a missing wasm build or `out/` input). The command prints the case counts by level and runner and the top unlisted reasons.
 
-`--diff` prints counts of added cases, the ids of removed cases and the cases that changed level, project or target; it exits 1 when a
+The default files sit under the worktree's own `dist/`, so lanes do not overwrite each other's before-file (`out/` is shared by all lanes);
+`--out FILE` writes elsewhere and `--diff OLD.json NEW.json` compares any two. `--diff` prints counts of added cases, the ids of removed cases and the cases that changed level, project or target; it exits 1 when a
 removed id is not in the allow file (one id per line, `#` comments, a trailing `*` matches a prefix). A diff of a ledger with itself is
 empty and exits 0.
 
@@ -767,7 +776,7 @@ If preparation refreshes a tracked object, the command reports its path and exit
 
 ### Gate selection
 
-Nx selects by project. `pnpm nx:pilot show projects --affected --base main` prints the selection
+Nx selects by project. `pnpm nx:pilot show projects --affected --base origin/main` prints the selection
 without running it.
 
 - The gate projects `gate-smoke`, `gate-card`, `gate-stock`, `gate-fx-dn2`, `gate-fx-dt2`, `gate-pins`,
@@ -1040,7 +1049,7 @@ sources/includes, variant toolchains and mutable object caches have no proven bo
    live), or read the result from dist/bytes (images.sha256, pack-verdicts.json).
    ```
 
-   `pnpm lint` also fails on a patchkit spawn or binary lookup outside `tests/regression/runtime/patchkit-exec.ts`
+   `pnpm lint` also fails on a patchkit spawn or binary lookup outside `packages/test-support/src/rig/patchkit-exec.ts`
    (`tools/nx/check-patchkit-spawn.mjs`).
 
 Overrides remain supported; these rare runs can write entries that will never be reused in local/remote
@@ -1455,7 +1464,7 @@ Formatting an emulator crate or `dkneeds` changes the daemon key and the PGO key
   `build:ui`, `python-checks`): those take no lock. `show`, `graph`, `--graph` and `--explain` take no lock. Nx has no per-kind limit. No gate task is exclusive: a task with `parallelism: false` scheduled mid-run makes Nx wait for every running task to finish first, so do not add one. The `cli`, `digi-coupled` and `digi-control:daemons` builds run beside other tasks with `CARGO_BUILD_JOBS=DIGI_JOBS`.
 - `DIGI_JOBS` is the only job variable. The `fx`, `fx-no-aot` and `fx-dt2` targets and the single-emulator gate targets (`card`, `dt2-tone`, `fast-roots`) run one emulator each (1 job), behind one `emu-slot`, beside device tests. The multi-emulator gate targets (`smoke`, `stock`, `pins`, `tier-quick`, `tier-sweep`, `dt2-tier-quick`, `dt2-tier-sweep`) keep their own `DIGI_JOBS` and take no slot: the idle-core admission of the slot-wrapped device tasks keeps the machine within its budget while they run. `python-tests` runs with 2 jobs (`DIGI_JOBS=2`) beside other tasks, without a slot.
   `DIGIKIT_PART_JOBS` stays. One coupled emulator process keeps 2 cores busy.
-- A no-progress watchdog (`tests/regression/watchdog.ts`) is on by default. It starts with the daemon (`Session.start`
+- A no-progress watchdog (`packages/test-support/src/emulator/watchdog.ts`) is on by default. It starts with the daemon (`Session.start`
   option `onSession`), so it covers `firmware.load`, and it reads `status` over a second connection (`Session.watchStatus`):
   the status call answers while a load runs. It closes a daemon when none of the DSP frames, main loop hits, audio frames,
   `cf.icount`, `boot.icount` (the instruction count of a boot inside `firmware.load`) and the epoch changes for 120 s of wall time
@@ -1475,7 +1484,7 @@ Formatting an emulator crate or `dkneeds` changes the daemon key and the PGO key
 - Tests have no wall-time limit of their own for runtime start, baseline reload, boot, restart and safe-mode waits. The
   watchdog catches a stopped emulator; a wait on firmware state uses emulated time (`pollUntil`, `pollEmulated` (thin callers of `poll` in
   `packages/dk-session/src/waits.ts`; clock and probe in `emu-clock.ts`; the harness constructor `emulatedOptions`/`emulatorDk` in
-  `tests/regression/runtime/waits.ts`), `rt.ui` waits, `events.until(kind, match, { withinMs })` of `rt.listen()`). A stock MidiRpc request (`DkSession.rpc`, so `RpcFiles`) of a harness session waits `timeoutMs` of emulated time: the harness gives `DkSession` an `emulatedClock` and an `emulatedProbe` (`emulatedOptions`); `dk.waitForBoot()` and `dk.waitForRestart()` run on that clock and every LOG and INFO request of the wait is one 2 s emulated probe, and wall time only guards a dead link. `expectPollEmulated(session, read, assertion, { emulatedMs })` replaces `expect.poll(read, { timeout })` in device tests: a wall `timeout` there is cut by a loaded host. Wall limits that remain are readiness deadlines (`expectRemoteEnabled`, the runtime-menu rows) and polls of host processes. Vitest's `testTimeout` (30 min) and
+  `packages/test-support/src/rig/waits.ts`), `rt.ui` waits, `events.until(kind, match, { withinMs })` of `rt.listen()`). A stock MidiRpc request (`DkSession.rpc`, so `RpcFiles`) of a harness session waits `timeoutMs` of emulated time: the harness gives `DkSession` an `emulatedClock` and an `emulatedProbe` (`emulatedOptions`); `dk.waitForBoot()` and `dk.waitForRestart()` run on that clock and every LOG and INFO request of the wait is one 2 s emulated probe, and wall time only guards a dead link. `expectPollEmulated(session, read, assertion, { emulatedMs })` replaces `expect.poll(read, { timeout })` in device tests: a wall `timeout` there is cut by a loaded host. Wall limits that remain are readiness deadlines (`expectRemoteEnabled`, the runtime-menu rows) and polls of host processes. Vitest's `testTimeout` (30 min) and
   `hookTimeout` (10 min) of the `runtime`, `proofs` and `conformance` projects are outer safety nets, not hang detectors: hangs are caught by the progress guard and the emulated-time waits above. `runtimeTests` takes no `timeout` option, so a test cannot set a shorter wall budget that host load then cuts. The emulator-slot wait happens in `emu-slot.mjs` before Vitest starts and never counts against them.
   Hang guards that never fail a healthy slow run: a clock that stands still for 60 s fails a wait (a clock guard per wait, `stuckGuard`). Only the test-support wrappers `pollUntil` and `waitClock` read `DIGI_CLOCK_STUCK_MS` for that limit; dk-session's own `poll`, `waitClock`, `waitForBoot` and `waitForRestart` use `hangMs` (default 60 s) and ignore the variable
   (a paused daemon, a halted DSP); the phases before the daemon has a socket (environment preparation, the startup load of a
@@ -1663,7 +1672,7 @@ replay a cached result when that file changes. Two checks close the gap:
 
 - **Guard (every run).** The device-test target sets `DIGI_DECLARED_ARTIFACTS` (comma list: `pack:<leaf>`, `port`, `port-test`; `*` for a full or merge key, which
   hold every pack and port file) and `DIGI_DECLARED_RECORD` (the project and test file to fix). The readers of `dist/` artifacts (`moduleArtifact`,
-  `neededServices`, `serviceMapPath`, `cardPortFile`, `cardPortTestFile`) call `requireDeclared` (`tests/regression/runtime/declared-artifacts.ts`), which throws
+  `neededServices`, `serviceMapPath`, `cardPortFile`, `cardPortTestFile`) call `requireDeclared` (`packages/test-support/src/rig/declared-artifacts.ts`), which throws
   `undeclared artifact pack:<leaf>` and names the record. The fix is the record (add the module to `modules`), not the test. Without the variable (a hand
   run, a host test) nothing is checked. `pnpm lint` runs `tools/nx/check-artifact-readers.mjs`: no other device test code names `dist/modules`, `dist/ports`,
   `dist/ports-test` or `DIGI_RUNTIME_MODULES` (`transfer-cli.ts` hands the whole library to `wb transfer` and is the one exception).

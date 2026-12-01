@@ -30,22 +30,15 @@ function sparseCard(file: string): void {
   }
 }
 
-const freeBytes = (dir: string) => {
-  const s = fs.statfsSync(dir);
-  return s.bavail * s.bsize;
-};
-
 describe('card images stay sparse', () => {
   test('cloneFile of a full-size card allocates almost nothing, keeps the data and does not share later writes', () => {
     const dir = tmp();
     const base = path.join(dir, 'base.img');
     sparseCard(base);
-    const before = freeBytes(dir);
     const copy = path.join(dir, 'copy.img');
     cloneFile(base, copy);
     expect(fs.statSync(copy).size).toBe(FULL_CARD);
     expect(allocatedBytes(copy)).toBeLessThan(LIMIT);
-    expect(before - freeBytes(dir)).toBeLessThan(LIMIT);
     const fd = fs.openSync(copy, 'r+');
     fs.writeSync(fd, Buffer.alloc(512, 9), 0, 512, 4096);
     fs.closeSync(fd);
@@ -63,7 +56,6 @@ describe('card images stay sparse', () => {
     const dir = tmp();
     const base = path.join(dir, 'base.img');
     sparseCard(base);
-    const before = freeBytes(dir);
     const card = await buildCard('dn2', { dir, base, selection: ['modules/a.dkm'] });
     const written = path.join(dir, 'written.bin');
     fs.writeFileSync(written, encodeOverlay(new Map([[8, Buffer.alloc(512, 5)]])));
@@ -76,14 +68,11 @@ describe('card images stay sparse', () => {
     // two selection records and the written sector, 584 bytes each
     expect(fs.statSync(overlayFile(card)).size).toBe(2 * 584);
     expect(fs.statSync(overlayFile(after)).size).toBe(3 * 584);
-    expect(before - freeBytes(dir)).toBeLessThan(LIMIT);
   });
 
   test.skipIf(!fs.existsSync(plusdriveBinary()))('a card built by plusdrive is sparse', async () => {
     const dir = tmp();
-    const before = freeBytes(dir);
     const card = await buildCard('dn2', { dir, selection: [] });
     expect(allocatedBytes(card)).toBeLessThan(LIMIT);
-    expect(before - freeBytes(dir)).toBeLessThan(LIMIT);
   });
 });

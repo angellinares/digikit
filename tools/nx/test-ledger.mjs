@@ -1,9 +1,14 @@
 // The test ledger: every test case of the repository, so a refactor of targets, helpers or test files can prove
 // that no test was lost by diffing two ledgers.
 //
-//   node tools/nx/test-ledger.mjs --out out/test-ledger/ledger.json      write a ledger from sources (seconds, no build)
-//   node tools/nx/test-ledger.mjs --compiled --out FILE                   the exact listing: cargo nextest and pytest collection (5 to 15 minutes)
-//   node tools/nx/test-ledger.mjs --diff OLD.json NEW.json [--allow FILE] added and removed cases; exit 1 on a removed case not allowed
+//   node tools/nx/test-ledger.mjs                                         write dist/test-ledger/before.json of this worktree (seconds, no build)
+//   node tools/nx/test-ledger.mjs --after                                 write dist/test-ledger/after.json of this worktree
+//   node tools/nx/test-ledger.mjs --out FILE                              write the ledger to FILE
+//   node tools/nx/test-ledger.mjs --compiled                              the exact listing: cargo nextest and pytest collection (5 to 15 minutes)
+//   node tools/nx/test-ledger.mjs --diff [OLD.json NEW.json] [--allow FILE] added and removed cases; exit 1 on a removed case not allowed
+//                                                                         (no files: this worktree's before.json and after.json)
+//
+// dist/ belongs to one worktree, out/ is shared by all of them: the default files never collide between lanes.
 //
 // Rust and Python cases come from a scan of the tracked sources by default (test attributes and `def test_*`; a test that a macro
 // generates or a cfg removes is not seen); case ids differ between the two modes, so diff ledgers of one mode.
@@ -636,12 +641,15 @@ const readAllow = (file) =>
         .filter(Boolean)
     : [];
 
+const LEDGER_DIR = join(ROOT, 'dist', 'test-ledger');
+
 const main = async (argv) => {
   const flag = (name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : undefined);
   if (argv.includes('--diff')) {
     const at = argv.indexOf('--diff');
-    const [oldFile, newFile] = [argv[at + 1], argv[at + 2]];
-    if (!oldFile || !newFile) throw new Error('usage: --diff OLD.json NEW.json [--allow FILE]');
+    const given = argv.slice(at + 1, at + 3).filter((a) => !a.startsWith('--'));
+    const [oldFile, newFile] = given.length ? given : [join(LEDGER_DIR, 'before.json'), join(LEDGER_DIR, 'after.json')];
+    if (!oldFile || !newFile) throw new Error('usage: --diff [OLD.json NEW.json] [--allow FILE]');
     const result = diffLedgers(
       JSON.parse(readFileSync(oldFile, 'utf8')),
       JSON.parse(readFileSync(newFile, 'utf8')),
@@ -650,8 +658,7 @@ const main = async (argv) => {
     console.log(result.lines.join('\n'));
     process.exit(result.denied.length ? 1 : 0);
   }
-  const out = flag('--out');
-  if (!out) throw new Error('usage: --out FILE [--compiled] | --diff OLD.json NEW.json [--allow FILE]');
+  const out = flag('--out') ?? join(LEDGER_DIR, argv.includes('--after') ? 'after.json' : 'before.json');
   const ledger = await buildLedger({ compiled: argv.includes('--compiled') });
   mkdirSync(dirname(resolve(out)), { recursive: true });
   writeFileSync(out, `${JSON.stringify(ledger)}\n`);
