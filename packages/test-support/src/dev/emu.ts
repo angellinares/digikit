@@ -8,6 +8,8 @@ import { emulatorDk } from '../rig/waits.ts';
 import { withWaitApi } from '../rig/wait-api.ts';
 import type { EmulatorDsp } from '../emulator/dsp-mode.ts';
 import type { StepEmu } from './steps.ts';
+import { retryBusy } from './busy.ts';
+import { RpcError } from '@digi/control-client';
 
 /** The report of the daemon's `dev.reload` (docs/CONTROL.md): the runtime's byte swap. */
 export interface DevReloadReport {
@@ -83,29 +85,36 @@ export function devEmuOf(session: Session, dsp: EmulatorDsp): DevEmu {
   const rt = withWaitApi({ session, dk, close: () => session.detach() });
   const facts = viewStackFacts(device);
   const read = emulatorRead(session);
+  // every RPC that a running job refuses waits for the job (never cancels it)
+  const idle = <T>(op: () => Promise<T>) => retryBusy(op, { daemon: session.runDir });
   return {
     device,
     dsp,
     runDir: session.runDir,
     clock: rt.clock,
     ui: rt.ui,
-    status: () => session.status(),
+    status: () =>
+      idle(async () => {
+        const status = await session.status();
+        if (status.job) throw new RpcError(3, 'a job is running');
+        return status;
+      }),
     stack: (): Promise<StackView[]> => (facts ? readViewStack(read, facts) : Promise.resolve([])),
     frame: () => session.frameBytes(),
     async waitEvent(kind, withinMs) {
       const events = await rt.listen();
       await events.until(kind as LogKindName, undefined, { withinMs });
     },
-    devReload: () => session.client.call<DevReloadReport>('dev.reload', { auto_no: true }),
+    devReload: () => idle(() => session.client.call<DevReloadReport>('dev.reload', { auto_no: true })),
     modules: {
       async put(file, bytes) {
-        await dk.info();
-        await dk.put(file, bytes);
-        const got = await dk.verify(file);
+        await idle(() => dk.info());
+        await idle(() => dk.put(file, bytes));
+        const got = await idle(() => dk.verify(file));
         if (got !== fileHashHex(bytes))
           throw new Error(`${file}: the card did not keep the file (reads back ${got.slice(0, 8)})`);
       },
-      reload: (paths) => reloadModules(dk, paths),
+      reload: (paths) => idle(() => reloadModules(dk, paths)),
     },
     detach: () => session.detach(),
     async stop() {
