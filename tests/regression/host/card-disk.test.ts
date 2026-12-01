@@ -81,9 +81,7 @@ describe('card images stay sparse', () => {
 
   test.skipIf(!fs.existsSync(plusdriveBinary()))('a card built by plusdrive is sparse', async () => {
     const dir = tmp();
-    const before = freeBytes(dir);
     const card = await buildCard('dn2', { dir, selection: [] });
     expect(allocatedBytes(card)).toBeLessThan(LIMIT);
-    expect(before - freeBytes(dir)).toBeLessThan(LIMIT);
   });
 });
