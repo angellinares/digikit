@@ -55,6 +55,7 @@ export function realIo(): DevIo {
       fs.mkdirSync(dir, { recursive: true });
       return dir;
     },
+    root: devRunsRoot(),
     lock: (runDir, onWait) => lockRunDir(runDir, onWait),
     answers,
     quit: quitDaemon,

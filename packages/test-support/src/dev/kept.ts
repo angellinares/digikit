@@ -76,6 +76,8 @@ export async function lockRunDir(runDir: string, onWait: () => void, limitMs = 3
 
 /** How the daemons of a request are reached; the tests give fakes. */
 export interface KeptIo {
+  /** The folder of the run directories (default `devRunsRoot()`). */
+  readonly root?: string;
   /** Whether a daemon answers in RUNDIR. */
   answers(runDir: string): Promise<boolean>;
   /** End the daemon in RUNDIR and wait for its process to go. */
@@ -86,7 +88,7 @@ export interface KeptIo {
  * End every kept daemon of the request, whatever its binary key and mode (all of them belong to this checkout). Returns the run directories whose daemon was
  * stopped, so that the caller can say "no daemon" when it is empty.
  */
-export async function stopKept(request: DevRequest, io: KeptIo, root?: string): Promise<string[]> {
+export async function stopKept(request: DevRequest, io: KeptIo, root: string | undefined = io.root): Promise<string[]> {
   const stopped: string[] = [];
   for (const dir of keptRunDirs(request, root)) {
     if (!(await io.answers(dir))) continue;
