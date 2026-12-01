@@ -115,6 +115,16 @@ test('quit asks the daemon of the record over its socket and waits for its pid',
   assert.deepEqual([d.sent, d.waited], [['/r/4242.sock'], [4242]]);
 });
 
+test('quit accepts the temporary-folder socket the daemon uses when the run directory path is too long', async () => {
+  const d = quitDeps({ discovery: () => ({ pid: 4242, socket: '/var/T/digi-4242.sock' }) });
+  await quitDaemon('/r', d);
+  assert.deepEqual([d.sent, d.waited], [['/var/T/digi-4242.sock'], [4242]]);
+  await assert.rejects(
+    quitDaemon('/r', quitDeps({ discovery: () => ({ pid: 4242, socket: '/var/T/digi-9.sock' }) })),
+    /cannot identify/,
+  );
+});
+
 test('quit refuses a record that does not name this directory daemon, and signals nothing', async () => {
   for (const record of [
     { pid: 4242, socket: '/other/4242.sock' },

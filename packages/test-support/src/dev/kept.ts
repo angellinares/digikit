@@ -144,8 +144,8 @@ const realQuit: QuitDeps = {
 };
 
 /**
- * The real `quit`: ask the daemon in RUNDIR to quit and wait for its pid to go. The discovery record must name this directory's own daemon (its pid, and the
- * socket `<pid>.sock` beside it) or nothing is sent. A daemon that does not answer or does not exit in time is reported and left running: it is never killed
+ * The real `quit`: ask the daemon in RUNDIR to quit and wait for its pid to go. The discovery record must name this directory's own daemon (its pid, and its
+ * socket: `<pid>.sock` beside it, or `digi-<pid>.sock` in the temporary folder where the daemon puts a socket whose path would be too long) or nothing is sent. A daemon that does not answer or does not exit in time is reported and left running: it is never killed
  * and never replaced.
  */
 export async function quitDaemon(runDir: string, deps: QuitDeps = realQuit): Promise<void> {
@@ -158,7 +158,7 @@ export async function quitDaemon(runDir: string, deps: QuitDeps = realQuit): Pro
     pid <= 0 ||
     pid === deps.self ||
     typeof socket !== 'string' ||
-    socket !== path.join(runDir, `${pid}.sock`)
+    (socket !== path.join(runDir, `${pid}.sock`) && path.basename(socket) !== `digi-${pid}.sock`)
   )
     throw new Error(
       `cannot identify the daemon in ${runDir}: its discovery record does not name its own pid and socket`,
