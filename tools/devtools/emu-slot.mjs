@@ -134,6 +134,12 @@ const slotDir = () => {
   return path.join(path.resolve(done.stdout.trim()), 'emu-slots');
 };
 
+// The worktree root of this process: the lane the task belongs to.
+const laneRoot = () => {
+  const done = spawnSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' });
+  return done.status === 0 ? done.stdout.trim() : process.cwd();
+};
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const slotsInUse = (dir, slots) => {
@@ -184,6 +190,16 @@ const sumCores = (dir, slots) => {
   return cores;
 };
 
+// Who holds a slot or waits, for tools/nx/status.mjs: `holder-<pid>.json` beside the slot lock (the lock file keeps
+// holding only the pid, so older readers still work). The ticket of a waiter carries the same identity and its last
+// admission decision.
+export const holderFile = (dir, pid = process.pid) => path.join(dir, `holder-${pid}.json`);
+const writeAtomic = (file, text) => {
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, text);
+  fs.renameSync(tmp, file);
+};
+
 // The live waiter that goes first: the highest priority, then the oldest. Dead waiters are removed.
 let tickets = 0;
 const firstWaiter = (dir) => {
@@ -220,11 +236,28 @@ export const acquire = async (
   fs.mkdirSync(dir, { recursive: true });
   const ticketName = `wait-${process.pid}.${++tickets}`;
   const ticket = path.join(dir, ticketName);
+  const identity = { target: task.target, lane: task.lane, mode: task.mode };
   if (live)
-    fs.writeFileSync(
+    writeAtomic(
       ticket,
-      JSON.stringify({ priority: task.priority, at: Date.now(), cores: task.cores, overtaken: 0 }),
+      JSON.stringify({
+        priority: task.priority,
+        at: Date.now(),
+        cores: task.cores,
+        overtaken: 0,
+        ...identity,
+      }),
     );
+  // The last admission decision goes into the ticket, beside the fields other waiters rewrite (overtaken is kept).
+  const decide = (decision) => {
+    if (!live) return;
+    try {
+      const now = JSON.parse(lockText(ticket));
+      writeAtomic(ticket, JSON.stringify({ ...now, decision }));
+    } catch {
+      /* the ticket is advice for status.mjs; a missing one is not an error */
+    }
+  };
   const startedAt = Date.now();
   const admit = path.join(dir, 'admit');
   let told = false;
@@ -237,12 +270,14 @@ export const acquire = async (
   };
   for (;;) {
     if (!tryLock(admit, ADMIT_MAX_MS)) {
+      decide({ reason: 'another waiter is deciding (admit lock held)' });
       await wait(slotsInUse(dir, slots));
       continue;
     }
     const used = slotsInUse(dir, slots);
     let idle;
     if (used >= slots) {
+      decide({ reason: `all ${slots} slots in use` });
       release(admit);
       await wait(used);
       continue;
@@ -254,6 +289,7 @@ export const acquire = async (
     if (head && head.name !== ticketName) {
       const blocked = sumCores(dir, slots) + head.cores > task.capacity && head.overtaken < MAX_OVERTAKE;
       if (!blocked) {
+        decide({ reason: 'behind a higher-priority waiter', head: head.target });
         release(admit);
         await wait(used);
         continue;
@@ -262,13 +298,21 @@ export const acquire = async (
     }
     // With no emulator running, work never starves: admit at once.
     if (live && used > 0) {
-      if (sumCores(dir, slots) + task.cores > task.capacity) {
+      const inUse = sumCores(dir, slots);
+      if (inUse + task.cores > task.capacity) {
+        decide({ needed: task.cores, reason: `cores ${inUse} in use + ${task.cores} > budget ${task.capacity}` });
         release(admit);
         await wait(used);
         continue;
       }
       idle = await (task.idleCores ?? idleCores)();
-      if (idle < (task.reserve ?? reserve()) + task.cores) {
+      const keep = task.reserve ?? reserve();
+      if (idle < keep + task.cores) {
+        decide({
+          idle,
+          needed: keep + task.cores,
+          reason: `idle ${idle.toFixed(1)} < ${keep + task.cores} (reserve ${keep} + ${task.cores})`,
+        });
         release(admit);
         await wait(used);
         continue;
@@ -281,11 +325,18 @@ export const acquire = async (
       if (overtaking) {
         const file = path.join(dir, overtaking.name);
         try {
-          const { priority, at, cores, overtaken } = overtaking;
-          fs.writeFileSync(file, JSON.stringify({ priority, at, cores, overtaken: overtaken + 1 }));
+          const ticketFields = { ...overtaking, overtaken: overtaking.overtaken + 1 };
+          delete ticketFields.name;
+          delete ticketFields.pid;
+          writeAtomic(file, JSON.stringify(ticketFields));
         } catch {
           /* the head is gone */
         }
+      }
+      try {
+        writeAtomic(holderFile(dir), JSON.stringify({ ...identity, cores: task.cores, at: Date.now() }));
+      } catch {
+        /* identity is advice for status.mjs */
       }
       if (live) {
         fs.writeFileSync(path.join(dir, `cores-${process.pid}`), String(task.cores));
@@ -311,7 +362,11 @@ export const release = (lock) => {
 const releaseOwn = (dir) => {
   try {
     for (const name of fs.readdirSync(dir))
-      if (name === `cores-${process.pid}` || name.startsWith(`wait-${process.pid}.`))
+      if (
+        name === `cores-${process.pid}` ||
+        name === `holder-${process.pid}.json` ||
+        name.startsWith(`wait-${process.pid}.`)
+      )
         fs.rmSync(path.join(dir, name), { force: true });
   } catch {
     /* no slot directory yet */
@@ -373,6 +428,9 @@ const main = async () => {
     cores,
     capacity: coreCapacity(),
     priority: lastRunSeconds(dir, target) ?? GUESS_SECONDS[cores > MODE_CORES.zero ? 'sharc' : 'zero'],
+    target,
+    lane: laneRoot(),
+    mode: cores > MODE_CORES.zero ? 'sharc' : 'zero',
   };
   process.on('exit', () => releaseOwn(dir));
   const { lock, admit } = await acquire(dir, slotCount(), liveCheck(), undefined, task);

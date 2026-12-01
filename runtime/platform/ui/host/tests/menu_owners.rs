@@ -230,7 +230,6 @@ fn a_full_pending_list_leaves_the_extra_menu_told_but_unqueued() {
             owner += 1;
         }
         assert_eq!(mo_pending() as i32, queued);
-        let left = cap - queued;
         for i in 0..slots {
             mo_record(i, owner);
         }
