@@ -5,6 +5,7 @@ import { relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readRuns, report, retrySummary, traceSummary } from './gate-history.mjs';
 import { changedObjects, objectChangeMessage, objectState } from './object-state.mjs';
+import { readAuditComparison, readAuditMode, readAuditRecording } from './gate-read-audit.mjs';
 import { levelNameOf } from './test-levels.mjs';
 
 const MERGE_TARGETS = [
@@ -310,8 +311,20 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       env.DIGI_TRACE_DIR = traceDir;
       console.log(`gate: trace dir ${traceDir}`);
     }
+    // Device-test runs record their reads under <trace dir>/reads; the comparison below reports the uncovered ones.
+    const recording = traceDir ? readAuditRecording(traceDir, process.env) : undefined;
+    if (recording) Object.assign(env, recording.env);
     const result = spawnSync(file, fileArgs, { stdio: 'inherit', env });
     if (result.error) throw result.error;
+    let auditFailed = false;
+    if (recording) {
+      const mode = readAuditMode(process.env);
+      const compare = readAuditComparison(recording, mode);
+      if (compare) {
+        console.log(`gate: read audit of the device-test reads (${mode === 'fail' ? 'failing' : 'report only'})`);
+        auditFailed = spawnSync('node', compare, { stdio: 'inherit' }).status !== 0;
+      }
+    }
     if (tier && !explain) {
       // Nx records the run in its task history when the command ends; the durations come from there.
       try {
@@ -336,5 +349,6 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       process.exit(1);
     }
     if (result.status !== 0) process.exit(result.status ?? 1);
+    if (auditFailed) process.exit(1);
   }
 }

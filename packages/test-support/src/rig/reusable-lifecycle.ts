@@ -12,6 +12,7 @@ import type { RuntimeCase } from './test-runtime.ts';
 import { recordPhase, setTimingContext, timePhase } from '../emulator/timing.ts';
 import { startNoProgressWatchdog, type Watchdog } from '../emulator/watchdog.ts';
 import { withWaitApi } from './wait-api.ts';
+import { isSetupOnlyStop, SETUP_ONLY_NOTE, setupOnly, SetupOnlyStop } from './setup-only.ts';
 
 /** The reusable lifecycle of a rig (`lifecycle: 'reusable'`): independent cases reload pristine firmware/card state in one owned daemon. */
 export function reusableLifecycle(
@@ -146,6 +147,11 @@ export function reusableLifecycle(
   };
   const startSession = async (): Promise<void> => {
     const { runDirClaim: _claim, protocolCall: _wrap, ...sessionOptions } = opts;
+    if (setupOnly()) {
+      // setup-only audit: the env hook of the rig runs its setup (image, preset cards) and stops; Session.start would refuse
+      if (typeof opts.env === 'function') await opts.env(claim?.dir ?? '');
+      throw new SetupOnlyStop(scope);
+    }
     session = await Session.start({
       ...sessionOptions,
       onSession: (started) => {
@@ -155,14 +161,21 @@ export function reusableLifecycle(
       runtime: { patchSet: opts.patchSet, reuse: true },
     });
   };
+  let setupStopped = false;
   beforeAll(async () => {
     claim = opts.runDirClaim?.();
     try {
       await startSession();
     } catch (error) {
       watchdog?.stop();
-      failed = true;
+      // setup-only audit: the setup ran and the daemon was not started; every test of the block is skipped
+      const stopped = isSetupOnlyStop(error);
+      failed = !stopped;
       releaseClaim();
+      if (stopped) {
+        setupStopped = true;
+        return;
+      }
       throw error;
     }
     try {
@@ -175,7 +188,8 @@ export function reusableLifecycle(
       throw error;
     }
   });
-  beforeEach(async () => {
+  beforeEach(async (context?: { skip(note: string): never }) => {
+    if (setupStopped) context?.skip(SETUP_ONLY_NOTE);
     if (needsFreshSession) {
       // The previous test failed: its daemon is closed. A failure stays local to that test; this one boots a new session.
       watchdog?.stop();

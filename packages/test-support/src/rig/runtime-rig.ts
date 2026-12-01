@@ -38,6 +38,8 @@ import type { ResolvedImage } from './image.ts';
 import { LifetimeSafetyWatch } from '../safety/lifetime-safety-watch.ts';
 import { liveSessionFiles } from './live-session.ts';
 import { presetBaselines } from './preset-cards.ts';
+import { isSetupOnlyStop, setupOnly, SetupOnlyStop } from './setup-only.ts';
+import { skipWhenStopped } from './setup-only-skip.ts';
 import { reusableLifecycle } from './reusable-lifecycle.ts';
 import { resolveRigOptions, type ResolvedRigOptions } from './rig-defaults.ts';
 import type { RigOptions } from './rig-options.ts';
@@ -61,6 +63,10 @@ export interface RigStart {
 export interface RigSteps {
   /** `DIGI_REPLAY` names a trace. */
   replayRequested(): boolean;
+  /** Setup-only audit (`DIGI_READ_AUDIT_SETUP_ONLY`): the start stops after `prepareCards`, before the daemon. */
+  setupOnly(): boolean;
+  /** Builds or fetches the cards a daemon start would read (setup-only mode runs it in place of the start). */
+  prepareCards(): Promise<void>;
   claimRunDir(): RunDirClaim | undefined;
   makeArtifacts(scope: string): string;
   prepareImage(image: ResolvedImage, artifacts: string): Promise<PreparedRuntimePlan | undefined>;
@@ -91,6 +97,15 @@ function deviceOptions(device: Device, r: ResolvedRigOptions) {
 
 function defaultSteps(device: Device, r: ResolvedRigOptions): RigSteps {
   const target = { device, firmware: FIRMWARE[device] };
+  // a fresh rig starts on the cached live card; a reusable one gets its cards from its baselines
+  const cardFiles = () =>
+    r.lifecycle === 'fresh'
+      ? liveSessionFiles(device, r.runDir === 'cached' ? 'cached' : 'temporary', {
+          blank: r.cards.initial === 'daemon',
+          image: r.cards.cardImage,
+          stableBlocks: r.cards.stableBlocks ?? LIVE_STABLE_BLOCKS,
+        })
+      : undefined;
   return {
     replayRequested: () => Boolean(process.env.DIGI_REPLAY),
     claimRunDir: () => claimRunDir(device),
@@ -117,20 +132,17 @@ function defaultSteps(device: Device, r: ResolvedRigOptions): RigSteps {
               );
       }
     },
+    setupOnly: () => setupOnly(),
+    prepareCards: async () => {
+      await cardFiles()?.cardImage?.();
+    },
     startSession: ({ claim, env, onSession }) =>
       Session.start({
         ...deviceOptions(device, r),
         ...sessionArgs(r),
         env,
         onSession,
-        // a fresh rig starts on the cached live card; a reusable one gets its cards from its baselines
-        ...(r.lifecycle === 'fresh'
-          ? liveSessionFiles(device, r.runDir === 'cached' ? 'cached' : 'temporary', {
-              blank: r.cards.initial === 'daemon',
-              image: r.cards.cardImage,
-              stableBlocks: r.cards.stableBlocks ?? LIVE_STABLE_BLOCKS,
-            })
-          : {}),
+        ...cardFiles(),
         ...(claim ? { runDir: claim.dir, snapshotDir: claim.snapshotDir } : {}),
         runtime: { patchSet: r.image.patchSet, reuse: r.lifecycle === 'reusable' },
       }),
@@ -225,6 +237,11 @@ export async function startRig(
   const context = { scope, device: r.device, session: randomUUID() };
   try {
     const { artifacts, prepared, watch, env } = await prepareRigParts(steps, r, scope, shared);
+    if (steps.setupOnly()) {
+      await steps.prepareCards();
+      fileTemp(artifacts, false);
+      throw new SetupOnlyStop(scope);
+    }
     session = await timePhase(
       'session.startup',
       () =>
@@ -419,6 +436,13 @@ export function runtimeRig(
             current = parts;
             console.info(`${scope}: safety artifacts:`, parts.artifacts);
             hooks.afterPrepare?.(parts);
+            if (setupOnly()) {
+              // preset cards are built without a session: do it, then stop where the daemon would start
+              const { presets, inventory } = resolved.cards;
+              if (presets && inventory)
+                await presetBaselines(device, { presets, inventory }, parts.artifacts, parts.prepared);
+              throw new SetupOnlyStop(`${scope} reusable rig`);
+            }
             return env;
           },
         },
@@ -460,10 +484,17 @@ export function runtimeRig(
     fresh() {
       if (resolved.lifecycle !== 'fresh') throw new Error(`${scope}: fresh() needs lifecycle 'fresh'`);
       let runtime: TestRuntime | undefined;
+      let stopped = false;
       if (!replaying) {
         beforeAll(async () => {
-          runtime = await rig.runtime();
+          try {
+            runtime = await rig.runtime();
+          } catch (error) {
+            if (!isSetupOnlyStop(error)) throw error;
+            stopped = true;
+          }
         });
+        skipWhenStopped(() => stopped);
         afterEach((context) => {
           if (context.task.result?.state === 'fail') runtime?.session.keepDiagnostics();
         });

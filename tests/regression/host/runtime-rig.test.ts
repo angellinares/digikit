@@ -8,6 +8,7 @@ import { resolveImage } from '../runtime/rig/image.ts';
 import { LifetimeSafetyWatch } from '../runtime/rig/lifetime-safety-watch.ts';
 import { resolveRigOptions, type RigFacts } from '../runtime/rig/rig-defaults.ts';
 import { runtimeRig, type RigSteps } from '../runtime/rig/runtime-rig.ts';
+import { isSetupOnlyStop } from '@digi/test-support/rig/setup-only';
 import { RuntimeClaims } from '../runtime/runtime-claims.ts';
 import type { PatchExec } from '../runtime/runtime-plan.ts';
 
@@ -138,6 +139,8 @@ function fakeSteps(over: Partial<RigSteps> = {}) {
   const release = vi.fn();
   const steps: RigSteps = {
     replayRequested: () => false,
+    setupOnly: () => false,
+    prepareCards: async () => {},
     claimRunDir: () => ({ dir: dir, snapshotDir: dir, release }),
     makeArtifacts: () => dir,
     prepareImage: async () => undefined,
@@ -181,6 +184,26 @@ test('a failed start stops the watchdog, closes the daemon and gives the run dir
   expect(stop).toHaveBeenCalledTimes(1);
   expect(release).toHaveBeenCalledWith(true);
   expect(close).not.toHaveBeenCalled();
+  await rig.close();
+});
+
+test('setup-only mode runs the image and card setup, starts no daemon and stops with SetupOnlyStop', async () => {
+  const order: string[] = [];
+  const startSession = vi.fn();
+  const startWatchdog = vi.fn();
+  const { steps, release } = fakeSteps({
+    setupOnly: () => true,
+    prepareImage: async () => void order.push('image') as undefined,
+    prepareCards: async () => void order.push('cards'),
+    startSession,
+    startWatchdog,
+  });
+  const rig = runtimeRig(prebuilt!, 'scope', { image: { kind: 'daemon' } }, steps);
+  await expect(rig.start()).rejects.toSatisfy(isSetupOnlyStop);
+  expect(order).toEqual(['image', 'cards']);
+  expect(startSession).not.toHaveBeenCalled();
+  expect(startWatchdog).not.toHaveBeenCalled();
+  expect(release).toHaveBeenCalledWith(true);
   await rig.close();
 });
 

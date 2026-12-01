@@ -1634,13 +1634,37 @@ replay a cached result when that file changes. Two checks close the gap:
   `undeclared artifact pack:<leaf>` and names the record. The fix is the record (add the module to `modules`), not the test. Without the variable (a hand
   run, a host test) nothing is checked. `pnpm lint` runs `tools/nx/check-artifact-readers.mjs`: no other device test code names `dist/modules`, `dist/ports`,
   `dist/ports-test` or `DIGI_RUNTIME_MODULES` (`transfer-cli.ts` hands the whole library to `wb transfer` and is the one exception).
-- **Read audit (on request, a command).** `DIGI_READ_AUDIT=<dir> pnpm nx:pilot run <project>:test-device--<file>--dn2 --skip-nx-cache` makes
+- **Read audit (on request, a command; the gate also records it passively, and a setup-only mode records the setup reads without booting, "Read audit modes" below).** `DIGI_READ_AUDIT=<dir> pnpm nx:pilot run <project>:test-device--<file>--dn2 --skip-nx-cache` makes
   `tests/regression/read-audit-setup.ts` record, per test file, the repository files the test process read (`readFileSync`, read-only `openSync`,
   `readdirSync`, `createReadStream`, `fs.promises.readFile/readdir`) and the modules Vitest loaded, as `<dir>/<test file>.<device>.json`. Then
   `node tools/nx/read-audit.mjs <dir>` compares each record with `nx show target inputs <project>:<target> --json` (`files` and `depOutputs`) and lists reads and
   modules the key does not cover (exit 1). `out/`, `node_modules/`, `.git/` and `.nx/` are ignored; a directory read is covered when any input lies below
   it. Reads by child processes (patchkit, the daemon) are not seen: their bytes are in the image hashes and the patchkit key. The audit is a measured check,
   not proof (a branch the run did not take is not read).
+
+### Read audit modes
+
+The comparison (`tools/nx/read-audit.mjs`) needs records (`DIGI_READ_AUDIT=<dir>`). Three ways to make them:
+
+| Mode | How | Records | Misses |
+| --- | --- | --- | --- |
+| Manual | `DIGI_READ_AUDIT=<dir> pnpm nx:pilot run <project>:test-device--<file>--dn2 --skip-nx-cache`, then `node tools/nx/read-audit.mjs <dir>` | every read of the test process, after boot included | a run takes a full test; a cached task records nothing |
+| Passive (the gate) | `tools/nx/gate.mjs` sets `DIGI_READ_AUDIT=out/runs/gate/<run>/reads` for each tier command (`gate-read-audit.mjs`) and, after the command, runs `read-audit.mjs <dir> --compact --warn-only`: one line per gap, `file: half: read PATH — add to the record's sources/modules` (a loaded module: `module PATH`), then a count | the device tests that really ran under the gate | tasks that replayed from the Nx cache (no run, no record); child-process reads |
+| Setup-only | `DIGI_READ_AUDIT=<dir> DIGI_READ_AUDIT_SETUP_ONLY=1 pnpm nx:pilot run-many -t test-device --skip-nx-cache` | every setup read of a real start, in minutes, no emulator | reads after boot (a test body that opens fixtures, a patch applied later); tests that start outside the rig |
+
+The passive step reports only: a gap prints and the gate result is unchanged, so the findings of the full audit can be fixed first. To make a gap
+fail the gate set `DIGI_GATE_READ_AUDIT=fail` (or, once the findings are fixed, drop `--warn-only` by making `fail` the default in `readAuditMode`,
+`tools/nx/gate-read-audit.mjs`); `DIGI_GATE_READ_AUDIT=0` turns the step off, and a `DIGI_READ_AUDIT` set by hand is left to its owner. Recording patches a few
+`fs` functions and writes one JSON file per test file at the end; the cost is below the noise of a test (see the PR text for the measurement).
+
+Setup-only mode. `DIGI_READ_AUDIT_SETUP_ONLY=1` makes the rig (`startRig`, `packages/test-support/src/rig/runtime-rig.ts`) run every setup step of its start:
+the image through `rigPlan` (`prepareImage`), the artifacts directory, the card (`prepareCards`: the cached live card of a fresh rig, the preset cards of a reusable rig)
+and the packs, ports and fixtures the test loads through the declared-artifact readers, and then stop with `SetupOnlyStop` before the daemon. The block's tests
+end skipped with the note `read audit, setup only: setup ran, no daemon started` (`skipWhenStopped`, a `beforeEach`). A start outside the rig (`Session.start` called
+directly, the stock-firmware emulator) has no setup phase to stop after: `Session.start` refuses it in this mode, so the test fails with `starts a daemon outside the rig ...
+not covered` and no daemon runs; list those files as not covered. Reusable rigs whose cards come from the test's own `initialCard` hook (the card rig,
+the FX suites) build that card after the daemon exists, so it is not part of the setup-only record. What each mode misses, in short: passive and manual see after-boot
+reads of tests that ran; setup-only sees none of them.
 
 ### Rig preflight
 

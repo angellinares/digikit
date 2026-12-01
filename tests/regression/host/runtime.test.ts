@@ -48,6 +48,8 @@ function startRuntime(opts: SessionOptions & { patchSet?: string }) {
   const { patchSet, ...session } = opts;
   const steps: RigSteps = {
     replayRequested: () => false,
+    setupOnly: () => false,
+    prepareCards: async () => {},
     claimRunDir: () => undefined,
     makeArtifacts: () => fs.mkdtempSync(path.join(os.tmpdir(), 'digi-runtime-test-')),
     prepareImage: async () => undefined,
