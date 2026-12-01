@@ -117,7 +117,7 @@ test('where the toolchain loads, a .dkmod is read and kept; the toolchain is loa
     {
       async load() {
         loads++;
-        return { dkmod: reader, compiler };
+        return { dkmod: reader, compiler: async () => compiler };
       },
     },
   );

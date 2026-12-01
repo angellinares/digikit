@@ -20,7 +20,41 @@ fn assets_are_pending_only_while_the_marker_exists() {
     std::fs::create_dir_all(&run).unwrap();
     assert_eq!(pending(&root), None);
     std::fs::write(run.join("wb-assets.pending"), b"").unwrap();
+    assert_eq!(pending(&root), None, "no pid: not building");
+    std::fs::write(
+        run.join("wb-assets.pending"),
+        std::process::id().to_string(),
+    )
+    .unwrap();
     assert!(pending(&root).unwrap().contains("still building"));
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn building_follows_the_marker_of_the_checkout() {
+    let root = scratch("building");
+    assert!(!Assets::new(None, Some(root.clone())).building());
+    write(
+        &root.join("out/native/run/wb-assets.pending"),
+        std::process::id().to_string().as_bytes(),
+    );
+    assert!(Assets::new(None, Some(root.clone())).building());
+    assert!(!Assets::new(None, None).building());
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn a_marker_of_a_dead_process_is_not_building() {
+    let root = scratch("dead");
+    let mut child = std::process::Command::new("true").spawn().unwrap();
+    let pid = child.id();
+    child.wait().unwrap();
+    write(
+        &root.join("out/native/run/wb-assets.pending"),
+        pid.to_string().as_bytes(),
+    );
+    assert!(!Assets::new(None, Some(root.clone())).building());
     std::fs::remove_dir_all(&root).unwrap();
 }
 
@@ -101,7 +135,7 @@ fn a_missing_asset_says_how_to_build_it() {
     let assets = Assets::new(None, Some(root.clone()));
     let err = assets.file("gcc-wasm/cc1.wasm").unwrap_err();
     assert!(
-        err.contains("not built") && err.contains("mise run wb:toolchain"),
+        err.contains("not built") && err.contains("mise run wb:compiler"),
         "{err}"
     );
     let err = assets.file("wasm/dkprof.wasm").unwrap_err();
@@ -109,7 +143,10 @@ fn a_missing_asset_says_how_to_build_it() {
     let err = assets.dir("ports").unwrap_err();
     assert!(err.contains("mise run wb:assets"), "{err}");
     // while the assets are building, that is what is said
-    write(&root.join("out/native/run/wb-assets.pending"), b"");
+    write(
+        &root.join("out/native/run/wb-assets.pending"),
+        std::process::id().to_string().as_bytes(),
+    );
     assert!(
         assets
             .file("wasm/dkprof.wasm")

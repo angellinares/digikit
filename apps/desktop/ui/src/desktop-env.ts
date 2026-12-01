@@ -20,6 +20,7 @@ import type { BlobStore } from '@digi/workbench-core/blob-store.ts';
 import { importedSource } from '@digi/workbench-core/library/imported-source.ts';
 import { modulesTransferLibrary } from '@digi/workbench-core/library/modules-transfer-library.ts';
 import { toolchainInputsId, wasmModuleCompilerIfAvailable } from '@digi/workbench-core/library/wasm/wasm-compiler.ts';
+import { waitingCompiler } from '@digi/workbench-core/library/wasm/waiting-compiler.ts';
 import { DkNeeds } from '@digi/workbench-core/modules/dkneeds.ts';
 import type { TransferLibrary } from '@digi/workbench-core/transfer/env.ts';
 import type { WorkerFactory } from '@digi/workbench-core/workers.ts';
@@ -106,9 +107,14 @@ export function createDesktopEnv(
     },
     imported: importedSource(host.imported),
     blobs: modules.blobs,
-    async load() {
+    async load(note) {
       const needs = await DkNeeds.create(await wasm.bytes('patchkit.wasm'));
-      const compiler = await wasmModuleCompilerIfAvailable({ workers: modules.workers, wasm });
+      // the toolchain may still be building in the background (`mise run wb`): the first build asks for the compiler, and waits for it
+      const compiler = waitingCompiler({
+        resolve: () => wasmModuleCompilerIfAvailable({ workers: modules.workers, wasm }),
+        building: () => host.firmware.assetsBuilding(),
+        note,
+      });
       return {
         dkmod: { read: (bytes) => needs.dkmod(bytes), page: (bytes) => needs.dkmodPage(bytes) },
         needsOf: (bytes) => needs.of(bytes),

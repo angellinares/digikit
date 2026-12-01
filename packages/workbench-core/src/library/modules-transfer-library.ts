@@ -17,7 +17,7 @@ import type { DkmodReader } from './dkmod-reader.ts';
 import type { LibraryEntry } from './library-entry.ts';
 import { AlreadyInLibraryError, createLibrary, type Library } from './library.ts';
 import type { LibrarySource } from './library-source.ts';
-import type { ModuleCompiler } from './module-compiler.ts';
+import type { CompilerProvider } from './module-compiler.ts';
 import { transferLibrarySource } from './transfer-source.ts';
 
 export interface ModulesTransferDeps {
@@ -35,11 +35,11 @@ export interface ModulesTransferDeps {
   imported: LibrarySource;
   /** Where the build cache lives. */
   blobs: BlobStore;
-  /** The `.dkmod` reader, the needs reader and the compiler; no compiler where the toolchain is not available. Asked once, at the first use. */
-  load: () => Promise<{
+  /** The `.dkmod` reader, the needs reader and the compiler; no compiler where the toolchain is not available. Asked once, at the first use; `note` shows a line in the list's progress text (the compiler waiting for the toolchain build). */
+  load: (note: (text: string | undefined) => void) => Promise<{
     dkmod: DkmodReader & { page?(bytes: Uint8Array): Uint8Array };
     needsOf?: (file: Uint8Array) => Needs | null;
-    compiler?: ModuleCompiler;
+    compiler?: CompilerProvider;
   }>;
   /** What loads the page of an imported package (the app's blob URLs, `import()` and hash); absent where the app runs no imported pages. */
   pages?: Pick<ImportedPageDeps, 'sha256' | 'blobs' | 'importModule'>;
@@ -84,7 +84,7 @@ export function modulesTransferLibrary(deps: ModulesTransferDeps): TransferLibra
   let ready:
     | Promise<{
         library: Library;
-        compiler: ModuleCompiler | undefined;
+        compiler: CompilerProvider | undefined;
         dkmod: DkmodReader & { page?(bytes: Uint8Array): Uint8Array };
       }>
     | undefined;
@@ -92,7 +92,7 @@ export function modulesTransferLibrary(deps: ModulesTransferDeps): TransferLibra
   const start = () => {
     ready ??= (async () => {
       base = await deps.base();
-      const { dkmod, needsOf, compiler } = await deps.load();
+      const { dkmod, needsOf, compiler } = await deps.load(say);
       const sources: LibrarySource[] = [];
       if (base) {
         const repo = transferLibrarySource('repo', base);
@@ -237,9 +237,18 @@ export function modulesTransferLibrary(deps: ModulesTransferDeps): TransferLibra
       const lines: string[] = [];
       try {
         for (const f of files) {
-          if (f.name.endsWith('.dkmod') && !compiler) {
-            lines.push(`${f.name} was not added: the module compiler is not available in this app`);
-            continue;
+          if (f.name.endsWith('.dkmod')) {
+            const reason = await noting('Checking the module compiler…', async () => {
+              try {
+                return (await compiler?.()) ? undefined : 'the module compiler is not available in this app';
+              } catch (e) {
+                return e instanceof Error ? e.message : String(e);
+              }
+            });
+            if (reason) {
+              lines.push(`${f.name} was not added: ${reason}`);
+              continue;
+            }
           }
           try {
             say(`Adding ${f.name}…`);

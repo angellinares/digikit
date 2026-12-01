@@ -114,6 +114,15 @@ export function moduleReason(m: ModuleState, words?: RuntimeWords): string | und
   return LOAD_STATUS.find(([code]) => code === m.result)?.[2] ?? `error ${m.result}`;
 }
 
+/**
+ * What a load result code of the boot report says, for a module not known by name (the boot report holds the codes alone): the contract refusal in words
+ * (a stale module built for another runtime), the status table's text for the others, a negative code only.
+ */
+export function loadResultText(code: number): string {
+  if (code === E_CONTRACT) return 'built for another runtime version: rebuild the module and install it again';
+  return LOAD_STATUS.find(([c]) => c === code)?.[2] ?? `error ${code}`;
+}
+
 /** One line for the Transfer list and the log: `pluck refused: no room: ...`, `usb-fast not loaded: ...`. Undefined for a module that is active or loading. */
 export function moduleStateText(m: ModuleState, words?: RuntimeWords): string | undefined {
   const why = moduleReason(m, words);

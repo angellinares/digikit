@@ -2,6 +2,12 @@
 //! the names the assets list under `gcc-wasm/` are served; the files are build products, not in the repository.
 use crate::assets::Assets;
 
+/// Whether the background asset build is still running (the toolchain files may appear): the page waits for them instead of failing.
+#[tauri::command]
+pub fn assets_building<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> bool {
+    Assets::of(&app).building()
+}
+
 /// One toolchain file as raw bytes.
 #[tauri::command]
 pub async fn toolchain_file<R: tauri::Runtime>(

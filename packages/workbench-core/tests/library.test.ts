@@ -35,7 +35,7 @@ test('built files and packages are listed with kind, version and devices; servic
       }),
     ],
     blobs: memoryBlobStore(),
-    compiler: fake,
+    compiler: async () => fake,
     dkmod: reader,
   });
   const entries = await lib.list(target());
@@ -79,7 +79,7 @@ test('a package for other devices is refused for this one, and is not compiled',
   const lib = createLibrary({
     sources: [memory('a', { 'y.dkmod': pkg('em/y', [`${B}-1.12`]) })],
     blobs: memoryBlobStore(),
-    compiler: fake,
+    compiler: async () => fake,
     dkmod: reader,
   });
   assert.deepEqual(whys(await verdict(lib, 'em/y')), ['device']);
@@ -90,7 +90,7 @@ test('a package that does not compile fails its compile with the compiler log, a
   const lib = createLibrary({
     sources: [memory('a', { 'b.dkmod': pkg('em/bad') })],
     blobs: memoryBlobStore(),
-    compiler: compiler(),
+    compiler: async () => compiler(),
     dkmod: reader,
   });
   const [entry] = await lib.list(target());
@@ -118,7 +118,7 @@ test('a package is compiled once for the same device, runtime, SDK and toolchain
   const lib = createLibrary({
     sources: [memory('a', { 'y.dkmod': pkg('em/y') })],
     blobs: memoryBlobStore(),
-    compiler: fake,
+    compiler: async () => fake,
     dkmod: reader,
   });
   const [entry] = await lib.list(target());
@@ -133,7 +133,7 @@ test('a change of device, runtime version, SDK version, toolchain or package bui
   const blobs = memoryBlobStore();
   const files = { 'y.dkmod': pkg('em/y') };
   const run = async (c: FakeCompiler, t: LibraryTarget, f = files) => {
-    const lib = createLibrary({ sources: [memory('a', f)], blobs, compiler: c, dkmod: reader });
+    const lib = createLibrary({ sources: [memory('a', f)], blobs, compiler: async () => c, dkmod: reader });
     await lib.compile((await lib.list(t))[0]!, t);
   };
   const base = compiler();
@@ -160,7 +160,12 @@ test('a source folder is listed from its manifest alone, and compiled from the p
     { ...manifest('em/patched'), runtime: false },
     manifest('digikit/debug', [], [], 'service'),
   ]);
-  const lib = createLibrary({ sources: [repo.source], blobs: memoryBlobStore(), compiler: fake, dkmod: reader });
+  const lib = createLibrary({
+    sources: [repo.source],
+    blobs: memoryBlobStore(),
+    compiler: async () => fake,
+    dkmod: reader,
+  });
   const entries = await lib.list(target());
   assert.deepEqual(
     entries.map((e) => [e.kind, e.id, e.compatibility.kind]),
@@ -188,7 +193,12 @@ test('a manifest that needs a service nobody provides is refused at listing, wit
     manifest('em/needy', [], [{ service: 'ghost', min_version: '1.0.0' }]),
     manifest('em/free'),
   ]);
-  const lib = createLibrary({ sources: [repo.source], blobs: memoryBlobStore(), compiler: fake, dkmod: reader });
+  const lib = createLibrary({
+    sources: [repo.source],
+    blobs: memoryBlobStore(),
+    compiler: async () => fake,
+    dkmod: reader,
+  });
   const entries = await lib.list(target());
   assert.deepEqual(whys(entries.find((e) => e.id === 'em/needy')?.compatibility), ['service']);
   assert.equal(entries.find((e) => e.id === 'em/free')?.compatibility.kind, 'ok');
@@ -248,7 +258,7 @@ test('an imported file is listed and a removed one is gone', async () => {
 test('removing a package deletes its cached builds', async () => {
   const blobs = memoryBlobStore();
   const fake = compiler();
-  const lib = createLibrary({ sources: [memory('added')], blobs, compiler: fake, dkmod: reader });
+  const lib = createLibrary({ sources: [memory('added')], blobs, compiler: async () => fake, dkmod: reader });
   await lib.importFile(pkg('em/y'), 'y.dkmod');
   const [entry] = await lib.list(target());
   await lib.compile(entry!, target());
