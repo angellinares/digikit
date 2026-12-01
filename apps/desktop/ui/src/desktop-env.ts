@@ -1,12 +1,14 @@
 // The desktop workbench's side of the Transfer pane (packages/workbench-core/src/transfer/env.ts): the library folder of built modules, the MIDI ports and
 // the emulator through the Host (host/host.ts), the samples mode and the card-folder strip of the Files page. main.tsx builds it with `createDesktopApps`.
-import { EmuBulkLink } from '@digi/dk-session';
+import { EmuBulkLink, type BulkOpener, type UsbPortAddresses } from '@digi/dk-session';
 import { deviceNameOf, runtimeDeviceIds } from '@digi/workbench-core/data/device-profiles.ts';
 import type { TransferApp } from '@digi/workbench-core/transfer/app.ts';
 import type { SamplesSlot, TransferEnv } from '@digi/workbench-core/transfer/env.ts';
 import type { Target } from '@digi/workbench-core/transfer/target.ts';
 import { bumpCardRefresh } from './card-state';
 import { readSystemPackage } from './system-package';
+import { portAddressesOf } from './usb-port-data';
+import type { FlashStatus } from './emulator-flash';
 import { hostWasmSource } from './desktop-wasm';
 import { windowPageEnv } from './page-modules';
 import { TauriBulkLink } from '@digi/workbench-core/host/bulk-link.ts';
@@ -24,6 +26,15 @@ import type { WorkerFactory } from '@digi/workbench-core/workers.ts';
 import { MidiPortTransport } from '@digi/workbench-core/host/midi-transport.ts';
 export const PAUSED =
   'The emulator is paused: nothing would run the transfer. Resume it (the Run button of the workbench), then try again.';
+
+/** The USB port table addresses of the firmware the status reports (`cf` is absent while no firmware runs: no bulk link). */
+export async function portsOfStatus(
+  status: Pick<FlashStatus, 'cf'>,
+  lookup: typeof portAddressesOf = portAddressesOf,
+): Promise<UsbPortAddresses | undefined> {
+  const cf = status.cf;
+  return cf ? lookup(cf.device, cf.version) : undefined;
+}
 
 /** What the build of imported packages needs from the app: the worker factory of the compile worker and a store for the build cache. */
 export interface ModuleBuildDeps {
@@ -43,7 +54,22 @@ export function createDesktopEnv(
   reloadWithRuntime: () => void,
   modules: ModuleBuildDeps,
 ): TransferEnv {
-  const emulatorBulk = EmuBulkLink.opener((method, params) => host.rpc.call(method, params));
+  const emulatorCall = <T>(method: string, params?: Record<string, unknown>) => host.rpc.call<T>(method, params ?? {});
+  /** The bulk opener of the connected emulator's firmware: its USB port table addresses come from that firmware's port file. */
+  const emulatorBulk: Pick<BulkOpener, 'candidates' | 'open'> = {
+    async candidates() {
+      const ports = await emulatorPorts();
+      return ports ? EmuBulkLink.opener(emulatorCall, ports).candidates() : [];
+    },
+    async open(id) {
+      const ports = await emulatorPorts();
+      if (!ports) throw new Error('the emulator runs a firmware with no port file');
+      return EmuBulkLink.opener(emulatorCall, ports).open(id);
+    },
+  };
+  const emulatorPorts = async () => {
+    return portsOfStatus(await emulatorCall<FlashStatus>('status'));
+  };
   /** The built services and port files of the device are copied into the library folder before it is read (the modules are compiled when installed). */
   const services = new Map<string, Promise<void>>();
   const copyServices = (device: string): Promise<void> => {

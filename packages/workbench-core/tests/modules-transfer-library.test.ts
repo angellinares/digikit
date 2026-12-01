@@ -116,7 +116,7 @@ test('the list holds the repository files, its services and port files, and each
   assert.deepEqual(row, {
     path: 'imported/mine.dkmod',
     size: 0,
-    uncompiled: { id: 'em/mine', version: '0.1.0', group: 'Machines', needs: [] },
+    uncompiled: { id: 'em/mine', version: '0.1.0', group: 'Machines', needs: [], requires: [] },
   });
   assert.deepEqual(comp!.calls, [], 'the list compiles nothing');
   const built = await library.read(A, 'imported/mine.dkmod');

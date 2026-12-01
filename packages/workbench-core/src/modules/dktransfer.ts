@@ -73,6 +73,8 @@ export interface TransferRow {
   dsp?: number;
   /** What a load of the module takes, inferred from its contents (docs/design/digikit-dkm.md, "Needs are inferred"); `file_size` is its size. */
   needs?: Needs;
+  /** The platform modules the module's manifest requires (a source module only): ids the firmware image must carry, shown in the dependency popover. */
+  platform_requires?: string[];
   on_card: 'yes' | 'no' | 'other version';
   loaded: boolean;
   /** Why the module is not loaded although the last boot selected it (`moduleStateText`): the boot plan's refusal or the load's failure; set only for such a file. */
@@ -173,7 +175,7 @@ export interface LibraryModule extends HeaderInfo {
   /** Whether the target accepts the module (library/compatibility.ts); set when the view is built against a target. */
   compatibility?: Compatibility;
   /** A source module (package or repository folder) that is not compiled yet: its header fields come from its manifest, `bytes` are empty, `hash` is '', `file_size` is the cached build's size or 0. The install compiles it (`TransferLibrary.read`). */
-  uncompiled?: { needs: ManifestNeed[] };
+  uncompiled?: { needs: ManifestNeed[]; requires: string[] };
 }
 
 const MAGIC = [0x44, 0x4b, 0x4d, 0x46]; // "DKMF"
@@ -232,6 +234,8 @@ export function uncompiledModule(u: {
   version: string;
   group: Group;
   needs: ManifestNeed[];
+  /** The platform modules the manifest requires (`ModuleManifest.requires`). */
+  requires: string[];
   /** The size of the cached build, 0 when there is none. */
   size?: number;
 }): LibraryModule {
@@ -258,7 +262,7 @@ export function uncompiledModule(u: {
     hash: '',
     file_size: u.size ?? 0,
     bytes: new Uint8Array(0),
-    uncompiled: { needs: u.needs },
+    uncompiled: { needs: u.needs, requires: u.requires },
   };
 }
 
@@ -439,6 +443,7 @@ export function mergeView(
       loaded: loaded.includes(m.name),
       ...whyNot(m.path, loaded.includes(m.name)),
       ...cardServices(m.path),
+      ...(m.uncompiled?.requires.length ? { platform_requires: m.uncompiled.requires } : {}),
     };
     const refusal = serviceRefusalOf(m.compatibility);
     if (refusal) row.service_refusal = refusal;
@@ -1270,11 +1275,13 @@ export async function liveModules(
       const { result, unloaded } = await run.call(s, path, opts);
       if (result === 0) done.push(path);
       else if (unloaded) {
-        failed.push({ path, result });
+        const needs = await reportedNeeds(s, path);
+        failed.push({ path, result, ...(needs ? { needs } : {}) });
         emit({ event: `${op}-failed`, path, result });
       } else {
         const words = result === E_CONTRACT ? await contractWords(s, path, info.runtime) : undefined;
-        refused.push({ path, result, ...(words ? { words } : {}) });
+        const needs = await reportedNeeds(s, path);
+        refused.push({ path, result, ...(words ? { words } : {}), ...(needs ? { needs } : {}) });
         emit({ event: `${op}-refused`, path, result });
       }
     } catch (e) {
@@ -1307,6 +1314,18 @@ export interface ReloadOutcome {
   result: number;
   /** E_CONTRACT only: the runtime word of the file and of the device, for the refusal text. */
   words?: RuntimeWords;
+  /** E_IMPORT only: the platform module the runtime reports as missing from the image (without the `core/` prefix), when it reported one. */
+  needs?: string;
+}
+
+/** The module the runtime reports its imports need that is not in the image, for the module at `path`; none when it reported nothing or cannot be asked. */
+async function reportedNeeds(s: DkSession, path: string): Promise<string | undefined> {
+  try {
+    const name = path.slice(path.lastIndexOf('/') + 1);
+    return (await s.loadStates()).find((m) => m.name === name)?.needs;
+  } catch {
+    return undefined;
+  }
 }
 
 /** The words of an E_CONTRACT refusal of the file at `path`; none when the header cannot be read. */

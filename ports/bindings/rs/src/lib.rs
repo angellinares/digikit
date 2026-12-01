@@ -1238,6 +1238,12 @@ pub mod usb {
     }
 
     unsafe extern "C" {
+        /// The stock connect callback of port entry 2 (USB MIDI), a 10-byte stub (`FUN_400044b8`; Syntakt 1.42 `FUN_400047a4`) that calls `cf.usb.fn.connect` with hs = 1. The adapter has not taken the entry over while the table still holds it; the emulator bulk link compares the entry with it.
+        #[link_name = "cf.usb.fn.midi_connect"]
+        pub fn midi_connect();
+    }
+
+    unsafe extern "C" {
         /// Queue a transfer descriptor on endpoint queue `index` = endpoint + 4 * direction (IN = 1) and prime it (`FUN_40005a86`, 0x40005a86).
         #[link_name = "cf.usb.fn.queue_td"]
         pub fn queue_td(index: u32, dtd: *mut u8) -> i32;

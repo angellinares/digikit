@@ -368,8 +368,8 @@ dsp_l2_excludes = [[0x200FA000, 0x200FE000]]
 # another). Both are the flash-image roots of the rt021 images for now. The two sets are the same
 # today (core/input and core/sample-pool, the stock sample pool adapter, are in both); a module such as digikit/remote is on exactly when its check mark in DIGIKIT > MODULES is set.
 [patch_sets]
-emulator = ["core/rows", "core/dyndsp", "core/dynfx", "core/ui", "core/health", "core/input", "core/lfo-table", "core/sample-pool"]
-# Real-device image. core/usb-bulk (inert until the usb-fast module is selected) and core/plusdrive-write (the +Drive writes usb-fast uses) are in: usb-fast requires both. core/usb-bulk-audio is in too: the bulk OUT interface in USB AUDIO/MIDI, so usb-fast works without changing USB CONFIG.
+emulator = ["core/rows", "core/dyndsp", "core/dynfx", "core/ui", "core/health", "core/input", "core/lfo-table", "core/sample-pool", "core/usb-bulk", "core/usb-bulk-audio"]
+# Flashed image (the emulator set has core/usb-bulk and core/usb-bulk-audio too, so usb-fast loads there). core/usb-bulk (inert until the usb-fast module is selected) and core/plusdrive-write (the +Drive writes usb-fast uses) are in: usb-fast requires both. core/usb-bulk-audio is in too: the bulk OUT interface in USB AUDIO/MIDI, so usb-fast works without changing USB CONFIG.
 device = ["core/rows", "core/dyndsp", "core/dynfx", "core/ui", "core/health", "core/input", "core/lfo-table", "core/sample-pool", "core/usb-bulk", "core/usb-bulk-audio", "core/plusdrive-write", "core/sdhc-large"]
 # `device` plus the optional black intro (core/introblank): the Workbench Firmware page picks it with its "Custom boot screen" toggle.
 device-introblank = ["core/rows", "core/dyndsp", "core/dynfx", "core/ui", "core/health", "core/input", "core/lfo-table", "core/sample-pool", "core/usb-bulk", "core/usb-bulk-audio", "core/plusdrive-write", "core/introblank", "core/sdhc-large"]

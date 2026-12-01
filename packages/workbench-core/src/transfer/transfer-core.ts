@@ -345,35 +345,47 @@ export function capacityTag(r: TransferRow, cap?: Caps | null): RowTag | undefin
   };
 }
 
-/** The dependency badge of either copy, with one tooltip line per hard service need. */
+/** The line of a platform module the manifest requires: it is in the firmware image or not, and the workbench does not know which (the device reports no patched module list). */
+export const platformRequireLine = (id: string): string => `${id} · firmware module`;
+
+/** The dependency badge of either copy, with one tooltip line per hard service need and one per platform module the manifest requires. */
 export function dependencyBadge(
   services: readonly (ServiceRef | CardServiceRef)[] | undefined,
+  platform: readonly string[] = [],
 ): { text: string; lines: string[] } | undefined {
-  if (!services?.length) return undefined;
+  const count = (services?.length ?? 0) + platform.length;
+  if (!count) return undefined;
   return {
-    text: plural(services.length, 'dep', 'deps'),
-    lines: services.map(({ label, state, version, size }) =>
-      [
-        label,
-        state,
-        ...(version === undefined
-          ? []
-          : [version & 255 ? fmtVersion(version) : `${version >>> 16}.${(version >>> 8) & 255}`]),
-        ...(size === undefined ? [] : [formatBytes(size)]),
-      ].join(' · '),
-    ),
+    text: plural(count, 'dep', 'deps'),
+    lines: [
+      ...(services ?? []).map(({ label, state, version, size }) =>
+        [
+          label,
+          state,
+          ...(version === undefined
+            ? []
+            : [version & 255 ? fmtVersion(version) : `${version >>> 16}.${(version >>> 8) & 255}`]),
+          ...(size === undefined ? [] : [formatBytes(size)]),
+        ].join(' · '),
+      ),
+      ...platform.map(platformRequireLine),
+    ],
   };
 }
 
 /** The lines of a dependency popover, one per service, with the service file's path when it is on the card (the popover offers its Reload). */
 export function dependencyItems(
   services: readonly (ServiceRef | CardServiceRef)[] | undefined,
+  platform: readonly string[] = [],
 ): { line: string; path?: string }[] {
-  const lines = dependencyBadge(services)?.lines ?? [];
-  return (services ?? []).map((sv, i) => ({
-    line: lines[i] as string,
-    ...(sv.state === 'on device' && 'path' in sv && sv.path ? { path: sv.path } : {}),
-  }));
+  const lines = dependencyBadge(services, platform)?.lines ?? [];
+  return [
+    ...(services ?? []).map((sv, i) => ({
+      line: lines[i] as string,
+      ...(sv.state === 'on device' && 'path' in sv && sv.path ? { path: sv.path } : {}),
+    })),
+    ...platform.map((_, i) => ({ line: lines[(services?.length ?? 0) + i] as string })),
+  ];
 }
 
 /** The tags of a file of the "On device" list: a loaded module says so first, a selected one that failed to load says why (`not_loaded`); a file the library does not have, and one that differs from

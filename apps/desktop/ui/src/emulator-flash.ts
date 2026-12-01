@@ -10,7 +10,7 @@ import type { FirmwareInfo, RuntimePatch } from '@digi/workbench-core/runtime/ru
 import { sha256Hex } from '@digi/workbench-core/runtime/local-inputs.ts';
 import { PAUSED } from './desktop-env';
 
-interface FlashStatus {
+export interface FlashStatus {
   session: number;
   epoch: number;
   mode: string;

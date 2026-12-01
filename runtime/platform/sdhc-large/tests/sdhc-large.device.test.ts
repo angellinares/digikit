@@ -1,21 +1,22 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { chooseBulk, EmuBulkLink, fileHash, type DkSession } from '@digi/dk-session';
-import { repoRoot, word } from '@digi/test-support';
+import { patchSetHas, repoRoot, word, type Device } from '@digi/test-support';
 import { describe, expect, test } from 'vitest';
 import { overlayArgs, plusdriveBinary } from '@digi/regression/runtime/card-store.ts';
 import { cardRig } from '@digi/regression/runtime/card-rig.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
-import { DEVICES, FIRMWARE } from '@digi/regression/runtime/devices.ts';
+import { emuBulkAddresses } from '@digi/regression/runtime/device-data.ts';
+import { devicesOf, FIRMWARE, selectDevices } from '@digi/regression/runtime/devices.ts';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import { SETTLE } from '@digi/regression/runtime/panel-waits.ts';
 
 /**
  * core/sdhc-large through the real writers, driven over the usb-fast bulk link (the emulator's usb.bulk.in / usb.bulk.out).
- * DN2: the store writer registers its data buffer, so one 1022-block piece of an upload is one firmware block-write call (one card command); with the
+ * Every device without a +Drive (the digikit store holds the samples: DN2, and the other store devices): the store writer registers its data buffer, so one 1022-block piece of an upload is one firmware block-write call (one card command); with the
  * switch off (usb-fast STATUS 'S' 3 0) the same piece is the firmware's 64 KiB split (nine calls: the call and its eight pieces). DT2: the +Drive writes go through the
  * firmware's own file code (no registered buffer: all stock); `hash_fast` reads the file back in runs of 128 KiB into a registered buffer: raised reads with the switch on, none with it off.
- * DN2: the close reads the file back in 256 KiB pieces from a registered buffer (raised reads) with the switch on, 64 KiB without.
+ * Store devices (the non-DT2 path): the close reads the file back in 256 KiB pieces from a registered buffer (raised reads) with the switch on, 64 KiB without.
  * The adapter counts the calls of the firmware's block write and read (sdhc_large_ctl key 1; here read from its RAM). Data read back from the card equals what was sent.
  */
 const exec = promisify(execFile);
@@ -26,8 +27,12 @@ const pattern = (n: number, seed = 0) => Buffer.from(Uint8Array.from({ length: n
 const withTail = (b: Buffer) => Buffer.concat([b, Buffer.alloc(16)]);
 const hashU32 = (b: Buffer, dt2: boolean) => Buffer.from(fileHash(dt2 ? withTail(b) : b)).readUInt32BE(0);
 
-for (const device of DEVICES) {
+/** The devices whose device set holds core/sdhc-large: the selector of this file's record. */
+const hasSdhcLarge = (device: Device) => patchSetHas(device, 'device', 'core/sdhc-large');
+
+for (const device of selectDevices(devicesOf(hasSdhcLarge))) {
   const dt2 = device === 'dt2';
+  const ports = emuBulkAddresses(device, FIRMWARE[device]);
   describe(`${device.toUpperCase()} ${FIRMWARE[device]} core/sdhc-large`, () => {
     const rig = cardRig(device, 'sdhc-large', {
       dsp: 'zero',
@@ -51,9 +56,9 @@ for (const device of DEVICES) {
       const mod = rig.mod('digikit/usb-fast');
       const dk = await rig.pausedBoot(await rig.card({ name: 'sl-base', modules: [mod], selection: [mod.name] }));
       if (dt2) await rig.runtime.ui.wait({ ms: 2000, why: SETTLE }); // the boot recovery of the staging folder
-      for (let i = 0; i < 100 && (await EmuBulkLink.connectCallback(call)) === undefined; i++) await rig.runtime.ui.wait({ ms: 100, why: SETTLE });
+      for (let i = 0; i < 100 && (await EmuBulkLink.connectCallback(call, ports)) === undefined; i++) await rig.runtime.ui.wait({ ms: 100, why: SETTLE });
       const notes: string[] = [];
-      const choice = await chooseBulk(dk, EmuBulkLink.opener(call, { stepInstructions: 100_000 }), (l) => notes.push(l), { timeoutMs: 20_000, resyncMs: 200, log: (l) => notes.push(l) });
+      const choice = await chooseBulk(dk, EmuBulkLink.opener(call, ports, { stepInstructions: 100_000 }), (l) => notes.push(l), { timeoutMs: 20_000, resyncMs: 200, log: (l) => notes.push(l) });
       expect(choice, `a bulk link is negotiated: ${notes.join('; ')}`).toBeDefined();
       return { dk, bulk: choice! };
     };

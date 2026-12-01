@@ -7,13 +7,9 @@ import type { BulkCandidate, BulkOpener } from './bulk-select.ts';
 import type { EmuRpcCall } from './emu-usb-transport.ts';
 import { hexOf } from './bytes.ts';
 
-/** The pointer operand of the firmware's USB mode switch (`cf.usb.data.port_table`, ports/fw/usb.toml): the same address on DT2 1.17 and DN2 1.12. */
-const PORT_TABLE_POINTER = 0x40006c38;
 const PORT_ENTRY_BYTES = 0x28;
 /** USB MIDI is port entry 2: +0 is its connect callback. */
 const MIDI_PORT = 2;
-/** The stock connect callback of that entry (`FUN_400044b8`): the adapter has not taken the entry over. */
-const STOCK_CONNECT = 0x400044b8;
 
 /** USB AUDIO/MIDI is port entry 5; once core/usb-bulk-audio has attached interface 5, its config length (+0x10) is 0x158 (stock: 0x148). */
 const AUDIO_PORT = 5;
@@ -24,6 +20,29 @@ const ATTACHED_CONFIG_LENGTH = 0x158;
 const booted = new WeakMap<object, number>();
 
 const bytesOf = (h: string) => Uint8Array.from(h.match(/../g) ?? [], (x) => parseInt(x, 16));
+
+/** The firmware addresses of the connected device's USB port table, from its port file (`cf.usb.data.port_table` source, `cf.usb.fn.midi_connect`, ports/fw/usb.toml). */
+export interface UsbPortAddresses {
+  /** The pointer operand of the firmware's USB mode switch: the guest word at it holds the address of the port table. */
+  portTablePointer: number;
+  /** The stock connect callback of port entry 2: while the entry holds it, the adapter has not taken the entry over. */
+  stockConnect: number;
+}
+
+/** The anchors of a port file (`ports/<dev>-<version>.toml`) that name the USB port table pointer and the stock connect callback, as `UsbPortAddresses`. */
+export function usbPortAddresses(anchors: readonly { name: string; addr?: number; src?: number }[]): UsbPortAddresses {
+  const one = (name: string, field: 'addr' | 'src') => {
+    const found = anchors.filter((a) => a.name === name);
+    const value = found.length === 1 ? found[0]![field] : undefined;
+    if (typeof value !== 'number' || !Number.isInteger(value) || value <= 0)
+      throw new Error(`the port file has no usable ${name} ${field} (${found.length} anchors)`);
+    return value;
+  };
+  return {
+    portTablePointer: one('cf.usb.data.port_table', 'src'),
+    stockConnect: one('cf.usb.fn.midi_connect', 'addr'),
+  };
+}
 
 export interface EmuBulkOptions {
   /**
@@ -47,12 +66,14 @@ export class EmuBulkLink implements BulkLink {
   private ready: Uint8Array[] = [];
   private connected = false;
   private connect: number | undefined;
+  private readonly ports: UsbPortAddresses;
   /** Bytes sent and received, for benches. */
   sentBytes = 0;
   receivedBytes = 0;
 
-  constructor(call: EmuRpcCall, o: EmuBulkOptions = {}) {
+  constructor(call: EmuRpcCall, ports: UsbPortAddresses, o: EmuBulkOptions = {}) {
     this.call = call;
+    this.ports = ports;
     this.o = o;
     this.connect = o.connect;
   }
@@ -61,25 +82,27 @@ export class EmuBulkLink implements BulkLink {
    * The connect callback the guest has installed in the port table, or undefined when the adapter has not taken entry 2 over (no module that enables the bulk
    * interface is loaded yet, or none is selected).
    */
-  static async connectCallback(call: EmuRpcCall): Promise<number | undefined> {
+  static async connectCallback(call: EmuRpcCall, ports: UsbPortAddresses): Promise<number | undefined> {
     const peek = async (addr: number) => {
       const r = await call<{ value: number | string | null }>('mem.cf.peek', { addr });
       return r.value === null || r.value === undefined ? null : Number(r.value);
     };
-    const table = await peek(PORT_TABLE_POINTER);
+    const table = await peek(ports.portTablePointer);
     if (!table) return undefined;
     const connect = await peek(table + MIDI_PORT * PORT_ENTRY_BYTES);
-    return connect && connect !== STOCK_CONNECT ? connect : undefined;
+    return connect && connect !== ports.stockConnect ? connect : undefined;
   }
 
   /** The devices the app can open: one `emulator` candidate while the guest has a bulk interface. */
-  static opener(call: EmuRpcCall, o: EmuBulkOptions = {}): BulkOpener {
+  static opener(call: EmuRpcCall, ports: UsbPortAddresses, o: EmuBulkOptions = {}): BulkOpener {
     return {
       async candidates(): Promise<BulkCandidate[]> {
-        return (await EmuBulkLink.connectCallback(call)) === undefined ? [] : [{ id: 'emulator', name: 'emulator' }];
+        return (await EmuBulkLink.connectCallback(call, ports)) === undefined
+          ? []
+          : [{ id: 'emulator', name: 'emulator' }];
       },
       async open() {
-        return new EmuBulkLink(call, o);
+        return new EmuBulkLink(call, ports, o);
       },
     };
   }
@@ -88,7 +111,7 @@ export class EmuBulkLink implements BulkLink {
     this.sentBytes += data.length;
     let connect: number | undefined;
     if (!this.connected) {
-      connect = this.connect ?? (await EmuBulkLink.connectCallback(this.call));
+      connect = this.connect ?? (await EmuBulkLink.connectCallback(this.call, this.ports));
       this.connect = connect;
       if (connect === undefined) throw new Error('the guest has no bulk interface (core/usb-bulk is not enabled)');
       this.connected = true;
@@ -146,19 +169,19 @@ export class EmuBulkLink implements BulkLink {
  */
 export class EmuOutOnlyLink extends SysExReplyLink {
   readonly bulk: EmuBulkLink;
-  constructor(call: EmuRpcCall, poll: () => Promise<Uint8Array>, o: EmuBulkOptions = {}) {
-    const bulk = new EmuBulkLink(call, o);
+  constructor(call: EmuRpcCall, ports: UsbPortAddresses, poll: () => Promise<Uint8Array>, o: EmuBulkOptions = {}) {
+    const bulk = new EmuBulkLink(call, ports, o);
     super((frame) => bulk.send(frame), poll);
     this.bulk = bulk;
   }
 
   /** The connect callback of port entry 5 while the guest has attached the OUT-only interface, else undefined. */
-  static async connectCallback(call: EmuRpcCall): Promise<number | undefined> {
+  static async connectCallback(call: EmuRpcCall, ports: UsbPortAddresses): Promise<number | undefined> {
     const peek = async (addr: number) => {
       const r = await call<{ value: number | string | null }>('mem.cf.peek', { addr });
       return r.value === null || r.value === undefined ? null : Number(r.value);
     };
-    const table = await peek(PORT_TABLE_POINTER);
+    const table = await peek(ports.portTablePointer);
     if (!table) return undefined;
     const entry = table + AUDIO_PORT * PORT_ENTRY_BYTES;
     if ((await peek(entry + PORT_CONFIG_LENGTH)) !== ATTACHED_CONFIG_LENGTH) return undefined;
@@ -166,7 +189,7 @@ export class EmuOutOnlyLink extends SysExReplyLink {
   }
 
   /** An opener with an `emulator` OUT-only candidate while the guest has attached the interface, and no pair candidate. */
-  static opener(call: EmuRpcCall, o: EmuBulkOptions = {}): BulkOpener {
+  static opener(call: EmuRpcCall, ports: UsbPortAddresses, o: EmuBulkOptions = {}): BulkOpener {
     return {
       async candidates(): Promise<BulkCandidate[]> {
         return [];
@@ -175,11 +198,13 @@ export class EmuOutOnlyLink extends SysExReplyLink {
         throw new Error('the emulator has no bulk pair in USB AUDIO/MIDI');
       },
       async outOnlyCandidates(): Promise<BulkCandidate[]> {
-        return (await EmuOutOnlyLink.connectCallback(call)) === undefined ? [] : [{ id: 'emulator', name: 'emulator' }];
+        return (await EmuOutOnlyLink.connectCallback(call, ports)) === undefined
+          ? []
+          : [{ id: 'emulator', name: 'emulator' }];
       },
       async openOutOnly(_id, poll) {
-        const connect = o.connect ?? (await EmuOutOnlyLink.connectCallback(call));
-        return new EmuOutOnlyLink(call, poll, { ...o, connect });
+        const connect = o.connect ?? (await EmuOutOnlyLink.connectCallback(call, ports));
+        return new EmuOutOnlyLink(call, ports, poll, { ...o, connect });
       },
     };
   }

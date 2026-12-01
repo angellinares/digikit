@@ -11,6 +11,7 @@ author = "you"
 status = "experimental"
 summary = "s"
 ports = ["dn2-1.12"]
+requires = ["core/usb-bulk"]
 
 [[service_import]]
 service = "svc-demo"
@@ -35,6 +36,7 @@ fn a_manifest_gives_identity_devices_and_needs_without_objects() {
             min_version: "1.2.0".into()
         }]
     );
+    assert_eq!(s.requires, ["core/usb-bulk"]);
     assert!(s.runtime);
     let json = serde_json::to_value(&s).unwrap();
     assert_eq!(json["type"], "raw");

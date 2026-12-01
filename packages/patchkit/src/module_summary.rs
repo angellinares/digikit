@@ -25,6 +25,8 @@ pub struct ManifestSummary {
     /// `[module] ports`: the devices (`<id>-<firmware>` is device `<id>`) the module is for; empty means any device.
     pub ports: Vec<String>,
     pub needs: Vec<NeedSummary>,
+    /// `[module] requires`: the platform modules (ids such as `core/usb-bulk`) the firmware image must carry for the module to load.
+    pub requires: Vec<String>,
     /// A module that is loaded at run time from the card (a `.dkm` or `.dks`), not one that is patched in.
     pub runtime: bool,
 }
@@ -50,6 +52,7 @@ impl ManifestSummary {
                     min_version: i.min_version.clone(),
                 })
                 .collect(),
+            requires: info.requires.clone(),
             runtime: info.is_runtime(),
         }
     }

@@ -14,7 +14,7 @@ import { storageLine } from '../src/transfer/transfer-core.ts';
 import { compileTicked } from '../src/transfer/compile-ticked.ts';
 import { dkm } from './library-fixtures.ts';
 
-const source = (id: string) => ({ id, version: '0.1.0', group: 'Machines' as const, needs: [] });
+const source = (id: string) => ({ id, version: '0.1.0', group: 'Machines' as const, needs: [], requires: [] });
 const files: LibraryFile[] = [
   { path: 'em/a.dkm', size: 0, uncompiled: source('em/a') },
   { path: 'em/b.dkm', size: 0, uncompiled: source('em/b') },

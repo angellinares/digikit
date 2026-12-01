@@ -552,10 +552,11 @@ fn a_device_without_sharc_keeps_peer_machine_support_emulator_only() {
             if dev.switches.get("card.guard.enabled") == Some(&true) {
                 want.insert(0, "core/card-guard");
             }
-            // the real-device set also carries the USB bulk interface and its USB AUDIO/MIDI adapter (their anchors are in the port; no DSP)
+            // the real-device set also carries the USB bulk interface and its USB AUDIO/MIDI adapter and the large card commands (their anchors are in the port; no DSP)
             if set == "device" {
                 want.push("core/usb-bulk");
                 want.push("core/usb-bulk-audio");
+                want.push("core/sdhc-large");
             }
             match set.as_str() {
                 "emulator-peer" => {

@@ -11,7 +11,7 @@
           "tests/usb-fast-mode.device.test.ts",
           "tests/usb-fast-bench.device.test.ts"
         ],
-        "devices": { "where": "patch_sets.device", "contains": "core/sdhc-large" },
+        "devices": { "where": "patch_sets.device", "contains": "core/usb-bulk-audio" },
         "modules": ["digikit/usb-fast"],
         "plusdrive": true,
         "sources": [

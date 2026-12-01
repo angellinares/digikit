@@ -5,6 +5,8 @@ import { contractRefusal, E_CONTRACT, type RuntimeWords } from '@digi/dk-session
 import type { LiveOp, ReloadOutcome, TransferRow, TransferView } from '../modules/dktransfer.ts';
 import type { CardServiceRef } from '../modules/dktransfer.ts';
 
+const E_IMPORT = -7;
+
 export type { LiveOp };
 
 /** What a live change ended with, for the row: `done`, `refused` (nothing changed) or `failed` (the old module was torn down; it is not loaded). */
@@ -78,17 +80,32 @@ export function liveCode(code: number): string {
   return REASONS.get(code) ?? `status ${code}`;
 }
 
-/** The plain sentence for a status code; a code without one gets the runtime's text. */
-export function liveReason(code: number, words?: RuntimeWords): string {
+/** The sentence of E_IMPORT when the module requires platform modules: they are patched into the firmware image, so another upload cannot add them. */
+export function missingPlatformText(ids: readonly string[]): string {
+  return `Needs ${ids.join(', ')} in the firmware image. Flash a firmware that includes it.`;
+}
+
+/** The plain sentence for a status code; a code without one gets the runtime's text. `platformRequires` are the platform modules the module's manifest requires: E_IMPORT then names them, else it blames a service. */
+export function liveReason(code: number, words?: RuntimeWords, platformRequires: readonly string[] = []): string {
   if (code === E_CONTRACT) return `Refused: ${contractRefusal(words)}.`;
+  if (code === E_IMPORT && platformRequires.length) return missingPlatformText(platformRequires);
   const plain = PLAIN.get(code);
   if (plain) return plain;
   const text = REASONS.get(code);
   return text ? `${text.replace(/^E_\w+: /, '').replace(/^./, (c) => c.toUpperCase())}.` : `Status ${code}.`;
 }
 
+/** The platform modules an outcome names: the runtime's reported need when it gave one, else the manifest's `requires`. */
+const requiresOf = (r: ReloadOutcome, manifest: readonly string[]): readonly string[] =>
+  r.needs ? [`core/${r.needs}`] : manifest;
+
 /** The result of one change from the lists `liveModules` returns for its path. */
-export function liveResult(op: LiveOp, path: string, out: LiveOutcome): LiveResult {
+export function liveResult(
+  op: LiveOp,
+  path: string,
+  out: LiveOutcome,
+  platformRequires: readonly string[] = [],
+): LiveResult {
   const refused = out.refused.find((r) => r.path === path);
   const boot = op === 'load' ? (refused ?? out.failed.find((r) => r.path === path)) : undefined;
   if (boot && (boot.result === -73 || boot.result === -45))
@@ -103,7 +120,7 @@ export function liveResult(op: LiveOp, path: string, out: LiveOutcome): LiveResu
     return {
       op,
       kind: 'refused',
-      text: `${liveReason(refused.result, refused.words)} Nothing changed.`,
+      text: `${liveReason(refused.result, refused.words, requiresOf(refused, platformRequires))} Nothing changed.`,
       detail: `${LIVE_LABEL[op]} refused: ${liveCode(refused.result)}`,
     };
   const failed = out.failed.find((r) => r.path === path);
@@ -111,7 +128,7 @@ export function liveResult(op: LiveOp, path: string, out: LiveOutcome): LiveResu
     return {
       op,
       kind: 'failed',
-      text: `${liveReason(failed.result, failed.words)} The module is not loaded.`,
+      text: `${liveReason(failed.result, failed.words, requiresOf(failed, platformRequires))} The module is not loaded.`,
       detail: `${LIVE_LABEL[op]} failed: ${liveCode(failed.result)}`,
     };
   if (!out.done.includes(path)) return { op, kind: 'failed', text: `${LIVE_LABEL[op]} did not finish.` };

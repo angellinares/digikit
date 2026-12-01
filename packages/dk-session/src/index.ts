@@ -50,7 +50,13 @@ export * from './setup.ts';
 export * from './waits.ts';
 export * from './emu-clock.ts';
 export * from './bulk.ts';
-export { EmuBulkLink, EmuOutOnlyLink, type EmuBulkOptions } from './emu-bulk-link.ts';
+export {
+  EmuBulkLink,
+  EmuOutOnlyLink,
+  type EmuBulkOptions,
+  type UsbPortAddresses,
+  usbPortAddresses,
+} from './emu-bulk-link.ts';
 export { ProcessBulkLink } from './process-bulk.ts';
 export * from './bulk-select.ts';
 export * from './identify.ts';

@@ -12,6 +12,8 @@ void dk_fw_usb_cancel_ep(uint32_t index) __asm__("cf.usb.fn.cancel_ep");
 void dk_fw_usb_connect(uint32_t hs) __asm__("cf.usb.fn.connect");
 /* The disconnect callback of the USB MIDI port (`FUN_4000436e`, 0x4000436e): clears ENDPTCTRL1, flushes EP1 (an unbounded poll on ENDPTFLUSH), cancels both EP1 queues. */
 void dk_fw_usb_disconnect(void) __asm__("cf.usb.fn.disconnect");
+/* The stock connect callback of port entry 2 (USB MIDI), a 10-byte stub (`FUN_400044b8`; Syntakt 1.42 `FUN_400047a4`) that calls `cf.usb.fn.connect` with hs = 1. The adapter has not taken the entry over while the table still holds it; the emulator bulk link compares the entry with it. */
+void dk_fw_usb_midi_connect(void) __asm__("cf.usb.fn.midi_connect");
 /* Queue a transfer descriptor on endpoint queue `index` = endpoint + 4 * direction (IN = 1) and prime it (`FUN_40005a86`, 0x40005a86). */
 int32_t dk_fw_usb_queue_td(uint32_t index, uint8_t *dtd) __asm__("cf.usb.fn.queue_td");
 /* Start the USB device again when the stop delay has ended (`FUN_40006bc6`, 0x40006bc6); the second half of a re-enumeration. */

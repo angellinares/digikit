@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { repoRoot, type Device } from '../index.ts';
 import { parse } from 'smol-toml';
+import { usbPortAddresses } from '@digi/dk-session';
 
 /** The one reader of devices/<profile>.toml and ports/<device>-<firmware>.toml. Only the keys read by the tests are typed. */
 export interface DeviceProfile {
@@ -88,7 +89,7 @@ export interface PortRegion {
 
 export interface PortFile {
   region?: PortRegion[];
-  anchor?: { name: string; addr?: number }[];
+  anchor?: { name: string; addr?: number; src?: number }[];
 }
 
 const PROFILES: Record<Device, string> = { dt2: 'digitakt-ii', dn2: 'digitone-ii', st: 'syntakt' };
@@ -143,6 +144,10 @@ export function portAnchorAddress(device: Device, firmware: string, name: string
     throw new Error(`${name}: invalid address`);
   return address;
 }
+
+/** What the emulator bulk link needs of the firmware: the pointer to the USB port table and the stock connect callback of port entry 2. */
+export const emuBulkAddresses = (device: Device, firmware: string) =>
+  usbPortAddresses(portDeclaration(device, firmware).anchor ?? []);
 
 /** Whether the port of `firmware` names the FX send slot bus (the devices that sum the send over voice slots). */
 export const hasSlotBus = (device: Device, firmware: string): boolean =>

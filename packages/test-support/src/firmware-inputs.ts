@@ -86,6 +86,11 @@ export function emulatorSetHas(device: Device, id: string): boolean {
   return registry().get(device).patchSets.emulator?.includes(id) ?? false;
 }
 
+/** Whether the module `id` is in the device's patch set `set` (`[patch_sets] <set>` of its device file): the predicate a record's `patch_sets.<set>` `contains` selector applies. */
+export function patchSetHas(device: Device, set: string, id: string): boolean {
+  return registry().get(device).patchSets[set]?.includes(id) ?? false;
+}
+
 /**
  * The daemon of a device without a DSP: the no-core build `dist/bin/digi-emud-nodsp` (`digi-control:daemon-nodsp`; such a device has
  * no entry in dist/daemons.json). Throws, naming the Nx target, when it is not built; a test never spawns the build.

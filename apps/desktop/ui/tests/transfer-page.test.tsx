@@ -19,7 +19,7 @@ vi.mock('@digi/workbench-core/ui/components/ModuleFilePreview.tsx', () => ({
 const settle = async () => {
   for (let i = 0; i < 8; i++) await new Promise((r) => setTimeout(r, 0));
 };
-const uncompiled = { id: 'a/x', version: '1', group: 'Tools' as const, needs: [] };
+const uncompiled = { id: 'a/x', version: '1', group: 'Tools' as const, needs: [], requires: [] };
 
 let dispose: (() => void) | undefined;
 afterEach(() => {

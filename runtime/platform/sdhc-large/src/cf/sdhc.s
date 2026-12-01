@@ -1,4 +1,4 @@
-/* core/sdhc-large (DT2 1.17 and DN2 1.12, the same code at the same offsets on both). Hooks in the firmware's eSDHC block write and read: the four
+/* core/sdhc-large (the same code at the same offsets on every device whose port declares the clamp sites). Hooks in the firmware's eSDHC block write and read: the four
  * `cmpi.l #0x10000,D2` of the 64 KiB split (the entry test and the chunk loop of each function) compare with a limit worked out here instead.
  * The limit is 1022 blocks (0x7fc00: the eDMA's CITER holds 15 bits, 32 per block, so 1023 is the most; 1022 keeps one block of margin) when ALL hold:
  *  - the switch is on (sl_off = 0, the boot value),
