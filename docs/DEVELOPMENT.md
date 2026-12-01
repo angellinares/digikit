@@ -603,7 +603,8 @@ Who owns what, and planned moves: [docs/LAYOUT.md](LAYOUT.md).
 - [docs/FINDINGS.md](FINDINGS.md): the results, one file per topic in
   `docs/findings/`, plus an index of the other result documents.
 - [docs/handovers/](handovers/): dated handovers with state and next steps. Read
-  the newest to continue the work.
+  the newest to continue the work. Test architecture:
+  [2026-12-01](handovers/HANDOVER-2026-12-01-test-architecture.md).
 - [docs/design/](design/), [docs/plans/](plans/): designs and plans.
   [docs/archive/](archive/): superseded documents, kept for history.
   [packages/emulator/README.md](../packages/emulator/README.md): crate map and the coupled runner.
