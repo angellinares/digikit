@@ -848,6 +848,7 @@ fn main() {
             library::lib_store_map,
             library::sample_wasm,
             toolchain::toolchain_file,
+            toolchain::assets_building,
             library::patchkit_wasm,
             library::dkprof_wasm,
             local::local_pick_folder,

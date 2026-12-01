@@ -120,9 +120,12 @@ The window opens with no emulator. The emulator starts when a firmware is loaded
 `[acceptance].ready_dir` in `devices/*.toml` (`DIGI_EMU_READY_DIR` or `DIGI_EMU_READY_DIR_<DEV>` override it). A missing or
 mismatched ready set reports `mise run emu:ready -- <dev>` and the load runs ColdFire-only.
 
-The assets (Nx `@digi/desktop:wb-assets`: the patchkit wasm, ports and services) build in the background. The marker
-`out/native/run/wb-assets.pending` exists while they build, and the log is `out/native/run/wb-assets.log`. `--no-assets`
-skips the build.
+The assets (Nx `@digi/desktop:wb-assets`: the patchkit wasm, ports, services and the module toolchain, gcc-wasm) build in the
+background. The marker `out/native/run/wb-assets.pending` exists while they build, and the log is
+`out/native/run/wb-assets.log`. The module compiler is resolved at the first module build, not at startup: while the marker
+exists the build waits for the toolchain (progress text "Waiting for the module compiler to finish building", at most 30
+minutes, `assets_building` in `apps/desktop/src-tauri/src/toolchain.rs`) and then goes on. `--no-assets` skips the build; a
+module build then fails with "run `mise run wb:toolchain`".
 
 `mise run wb:app` is the old launch through `tools/emulator/native_emu.py` and `workbench:inputs`. `mise run workbench:inputs` builds the desktop UI in `apps/desktop/ui/dist`, the Patchkit, upload and sample Wasm
 files in `apps/web/public`, the port files in `dist/ports`, the production services in `dist/modules/<device>` and the

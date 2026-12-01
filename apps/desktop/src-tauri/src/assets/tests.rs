@@ -25,6 +25,16 @@ fn assets_are_pending_only_while_the_marker_exists() {
 }
 
 #[test]
+fn building_follows_the_marker_of_the_checkout() {
+    let root = scratch("building");
+    assert!(!Assets::new(None, Some(root.clone())).building());
+    write(&root.join("out/native/run/wb-assets.pending"), b"");
+    assert!(Assets::new(None, Some(root.clone())).building());
+    assert!(!Assets::new(None, None).building());
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
 fn a_bundled_asset_wins_over_the_checkout() {
     let dir = scratch("bundled");
     let (resources, root) = (dir.join("res"), dir.join("root"));

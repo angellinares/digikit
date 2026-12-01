@@ -117,13 +117,17 @@ export async function installDefaults(
   }
   progress({ text: 'Waiting for the runtime to answer', done: 0, total });
   await wrap(ids[0]!, ops.waitForRuntime());
+  const uploaded = new Set<string>();
   for (const [i, id] of ids.entries()) {
     if (opts.signal?.aborted) throw cancelled();
     progress({ text: `Installing ${id} (${i + 1} of ${ids.length})`, done: i + 1, total });
-    lines.push(`${id}: ${(await wrap(id, ops.upload(id))) === 'same' ? 'already on the card' : 'uploaded'}`);
+    const result = await wrap(id, ops.upload(id));
+    if (result === 'uploaded') uploaded.add(id);
+    lines.push(`${id}: ${result === 'same' ? 'already on the card' : 'uploaded'}`);
   }
   const loaded = await wrap(ids[0]!, ops.loaded());
-  const missing = ids.filter((id) => !loaded.includes(id));
+  // a module not loaded yet, or one whose file on the card was just replaced (the loaded copy is the old build): the restart loads the card's file
+  const missing = ids.filter((id) => !loaded.includes(id) || uploaded.has(id));
   if (missing.length === 0) {
     lines.push('already enabled');
     return lines;

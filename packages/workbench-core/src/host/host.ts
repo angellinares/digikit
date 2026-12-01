@@ -187,6 +187,8 @@ export interface FirmwareHost {
   sampleWasm(): Promise<ArrayBuffer>;
   /** A file of the WebAssembly module toolchain (`cc1.wasm`, ..., `toolchain.json`, `inputs.bin`: `patchkit:gcc-wasm`, `patchkit:gcc-wasm-inputs`); throws when the build has none. */
   toolchainFile(name: string): Promise<ArrayBuffer>;
+  /** Whether the background build of the app's assets (`mise run wb`) is still running: a missing toolchain file is then not built yet, not absent. */
+  assetsBuilding(): Promise<boolean>;
 }
 
 /** The emulator app shell: the firmware file, the launch, the build. The RPC to the running emulator is `rpc`. */

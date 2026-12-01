@@ -131,6 +131,7 @@ export function createFakeHost(replies: Record<string, Reply> = {}): FakeHost {
       dkprofWasm: leaf('firmware.dkprofWasm'),
       sampleWasm: leaf('firmware.sampleWasm'),
       toolchainFile: leaf('firmware.toolchainFile'),
+      assetsBuilding: leaf('firmware.assetsBuilding'),
     },
     emu: {
       setSource: leaf('emu.setSource'),

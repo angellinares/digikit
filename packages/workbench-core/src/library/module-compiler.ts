@@ -18,6 +18,12 @@ export class CompileError extends Error {
   }
 }
 
+/**
+ * Gives the compiler when a build needs it, not when the app starts: the toolchain may be built in the background by then. Undefined where the app has no
+ * compiler; it may throw `CompileError` with the reason (and what to run).
+ */
+export type CompilerProvider = () => Promise<ModuleCompiler | undefined>;
+
 export interface ModuleCompiler {
   /** Names the toolchain and its version: a different toolchain builds again (part of the build cache key). */
   readonly toolchainId: string;

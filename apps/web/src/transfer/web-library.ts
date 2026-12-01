@@ -7,7 +7,7 @@ import type { DkmodReader } from '@digi/workbench-core/library/dkmod-reader.ts';
 import { sha256Hex } from '@digi/workbench-core/runtime/local-inputs.ts';
 import { createLibrary, type Library } from '@digi/workbench-core/library/library.ts';
 import type { LibrarySource } from '@digi/workbench-core/library/library-source.ts';
-import type { ModuleCompiler } from '@digi/workbench-core/library/module-compiler.ts';
+import type { CompilerProvider } from '@digi/workbench-core/library/module-compiler.ts';
 import type { LibraryFile, TransferLibrary, TransferSource } from '@digi/workbench-core/transfer/env.ts';
 
 export interface ShippedFile {
@@ -57,12 +57,12 @@ const USER = 'added/';
 export interface WebLibraryOptions {
   blobs?: BlobStore;
   dkmod?: DkmodReader;
-  compiler?: ModuleCompiler;
+  compiler?: CompilerProvider;
   /**
    * The reader and the compiler, when they have to be loaded first (patchkit.wasm and the toolchain download on first use). Asked at the first
    * `.dkmod` the user adds or the first list; resolves to undefined where the toolchain is not available: the site then refuses a `.dkmod` with a message.
    */
-  load?: () => Promise<{ dkmod: DkmodReader; compiler: ModuleCompiler } | undefined>;
+  load?: () => Promise<{ dkmod: DkmodReader; compiler: CompilerProvider } | undefined>;
 }
 
 export function createWebLibrary(

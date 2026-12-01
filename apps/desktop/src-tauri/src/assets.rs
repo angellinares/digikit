@@ -61,6 +61,13 @@ impl Assets {
         self.resolve(name, true)
     }
 
+    /// Whether the checkout's asset build is running (its marker exists): a missing file is then not absent, only not built yet.
+    pub fn building(&self) -> bool {
+        self.checkout
+            .as_deref()
+            .is_some_and(|c| pending(c).is_some())
+    }
+
     fn resolve(&self, name: &str, dir: bool) -> Result<PathBuf, String> {
         let in_checkout = lookup(name).ok_or_else(|| format!("not an asset: {name:?}"))?;
         let exists = |p: &Path| if dir { p.is_dir() } else { p.is_file() };

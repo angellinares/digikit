@@ -38,6 +38,8 @@ class Fake implements DefaultOps {
     ['fx/other', 'modules/other.dkm'],
   ]);
   card = new Set<string>();
+  /** Modules whose file on the card differs from the fresh build: `upload` replaces it. */
+  stale = new Set<string>();
   now: string[] = [];
   selected: string[][] = [];
   calls: string[] = [];
@@ -62,7 +64,8 @@ class Fake implements DefaultOps {
     this.calls.push(`upload ${id}`);
     if (this.failUpload === id) throw new Error('E_NO_SPACE');
     const path = this.paths.get(id)!;
-    if (this.card.has(path)) return 'same' as const;
+    if (this.card.has(path) && !this.stale.has(id)) return 'same' as const;
+    this.stale.delete(id);
     this.card.add(path);
     return 'uploaded' as const;
   }
@@ -108,6 +111,21 @@ test('a module that is on the card and loaded costs no select and no restart', a
   const lines = await installDefaults(d, ['digikit/remote']);
   assert.deepEqual(d.calls, ['build', 'wait', 'upload digikit/remote']);
   assert.deepEqual(lines, ['digikit/remote: already on the card', 'already enabled']);
+});
+
+test('a loaded module whose file on the card was replaced by a different build is selected again and restarted', async () => {
+  const d = new Fake();
+  d.card.add('modules/remote.dkm');
+  d.card.add('modules/debug.dkm');
+  d.stale.add('digikit/debug');
+  d.now = ['digikit/remote', 'digikit/debug'];
+  const lines = await installDefaults(d, ['digikit/remote', 'digikit/debug']);
+  assert.deepEqual(d.calls, ['build', 'wait', 'upload digikit/remote', 'upload digikit/debug', 'select', 'restart']);
+  assert.deepEqual(lines, [
+    'digikit/remote: already on the card',
+    'digikit/debug: uploaded',
+    'enabled digikit/debug (restarted once)',
+  ]);
 });
 
 test('no ticked module: nothing is asked of the device', async () => {

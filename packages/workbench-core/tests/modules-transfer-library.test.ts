@@ -80,7 +80,7 @@ function setup(
       loads++;
       return {
         dkmod: { ...reader, page: () => new TextEncoder().encode('page') },
-        ...(comp ? { compiler: comp } : {}),
+        ...(comp ? { compiler: async () => comp } : {}),
       };
     },
     ...(over.pages

@@ -1,5 +1,5 @@
 import { createEffect, createMemo, createSignal, onCleanup, untrack } from 'solid-js';
-import { faultSummary, readFault, type DkBootReport, type DkInfoFull } from '@digi/dk-session';
+import { faultSummary, loadResultText, readFault, type DkBootReport, type DkInfoFull } from '@digi/dk-session';
 import { BOOT_LEVEL } from '@digi/dk-session/gen_host_dir';
 import { targetKey } from '@digi/workbench-core/transfer/session-core.ts';
 import { targetLabel, type TargetBinding } from '@digi/workbench-core/transfer/target.ts';
@@ -35,9 +35,11 @@ function safeMessage(info: DkInfoFull): string | undefined {
 
 function reportDetail(boot: DkBootReport | undefined): string {
   if (!boot) return 'INFO: safe_mode=true, boot report unavailable';
+  const failed = [...new Set(boot.results.filter((r) => r < 0))].map((r) => `${r}: ${loadResultText(r)}`);
   return [
     `sequence=${boot.sequence}, counter=${boot.counter}, reason=${boot.reason}, coreCause=${boot.coreCause}`,
     `stable=${boot.stable}, selected=${boot.selected}, loaded=${boot.loaded}, results=[${boot.results.join(', ')}]`,
+    ...failed.map((f) => `result ${f}`),
   ].join('\n');
 }
 
