@@ -484,7 +484,9 @@ export const standaloneRustTests = (workspaceRoot, root) => {
     executor: 'nx:run-commands',
     cache: false,
     inputs: [
-      ...rustInputs(workspaceRoot),
+      // No `^production`: a module project's Nx dependencies (the module graph) are no inputs of its crate's tests; the
+      // explicit list below is the crate's cargo closure.
+      ...rustInputs(workspaceRoot, false),
       { input: 'production', projects: pathDepNames(workspaceRoot, root) },
       '{workspaceRoot}/tools/nx/rust-env.mjs',
     ],
@@ -495,8 +497,14 @@ export const standaloneRustTests = (workspaceRoot, root) => {
   };
 };
 
-const rustInputs = (workspaceRoot) => {
-  const inputs = ['default', '^production', '{workspaceRoot}/Cargo.toml', '{workspaceRoot}/Cargo.lock', RUST_ENV_NPM];
+const rustInputs = (workspaceRoot, upstream = true) => {
+  const inputs = [
+    'default',
+    ...(upstream ? ['^production'] : []),
+    '{workspaceRoot}/Cargo.toml',
+    '{workspaceRoot}/Cargo.lock',
+    RUST_ENV_NPM,
+  ];
   if (existsSync(join(workspaceRoot, 'rust-toolchain.toml'))) inputs.push('{workspaceRoot}/rust-toolchain.toml');
   return inputs;
 };

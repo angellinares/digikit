@@ -39,7 +39,7 @@ export const createDependencies = (_opts, ctx) => {
           sourceFile: join(p.root, 'module.toml'),
           type: DependencyType.static,
         }));
-      // Implicit edges: a module with device tests depends on the harness, the daemon and the packs;
+      // Implicit edges: a module with device tests depends on the daemon, patchkit and the devices (the harness files it imports are explicit inputs, so it needs no edge to the regression project);
       // only a module with test-conformance also depends on the conformance suite.
       const hasDeviceTests = !!(
         p.targets?.['test-device']?.options?.command ||
@@ -47,7 +47,7 @@ export const createDependencies = (_opts, ctx) => {
         p.targets?.['test-conformance'] ||
         Object.keys(p.targets ?? {}).some((name) => /^test-device(-full)?--/.test(name))
       );
-      const implicitDeps = hasDeviceTests ? ['regression', 'digi-control', 'patchkit', 'devices'] : [];
+      const implicitDeps = hasDeviceTests ? ['digi-control', 'patchkit', 'devices'] : [];
       // Runtime acceptance records name the fixture/content modules loaded by device tests.
       // Their source changes must invalidate the consumer's device-test cache.
       for (const rec of records(join(ctx.workspaceRoot, p.root))) {
