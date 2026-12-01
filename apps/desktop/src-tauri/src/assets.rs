@@ -89,7 +89,7 @@ impl Assets {
             return Ok(path);
         }
         let hint = if name.starts_with("gcc-wasm/") {
-            "mise run wb:toolchain"
+            "mise run wb:compiler"
         } else {
             "mise run wb:assets"
         };
@@ -97,10 +97,31 @@ impl Assets {
     }
 }
 
-/// The message while the Workbench assets are being built (`out/native/run/wb-assets.pending` exists), else none.
+/// Whether the process of the marker's pid is alive (a killed build leaves its marker behind). Without a pid, it is not.
+fn marker_alive(marker: &Path) -> bool {
+    let Some(pid) = std::fs::read_to_string(marker)
+        .ok()
+        .and_then(|s| s.trim().parse::<i32>().ok())
+        .filter(|p| *p > 0)
+    else {
+        return false;
+    };
+    #[cfg(unix)]
+    {
+        // SAFETY: signal 0 only checks that the process exists.
+        let r = unsafe { libc::kill(pid, 0) };
+        r == 0 || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = pid;
+        true
+    }
+}
+
+/// The message while the Workbench assets are being built (`out/native/run/wb-assets.pending` holds the pid of a running build), else none.
 fn pending(checkout: &Path) -> Option<String> {
-    checkout.join("out/native/run/wb-assets.pending")
-        .exists()
+    marker_alive(&checkout.join("out/native/run/wb-assets.pending"))
         .then(|| "Workbench assets are still building (see out/native/run/wb-assets.log); try again when it finishes. If no build is running, delete out/native/run/wb-assets.pending.".to_string())
 }
 

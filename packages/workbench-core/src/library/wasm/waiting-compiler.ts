@@ -35,7 +35,7 @@ export function waitingCompiler(deps: WaitingCompilerDeps): CompilerProvider {
           // the build may have ended between the two looks
           have = await deps.resolve();
           if (have) return have;
-          throw new CompileError('the module compiler is not built: run `mise run wb:toolchain`, then try again');
+          throw new CompileError('the module compiler is not built: run `mise run wb:compiler`, then try again');
         }
         if (waited >= waitMs) {
           throw new CompileError(

@@ -52,7 +52,7 @@ if [ "$ASSETS" = 1 ]; then
 fi
 exec node tools/nx/rust-env.mjs --variant "$VARIANT" -- pnpm --filter @digi/desktop exec tauri dev --release --features repo-modules,sharc,play,cf-profile $TARGET -- --locked --no-default-features -- "$@"
 '''
-description = "Open the desktop Workbench in development mode: Tauri dev with Vite hot reload, release Rust with PGO when a profile exists (out/native/pgo/both/<triple>/current.profdata, a stale profile is still used), and the emulator started only when a firmware is loaded. The app sets its own emulator environment (core libraries from out/native/run/cores.json, fast tiers, peer audio); only `emu:cores` (core libraries, skipped by mise when its sources are unchanged) runs before `tauri dev`. Arguments go to the app (`mise run wb -- FILE.syx`). Assets (patchkit wasm, ports, services and the module toolchain) build in the background; the first module build waits for them (the window shows Waiting for the module compiler), and `--no-assets` skips them (run `wb:toolchain` for module builds). Use `wb:app` for the production-mode launch."
+description = "Open the desktop Workbench in development mode: Tauri dev with Vite hot reload, release Rust with PGO when a profile exists (out/native/pgo/both/<triple>/current.profdata, a stale profile is still used), and the emulator started only when a firmware is loaded. The app sets its own emulator environment (core libraries from out/native/run/cores.json, fast tiers, peer audio); only `emu:cores` (core libraries, skipped by mise when its sources are unchanged) runs before `tauri dev`. Arguments go to the app (`mise run wb -- FILE.syx`). Assets (patchkit wasm, ports, services and the module toolchain) build in the background; the first module build waits for them (the window shows Waiting for the module compiler), and `--no-assets` skips them (run `wb:compiler` for module builds). Use `wb:app` for the production-mode launch."
 
 ["icons"]
 run = '''
@@ -85,9 +85,9 @@ description = "Build everything the production-mode app reads: the desktop UI, p
 run = "pnpm nx:pilot run @digi/desktop:wb-assets --output-style=stream"
 description = "Build the files the Workbench reads on demand: patchkit wasm, port files, services and the module toolchain."
 
-["wb:toolchain"]
+["wb:compiler"]
 run = "pnpm nx:pilot run patchkit:gcc-wasm-inputs --output-style=stream"
-description = "Build the in-app module compiler (gcc-wasm); slow on a cold cache."
+description = "Build the in-app module compiler (gcc-wasm and its SDK inputs); slow on a cold cache."
 
 ["emu:serve"]
 run = "uv run python -m tools.emulator.native_emu --daemon"
