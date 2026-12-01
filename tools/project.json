@@ -40,7 +40,7 @@
         "pythonGate"
       ],
       "options": {
-        "command": "uv run python -m tools.devtools.py_select run --level test --base ${DIGI_GATE_BASE:-main}",
+        "command": "uv run python -m tools.devtools.py_select run --level test --base ${DIGI_GATE_BASE:-origin/main}",
         "cwd": "."
       }
     },
@@ -58,7 +58,7 @@
         "pythonGate"
       ],
       "options": {
-        "command": "DIGI_JOBS=2 uv run python -c \"from tools.patchkit import pk_cfcall; pk_cfcall.build_example()\" && uv run python -m tools.devtools.py_select run --level integration --base ${DIGI_GATE_BASE:-main}",
+        "command": "DIGI_JOBS=2 uv run python -c \"from tools.patchkit import pk_cfcall; pk_cfcall.build_example()\" && uv run python -m tools.devtools.py_select run --level integration --base ${DIGI_GATE_BASE:-origin/main}",
         "cwd": "."
       }
     },
