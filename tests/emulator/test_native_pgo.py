@@ -188,8 +188,8 @@ def test_each_device_profile_builds_into_its_own_pgo_use_dir(tmp_path, monkeypat
         for device in ("dn2", "dt2", "both")
     }
     assert len(set(dirs.values())) == 3
-    assert dirs["dn2"].endswith("/pgo-use")  # the launcher's reserved dir
-    assert dirs["both"].endswith("/pgo-use-both")
+    assert pathlib.Path(dirs["dn2"]).name == "pgo-use"  # the launcher's reserved dir
+    assert pathlib.Path(dirs["both"]).name == "pgo-use-both"
     for device, target in dirs.items():
         assert str(native_pgo.pgo_binary(env, device)).startswith(target)
 
@@ -243,9 +243,13 @@ def pgo(tmp_path):
     return root, state
 
 
+# Windows cannot set the times of a symlink itself.
+LINK_TIMES = os.utime in os.supports_follow_symlinks
+
+
 def age(path, days):
     when = NOW - days * DAY
-    os.utime(path, (when, when), follow_symlinks=False)
+    os.utime(path, (when, when), **({"follow_symlinks": False} if LINK_TIMES else {}))
 
 
 def manifest(state, name, where=None):
@@ -262,6 +266,7 @@ def clean(pgo, days=14):
     return plan
 
 
+@pytest.mark.skipif(not LINK_TIMES, reason="the test ages a symlink itself")
 def test_clean_never_follows_a_symlink(pgo, tmp_path):
     root, state = pgo
     manifest(state, "m")
@@ -495,11 +500,11 @@ def test_link_current_creates_replaces_and_removes_the_link(tmp_path, monkeypatc
     link = state / "current.profdata"
 
     assert native_pgo.link_current("both") == link
-    assert os.readlink(link) == "profiles/a.profdata"
+    assert pathlib.Path(os.readlink(link)) == pathlib.Path("profiles/a.profdata")
 
     found["profile"] = str(second)
     native_pgo.link_current("both")
-    assert os.readlink(link) == "profiles/b.profdata"
+    assert pathlib.Path(os.readlink(link)) == pathlib.Path("profiles/b.profdata")
     assert link.read_bytes() == b"b"
 
     found["profile"] = None
@@ -617,13 +622,19 @@ def test_a_dt2_profile_is_resolved_against_the_dt2_core_not_the_launchers(
     environ = {"SHARC_GEN_DIR": "/dn2-core"}
     native_pgo.pgo_state(environ, "dt2")
     native_pgo.pgo_state(environ, "dn2")
-    assert seen == {"dt2": pathlib.Path("/dt2-core"), "dn2": pathlib.Path("/dn2-core")}
+    assert seen == {
+        "dt2": pathlib.Path("/dt2-core"),
+        "dn2": pathlib.Path("/dn2-core").resolve(),
+    }
 
 
 def test_the_dt2_core_override_wins_over_the_launcher_core():
     environ = {"SHARC_GEN_DIR": "/dn2-core", "SHARC_GEN_DIR_DT2": "/own"}
     assert native_pgo.device_generated("dt2", environ) == pathlib.Path("/own")
-    assert native_pgo.device_generated("dn2", environ) == pathlib.Path("/dn2-core")
+    assert (
+        native_pgo.device_generated("dn2", environ)
+        == pathlib.Path("/dn2-core").resolve()
+    )
 
 
 def test_an_instrumented_library_is_restored_by_key_and_built_when_missing(
