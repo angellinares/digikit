@@ -21,6 +21,7 @@ pub mod dispatch;
 pub mod events;
 pub mod firmware;
 pub mod health;
+pub mod lifecycle;
 pub mod load;
 pub mod proto;
 pub mod runtime_patch;

@@ -32,6 +32,7 @@ snapshot restores and reset reconstruction; it executes no SHARC engine. Its pat
 Startup flags are shared by both servers (`packages/emulator/control/src/cli.rs`): `--control`, `--no-control`, `--paused`,
 `--run-dir DIR`, `--card-image FILE` (with `--card-folder DIR`: the +Drive folder the image was built from; the firmware's changes are exported to it on exit; `--no-card-sync` turns the export off), `--device-folders` (one card folder per device, below), `--mirror-dir DIR` (the folder of the first loaded device), `--scenario NAME_OR_FILE`, `--report PATH`, `--no-audio` and the sharc,play
 flags. `--scenario` needs a sharc build.
+`digi-emud` alone takes two lifecycle flags (`packages/emulator/control/src/lifecycle.rs`): `--idle-exit SECS` quits after that long with no request (`dk:dev` passes 1200, so a kept daemon does not outlive its use), and `--exit-with-stdin` quits when stdin reaches end of file, so a daemon dies with the process that holds its stdin pipe (`spawnDaemon` passes both the pipe and the flag unless `exitWithParent: false`; a SIGKILLed test worker takes its daemon with it).
 
 ## Command line
 

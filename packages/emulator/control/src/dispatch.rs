@@ -3,8 +3,11 @@
 
 use serde_json::{Value, json};
 
+use std::sync::Arc;
+
 use crate::{
     controller::Handle,
+    lifecycle::Activity,
     proto::{self, Params, Request, RpcError, SCHEMA_VERSION, code, error_response, ok_response},
 };
 
@@ -48,6 +51,7 @@ pub const METHODS: &[&str] = &[
 pub struct Dispatcher {
     handle: Handle,
     host: String,
+    activity: Arc<Activity>,
 }
 
 impl Dispatcher {
@@ -55,7 +59,13 @@ impl Dispatcher {
         Self {
             handle,
             host: host.into(),
+            activity: Arc::default(),
         }
+    }
+
+    /// When the last request arrived (every request through this dispatcher or a clone of it stamps it).
+    pub fn activity(&self) -> &Arc<Activity> {
+        &self.activity
     }
 
     pub fn handle(&self) -> &Handle {
@@ -84,10 +94,12 @@ impl Dispatcher {
 
     /// Run a parsed request. `None` for a notification (no `id`).
     pub fn handle_request(&self, request: Request) -> Option<Value> {
+        self.activity.touch();
         let result = match request.method.as_str() {
             "hello" => self.hello(&request.params),
             method => self.handle.call(method, request.params),
         };
+        self.activity.touch();
         let id = request.id?;
         Some(match result {
             Ok(value) => ok_response(id, value),

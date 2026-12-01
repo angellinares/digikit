@@ -166,3 +166,24 @@ test('spawnDaemon gives up on a daemon that never opens its socket and stops the
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('spawnDaemon ties the daemon to its parent unless told not to', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'digi-ts-'));
+  const binary = path.join(dir, 'echo-daemon');
+  // records its arguments and whether stdin is a pipe (not /dev/null), then never opens a socket
+  fs.writeFileSync(
+    binary,
+    `#!/bin/sh\necho "$@" > "$0.args"\n[ -c /dev/stdin ] || echo pipe >> "$0.args"\nexec sleep 30\n`,
+    { mode: 0o755 },
+  );
+  try {
+    for (const exitWithParent of [undefined, false]) {
+      await assert.rejects(spawnDaemon({ binary, runDir: path.join(dir, 'run'), timeoutMs: 500, exitWithParent }));
+      const args = fs.readFileSync(`${binary}.args`, 'utf8');
+      assert.equal(args.includes('--exit-with-stdin'), exitWithParent !== false);
+      assert.equal(args.includes('pipe'), exitWithParent !== false);
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

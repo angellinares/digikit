@@ -1,11 +1,13 @@
 //! `digi-emud`: the emulator without a window. The controller plus the control
 //! socket; start it, then drive it from `tools/control/digi_client.py`.
 //!
-//!   digi-emud [SYX] [--card-image FILE] [--auto-coupled ...] [--free]
+//!   digi-emud [SYX] [--card-image FILE] [--auto-coupled ...] [--free] [--idle-exit SECS] [--exit-with-stdin]
 //!
 //! The guest starts paused: a client steps it (`step`, `run_until`) or sets
-//! `run.mode free`. The socket is `out/native/run/<pid>.sock`; the discovery
-//! file `out/native/run/current.json` names it.
+//! `run.mode free`. `--idle-exit SECS` quits after that long with no request;
+//! `--exit-with-stdin` quits when stdin closes. The socket is
+//! `out/native/run/<pid>.sock`; the discovery file `out/native/run/current.json`
+//! names it.
 
 use std::path::PathBuf;
 
@@ -14,6 +16,7 @@ use digi_control::{
     cli::{self, StartupArgs},
     controller::spawn,
     dispatch::Dispatcher,
+    lifecycle::Lifecycle,
     server::{self, ServerOptions},
 };
 use serde_json::json;
@@ -28,6 +31,10 @@ fn main() {
             !is_free
         })
         .collect();
+    let (lifecycle, args) = Lifecycle::take_args(args).unwrap_or_else(|error| {
+        eprintln!("{error}");
+        std::process::exit(2)
+    });
     let startup: StartupArgs =
         cli::parse_values(args, cfg!(feature = "sharc")).unwrap_or_else(|error| {
             eprintln!("{error}");
@@ -67,6 +74,7 @@ fn main() {
     }
     let (handle, join) = spawn(config);
     let dispatcher = Dispatcher::new(handle.clone(), "digi-emud");
+    let activity = dispatcher.activity().clone();
     if let Some(syx) = &startup.syx {
         let mut params = json!({"syx": syx.display().to_string()});
         if let Some(card) = &startup.card_image {
@@ -88,6 +96,10 @@ fn main() {
         }
     };
     eprintln!("digi-emud: listening on {}", server.socket.display());
+    if let Err(error) = lifecycle.watch(&handle, &activity) {
+        eprintln!("digi-emud: {error}");
+        std::process::exit(2);
+    }
     let _ = join.join();
     // Let the socket thread write the reply to `quit` before the files go.
     std::thread::sleep(std::time::Duration::from_millis(200));
