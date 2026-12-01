@@ -19,9 +19,6 @@ import {
 } from './device-test-keys.mjs';
 
 export const IMAGE_BUILD = { target: 'build-objects', projects: ['tag:acceptance-image'] };
-// Writes the hash of every committed core object without its source hash (tools/nx/device-bytes.mjs).
-// The fixtures that take the test hook of ports/fw/menu.toml: their port file is the one of the test image (patchkit TEST_SERVICE_USERS).
-const TEST_HOOK_USERS = new Set(['test/svc-test', 'test/local-step']);
 
 export const DEVICE_BYTES = 'patchkit:device-bytes';
 // Writes the hash of the image, plan and address map that `patchkit apply` makes for each acceptance firmware and patch set
@@ -70,8 +67,11 @@ export const deviceTarget = (
       dependsOn.push(`${id}:pack`);
       // a service: the port file that goes on the card with it; the test fixture service takes the port file of the test image (it lists the fixture's hook, which a
       // production port file does not)
-      const portTask = TEST_HOOK_USERS.has(id) ? 'patchkit:ports-test' : 'patchkit:ports';
-      if (opts.serviceIds?.has(id) && !dependsOn.includes(portTask)) dependsOn.push(portTask);
+      // a test that loads a service may read both port files (its declared artifacts hold `port` and `port-test`), so both are built first
+      if (opts.serviceIds?.has(id)) {
+        for (const portTask of ['patchkit:ports', 'patchkit:ports-test'])
+          if (!dependsOn.includes(portTask)) dependsOn.push(portTask);
+      }
     }
     if (Object.keys(rec.aliases ?? {}).length) dependsOn.push('pack-aliases');
     if (rec.plusdrive) dependsOn.push('plusdrive-format:cli');
