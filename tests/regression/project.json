@@ -60,29 +60,6 @@
         "cwd": "."
       }
     },
-    "test-device-all": {
-      "executor": "nx:run-commands",
-      "cache": false,
-      "dependsOn": [
-        "patchkit:cli",
-        "patchkit:device-bytes",
-        "patchkit:device-images",
-        "core/runtime:test-assembly",
-        "core/runtime:package",
-        { "target": "build-objects", "projects": ["tag:acceptance-image"] },
-        "digi-control:daemons",
-        "digikit/probe:pack",
-        "digikit/remote:pack",
-        "test/dsp-facts:pack",
-        "test/sharc-probe:pack",
-        "test/step-beacon:pack"
-      ],
-      "outputs": [],
-      "options": {
-        "command": "pnpm --filter @digi/regression test:runtime emulator/",
-        "cwd": "."
-      }
-    },
     "test-host": {
       "executor": "nx:run-commands",
       "cache": true,

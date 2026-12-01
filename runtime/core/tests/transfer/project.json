@@ -77,9 +77,6 @@
           "packages/workbench-core/src/node/stock-image.ts"
         ]
       }
-    ],
-    "mergeTests": [
-      "upload-depth.device.test.ts"
     ]
   }
 }

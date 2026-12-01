@@ -1,6 +1,6 @@
 // Check (the `device-keys` target of the workspace project, which `lint` depends on): the cache key of every device-test half names the files the
 // test reads, so an edit of one of them cannot leave a cached result in place.
-// On the resolved project graph (`nx graph`), for each `test-device--<file>--<device>` and `test-device-all--<file>--<device>` target:
+// On the resolved project graph (`nx graph`), for each `test-device--<file>--<device>` target:
 //  - the test file itself is an input;
 //  - each path its runtimeAcceptance record lists in `sources` is an input (as written, or covered by a glob of the key; a driver package
 //    file counts only when it holds device facts, like the imports below);
@@ -103,7 +103,7 @@ for (const [name, node] of Object.entries(nodes)) {
       // the driver packages are left out of the merge and narrow keys by design, also when a record lists one in `sources`
       const wantedPaths = withoutDriver(wanted).map((p) => p.slice(WS.length));
       for (const target of Object.keys(node.data.targets)) {
-        if (!new RegExp(`^test-device(-all)?--${stem.replace(/\W/g, '\\W')}--[a-z0-9]+$`).test(target)) continue;
+        if (!new RegExp(`^test-device--${stem.replace(/\W/g, '\\W')}--[a-z0-9]+$`).test(target)) continue;
         checked++;
         const inputs = node.data.targets[target].inputs ?? [];
         for (const path of wantedPaths) {

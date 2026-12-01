@@ -29,7 +29,7 @@ def test_only_the_nx_graph_test_device_target_declares_device_acceptance(
     }
     monkeypatch.setattr(nx_graph, "nx_graph", lambda: graph)
     assert pk_modcheck.own_device_targets("owned/effect") == [
-        "owned/effect:test-device-all"
+        "owned/effect:test-device"
     ]
     assert pk_modcheck.own_device_targets("other/effect") == []
     assert pk_modcheck.own_device_targets("missing/effect") == []
@@ -56,14 +56,14 @@ def test_nested_test_only_project_owns_module_device_acceptance(monkeypatch):
     }
     monkeypatch.setattr(nx_graph, "nx_graph", lambda: {"nodes": nodes})
     assert pk_modcheck.own_device_targets("owned/module") == [
-        "owned/acceptance:test-device-all"
+        "owned/acceptance:test-device"
     ]
     nested["tags"] = []
     assert pk_modcheck.own_device_targets("owned/module") == []
     nested["tags"] = ["test-only"]
     nested["metadata"] = {}
     assert pk_modcheck.own_device_targets("owned/module") == [
-        "owned/acceptance:test-device-all"
+        "owned/acceptance:test-device"
     ]
     nested["targets"] = {}
     assert pk_modcheck.own_device_targets("owned/module") == []
@@ -96,7 +96,7 @@ def test_multiple_device_acceptance_owners_are_discovered_in_stable_order(
         }
     monkeypatch.setattr(nx_graph, "nx_graph", lambda: {"nodes": nodes})
     expected = [
-        f"{name}:test-device-all"
+        f"{name}:test-device"
         for name in sorted(nodes)
         if nodes[name]["data"].get("targets")
     ]
@@ -292,18 +292,18 @@ def test_device_option_resolves_and_runs_only_that_device(tmp_path, monkeypatch)
         assert pgo is None
         return tmp_path / f"emud-{device}"
 
-    # owned-effect has several test files (per-file halves), owned-service one (halves of test-device-all itself)
+    # owned-effect has several test files (per-file halves), owned-service one (halves of test-device itself)
     listings = {
         "owned-effect": [
-            "test-device-all",
-            "test-device-all--a",
-            "test-device-all--a--dt2",
-            "test-device-all--a--dn2",
+            "test-device",
+            "test-device--a",
+            "test-device--a--dt2",
+            "test-device--a--dn2",
         ],
         "owned-service": [
-            "test-device-all",
-            "test-device-all--dt2",
-            "test-device-all--dn2",
+            "test-device",
+            "test-device--dt2",
+            "test-device--dn2",
         ],
     }
 
@@ -317,10 +317,11 @@ def test_device_option_resolves_and_runs_only_that_device(tmp_path, monkeypatch)
                 stdout=f"$ node tools/nx/nx.mjs show project {project} --json\n{listing}\n",
             )
         assert (
-            command[command.index("-t") + 1]
-            == "test-device-all--a--dn2,test-device-all--dn2"
+            command[command.index("-t") + 1] == "test-device--a--dn2,test-device--dn2"
         )
         assert kwargs["env"]["DIGI_EMUD_DN2"] == str(tmp_path / "emud-dn2")
+        assert kwargs["env"]["DIGIKIT_TIER"] == "full"
+        assert "--skip-nx-cache" in command
         assert "DIGI_EMUD_DT2" not in kwargs["env"]
         return SimpleNamespace(returncode=7)
 

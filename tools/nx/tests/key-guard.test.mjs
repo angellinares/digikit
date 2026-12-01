@@ -17,7 +17,7 @@ describe('read audit comparison', () => {
       reads: ['sdk/sdk.toml', 'dist/modules/dev/gain.dkm', 'out/runs/x.bin', 'node_modules/.pnpm/a/b.js'],
       modules: ['tests/regression/runtime/fixtures.ts'],
     };
-    expect(uncovered(audit, inputs)).toEqual({ reads: [], modules: [] });
+    expect(uncovered(audit, inputs)).toMatchObject({ reads: [], modules: [] });
   });
 
   it('accepts a directory listing with an input below it', () => {
@@ -29,10 +29,24 @@ describe('read audit comparison', () => {
       reads: ['dist/modules/dev/sine.dkm', 'sdk/sdk.toml', 'devices/other/'],
       modules: ['tests/regression/runtime/synth.ts'],
     };
-    expect(uncovered(audit, inputs)).toEqual({
+    expect(uncovered(audit, inputs)).toMatchObject({
       reads: ['devices/other/', 'dist/modules/dev/sine.dkm'],
       modules: ['tests/regression/runtime/synth.ts'],
     });
+  });
+
+  it('counts driver code and a proxy only when the key holds the proxy, and lists everything else', () => {
+    const audit = {
+      reads: ['dist/bytes/images.sha256', 'dist/session-cache/a/b.json', 'runtime/core/memory.toml'],
+      modules: ['packages/dk-session/src/bytes.ts', 'packages/dk-session/src/gen_bulk.ts'],
+    };
+    const held = { files: [], depOutputs: [], patterns: ['dist/bytes/images-x.sha256'] };
+    expect(uncovered(audit, held)).toMatchObject({
+      reads: ['runtime/core/memory.toml'],
+      modules: ['packages/dk-session/src/gen_bulk.ts'],
+      excluded: { 'proxy:images': { reads: 1 }, 'run-produced': { reads: 1 }, driver: { modules: 1 } },
+    });
+    expect(uncovered(audit, { files: [], depOutputs: [] }).reads).toContain('dist/bytes/images.sha256');
   });
 });
 

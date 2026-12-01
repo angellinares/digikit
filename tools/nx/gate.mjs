@@ -70,10 +70,7 @@ export const TIERS = {
   merge: { targets: MERGE_TARGETS, access: 'rw', narrow: false, pgo: true, ownedDevice: true },
   full: {
     targets: [
-      ...MERGE_TARGETS.filter(
-        (target) => !['test-device', 'test-conformance', 'test-dsp-conformance', 'stock'].includes(target),
-      ),
-      'test-device-all',
+      ...MERGE_TARGETS.filter((target) => !['test-conformance', 'test-dsp-conformance', 'stock'].includes(target)),
       'test-conformance-all',
       'test-dsp-conformance-all',
       'stock-all',
@@ -217,7 +214,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     args = args.filter((arg) => arg !== '--wide');
     allDevices = args.includes('--all-devices');
     args = args.filter((arg) => arg !== '--all-devices');
-    process.env.DIGI_GATE_BASE ||= 'main';
+    process.env.DIGI_GATE_BASE ||= 'origin/main'; // the local main branch is stale in lanes; origin/main is what a PR merges into
     const targets = deviceByOwnership(tier, allAffected)
       ? tier.targets.filter((t) => t !== 'test-device' && t !== 'test-conformance').join(',')
       : tier.targets.join(',');

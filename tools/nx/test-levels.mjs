@@ -52,7 +52,6 @@ export const TARGET_LEVELS = {
   },
   // e2e: firmware in the emulator
   'test-device': { level: 'e2e', note: 'parent of the per-file device halves' },
-  'test-device-all': { level: 'e2e', note: 'full-input twin of test-device' },
   'test-device-full': { level: 'e2e', note: 'tier:full device tests' },
   'test-conformance': { level: 'e2e', note: 'module load and registration on both devices' },
   'test-conformance-all': { level: 'e2e', note: 'full-input twin of test-conformance' },

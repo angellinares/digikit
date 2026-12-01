@@ -4,10 +4,12 @@ import { globSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { deviceShortsWhere, noDspShorts } from './device-files.mjs';
 import { packAliasesTarget } from './module-build.mjs';
-import { isUploadable, mergeTests, manifestClosure, packDevices, read, records } from './module-manifests.mjs';
+import { isUploadable, manifestClosure, packDevices, read, records } from './module-manifests.mjs';
 import {
+  CARD_CACHE_USER,
   DEVICE_INPUTS,
   VITEST_SETUP,
+  cardBuilderSources,
   declaredArtifacts,
   serviceIds,
   deviceInputs,
@@ -17,9 +19,6 @@ import {
 } from './device-test-keys.mjs';
 
 export const IMAGE_BUILD = { target: 'build-objects', projects: ['tag:acceptance-image'] };
-// Writes the hash of every committed core object without its source hash (tools/nx/device-bytes.mjs).
-// The fixtures that take the test hook of ports/fw/menu.toml: their port file is the one of the test image (patchkit TEST_SERVICE_USERS).
-const TEST_HOOK_USERS = new Set(['test/svc-test', 'test/local-step']);
 
 export const DEVICE_BYTES = 'patchkit:device-bytes';
 // Writes the hash of the image, plan and address map that `patchkit apply` makes for each acceptance firmware and patch set
@@ -68,15 +67,18 @@ export const deviceTarget = (
       dependsOn.push(`${id}:pack`);
       // a service: the port file that goes on the card with it; the test fixture service takes the port file of the test image (it lists the fixture's hook, which a
       // production port file does not)
-      const portTask = TEST_HOOK_USERS.has(id) ? 'patchkit:ports-test' : 'patchkit:ports';
-      if (opts.serviceIds?.has(id) && !dependsOn.includes(portTask)) dependsOn.push(portTask);
+      // a test that loads a service may read both port files (its declared artifacts hold `port` and `port-test`), so both are built first
+      if (opts.serviceIds?.has(id)) {
+        for (const portTask of ['patchkit:ports', 'patchkit:ports-test'])
+          if (!dependsOn.includes(portTask)) dependsOn.push(portTask);
+      }
     }
     if (Object.keys(rec.aliases ?? {}).length) dependsOn.push('pack-aliases');
     if (rec.plusdrive) dependsOn.push('plusdrive-format:cli');
     if (rec.dksampleWasm) dependsOn.push('dksample:wasm');
     if (rec.dkprofWasm) dependsOn.push('dkprof:wasm');
   }
-  const { inputs, patchkitLive, patchkitWasm } = deviceInputs(
+  const { inputs, patchkitLive, patchkitWasm, needsPlusdrive } = deviceInputs(
     root,
     tests,
     recs,
@@ -86,6 +88,7 @@ export const deviceTarget = (
     uploadable,
     opts,
   );
+  if (needsPlusdrive) dependsOn.push('plusdrive-format:cli'); // the cards the test builds are keyed on the plusdrive binary
   if (patchkitWasm) dependsOn.push('patchkit:wasm'); // the test runs `wb transfer` (patchkit.wasm)
   return {
     executor: 'nx:run-commands',
@@ -98,14 +101,12 @@ export const deviceTarget = (
       cwd: '.',
       // a full key holds the patchkit binary, a live closure the patchkit key: runtime/patchkit-exec.ts runs patchkit only then
       env: {
-        DIGI_PATCHKIT_LIVE: (!opts.narrow && !opts.merge) || patchkitLive ? '1' : '',
+        DIGI_PATCHKIT_LIVE: patchkitLive ? '1' : '',
         // the DSP mode of the files (the records' `dsp`): emu-slot.mjs takes the cores of the task from it
         DIGI_EMU_DSP: taskMode(tests, recs),
         // the packs and port files the key holds (`*`: all of them): the readers of dist/ artifacts throw on any other (declared-artifacts.ts)
         DIGI_DECLARED_ARTIFACTS: declaredArtifacts(recs, uploadable, opts),
         DIGI_DECLARED_RECORD: `the runtimeAcceptance record of ${root}/project.json for ${tests.join(', ')}`,
-        // the `-all` twins run the full tier: `full: true` tests (tests/regression/runtime/devices.ts FULL_TIER) run too
-        ...(opts.fullTier ? { DIGIKIT_TIER: 'full' } : {}),
       },
     },
   };
@@ -113,7 +114,6 @@ export const deviceTarget = (
 
 // One cached target per test file, so an edit or a failure in one file reruns only that file.
 // `name` stays the target everything selects: a no-op parent of the per-file targets.
-// With `opts.twin`, `${name}-all` has the same inputs and runs with DIGIKIT_TIER=full (the gate's full tier; the twins go in 4b).
 // Each run target is split in halves, `<name>--dt2` and `<name>--dn2` (env DIGI_DEVICE), so they run in
 // parallel. A file gets only the halves of the devices it runs on (`fileDevices`): a half of another device would queue for
 // an emulator slot and run nothing. `<name>` stays as a no-op parent with the inputs of the run target.
@@ -275,61 +275,32 @@ const fileTargets = (
   uploadable = false,
   opts = {},
 ) => {
-  const allName = `${name}-all`;
-  // One key per file: every test file, a `metadata.mergeTests` file included, takes the narrow key. The `-all` twins have the
-  // same inputs and differ only in the run environment (DIGIKIT_TIER=full); they go in 4b.
-  const build = (list, recList = recs, fullTier = false, siblingTests = []) =>
+  // One key per file: every test file takes the narrow key. The full tier (DIGIKIT_TIER=full, no cache replay) runs these targets.
+  const build = (list, recList = recs, siblingTests = []) =>
     deviceTarget(root, list, recList, imageInput, importInputs, pythonInputs, uploadable, {
       ...opts,
       narrow: true,
-      merge: false,
-      fullTier,
       siblingTests,
     });
-  if (tests.length === 1) {
-    const targets = { [name]: build(tests) };
-    if (opts.twin) targets[allName] = build(tests, recs, true);
-    return targets;
-  }
+  if (tests.length === 1) return { [name]: build(tests) };
   const targets = {};
-  const all = {};
   for (const test of tests) {
     const suffix = basename(test, '.device.test.ts');
     const child = `${name}--${suffix}`;
     if (targets[child]) throw new Error(`Two device tests of ${root} map to ${child}`);
     const own = recs.filter((rec) => rec.files?.includes(test));
     // A sibling test file is not an input. This file's own closure comes from importInputs.
-    const make = (fullTier = false) =>
-      build(
-        [test],
-        own.length ? own : recs,
-        fullTier,
-        tests.filter((t) => t !== test),
-      );
-    targets[child] = make();
-    if (opts.twin) all[`${allName}--${suffix}`] = make(true);
+    targets[child] = build(
+      [test],
+      own.length ? own : recs,
+      tests.filter((t) => t !== test),
+    );
   }
   // Nx selects a target by its inputs, so the parents keep the inputs of the whole project (the narrow key).
   const { inputs } = build(tests);
   const children = Object.keys(targets);
-  if (opts.twin) {
-    for (const [key, value] of Object.entries(all)) if (typeof value !== 'string') targets[key] = value;
-    targets[allName] = { executor: 'nx:noop', inputs, dependsOn: Object.keys(all) };
-  }
   targets[name] = { executor: 'nx:noop', inputs, dependsOn: children };
   return targets;
-};
-
-// A marker that names a missing file would silently give that file a narrow key.
-export const checkMergeTests = (workspaceRoot, root, deviceTests, fullTier) => {
-  const listed = mergeTests(join(workspaceRoot, root));
-  if (!Array.isArray(listed) || listed.some((t) => typeof t !== 'string'))
-    throw new Error(`metadata.mergeTests of ${root} must be an array of strings`);
-  if (!listed.length) return;
-  if (fullTier) throw new Error(`metadata.mergeTests of ${root} has no meaning on a tier:full project`);
-  const unknown = listed.filter((t) => !deviceTests.includes(t));
-  if (unknown.length)
-    throw new Error(`metadata.mergeTests of ${root} names files that are not its device tests: ${unknown.join(', ')}`);
 };
 
 // The shared conformance suite loads every uploadable module (`isUploadable` in module-manifests.mjs).
@@ -396,7 +367,6 @@ export const testOnlyNodes = (
           !testOwners.some(([pf]) => dirname(pf).startsWith(root + '/') && join(root, t).startsWith(dirname(pf) + '/')),
       )
       .sort();
-    checkMergeTests(workspaceRoot, root, tests, config.tags.includes('tier:full'));
     if (!tests.length) continue;
     const recs = records(join(workspaceRoot, root));
     checkRecordsCover(root, recs, tests);
@@ -424,7 +394,6 @@ export const testOnlyNodes = (
       pythonInputs,
       false,
       {
-        twin: targetName === 'test-device',
         moduleDevices: (id) => (byId.has(id) ? packDevices(byId.get(id).manifest) : undefined),
         subjects: config.implicitDependencies,
         // subjects that are built to objects: their root, to leave the built sources out of the key. Their bytes reach the run
@@ -443,7 +412,6 @@ export const testOnlyNodes = (
         services: serviceLeaves(byId),
         serviceIds: services,
         base: workspaceRoot,
-        mergeTests: mergeTests(join(workspaceRoot, root)),
       },
     );
     for (const target of Object.values(targets)) {
@@ -468,6 +436,11 @@ export const regressionNode = (workspaceRoot, importInputs) => {
     ...globSync('tests/regression/emulator/**/*.test.ts', { cwd: workspaceRoot }),
     VITEST_SETUP,
   ]);
+  // files the emulator tests read by path (sharc-semantics.test.ts reads the source of the dsp-facts fixture) and the card builder sources the card cache hashes
+  const REGRESSION_READS = [
+    '{workspaceRoot}/tests/fixtures/modules/dsp-facts/src/facts_seq.inc',
+    ...(imports.includes(CARD_CACHE_USER) ? cardBuilderSources(workspaceRoot) : []),
+  ];
   return [
     'tests/regression/project.json',
     {
@@ -475,10 +448,7 @@ export const regressionNode = (workspaceRoot, importInputs) => {
         'tests/regression': {
           targets: {
             'test-device': {
-              inputs: [...DEVICE_INPUTS, '{projectRoot}/project.json', ...withoutDriver(imports)],
-            },
-            'test-device-all': {
-              inputs: [...DEVICE_INPUTS, '{projectRoot}/project.json', ...imports],
+              inputs: [...DEVICE_INPUTS, '{projectRoot}/project.json', ...REGRESSION_READS, ...withoutDriver(imports)],
             },
           },
         },

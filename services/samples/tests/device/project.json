@@ -39,10 +39,6 @@
         ],
         "dksampleWasm": true
       }
-    ],
-    "mergeTests": [
-      "samples-live.device.test.ts",
-      "samples-store-live.device.test.ts"
     ]
   }
 }

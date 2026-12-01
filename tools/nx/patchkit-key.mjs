@@ -3,7 +3,7 @@
 // dependency file cargo wrote, `dist/cargo/release/patchkit.d`), without the files of the other devices and without test-only Rust, plus the
 // manifests, Cargo.lock, `.cargo/`, the files of the device itself, `rustc -vV` and the profile and rustflags environment. Paths are
 // repository-relative, so every lane and the remote cache get the same key. Same shape as `emud_key.test_key_of` (the daemon test key).
-// Full keys (test-device-all, conformance) keep the binary. Run by `patchkit:cli` after the build (tools/nx/cargo.mjs); it fails when the
+// Full keys (conformance) keep the binary. Run by `patchkit:cli` after the build (tools/nx/cargo.mjs); it fails when the
 // dependency file is missing or lists a file that is gone: build patchkit again.
 import { spawnSync } from 'node:child_process';
 import {

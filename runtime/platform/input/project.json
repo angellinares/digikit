@@ -2,7 +2,6 @@
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
   "name": "core/input",
   "metadata": {
-    "mergeTests": ["tests/input-adapter.device.test.ts"],
     "runtimeAcceptance": [
       {
         "files": ["tests/input-adapter.device.test.ts"],
