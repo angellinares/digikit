@@ -489,6 +489,8 @@ impl Config {
 pub struct Handle {
     sender: mpsc::Sender<Command>,
     events: Events,
+    /// Set by the controller while a job (a step run, a card or a patched boot) is running.
+    working: Arc<AtomicBool>,
 }
 
 impl Handle {
@@ -497,6 +499,10 @@ impl Handle {
     }
     pub fn events(&self) -> &Events {
         &self.events
+    }
+    /// Whether a job is running now. A long job asks nothing of its clients, so this counts as activity for `--idle-exit`.
+    pub fn working(&self) -> bool {
+        self.working.load(Ordering::Relaxed)
     }
     /// Run one protocol method and wait for its result. A job method
     /// (`step`, `run_until`, a cold-boot `firmware.load`) answers when it ends.
@@ -519,11 +525,24 @@ impl Handle {
 pub fn spawn(config: Config) -> (Handle, thread::JoinHandle<()>) {
     let (sender, receiver) = mpsc::channel();
     let events = config.events.clone();
+    let working = Arc::new(AtomicBool::new(false));
+    let shared = Arc::clone(&working);
     let join = thread::Builder::new()
         .name("digi-controller".into())
-        .spawn(move || Actor::new(receiver, config).run())
+        .spawn(move || {
+            let mut actor = Actor::new(receiver, config);
+            actor.working = shared;
+            actor.run();
+        })
         .expect("spawn controller thread");
-    (Handle { sender, events }, join)
+    (
+        Handle {
+            sender,
+            events,
+            working,
+        },
+        join,
+    )
 }
 
 /// What the controller knows about the firmware it is running.
@@ -840,6 +859,8 @@ struct Actor {
     card_job: Option<CardJob>,
     /// A patched MAIN being cold booted with DSP audio on a worker thread.
     patch_job: Option<PatchJob>,
+    /// Shared with `Handle::working`.
+    working: Arc<AtomicBool>,
     /// The last card job's outcome, for `card.status`.
     card_last: Value,
     /// The +Drive folder the loaded card was built from, with the card image it belongs to:
@@ -1030,6 +1051,7 @@ impl Actor {
             held_leds: None,
             card_job: None,
             patch_job: None,
+            working: Arc::new(AtomicBool::new(false)),
             card_last: json!({"state": "idle"}),
             card_folder: None,
             mirror: None,
@@ -1314,8 +1336,15 @@ impl Actor {
         }
     }
 
+    /// Tell `Handle::working` whether a job is running.
+    fn publish_working(&self) {
+        let working = self.job.is_some() || self.card_job.is_some() || self.patch_job.is_some();
+        self.working.store(working, Ordering::Relaxed);
+    }
+
     fn run(mut self) {
         while !self.quit {
+            self.publish_working();
             self.poll_card();
             self.poll_patch();
             self.mirror_tick();
@@ -6327,6 +6356,29 @@ mod tests {
         assert!(boot_cache_applies(false, true), "responder");
         assert!(boot_cache_applies(true, false), "no peer CPU");
         assert!(boot_cache_applies(false, false));
+    }
+
+    #[test]
+    fn a_running_job_is_published_as_working() {
+        let (_commands, rx) = mpsc::channel();
+        let mut actor = Actor::new(rx, Config::new(None));
+        actor.publish_working();
+        assert!(!actor.working.load(Ordering::Relaxed));
+        let (reply, _result) = mpsc::channel();
+        actor.job = Some(Job {
+            kind: JobKind::Steps { end: 1 },
+            flash_boot: None,
+            reply,
+            started: Instant::now(),
+            wall_limit: None,
+            partial: json!({}),
+            label: "step",
+        });
+        actor.publish_working();
+        assert!(actor.working.load(Ordering::Relaxed));
+        actor.job = None;
+        actor.publish_working();
+        assert!(!actor.working.load(Ordering::Relaxed));
     }
 
     #[test]

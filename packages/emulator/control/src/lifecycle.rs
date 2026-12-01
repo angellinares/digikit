@@ -96,7 +96,7 @@ impl Lifecycle {
                 .spawn(move || {
                     loop {
                         thread::sleep(poll);
-                        if activity.idle_at(Instant::now()) >= limit {
+                        if idle_expired(&activity, handle.working(), limit, Instant::now()) {
                             eprintln!("digi-emud: no request for {limit:?}, exiting");
                             let _ = handle.call("quit", json!({}));
                             return;
@@ -116,6 +116,15 @@ impl Lifecycle {
         }
         Ok(())
     }
+}
+
+/// Whether the daemon has been idle for `limit`. A running job is activity: its client may wait for it without sending anything for longer than `limit`.
+fn idle_expired(activity: &Activity, working: bool, limit: Duration, now: Instant) -> bool {
+    if working {
+        activity.touch_at(now);
+        return false;
+    }
+    activity.idle_at(now) >= limit
 }
 
 /// Read and discard until end of file or an error.

@@ -59,3 +59,30 @@ fn idle_time_counts_from_the_last_request() {
 fn wait_for_end_returns_when_the_reader_is_exhausted() {
     wait_for_end(&b"some bytes then end"[..]);
 }
+
+#[test]
+fn a_running_job_is_activity_for_the_idle_exit() {
+    let activity = Activity::default();
+    let t0 = activity.start;
+    let limit = Duration::from_secs(60);
+    // a job that runs for ten minutes with no request does not end the daemon
+    assert!(!idle_expired(
+        &activity,
+        true,
+        limit,
+        t0 + Duration::from_secs(600)
+    ));
+    // the quiet period counts from when the job was last seen, not from the last request
+    assert!(!idle_expired(
+        &activity,
+        false,
+        limit,
+        t0 + Duration::from_secs(650)
+    ));
+    assert!(idle_expired(
+        &activity,
+        false,
+        limit,
+        t0 + Duration::from_secs(660)
+    ));
+}
